@@ -49,7 +49,7 @@
 
 ## 理解设计与沿革
 
-- [设计思路](concepts/design-principles.md)解释岗位、事项、交付和经验设计。[产品方向](concepts/product-direction.md)记录长期目标。[未来版本提案（0.9.x+）](concepts/future-proposals.md)汇总 `0.8.x LTS` 与后续版本的分流准则及待办提案。
+- [设计思路](concepts/design-principles.md)解释岗位、事项、交付和经验设计。[产品方向](concepts/product-direction.md)记录长期目标。[未来版本提案（0.9.x+）](concepts/future-proposals.md)汇总 `0.8.x LTS` 与后续版本的分流准则及待办提案；[PA Board 后续推进路线图](proposed/board-follow-up-roadmap.md)在现有 PA 架构内整理 Board 的近期方向与按需触发项。
 - [产品讨论](history/product-discussion.md)、[角色草案](history/team-roles.md)、[团队交互探索](history/team-interaction.md)和[架构演进](history/architecture-history.md)记录当时的判断与验证。
 - [0.6.3](releases/v0.6.3.md)、[0.6.2](releases/v0.6.2.md)、[0.6.1](releases/v0.6.1.md)、[0.6.0](releases/v0.6.0.md)和[0.5.0](releases/v0.5.0.md)记录各版的安装、升级与验证范围。[变更日志](../CHANGELOG.md)列出逐版改动。
 
@@ -61,6 +61,7 @@
 | `guides/` | 特定读者完成工作时可直接照做的步骤 |
 | `reference/` | 可按字段或行为查找的配置、工具与运行契约 |
 | `concepts/` | 产品和架构的设计取舍、实现范围及后续方向 |
+| `proposed/` | 尚待评审的独立方案与分阶段路线图 |
 | `validation/` | 可复跑的验证步骤、验收标准和有日期的结果 |
 | `history/` | 已存档的讨论、方案和实现记录 |
 | `releases/` | 对应版本的变化、下载、升级与验证说明 |
