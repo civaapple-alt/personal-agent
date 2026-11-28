@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
+import { fetchMatterEvents } from "../../api/board.ts";
 import type { MatterDetailPayload } from "../../api.ts";
 import { Button, Tabs } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
@@ -30,14 +31,80 @@ export function MatterCollabDrawer({
 }: MatterCollabDrawerProps) {
 	const [eventsKeyOnly, setEventsKeyOnly] = useState(false);
 	const [showAllEvents, setShowAllEvents] = useState(false);
+	const [events, setEvents] = useState<Array<{ id: string; senderId: string; content: string; createdAt: string }>>(
+		[],
+	);
+	const [eventsCursor, setEventsCursor] = useState<string | null>(null);
+	const [eventsHasMore, setEventsHasMore] = useState(false);
+	const [eventsLoading, setEventsLoading] = useState(false);
+	const [eventsError, setEventsError] = useState<string | null>(null);
 	useEffect(() => panelRef.current?.focus({ preventScroll: true }), [panelRef]);
+	useEffect(() => {
+		if (collabTab !== "events") return;
+		let cancelled = false;
+		setEventsLoading(true);
+		setEventsError(null);
+		setEvents([]);
+		setEventsCursor(null);
+		setEventsHasMore(false);
+		void (async () => {
+			try {
+				const page = await fetchMatterEvents(matterDetail.matter.id, { limit: 80, order: "desc" });
+				if (cancelled) return;
+				setEvents(
+					page.events.map((event) => ({
+						id: event.id,
+						senderId: event.agentId ?? "system",
+						content: JSON.stringify(event.payload),
+						createdAt: event.createdAt,
+					})),
+				);
+				setEventsCursor(page.nextCursor);
+				setEventsHasMore(page.hasMore);
+			} catch (error) {
+				if (!cancelled) setEventsError(error instanceof Error ? error.message : String(error));
+			} finally {
+				if (!cancelled) setEventsLoading(false);
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [collabTab, matterDetail.matter.id]);
+	const loadMoreEvents = async () => {
+		if (!eventsCursor || !eventsHasMore || eventsLoading) return;
+		setEventsLoading(true);
+		setEventsError(null);
+		try {
+			const page = await fetchMatterEvents(matterDetail.matter.id, {
+				limit: 80,
+				order: "desc",
+				cursor: eventsCursor,
+			});
+			setEvents((current) => [
+				...current,
+				...page.events.map((event) => ({
+					id: event.id,
+					senderId: event.agentId ?? "system",
+					content: JSON.stringify(event.payload),
+					createdAt: event.createdAt,
+				})),
+			]);
+			setEventsCursor(page.nextCursor);
+			setEventsHasMore(page.hasMore);
+		} catch (error) {
+			setEventsError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setEventsLoading(false);
+		}
+	};
 	const spaceDocuments = matterDetail.spaceDocuments ?? [];
 	const defaultSpace = matterDetail.defaultSpace ?? null;
 
 	const filteredNotices = useMemo(() => {
-		const ordered = [...matterDetail.noticeMessages].reverse();
+		const ordered = events;
 		return eventsKeyOnly ? ordered.filter((entry) => isKeyNoticeEvent(entry.content)) : ordered;
-	}, [matterDetail.noticeMessages, eventsKeyOnly]);
+	}, [events, eventsKeyOnly]);
 
 	const visibleNotices = useMemo(
 		() => (showAllEvents ? filteredNotices : filteredNotices.slice(0, 80)),
@@ -66,7 +133,7 @@ export function MatterCollabDrawer({
 						}}
 						items={[
 							{ id: "delegations", label: "团队委托" },
-							{ id: "events", label: "事项事件", count: matterDetail.noticeMessages.length },
+							{ id: "events", label: "事项事件", count: events.length },
 							{ id: "deliverables", label: "资料空间" },
 						]}
 					/>
@@ -116,7 +183,13 @@ export function MatterCollabDrawer({
 								</Button>
 							</div>
 						</div>
-					) : matterDetail.noticeMessages.length === 0 ? (
+					) : eventsLoading ? (
+						<p className="m-0 text-xs text-ink-muted">正在读取事项事件…</p>
+					) : eventsError ? (
+						<p className="m-0 text-xs text-danger-text" role="alert">
+							读取事项事件失败：{eventsError}
+						</p>
+					) : events.length === 0 ? (
 						<p className="m-0 text-xs text-ink-muted">当前事项暂无底层工具或过程事件。</p>
 					) : (
 						<div className="flex flex-col gap-2">
@@ -132,7 +205,7 @@ export function MatterCollabDrawer({
 										)}
 										onClick={() => setEventsKeyOnly(false)}
 									>
-										全部事件 ({matterDetail.noticeMessages.length})
+										全部事件 ({events.length})
 									</button>
 									<button
 										type="button"
@@ -178,6 +251,18 @@ export function MatterCollabDrawer({
 										<div className="pt-1">
 											<Button variant="secondary" size="xs" onClick={() => setShowAllEvents(true)}>
 												展开更早事件（剩余 {filteredNotices.length - visibleNotices.length} 条）
+											</Button>
+										</div>
+									)}
+									{eventsHasMore && (
+										<div className="pt-1">
+											<Button
+												variant="secondary"
+												size="xs"
+												disabled={eventsLoading}
+												onClick={() => void loadMoreEvents()}
+											>
+												{eventsLoading ? "正在读取…" : "读取更早事件"}
 											</Button>
 										</div>
 									)}

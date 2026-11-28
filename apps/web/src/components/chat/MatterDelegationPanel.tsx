@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { fetchBoardPost } from "../../api/board.ts";
 import type { MatterMessageDto, MatterProgressDto } from "../../api/matters.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, type BadgeTone, Button, Select, Tabs } from "../../primitives/index.ts";
@@ -43,12 +44,14 @@ function resolvePostStatusTone(status: "running" | "completed" | "failed", verdi
 }
 
 function BoardPost({
+	matterId,
 	post,
 	memberName,
 	parentNumber,
 	reviewedNumber,
 	onOpenAssignment,
 }: {
+	matterId: string;
 	post: DelegationPost;
 	memberName: (id: string) => string;
 	parentNumber?: number;
@@ -56,6 +59,9 @@ function BoardPost({
 	onOpenAssignment: (id: string) => void;
 }) {
 	const [expanded, setExpanded] = useState(false);
+	const [body, setBody] = useState<string | null>(null);
+	const [loadingBody, setLoadingBody] = useState(false);
+	const [bodyError, setBodyError] = useState<string | null>(null);
 	const { assignment, kind, message } = post;
 	const isAssignment = kind === "assignment";
 	const sender = memberName(assignment.fromMemberId);
@@ -128,17 +134,40 @@ function BoardPost({
 			<details
 				className="mt-1 break-words [&[open]>.md-body]:mt-2 [&[open]>.md-body]:pt-2 [&[open]>.md-body]:border-t [&[open]>.md-body]:border-line"
 				id={isAssignment ? `delegation-request-${assignment.id}` : undefined}
-				onToggle={(event) => setExpanded(event.currentTarget.open)}
+				onToggle={(event) => {
+					const open = event.currentTarget.open;
+					setExpanded(open);
+					if (
+						!open ||
+						body !== null ||
+						loadingBody ||
+						message.boardPostNo === null ||
+						message.boardPostNo === undefined
+					)
+						return;
+					setLoadingBody(true);
+					setBodyError(null);
+					void fetchBoardPost(matterId, message.boardPostNo)
+						.then(({ post: fullPost }) => setBody(fullPost.body))
+						.catch((error: unknown) => setBodyError(error instanceof Error ? error.message : String(error)))
+						.finally(() => setLoadingBody(false));
+				}}
 			>
 				<summary className="py-0.5 cursor-pointer leading-relaxed text-ink-secondary hover:text-ink">
 					{preview}
 				</summary>
-				{expanded && (
+				{expanded && loadingBody && <p className="m-0 text-xs text-ink-muted">正在读取正文…</p>}
+				{expanded && bodyError && (
+					<p className="m-0 text-xs text-danger-text" role="alert">
+						读取正文失败：{bodyError}
+					</p>
+				)}
+				{expanded && body !== null && (
 					<MarkdownView
 						content={
 							isAssignment && verification?.criteria
-								? `${content}\n\n**验收条件**\n\n${verification.criteria}`
-								: content
+								? `${body}\n\n**验收条件**\n\n${verification.criteria}`
+								: body
 						}
 					/>
 				)}
@@ -148,21 +177,27 @@ function BoardPost({
 }
 
 export function MatterDelegationPanel({
+	matterId,
 	delegations,
 	messages,
 	progress,
 	scope,
 	view,
+	loading = false,
+	error,
 	memberName,
 	onSelectScope,
 	onSelectView,
 	onLocateTurn,
 }: {
+	matterId: string;
 	delegations: MatterDelegations;
 	messages: MatterMessageDto[];
 	progress: MatterProgressDto | null;
 	scope: DelegationScope;
 	view: DelegationView;
+	loading?: boolean;
+	error?: string | null;
 	memberName: (id: string) => string;
 	onSelectScope: (next: DelegationScope) => void;
 	onSelectView: (next: DelegationView) => void;
@@ -229,6 +264,12 @@ export function MatterDelegationPanel({
 
 	return (
 		<section className="grid gap-2.5 min-w-0" aria-label="按轮次查看团队委托">
+			{loading && <p className="m-0 text-xs text-ink-muted">正在按需读取委托记录…</p>}
+			{error && (
+				<p className="m-0 text-xs text-danger-text" role="alert">
+					读取委托记录失败：{error}
+				</p>
+			)}
 			<div className="flex items-end gap-3">
 				<label htmlFor={scopeSelectId} className="grid flex-1 min-w-0 gap-1 font-semibold text-ink">
 					<span>对话轮次</span>
@@ -349,6 +390,7 @@ export function MatterDelegationPanel({
 						.map((post) => (
 							<BoardPost
 								key={post.message.id}
+								matterId={matterId}
 								post={post}
 								memberName={memberName}
 								reviewedNumber={

@@ -208,8 +208,6 @@ export type HumanDecisionAction =
 export interface MatterDetailPayload {
 	matter: MatterDto;
 	userMessages: MatterMessageDto[];
-	internalCollabMessages: MatterMessageDto[];
-	noticeMessages: MatterMessageDto[];
 	defaultSpace?: SpaceDto | null;
 	spaceDocuments?: SpaceDocumentMetaDto[];
 	pendingDialogs: PendingDialogDto[];

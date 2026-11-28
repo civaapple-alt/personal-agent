@@ -78,17 +78,20 @@
   - 窄屏/分屏下的顶栏、侧栏与资料空间双栏自适应优化；
   - 更多工作区级 Pi 原生状态可视化（如已加载的 `.pi/` 扩展、`.agents/skills` 来源标注）。
 
-### P-0906：`matter_messages` 拆表与冷热分离（优先级：P1）
+### P-0906：`matter_messages` 拆表与冷热分离（优先级：P1 · 主要收尾完成）
 
 - **来源**：0.8.x 架构与库表评审
 - **背景**：当前 `matter_messages` 作为单表承担了 `user` 正式对话、`internal_collab` 内部委托与大篇幅回报、高频 `notice` 工具事件摘要，以及 `metadata_json` 内的 `ai_request` / `humanDecision` 等交互状态机，存在冷热数据混放、长事项首屏读放大、委托方向与父子关系依赖前端内存投影、以及 `json_extract` 状态机耦合等问题（当前通过 [SQLite 库表设计参考](../reference/database-schema.md) 与 `idx_matter_messages_matter` 索引做基础隔离，但 `0.8.x` LTS 基线冻结了 `0x50413730` 结构）。
 - **方案要点**：
   - **拆分高频过程日志（`notice`）**：将工具事件与巡检提示独立至 `matter_events` 表（或按事项落盘 JSONL），主事项详情接口默认不返回全量事件，过程面板按需分页拉取；
-  - **结构化拆分内部委托（`internal_collab`）**：独立为 `matter_delegations` 等结构化表，显式建模 `from_member_id`、`to_member_id`、`parent_id`、`delegation_number`、`status` 与独立验收字段，长篇委托/回报正文支持摘要与按需懒加载；
+  - **结构化拆分内部委托（`internal_collab`）**：统一写入现有 `matter_board_posts` 事项时间线，通过帖子语义、引用帖号、定向提及和来源元数据表达委托及验收关系；摘要列表与完整正文分离加载，不再另建平行的 `matter_delegations` 表；
   - **收口状态机与升级兼容**：评估将需要原子流转的 `ai_request` / `human_decisions` 从 `metadata_json` 剥离为显式列或独立表；明确 `0.8.x`（`0x50413730`）向 `0.9.0` 的幂等迁移脚本与回滚校验；
   - **同步更新库表文档**：落地时按 [SQLite 库表设计参考](../reference/database-schema.md#6-维护流程与变更记录) 同步更新 ER 图、字段定义、索引清单与变更记录。
 - **完整设计草案**：见 [0.9.0 存储拆表与事项公告板协作设计草案](v0.9-board-and-storage-design.md)（合入 `matter_events` / `matter_board_posts` / `matter_board_members` 拆表、`Coordinator` + 定向 `@mention` 异步唤醒、`@monitor` 停滞检测及 Human-in-the-Loop 三层可观测设计）。
-- **验收标准**：`matter_messages` 仅保留核心用户对话与必要消息引用；事项详情首屏加载不再携带海量过程事件与全量内部委托正文；存量 `0.8.x` 数据库可无损迁移至 `0.9.0` 并通过全量离线回归及 `demo:team` / `demo:mention-verify`。
+- **已完成范围**：`matter_events`、`matter_board_posts`、`matter_board_members` 与分页/懒加载接口已落地；`0.8.x` 数据库可幂等回填，Board 的 M1–M5 已完成。该进度完成了 Board 协作所需的存储底座，不代表旧 Lead 消息读取路径已退出。
+- **收尾状态（2026-11-29 更新）**：事项详情不再返回全量 `internalCollabMessages` / `noticeMessages`；委托视图使用 Board 摘要并按帖读取正文，独立验收、续跑提示与人类决策交接均读取 Board 帖子；聊天进度和事件抽屉按需分页读取 `matter_events`，运行时工具与团队能力说明也改从事件仓储读取。新的 `notice` / `internal_collab` 写入直接进入 `matter_events` / `matter_board_posts`，不再写入 `matter_messages`；旧行保留供升级后的历史兼容读取。`ai_request` 原子转换改由 `kind` + `decision_status` 判定，`humanDecision` 增加结构化 `decision_revision`，转换以状态和版本列作条件，JSON 仅保留为 UI/历史兼容载荷。
+- **剩余事项**：无阻塞项。demo、生产运行时代码与工作台均直接读取分表；`listMessages` 保留明确标记的弃用投影，只供存量历史兼容与迁移回归测试使用。旧库重复打开、历史 Lead 回填、并发提请与决策状态更新已纳入回归验证。若后续移除此兼容投影，需单独确认外部调用者与旧数据读取需求。
+- **验收标准**：事项详情首屏只返回正式对话和必要锚点，不含全量事件与内部委托正文；运行时与工作台读取方使用分页/懒加载接口；新消息不再写入旧通道（历史兼容只读）；决策状态由结构化字段原子流转；存量 `0.8.x` 数据库可无损升级，迁移幂等且历史记录仍可读，并通过存储、API、工作台和并发状态转换回归。
 
 ### P-0907：便携 Pi 协作扩展家族（`board` + `delegation` + `roles`）（优先级：P1）
 

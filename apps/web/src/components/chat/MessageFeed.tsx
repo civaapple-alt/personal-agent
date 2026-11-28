@@ -1,13 +1,14 @@
 import { isCurrentHumanDecision, listCompletedHumanDecisions, readHumanDecision } from "@pa/contracts/human-decision";
 import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
 import { readSkillProposals } from "@pa/contracts/skill-proposal";
-import { type RefObject, type UIEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, type UIEvent, useEffect, useRef, useState } from "react";
 import { createSpaceDocument, listSpaces, type SpaceDto } from "../../api/space.ts";
 import {
 	type AccountUserDto,
 	type ApplyMatterRoleProposalsPayload,
 	type CollaboratorDto,
 	type MatterDetailPayload,
+	type MatterMessageDto,
 	type MatterProgressDto,
 	type OrganizationDto,
 	type OrganizationMemberDto,
@@ -20,7 +21,7 @@ import {
 import { isArchitectMemberId, parseRoleProposalsFromMetadata, ROLE_ARCHITECT_MEMBER_ID } from "../../architectApi.ts";
 import { writeTextToClipboard } from "../../clipboard.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
-import { Badge, BotFaceIcon, Button, Card, Input, Select } from "../../primitives/index.ts";
+import { Badge, BotFaceIcon, Button, Card, Input } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import type { MatterDelegations } from "../../utils/matterDelegations.ts";
 import { collectTurnToolCalls } from "../../utils/matterStream.ts";
@@ -39,7 +40,9 @@ import { DecisionDemo } from "./DecisionDemo.tsx";
 import { DelegationSummaryCard } from "./DelegationSummaryCard.tsx";
 import { HumanDecisionCard } from "./HumanDecisionCard.tsx";
 import type { DelegationScope, DelegationView } from "./MatterDelegationPanel.tsx";
+import { fetchTurnEventMessages } from "./matterEventMessages.ts";
 import { RoleProposalCard } from "./RoleProposalCard.tsx";
+import { SaveToSpaceForm } from "./SaveToSpaceForm.tsx";
 import { SkillProposalCard } from "./SkillProposalCard.tsx";
 import { type ChatSpaceDocumentItem, SpaceDocumentCard } from "./SpaceDocumentCard.tsx";
 
@@ -53,65 +56,6 @@ const ARCHITECT_SAMPLES = [
 	"我们做新产品验证，想拆 1 个只梳理用户反馈痛点、1 个上线前只读挑漏洞且平时静默的角色",
 	"平时开发经常到验收才发现遗漏，帮我按现有成员配一套前置把关角色和参与边界",
 ];
-
-const SPACE_KIND_LABELS: Record<string, string> = { user: "个人", org: "组织", workspace: "仓库", member: "角色" };
-
-function SaveToSpaceForm(p: {
-	draft: { messageId: string; spaceId: string; title: string };
-	spaces: SpaceDto[];
-	saving: boolean;
-	saveBlocked: boolean;
-	onChange: (next: { spaceId?: string; title?: string }) => void;
-	onSubmit: () => void;
-	onCancel: () => void;
-}) {
-	return (
-		<form
-			className="flex flex-wrap items-center gap-1.5 w-full p-2 border border-line rounded-md bg-surface"
-			onSubmit={(e) => {
-				e.preventDefault();
-				p.onSubmit();
-			}}
-		>
-			<Select
-				size="sm"
-				className="max-w-[210px]"
-				aria-label="选择目标资料空间"
-				value={p.draft.spaceId}
-				disabled={p.saving}
-				onChange={(e) => p.onChange({ spaceId: e.target.value })}
-			>
-				{p.spaces.map((s) => (
-					<option key={s.id} value={s.id}>
-						[{SPACE_KIND_LABELS[s.kind] ?? "自定义"}] {s.name}
-					</option>
-				))}
-			</Select>
-			<Input
-				type="text"
-				size="sm"
-				className="flex-1 min-w-[140px]"
-				aria-label="资料标题"
-				placeholder="资料标题"
-				value={p.draft.title}
-				disabled={p.saving}
-				onChange={(e) => p.onChange({ title: e.target.value })}
-			/>
-			<Button
-				type="submit"
-				variant="primary"
-				size="xs"
-				className="rounded-pill"
-				disabled={p.saveBlocked || !p.draft.spaceId}
-			>
-				{p.saving ? "正在保存…" : "确认保存"}
-			</Button>
-			<Button variant="inline" size="xs" disabled={p.saving} onClick={p.onCancel}>
-				取消
-			</Button>
-		</form>
-	);
-}
 
 function getMessageDocs(
 	msg: NonNullable<MatterDetailPayload["userMessages"]>[number],
@@ -374,6 +318,9 @@ export function MessageFeed(props: MessageFeedProps) {
 	const organizations = props.organizations ?? [];
 	const isSuperAdmin = props.isSuperAdmin ?? false;
 	const [collapsedSnapshots, setCollapsedSnapshots] = useState<Record<string, boolean>>({});
+	const [toolEventsByRunId, setToolEventsByRunId] = useState<Record<string, MatterMessageDto[]>>({});
+	const [loadingToolRunIds, setLoadingToolRunIds] = useState<Record<string, boolean>>({});
+	const [toolEventErrors, setToolEventErrors] = useState<Record<string, string>>({});
 	const [dialogInput, setDialogInput] = useState("");
 	const [spaceSaveError, setSpaceSaveError] = useState<{ id: string; message: string } | null>(null);
 	const [savingSpaceMessage, setSavingSpaceMessage] = useState<string | null>(null);
@@ -495,17 +442,25 @@ export function MessageFeed(props: MessageFeedProps) {
 	const activeSpeakerId =
 		props.activeMatterProgress?.speakerMemberId ?? matterDetail?.matter.leadMemberId ?? props.headerContact?.id;
 	const activeTurnId = props.activeMatterProgress?.sourceUserMessageId;
-	const noticesByTurn = useMemo(() => {
-		const grouped = new Map<string, NonNullable<typeof matterDetail>["noticeMessages"]>();
-		for (const notice of matterDetail?.noticeMessages ?? []) {
-			const id = notice.metadata?.sourceUserMessageId;
-			if (typeof id !== "string") continue;
-			const entries = grouped.get(id) ?? [];
-			entries.push(notice);
-			grouped.set(id, entries);
+	const loadToolEvents = async (runId: string) => {
+		if (toolEventsByRunId[runId] || loadingToolRunIds[runId] || !matterDetail) return;
+		setLoadingToolRunIds((current) => ({ ...current, [runId]: true }));
+		setToolEventErrors((current) => ({ ...current, [runId]: "" }));
+		try {
+			const messages = await fetchTurnEventMessages(matterDetail.matter.id, runId);
+			setToolEventsByRunId((current) => ({
+				...current,
+				[runId]: messages,
+			}));
+		} catch (error) {
+			setToolEventErrors((current) => ({
+				...current,
+				[runId]: error instanceof Error ? error.message : String(error),
+			}));
+		} finally {
+			setLoadingToolRunIds((current) => ({ ...current, [runId]: false }));
 		}
-		return grouped;
-	}, [matterDetail?.noticeMessages]);
+	};
 
 	const welcomeDescription =
 		props.selectedMemberId === "auto"
@@ -833,20 +788,32 @@ export function MessageFeed(props: MessageFeedProps) {
 									{(msg.metadata?.workbenchHelpTopic === "decisions" ||
 										(isWorkbenchHelp && msg.metadata?.humanDecisionHelp === true)) && <DecisionDemo />}
 									{progressSnapshot && (
-										<ProgressSnapshotCard
-											snapshot={progressSnapshot}
-											toolCalls={collectTurnToolCalls(
-												noticesByTurn.get(String(msg.metadata?.sourceUserMessageId ?? "")) ?? [],
-												msg,
-												progressSnapshot,
+										<>
+											<ProgressSnapshotCard
+												snapshot={progressSnapshot}
+												toolCalls={collectTurnToolCalls(
+													toolEventsByRunId[String(msg.metadata?.sourceUserMessageId ?? "")] ?? [],
+													msg,
+													progressSnapshot,
+												)}
+												expanded={snapshotExpanded}
+												members={members}
+												fallbackLeadName={leadFallback}
+												onToggle={() => {
+													setCollapsedSnapshots((prev) => ({ ...prev, [msg.id]: snapshotExpanded }));
+													if (!snapshotExpanded) {
+														const runId = String(msg.metadata?.sourceUserMessageId ?? "");
+														if (runId) void loadToolEvents(runId);
+													}
+												}}
+											/>
+											{toolEventErrors[String(msg.metadata?.sourceUserMessageId ?? "")] && (
+												<p className="m-0 text-xs text-danger-text" role="alert">
+													无法读取工具事件：
+													{toolEventErrors[String(msg.metadata?.sourceUserMessageId ?? "")]}
+												</p>
 											)}
-											expanded={snapshotExpanded}
-											members={members}
-											fallbackLeadName={leadFallback}
-											onToggle={() =>
-												setCollapsedSnapshots((prev) => ({ ...prev, [msg.id]: snapshotExpanded }))
-											}
-										/>
+										</>
 									)}
 									{attachedDelegations && (
 										<DelegationSummaryCard

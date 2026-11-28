@@ -28,8 +28,6 @@ export function registerMatterRoutes(app: Hono<ApiRouterEnv>): void {
 		return c.json({
 			matter,
 			userMessages: store.listMessages(matterId, "user"),
-			internalCollabMessages: store.listMessages(matterId, "internal_collab"),
-			noticeMessages: store.listMessages(matterId, "notice"),
 			defaultSpace,
 			spaceDocuments,
 			pendingDialogs: dialogBroker.listPending(matterId),

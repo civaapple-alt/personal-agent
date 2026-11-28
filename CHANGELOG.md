@@ -4,6 +4,19 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Close the main P-0906 Lead storage paths: new `notice` and `internal_collab` records now write directly to `matter_events` and `matter_board_posts`; runtime capability readers use events, and decision transitions use structured status/revision columns rather than JSON predicates.
+- Preserve Lead delegation identity on mirrored `matter_board_posts` rows with `source_message_id` and lazily returned `source_metadata_json`, adding idempotent columns to existing PA70 databases so delegation readers can migrate without loading message history in the matter-detail response.
+- Move independent verification's completed-assignment lookup from `internal_collab` messages to Board post records, using the preserved source metadata and author identity while keeping reply bodies out of summary reads.
+- Add an ACL-protected Board post lookup by mirrored source message ID so remaining Lead readers can resolve a legacy message reference to its lazily loaded post.
+- Remove full `internal_collab` history from matter-detail responses; the collaboration drawer now resolves mirrored Board summaries and loads their full posts only after the user opens the delegation view.
+- Keep delegation views lightweight by returning only whitelisted source metadata in Board summaries and fetching an individual mirrored post body only when its entry is expanded.
+- Remove the full `notice` event history from matter-detail responses; progress snapshots and the collaboration event drawer now fetch event pages from `matter_events` only when expanded or opened.
+- Add a `runId` filter to the paged matter-events API so expanded progress snapshots load only events for their source turn; the event drawer reads an initial page and fetches older pages on demand.
+- Move interruption briefs and human-decision handoff text to Board post reads, removing two more server consumers of the legacy `internal_collab` message channel.
+- Add `decision_revision` migration/backfill for historical human decisions and use `kind` + `decision_status` + revision as the atomic transition predicate; retain JSON metadata as the compatibility/display payload.
+- Migrate team, observer, verifier, capability, and publication demos to read `matter_events` / `matter_board_posts` directly; mark the legacy `listMessages` non-user channel projection deprecated for historical compatibility tests only.
+- Backfill source scope metadata into previously mirrored notice events so runtime readers retain workspace/turn scoping after upgrading, while the events API strips that internal metadata from responses.
+
 - Migrate the backend HTTP layer onto **Hono** and **Valibot** (`@pa/contracts/schemas`) under **P-0908 Stage B** ([evolution plan](docs/concepts/v0.10-scale-architecture-evolution.md)):
   - Add runtime-neutral Valibot schemas in [@pa/contracts/schemas](packages/contracts/src/schemas/index.ts) (`common`, `board`, `matter`, `space`, `organization`, `admin`, `skill-trust`) while keeping zero host/Node/React dependencies.
   - Introduce [router.ts](packages/server/src/server/router.ts) (`createApiRouter`, `dispatchHonoRequest`, `requireAuthMiddleware`, `requireSuperAdminMiddleware`, `parseJsonBody`) and `HttpRequestError` + `WeakMap`-memoized `readRawBody` in [http.ts](packages/server/src/server/http.ts), mounting all 15 migrated `register*Routes` modules on `publicApiRouter` and `apiRouter` in [app.ts](packages/server/src/server/app.ts) and removing the legacy `handlers` dispatch loop, covered by [server-router-schemas.test.ts](test/server-router-schemas.test.ts).

@@ -61,6 +61,12 @@ export function fetchBoardPost(matterId: string, postNo: number): Promise<{ post
 	);
 }
 
+export function fetchMirroredBoardPost(matterId: string, sourceMessageId: string): Promise<{ post: BoardPostDto }> {
+	return requestJson<{ post: BoardPostDto }>(
+		`/api/matters/${encodeURIComponent(matterId)}/board/posts/by-source/${encodeURIComponent(sourceMessageId)}`,
+	);
+}
+
 export function createBoardPost(
 	matterId: string,
 	input: CreateBoardPostInput & { autoResume?: boolean },
@@ -91,6 +97,7 @@ export function fetchMatterEvents(
 		cursor?: string;
 		limit?: number;
 		agentId?: string;
+		runId?: string;
 		eventType?: MatterEventType;
 		boardPostNo?: number;
 		order?: "asc" | "desc";
@@ -100,6 +107,7 @@ export function fetchMatterEvents(
 	if (options?.cursor) params.set("cursor", options.cursor);
 	if (options?.limit !== undefined) params.set("limit", String(options.limit));
 	if (options?.agentId) params.set("agentId", options.agentId);
+	if (options?.runId) params.set("runId", options.runId);
 	if (options?.eventType) params.set("eventType", options.eventType);
 	if (options?.boardPostNo !== undefined) params.set("boardPostNo", String(options.boardPostNo));
 	if (options?.order) params.set("order", options.order);

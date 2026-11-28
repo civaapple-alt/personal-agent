@@ -1,6 +1,4 @@
-import { isCurrentHumanDecision, readHumanDecision } from "@pa/contracts/human-decision";
 import { readNextStepsFromMetadata } from "@pa/contracts/next-steps";
-import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
 import type { ReactNode } from "react";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -10,6 +8,7 @@ import type {
 	MatterCollaborationMode,
 	MatterDetailPayload,
 	MatterEventType,
+	MatterMessageDto,
 	MatterProgressDto,
 	OrganizationDto,
 	OrganizationMemberDto,
@@ -34,6 +33,7 @@ import { MatterDocSidePane } from "../components/chat/MatterDocSidePane.tsx";
 import { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
 import { MatterRosterPopover } from "../components/chat/MatterRosterPopover.tsx";
 import { MessageFeed } from "../components/chat/MessageFeed.tsx";
+import { fetchMatterDelegationMessages } from "../components/chat/matterDelegationMessages.ts";
 import { useActiveClarification } from "../hooks/useActiveClarification.ts";
 import { useChatScroll } from "../hooks/useChatScroll.ts";
 import { useChatStageParticipants } from "../hooks/useChatStageParticipants.ts";
@@ -43,45 +43,8 @@ import { Badge, Button } from "../primitives/index.ts";
 import { ViewFade } from "../primitives/ViewTransitions.tsx";
 import { cn } from "../utils/cn.ts";
 import { buildMatterDelegations } from "../utils/matterDelegations.ts";
+import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
-
-function collectPendingDecisions(matterDetail: MatterDetailPayload | null): Array<{ id: string; label: string }> {
-	if (!matterDetail || matterDetail.matter.status === "archived") return [];
-	const items: Array<{ id: string; label: string }> = [];
-	const seenRoleProposals = new Set<string>();
-	const messages = matterDetail.userMessages;
-	for (const [index, message] of messages.entries()) {
-		if (message.senderType !== "member") continue;
-		const decision = readHumanDecision(message.metadata);
-		if (
-			decision?.status === "pending" &&
-			isCurrentHumanDecision(message, decision, matterDetail.matter, messages.slice(index + 1))
-		) {
-			items.push({ id: message.id, label: decision.requests[0]?.question ?? "答复澄清" });
-		}
-	}
-	for (const message of messages.toReversed()) {
-		if (message.senderType !== "member" || seenRoleProposals.has(message.senderId)) continue;
-		const roleProposals = message.metadata?.roleProposals;
-		const hasActions = hasRoleProposalActions(roleProposals);
-		const hasClarification = readHumanDecision(message.metadata)?.kind === "role_clarification";
-		if (!hasActions && !hasClarification) continue;
-		seenRoleProposals.add(message.senderId);
-		if (
-			hasActions &&
-			!hasClarification &&
-			roleProposals &&
-			typeof roleProposals === "object" &&
-			"status" in roleProposals &&
-			roleProposals.status === "pending" &&
-			message.metadata?.orgId === (matterDetail.matter.orgId ?? null) &&
-			message.metadata?.workspaceId === matterDetail.matter.workspaceId
-		) {
-			items.push({ id: message.id, label: "确认角色提案" });
-		}
-	}
-	return items;
-}
 
 const BOARD_PILL_BASE_CLASSES =
 	"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill border text-xs font-semibold cursor-pointer shrink-0 transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent";
@@ -239,6 +202,9 @@ export function ChatStage(props: ChatStageProps) {
 	const [collabMatterId, setCollabMatterId] = useState<string | null>(null);
 	const collabOpen = collabMatterId !== null && collabMatterId === selectedMatterId;
 	const [collabTab, setCollabTab] = useState<MatterCollabTab>("delegations");
+	const [delegationMessages, setDelegationMessages] = useState<MatterMessageDto[]>([]);
+	const [delegationMessagesLoading, setDelegationMessagesLoading] = useState(false);
+	const [delegationMessagesError, setDelegationMessagesError] = useState<string | null>(null);
 	const [delegationScope, setDelegationScope] = useState<DelegationScope>("latest");
 	const [delegationView, setDelegationView] = useState<DelegationView>("board");
 	const [rosterOpen, setRosterOpen] = useState(false);
@@ -412,11 +378,31 @@ export function ChatStage(props: ChatStageProps) {
 		streamLen,
 	});
 
-	const delegationMessages = matterDetail?.internalCollabMessages;
+	useEffect(() => {
+		if (!collabOpen || collabTab !== "delegations" || !selectedMatterId) return;
+		let cancelled = false;
+		setDelegationMessages([]);
+		setDelegationMessagesLoading(true);
+		setDelegationMessagesError(null);
+		void (async () => {
+			try {
+				const mirrored = await fetchMatterDelegationMessages(selectedMatterId);
+				if (!cancelled) setDelegationMessages(mirrored);
+			} catch (error) {
+				if (!cancelled) setDelegationMessagesError(error instanceof Error ? error.message : String(error));
+			} finally {
+				if (!cancelled) setDelegationMessagesLoading(false);
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [collabOpen, collabTab, selectedMatterId]);
+
 	const conversationMessages = matterDetail?.userMessages;
 	const activeTurnId = activeMatterProgress?.sourceUserMessageId;
 	const delegations = useMemo(
-		() => buildMatterDelegations(conversationMessages ?? [], delegationMessages ?? [], activeTurnId),
+		() => buildMatterDelegations(conversationMessages ?? [], delegationMessages, activeTurnId),
 		[conversationMessages, delegationMessages, activeTurnId],
 	);
 
@@ -703,8 +689,11 @@ export function ChatStage(props: ChatStageProps) {
 								}}
 								delegationPanel={
 									<MatterDelegationPanel
+										matterId={matterDetail.matter.id}
 										delegations={delegations}
 										messages={matterDetail.userMessages}
+										loading={delegationMessagesLoading}
+										error={delegationMessagesError}
 										progress={activeMatterProgress}
 										scope={delegationScope}
 										view={delegationView}

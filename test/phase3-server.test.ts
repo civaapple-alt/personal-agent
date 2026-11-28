@@ -209,11 +209,17 @@ test("Personal Agent HTTP server handles bootstrap, async dispatch, dialog appro
 				matter: { status: string };
 				spaceDocuments: Array<{ id: string; headCommit: string }>;
 				activeRun?: unknown;
-				noticeMessages: unknown[];
+				noticeMessages?: unknown[];
+				internalCollabMessages?: unknown[];
 			};
 			if (detail.spaceDocuments[0] && !detail.activeRun) {
 				assert.equal("deliverables" in detail, false);
-				assert.equal(detail.noticeMessages.length, 2);
+				assert.equal(
+					"internalCollabMessages" in detail,
+					false,
+					"Matter detail must not load full delegation history",
+				);
+				assert.equal("noticeMessages" in detail, false, "Matter detail must not load the event log");
 				document = detail.spaceDocuments[0];
 				break;
 			}
