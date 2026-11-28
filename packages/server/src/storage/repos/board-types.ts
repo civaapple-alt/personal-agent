@@ -46,6 +46,7 @@ export interface ListMatterEventsOptions {
 	cursor?: string | null;
 	limit?: number;
 	agentId?: string;
+	runId?: string;
 	boardPostNo?: number;
 	eventType?: string;
 	order?: "asc" | "desc";
@@ -71,6 +72,8 @@ export interface BoardPostSummaryRecord {
 	hasBody: boolean;
 	artifacts: BoardPostArtifacts | null;
 	verification: BoardPostVerification | null;
+	sourceMessageId: string | null;
+	sourceMetadata: Record<string, unknown> | null;
 	orgId: string | null;
 	workspaceId: string | null;
 	createdAt: string;
@@ -92,6 +95,8 @@ export interface CreateBoardPostInput {
 	body?: string;
 	artifacts?: BoardPostArtifacts | unknown | null;
 	verification?: BoardPostVerification | Record<string, unknown> | null;
+	sourceMessageId?: string | null;
+	sourceMetadata?: Record<string, unknown> | null;
 	orgId?: string | null;
 	workspaceId?: string | null;
 	createdAt?: string;
@@ -297,6 +302,45 @@ export function mapEventRow(row: Record<string, unknown>): MatterEventRecord {
 }
 
 export function mapBoardPostSummaryRow(row: Record<string, unknown>): BoardPostSummaryRecord {
+	const rawSourceMetadata = parseJsonObject(row.source_metadata_json);
+	const verificationMetadata = isRecord(rawSourceMetadata?.verification) ? rawSourceMetadata.verification : null;
+	const sourceMetadata: Record<string, unknown> | null = rawSourceMetadata
+		? {
+				...Object.fromEntries(
+					[
+						"sourceUserMessageId",
+						"delegationNumber",
+						"toMemberId",
+						"requestMessageId",
+						"parentRequestMessageId",
+						"replyToMemberId",
+						"failed",
+					].flatMap((key) => (rawSourceMetadata[key] === undefined ? [] : [[key, rawSourceMetadata[key]]])),
+				),
+				...(verificationMetadata
+					? {
+							verification: {
+								...(isRecord(verificationMetadata.target)
+									? {
+											target: Object.fromEntries(
+												["kind", "reference", "digest"].flatMap((key) => {
+													const value = verificationMetadata.target;
+													return isRecord(value) && value[key] !== undefined ? [[key, value[key]]] : [];
+												}),
+											),
+										}
+									: {}),
+								...(typeof verificationMetadata.sourceAssignmentId === "string"
+									? { sourceAssignmentId: verificationMetadata.sourceAssignmentId }
+									: {}),
+								...(typeof verificationMetadata.criteria === "string"
+									? { criteria: verificationMetadata.criteria.slice(0, 2000) }
+									: {}),
+							},
+						}
+					: {}),
+			}
+		: null;
 	return {
 		id: String(row.id),
 		matterId: String(row.matter_id),
@@ -310,16 +354,24 @@ export function mapBoardPostSummaryRow(row: Record<string, unknown>): BoardPostS
 		hasBody: Boolean(row.has_body ?? (typeof row.body === "string" && row.body.length > 0)),
 		artifacts: parseJsonObject(row.artifacts_json) as BoardPostArtifacts | null,
 		verification: parseJsonObject(row.verification_json) as BoardPostVerification | null,
+		sourceMessageId: row.source_message_id ? String(row.source_message_id) : null,
+		sourceMetadata,
+
 		orgId: row.org_id ? String(row.org_id) : null,
 		workspaceId: row.workspace_id ? String(row.workspace_id) : null,
 		createdAt: String(row.created_at),
 	};
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 export function mapBoardPostRow(row: Record<string, unknown>): BoardPostRecord {
 	return {
 		...mapBoardPostSummaryRow(row),
 		body: typeof row.body === "string" ? row.body : "",
+		sourceMetadata: parseJsonObject(row.source_metadata_json),
 	};
 }
 

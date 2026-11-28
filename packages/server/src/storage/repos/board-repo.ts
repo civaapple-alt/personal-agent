@@ -43,6 +43,7 @@ export function deriveMessageLifecycleFields(
 ): {
 	kind: MatterMessageKind;
 	decisionStatus: MatterDecisionStatus | null;
+	decisionRevision: number | null;
 	boardPostNo: number | null;
 } {
 	const boardPostNo =
@@ -50,13 +51,13 @@ export function deriveMessageLifecycleFields(
 			? metadata.boardPostNo
 			: null;
 	if (channel !== "user") {
-		return { kind: "chat", decisionStatus: null, boardPostNo };
+		return { kind: "chat", decisionStatus: null, decisionRevision: null, boardPostNo };
 	}
 	if (metadata?.mode === "ai_request") {
 		const rawStatus = metadata.aiRequestStatus;
 		const decisionStatus =
 			rawStatus === "pending" || rawStatus === "approved" || rawStatus === "dismissed" ? rawStatus : null;
-		return { kind: "ai_request", decisionStatus, boardPostNo };
+		return { kind: "ai_request", decisionStatus, decisionRevision: null, boardPostNo };
 	}
 	const humanDecision =
 		metadata?.humanDecision && typeof metadata.humanDecision === "object" && !Array.isArray(metadata.humanDecision)
@@ -65,15 +66,19 @@ export function deriveMessageLifecycleFields(
 	if (humanDecision) {
 		const rawStatus = humanDecision.status;
 		const decisionStatus = rawStatus === "pending" || rawStatus === "answered" ? rawStatus : null;
-		return { kind: "human_decision", decisionStatus, boardPostNo };
+		const decisionRevision =
+			typeof humanDecision.revision === "number" && Number.isInteger(humanDecision.revision)
+				? humanDecision.revision
+				: null;
+		return { kind: "human_decision", decisionStatus, decisionRevision, boardPostNo };
 	}
 	if (metadata?.observerIntervention === true) {
-		return { kind: "observer", decisionStatus: null, boardPostNo };
+		return { kind: "observer", decisionStatus: null, decisionRevision: null, boardPostNo };
 	}
 	if (metadata?.systemSummary === true) {
-		return { kind: "system_summary", decisionStatus: null, boardPostNo };
+		return { kind: "system_summary", decisionStatus: null, decisionRevision: null, boardPostNo };
 	}
-	return { kind: "chat", decisionStatus: null, boardPostNo };
+	return { kind: "chat", decisionStatus: null, decisionRevision: null, boardPostNo };
 }
 
 function deriveNoticeEventFields(message: Pick<MatterMessage, "id" | "senderId" | "content" | "metadata">): {
@@ -113,6 +118,7 @@ function deriveNoticeEventFields(message: Pick<MatterMessage, "id" | "senderId" 
 				message: message.content.slice(0, 4000),
 				...(metadata ? { metadata } : {}),
 			};
+	if (metadata) payload.metadata = metadata;
 	return {
 		runId,
 		agentId: message.senderId || null,
@@ -158,6 +164,8 @@ function deriveInternalCollabPostFields(
 	summary: string;
 	body: string;
 	verification: Record<string, unknown> | null;
+	sourceMessageId: string;
+	sourceMetadata: Record<string, unknown>;
 	orgId: string | null;
 	workspaceId: string | null;
 } {
@@ -206,6 +214,8 @@ function deriveInternalCollabPostFields(
 		summary: normalizeSummary(message.content, message.content, kind),
 		body: message.content,
 		verification,
+		sourceMessageId: message.id,
+		sourceMetadata: metadata ?? {},
 		orgId: typeof metadata?.orgId === "string" ? metadata.orgId : null,
 		workspaceId: typeof metadata?.workspaceId === "string" ? metadata.workspaceId : null,
 	};
@@ -266,6 +276,8 @@ export function mirrorInternalCollabMessageToBoardPost(
 		summary: derived.summary,
 		body: derived.body,
 		verification: derived.verification,
+		sourceMessageId: derived.sourceMessageId,
+		sourceMetadata: derived.sourceMetadata,
 		orgId: derived.orgId,
 		workspaceId: derived.workspaceId,
 		createdAt: message.createdAt,
@@ -287,14 +299,25 @@ export function backfillLegacyMessagesToBoardAndEvents(db: DatabaseSync): void {
 		)
 		.all() as Array<{ id: string; channel: string; metadata_json: string }>;
 	const updateUserLifecycle = db.prepare(
-		"UPDATE matter_messages SET kind = ?, decision_status = ?, board_post_no = COALESCE(board_post_no, ?) WHERE id = ?",
+		"UPDATE matter_messages SET kind = ?, decision_status = ?, decision_revision = COALESCE(decision_revision, ?), board_post_no = COALESCE(board_post_no, ?) WHERE id = ?",
 	);
 	for (const row of userLifecycleRows) {
 		const metadata = parseJsonObject(row.metadata_json);
 		if (!metadata) continue;
 		const lifecycle = deriveMessageLifecycleFields(row.channel, metadata);
-		if (lifecycle.kind !== "chat" || lifecycle.decisionStatus !== null || lifecycle.boardPostNo !== null) {
-			updateUserLifecycle.run(lifecycle.kind, lifecycle.decisionStatus, lifecycle.boardPostNo, row.id);
+		if (
+			lifecycle.kind !== "chat" ||
+			lifecycle.decisionStatus !== null ||
+			lifecycle.decisionRevision !== null ||
+			lifecycle.boardPostNo !== null
+		) {
+			updateUserLifecycle.run(
+				lifecycle.kind,
+				lifecycle.decisionStatus,
+				lifecycle.decisionRevision,
+				lifecycle.boardPostNo,
+				row.id,
+			);
 		}
 	}
 
@@ -319,6 +342,22 @@ export function backfillLegacyMessagesToBoardAndEvents(db: DatabaseSync): void {
 			createdAt: String(row.created_at),
 		};
 		mirrorNoticeMessageToEvent(db, boardRepo, message);
+	}
+	const unscopedEvents = db
+		.prepare(
+			`SELECT e.id, e.payload_json, m.metadata_json
+			 FROM matter_events e
+			 JOIN matter_messages m ON e.id = 'mevt_' || m.id
+			 WHERE m.channel = 'notice' AND m.metadata_json IS NOT NULL
+			   AND json_type(e.payload_json, '$.metadata') IS NULL`,
+		)
+		.all() as Array<{ id: string; payload_json: string; metadata_json: string }>;
+	const updateEventScope = db.prepare("UPDATE matter_events SET payload_json = ? WHERE id = ?");
+	for (const row of unscopedEvents) {
+		const payload = parseJsonObject(row.payload_json);
+		const metadata = parseJsonObject(row.metadata_json);
+		if (!payload || !metadata) continue;
+		updateEventScope.run(serializeCompactPayload({ ...payload, metadata }), row.id);
 	}
 
 	const collabRows = db
@@ -414,6 +453,10 @@ export class BoardRepo {
 			conditions.push("agent_id = ?");
 			filterParams.push(options.agentId);
 		}
+		if (options?.runId) {
+			conditions.push("run_id = ?");
+			filterParams.push(options.runId);
+		}
 		if (typeof options?.boardPostNo === "number") {
 			conditions.push("board_post_no = ?");
 			filterParams.push(options.boardPostNo);
@@ -485,8 +528,9 @@ export class BoardRepo {
 					`INSERT INTO matter_board_posts (
 						id, matter_id, post_no, author_type, author_id, kind,
 						mentions_json, ref_post_nos_json, summary, body,
-						artifacts_json, verification_json, org_id, workspace_id, created_at
-					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						artifacts_json, verification_json, source_message_id, source_metadata_json,
+						org_id, workspace_id, created_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
 				.run(
 					id,
@@ -501,6 +545,8 @@ export class BoardRepo {
 					body,
 					artifactsJson,
 					verificationJson,
+					input.sourceMessageId ?? null,
+					input.sourceMetadata ? JSON.stringify(input.sourceMetadata) : null,
 					input.orgId ?? null,
 					input.workspaceId ?? null,
 					createdAt,
@@ -539,7 +585,7 @@ export class BoardRepo {
 					id, matter_id, post_no, author_type, author_id, kind,
 					mentions_json, ref_post_nos_json, summary,
 					(length(body) > 0) AS has_body,
-					artifacts_json, verification_json, org_id, workspace_id, created_at
+					artifacts_json, verification_json, source_message_id, source_metadata_json, org_id, workspace_id, created_at
 				 FROM matter_board_posts
 				 WHERE ${conditions.join(" AND ")}
 				 ORDER BY post_no ${order}
@@ -549,11 +595,25 @@ export class BoardRepo {
 		return rows.map((row) => mapBoardPostSummaryRow(row));
 	}
 
+	listBoardPosts(matterId: string): BoardPostRecord[] {
+		const rows = this.db
+			.prepare("SELECT * FROM matter_board_posts WHERE matter_id = ? ORDER BY post_no ASC")
+			.all(matterId) as Record<string, unknown>[];
+		return rows.map((row) => mapBoardPostRow(row));
+	}
+
 	getBoardPost(matterId: string, postNo: number): BoardPostRecord | null {
 		if (!Number.isInteger(postNo) || postNo < 1) return null;
 		const row = this.db
 			.prepare("SELECT * FROM matter_board_posts WHERE matter_id = ? AND post_no = ?")
 			.get(matterId, postNo) as Record<string, unknown> | undefined;
+		return row ? mapBoardPostRow(row) : null;
+	}
+
+	getBoardPostBySourceMessageId(matterId: string, sourceMessageId: string): BoardPostRecord | null {
+		const row = this.db
+			.prepare("SELECT * FROM matter_board_posts WHERE matter_id = ? AND source_message_id = ?")
+			.get(matterId, sourceMessageId) as Record<string, unknown> | undefined;
 		return row ? mapBoardPostRow(row) : null;
 	}
 

@@ -74,6 +74,8 @@ export interface BoardPostSummaryDto {
 	hasBody?: boolean;
 	artifacts: BoardPostArtifacts | null;
 	verification: BoardPostVerification | null;
+	sourceMessageId?: string | null;
+	sourceMetadata?: Record<string, unknown> | null;
 	orgId: string | null;
 	workspaceId: string | null;
 	createdAt: string;
@@ -82,6 +84,7 @@ export interface BoardPostSummaryDto {
 /** Full board post record from `matter_board_posts` including complete body. */
 export interface BoardPostDto extends BoardPostSummaryDto {
 	body: string;
+	sourceMetadata?: Record<string, unknown> | null;
 }
 
 export interface BoardMemberMetrics {

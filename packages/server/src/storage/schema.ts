@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS matter_board_posts (
 	body TEXT NOT NULL DEFAULT '',
 	artifacts_json TEXT,
 	verification_json TEXT,
+	source_message_id TEXT,
+	source_metadata_json TEXT,
 	org_id TEXT,
 	workspace_id TEXT,
 	created_at TEXT NOT NULL,
@@ -91,6 +93,7 @@ CREATE TABLE matter_messages (
 	metadata_json TEXT,
 	kind TEXT NOT NULL DEFAULT 'chat' CHECK (kind IN ('chat', 'ai_request', 'human_decision', 'observer', 'system_summary')),
 	decision_status TEXT CHECK (decision_status IS NULL OR decision_status IN ('pending', 'approved', 'dismissed', 'answered')),
+	decision_revision INTEGER,
 	board_post_no INTEGER,
 	created_at TEXT NOT NULL
 );

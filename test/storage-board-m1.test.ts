@@ -73,6 +73,7 @@ test("fresh 0.9.0 database creates split tables, columns, and indexes cleanly", 
 		);
 		assert.ok(msgCols.has("kind"));
 		assert.ok(msgCols.has("decision_status"));
+		assert.ok(msgCols.has("decision_revision"));
 		assert.ok(msgCols.has("board_post_no"));
 
 		const indexes = new Set(
@@ -224,12 +225,16 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 		};
 		assert.equal(u1Row.kind, "ai_request");
 		assert.equal(u1Row.decision_status, "pending");
-		const u2Row = migrated.prepare("SELECT kind, decision_status FROM matter_messages WHERE id = 'msg_u2'").get() as {
+		const u2Row = migrated
+			.prepare("SELECT kind, decision_status, decision_revision FROM matter_messages WHERE id = 'msg_u2'")
+			.get() as {
 			kind: string;
 			decision_status: string | null;
+			decision_revision: number | null;
 		};
 		assert.equal(u2Row.kind, "human_decision");
 		assert.equal(u2Row.decision_status, "pending");
+		assert.equal(u2Row.decision_revision, 1);
 		const u3Row = migrated.prepare("SELECT kind FROM matter_messages WHERE id = 'msg_u3'").get() as { kind: string };
 		assert.equal(u3Row.kind, "observer");
 
@@ -272,14 +277,21 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 		assert.equal(store.getMatter("mat_1")?.updatedAt, "2026-01-01T00:00:00Z");
 		migrated.close();
 
-		// Second open (and even with user_version reset to 0): backfill remains strictly idempotent
+		// Simulate a prior 0.9 database that already backfilled events without preserving source scope metadata.
 		const resetDb = new DatabaseSync(dbPath);
-		resetDb.exec("PRAGMA user_version = 0");
+		resetDb.exec(
+			"UPDATE matter_events SET payload_json = json_remove(payload_json, '$.metadata'); PRAGMA user_version = 0",
+		);
 		resetDb.close();
 
 		const reopened = openPersonalAgentDatabase(dbPath);
 		const reopenedStore = new PersonalAgentStore(reopened);
 		assert.equal(reopenedStore.listEvents("mat_1").total, 3);
+		const migratedCapabilityEvent = reopenedStore.listEvents("mat_1", { eventType: "capability_ready" }).events[0];
+		assert.equal(
+			(migratedCapabilityEvent?.payload.metadata as Record<string, unknown>)?.sourceUserMessageId,
+			"msg_u1",
+		);
 		assert.equal(reopenedStore.listBoardPostSummaries("mat_1").length, 2);
 		assert.equal(reopenedStore.listBoardPostSummaries("mat_2").length, 1);
 		assert.deepEqual(
@@ -292,7 +304,7 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 	}
 });
 
-test("BoardRepo monotonic post_no, lazy body loading, member state, event pagination, and appendMessage mirroring", () => {
+test("BoardRepo monotonic post_no, lazy body loading, member state, event pagination, and split-channel persistence", () => {
 	const db = openPersonalAgentDatabase(":memory:");
 	try {
 		const store = new PersonalAgentStore(db);
@@ -380,10 +392,17 @@ test("BoardRepo monotonic post_no, lazy body loading, member state, event pagina
 				verification: { verdict: "changes_requested", summary: "Rework needed", evidence: ["cursor test"] },
 			},
 		});
-		const msgRow = db.prepare("SELECT board_post_no FROM matter_messages WHERE id = ?").get(collabMsg.id) as {
-			board_post_no: number | null;
-		};
-		assert.equal(msgRow.board_post_no, 2);
+		const msgRow = db.prepare("SELECT board_post_no FROM matter_messages WHERE id = ?").get(collabMsg.id) as
+			| {
+					board_post_no: number | null;
+			  }
+			| undefined;
+		assert.equal(msgRow, undefined, "new collaboration posts must not be written to matter_messages");
+		assert.equal(store.getBoardPostBySourceMessageId(matter.id, collabMsg.id)?.postNo, 2);
+		assert.equal(
+			store.listMessages(matter.id, "internal_collab").find((message) => message.id === collabMsg.id)?.content,
+			collabMsg.content,
+		);
 
 		const post3 = store.createBoardPost({
 			matterId: matter.id,
@@ -408,10 +427,18 @@ test("BoardRepo monotonic post_no, lazy body loading, member state, event pagina
 		assert.equal(store.listBoardPostSummaries(matter.id, { afterPostNo: 1 }).length, 2);
 		assert.equal(store.getBoardPost(matter.id, 1)?.body, heavyBody);
 		assert.equal(store.getBoardPost(matter.id, 2)?.kind, "verify_rework");
+		assert.equal(store.getBoardPost(matter.id, 2)?.sourceMessageId, collabMsg.id);
+		assert.deepEqual(store.getBoardPost(matter.id, 2)?.sourceMetadata, collabMsg.metadata);
+		assert.equal(summaries[1]?.sourceMessageId, collabMsg.id);
+		assert.ok(
+			Object.keys(summaries[1]?.sourceMetadata ?? {}).length < Object.keys(collabMsg.metadata ?? {}).length,
+			"Summary listing must include only projected source metadata",
+		);
+		assert.equal(store.getBoardPostBySourceMessageId(matter.id, collabMsg.id)?.body, collabMsg.content);
 		assert.equal(store.getBoardPost(matter.id, 99), null);
 
-		// Mirror notice via appendMessage + direct appendEvent + keyset pagination with equal timestamps
-		store.appendMessage({
+		// New notice writes go straight to events; direct appendEvent pagination remains keyset-safe.
+		const noticeMessage = store.appendMessage({
 			matterId: matter.id,
 			channel: "notice",
 			senderType: "system",
@@ -419,6 +446,12 @@ test("BoardRepo monotonic post_no, lazy body loading, member state, event pagina
 			content: JSON.stringify({ type: "tool_execution_start", toolCallId: "tc1", toolName: "read" }),
 			metadata: { sourceUserMessageId: "run_1" },
 		});
+		assert.equal(db.prepare("SELECT id FROM matter_messages WHERE id = ?").get(noticeMessage.id), undefined);
+		assert.equal(
+			store.listMessages(matter.id, "notice").find((message) => message.id === noticeMessage.id)?.metadata
+				?.sourceUserMessageId,
+			"run_1",
+		);
 		for (let i = 1; i <= 5; i++) {
 			store.appendEvent({
 				matterId: matter.id,
@@ -451,6 +484,7 @@ test("BoardRepo monotonic post_no, lazy body loading, member state, event pagina
 			page2.events.map((e) => e.payload.seq),
 			[3, 4],
 		);
+		assert.equal(store.listEvents(matter.id, { runId: "run_1" }).total, 1);
 
 		const page3 = store.listEvents(matter.id, {
 			agentId: "storage-slice",
@@ -566,7 +600,7 @@ test("HTTP board & event endpoints enforce matter visibility, org ACL, lazy body
 			agentId: "builder-1",
 			boardPostNo: 1,
 			eventType: "tool_start",
-			payload: { toolName: "read" },
+			payload: { toolName: "read", metadata: { repoPath: "/private/host/path" } },
 		});
 		store.appendEvent({
 			matterId: orgMatter.id,
@@ -651,6 +685,14 @@ test("HTTP board & event endpoints enforce matter visibility, org ACL, lazy body
 		assert.equal(postJson.post.postNo, 1);
 		assert.equal(postJson.post.body, "VERY_LONG_BODY_CONTENT_ONLY_LAZY_LOADED");
 		assert.equal(
+			(
+				await fetch(`${baseUrl}/api/matters/${orgMatter.id}/board/posts/by-source/msg_missing`, {
+					headers: { Cookie: bobCookie },
+				})
+			).status,
+			404,
+		);
+		assert.equal(
 			(await fetch(`${baseUrl}/api/matters/${orgMatter.id}/board/posts/99`, { headers: { Cookie: bobCookie } }))
 				.status,
 			404,
@@ -670,7 +712,7 @@ test("HTTP board & event endpoints enforce matter visibility, org ACL, lazy body
 		});
 		assert.equal(eventsPage1Res.status, 200);
 		const eventsPage1 = (await eventsPage1Res.json()) as {
-			events: Array<{ eventType: string }>;
+			events: Array<{ eventType: string; payload: Record<string, unknown> }>;
 			nextCursor: string | null;
 			hasMore: boolean;
 			total: number;
@@ -678,6 +720,16 @@ test("HTTP board & event endpoints enforce matter visibility, org ACL, lazy body
 		assert.equal(eventsPage1.total, 2);
 		assert.equal(eventsPage1.hasMore, true);
 		assert.equal(eventsPage1.events[0]?.eventType, "tool_start");
+		assert.equal(
+			"metadata" in (eventsPage1.events[0]?.payload ?? {}),
+			false,
+			"private scope metadata must not be returned by the event API",
+		);
+		const runEventsRes = await fetch(`${baseUrl}/api/matters/${orgMatter.id}/events?runId=run_1`, {
+			headers: { Cookie: bobCookie },
+		});
+		assert.equal(runEventsRes.status, 200);
+		assert.equal(((await runEventsRes.json()) as { total: number }).total, 2);
 		assert.ok(eventsPage1.nextCursor);
 
 		const eventsPage2Res = await fetch(

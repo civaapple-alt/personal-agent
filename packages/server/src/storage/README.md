@@ -27,7 +27,9 @@
   （事项全局 AI 旁听开关）与 `matters.observer_ids_json` 协同维护事项内 AI 参与范围、负责人切换及旁听名单。关闭开关时保留旁听名单，主责的委托名单单独保存。
   由事项仓储维护。删除角色时同步从参与、请教与旁听名单移除它，删掉最后一个已配置旁听者时关闭该事项的旁听。
 - 人类成员由 `users` 和 `organization_members` 维护；`matters.collaborator_ids_json` 保存事项指定参与人的用户 ID。
-- `appendMessage` 写入当时有效组织的 `metadata.orgId` 快照；读取历史不能使用事项今天的绑定替代来源。`transitionAiRequest` 用条件 UPDATE 认领待处理的人类提请，避免重复批准或忽略。待决定问题与答案随来源消息保存，`transitionHumanDecision` 按待答状态与版本原子提交。续跑用户消息引用这条来源消息，已有成功回复时不再派发；角色确认结果与确认人随提案保存。
+- `appendMessage` 写入用户消息时固化当时有效组织的 `metadata.orgId`；`notice` 和 `internal_collab` 兼容调用直接写入事件表与 Board 帖子，不再新增 `matter_messages` 行。`transitionAiRequest` 以结构化 `kind` / `decision_status` 作条件更新；`transitionHumanDecision` 还校验 `decision_revision`。JSON 元数据保留给历史读取和 UI 展示。
+- `matter_board_posts` 保存 Lead 委托来源消息 ID 与完整元数据；独立验收、续跑摘要和人类决策交接通过 Board 帖子仓储定位任务及回报。摘要查询不返回正文或完整来源元数据，二者仅在按需读取的完整帖子中返回。
+- 中断续跑摘要与人类决策续跑的委托补充正文通过来源消息 ID 从 Board 帖子读取，继续迁移旧 Lead 读路径时应以 `source_message_id` 作为历史兼容锚点。
 - 角色 Markdown 与私有运行数据分离；不要把数据库内容导进 [可分享角色](../../../../roles/README.md)。预览索引和待答对话属于服务内存，未在此持久化。
 
 验证数据库初始化和重新打开时使用内存库或临时库，不读取或改写本地用户数据库。

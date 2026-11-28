@@ -46,6 +46,13 @@ function migrateExistingDatabase(db: DatabaseSync): void {
 		CREATE INDEX IF NOT EXISTS idx_skill_trust_policies_scope ON skill_trust_policies(storage_scope, scope_id);
 	`);
 	db.exec(MATTER_BOARD_SCHEMA_SQL);
+	const boardPostCols = listTableColumns(db, "matter_board_posts");
+	if (!boardPostCols.has("source_message_id")) {
+		db.exec("ALTER TABLE matter_board_posts ADD COLUMN source_message_id TEXT");
+	}
+	if (!boardPostCols.has("source_metadata_json")) {
+		db.exec("ALTER TABLE matter_board_posts ADD COLUMN source_metadata_json TEXT");
+	}
 
 	const matterCols = listTableColumns(db, "matters");
 	if (!matterCols.has("collaboration_mode")) {
@@ -68,6 +75,13 @@ function migrateExistingDatabase(db: DatabaseSync): void {
 			"ALTER TABLE matter_messages ADD COLUMN decision_status TEXT CHECK (decision_status IS NULL OR decision_status IN ('pending', 'approved', 'dismissed', 'answered'))",
 		);
 	}
+	if (!messageCols.has("decision_revision")) {
+		db.exec("ALTER TABLE matter_messages ADD COLUMN decision_revision INTEGER");
+	}
+	db.exec(`UPDATE matter_messages
+		SET decision_revision = CAST(json_extract(metadata_json, '$.humanDecision.revision') AS INTEGER)
+		WHERE channel = 'user' AND decision_revision IS NULL
+		AND json_type(metadata_json, '$.humanDecision.revision') = 'integer'`);
 	if (!messageCols.has("board_post_no")) {
 		db.exec("ALTER TABLE matter_messages ADD COLUMN board_post_no INTEGER");
 	}

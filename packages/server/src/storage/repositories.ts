@@ -204,8 +204,14 @@ export class PersonalAgentStore {
 	listBoardPostSummaries(matterId: string, options?: Parameters<BoardRepo["listBoardPostSummaries"]>[1]) {
 		return this.board.listBoardPostSummaries(matterId, options);
 	}
+	listBoardPosts(matterId: string) {
+		return this.board.listBoardPosts(matterId);
+	}
 	getBoardPost(matterId: string, postNo: number) {
 		return this.board.getBoardPost(matterId, postNo);
+	}
+	getBoardPostBySourceMessageId(matterId: string, sourceMessageId: string) {
+		return this.board.getBoardPostBySourceMessageId(matterId, sourceMessageId);
 	}
 	getLatestBoardPostNo(matterId: string) {
 		return this.board.getLatestBoardPostNo(matterId);

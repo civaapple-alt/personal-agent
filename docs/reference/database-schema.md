@@ -13,7 +13,7 @@
   - 打开**空库**（`application_id = 0`、`user_version = 0` 且无用户表）时，在 `BEGIN IMMEDIATE` 事务内一次性执行 `SCHEMA_SQL` 建全表并写入 `application_id` 与 `user_version = 900`。
   - 打开**已有库**且 `application_id === 0x50413730` 时，在 `BEGIN IMMEDIATE` 事务内幂等执行升级：
     - 通过 `CREATE TABLE IF NOT EXISTS` 补建 `user_access_tokens`、`skill_trust_policies`、`matter_events`、`matter_board_posts`、`matter_board_members`（含索引）；
-    - 检查 `PRAGMA table_info(...)` 为 `matters` 补建 `collaboration_mode`、`coordinator_member_id`，为 `matter_messages` 补建 `kind`、`decision_status`、`board_post_no` 与部分索引 `idx_matter_messages_decision_status`；
+    - 检查 `PRAGMA table_info(...)` 为 `matters` 补建 `collaboration_mode`、`coordinator_member_id`，为 `matter_messages` 补建 `kind`、`decision_status`、`decision_revision`、`board_post_no` 与部分索引 `idx_matter_messages_decision_status`；
     - 幂等无损回填历史 `matter_messages`：将 `channel = 'notice'` 映射回填至 `matter_events`（主键 `mevt_<msgId>`），将 `channel = 'internal_collab'` 按事项创建时间顺序生成连续 `post_no` 回填至 `matter_board_posts`（主键 `bpost_<msgId>`）并同步写入 `matter_messages.board_post_no`，同时保留原 `matter_messages` 行以保证 `lead` 模式向后兼容。
   - 打开其他非 `0x50413730` 非空数据库时直接抛错拒绝，不迁移也不覆盖旧数据。
 
@@ -379,26 +379,27 @@ erDiagram
 #### `matter_messages`
 - **仓储**：[matter-repo.ts](../../packages/server/src/storage/repos/matter-repo.ts)
 - **主键 / 外键**：`PRIMARY KEY (id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
-- **说明**：事项主对话与决策流；在 `0.9.0` M1 阶段保留 `notice`/`internal_collab` 双写镜像以兼容现有 `lead` 模式调用方，同时新增显式生命周期列与锚点列。
+- **说明**：正式事项对话与决策流。新 `notice` / `internal_collab` 写入分别直接进入 `matter_events` / `matter_board_posts`；旧通道行只作为升级后的历史记录保留。
 
 | 字段名 | 类型与约束 | 说明 |
 | --- | --- | --- |
 | `id` | `TEXT PRIMARY KEY` | 消息 ID（`msg_<uuid>`） |
 | `matter_id` | `TEXT NOT NULL` | 所属事项 ID |
-| `channel` | `TEXT NOT NULL` | 消息通道：`user`（主对话）\| `internal_collab`（内部委托）\| `notice`（工具摘要/能力清单/运行提示） |
+| `channel` | `TEXT NOT NULL` | 历史消息通道：新正式对话使用 `user`；升级前保留的旧行可能为 `internal_collab` 或 `notice` |
 | `sender_type` | `TEXT NOT NULL` | 发送者类型：`user` \| `member` \| `system` |
 | `sender_id` | `TEXT NOT NULL` | 发送者 ID（用户 ID、AI 成员 ID 或 `system`） |
 | `content` | `TEXT NOT NULL` | 消息正文或紧凑 JSON 摘要 |
 | `metadata_json` | `TEXT` | 结构化元数据 JSON，常见键包括：`orgId`、`workspaceId`、`mode`（`conversation`/`discussion`/`dispatch`/`ai_request`）、`aiRequestStatus`（`pending`/`approved`/`dismissed`）、`humanDecision`、`progressSnapshot`、`spaceDocuments`、`roleProposals`、`observerIntervention`、`images`、`files`、`sourceUserMessageId` |
 | `kind` | `TEXT NOT NULL DEFAULT 'chat' CHECK (kind IN ('chat', 'ai_request', 'human_decision', 'observer', 'system_summary'))` | 消息结构化语义类型 |
 | `decision_status` | `TEXT CHECK (decision_status IS NULL OR decision_status IN ('pending', 'approved', 'dismissed', 'answered'))` | 提请/人机决策待决状态快照 |
-| `board_post_no` | `INTEGER` | 关联公告板帖号（`internal_collab` 镜像写入或升级拍板锚点） |
+| `decision_revision` | `INTEGER` | 人类决策版本；状态转换使用 `kind`、`decision_status`、`decision_revision` 做原子条件，JSON 版本只作历史兼容载荷 |
+| `board_post_no` | `INTEGER` | 升级前历史镜像关联的公告板帖号，或正式对话引用的拍板锚点 |
 | `created_at` | `TEXT NOT NULL` | ISO-8601 创建时间 |
 
 #### `matter_events`
 - **仓储**：[board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)
 - **主键 / 外键**：`PRIMARY KEY (id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
-- **说明**：拆分承接高频工具执行日志、能力就绪事件与巡检告警，支持按 `(matter_id, cursor, limit)` 分页懒加载。
+- **说明**：拆分承接高频工具执行日志、能力就绪事件与巡检告警，支持按 `(matter_id, cursor, limit)` 分页懒加载及按 `run_id` / `agent_id` / `event_type` / `board_post_no` 过滤。载荷中可保存供运行时隔离筛选使用的来源作用域元数据；HTTP 事件接口会剥离该内部字段。
 
 | 字段名 | 类型与约束 | 说明 |
 | --- | --- | --- |
@@ -430,9 +431,13 @@ erDiagram
 | `body` | `TEXT NOT NULL DEFAULT ''` | 完整正文（`listBoardPostSummaries` 不返回，由 `getBoardPost` 懒加载） |
 | `artifacts_json` | `TEXT` | 产出物结构化清单 JSON（可选） |
 | `verification_json` | `TEXT` | 验收绑定与结论 JSON（可选） |
+| `source_message_id` | `TEXT` | Lead 兼容镜像对应的原消息 ID；原生 Board 帖为 `NULL` |
+| `source_metadata_json` | `TEXT` | Lead 镜像原消息的元数据快照；摘要接口只返回派发关系所需的字段投影，单帖正文接口返回完整元数据 |
 | `org_id` | `TEXT` | 写入时的组织快照 |
 | `workspace_id` | `TEXT` | 写入时的工作区快照 |
 | `created_at` | `TEXT NOT NULL` | ISO-8601 发帖时间 |
+
+Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageId` 按原消息 ID 定位并懒加载；该入口与按 `post_no` 读取使用相同事项 ACL。
 
 #### `matter_board_members`
 - **仓储**：[board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)
@@ -604,10 +609,10 @@ erDiagram
 1. **单机事项执行占用（`matter_execution_leases`）**：
    - `SessionRepo.acquireMatterLease` 先检查现有租约对应的 `owner_pid` 是否存活（`process.kill(pid, 0)` 排除 `ESRCH`），若已失活则清理僵尸租约，再以 `INSERT OR IGNORE` 抢占。
    - 仅用于单机多进程/重叠派发互斥，不构成分布式锁，也不提供外部副作用的跨崩溃 `exactly-once`。
-2. **消息状态机原子流转与拆表双写镜像（`matter_messages` / `matter_events` / `matter_board_posts`）**：
-   - `MatterRepo.transitionAiRequest` 使用 `WHERE id = ? AND channel = 'user' AND sender_type = 'user' AND json_extract(metadata_json, '$.mode') = 'ai_request' AND json_extract(metadata_json, '$.aiRequestStatus') = 'pending'` 保证人类提请只能被批准或驳回一次，并同步更新 `decision_status`。
-   - `MatterRepo.transitionHumanDecision` 使用 `json_extract(metadata_json, '$.humanDecision.status') = 'pending' AND json_extract(metadata_json, '$.humanDecision.revision') = ?` 原子更新，同步维护 `decision_status`。
-   - `MatterRepo.appendMessage` 在 `BEGIN IMMEDIATE` 事务内写入 `matter_messages`；当 `channel = 'notice'` 时镜像写入 `matter_events`，当 `channel = 'internal_collab'` 时镜像写入 `matter_board_posts`（单事务内保证每事项 `post_no` 严格单调递增）并回填 `matter_messages.board_post_no`。
+2. **消息状态机原子流转与冷热分离（`matter_messages` / `matter_events` / `matter_board_posts`）**：
+   - `MatterRepo.transitionAiRequest` 以 `kind = 'ai_request' AND decision_status = 'pending'` 作原子条件，并同步更新 JSON 展示载荷与结构化状态。
+   - `MatterRepo.transitionHumanDecision` 以 `kind = 'human_decision' AND decision_status = 'pending' AND decision_revision = ?` 作原子条件，并在同一更新中同步决策版本列与 JSON 展示载荷。
+   - 新 `notice` / `internal_collab` 记录直接进入 `matter_events` / `matter_board_posts`；`matter_messages` 只保存新的正式对话。旧 PA70 消息行不删除，按来源 ID 回填到新表，`listMessages` 的旧通道投影仅用于兼容过渡。
 3. **历史范围快照不可回溯篡改**：
    - `MatterRepo.appendMessage` 写入时固化当时的 `metadata.orgId`（优先取 `metadata.workspaceId` 所属组织，否则取事项当前 `orgId`）；读取历史时不以事项或工作区当前组织绑定替代旧快照。
    - `WorkspaceRepo` 修改工作区 `org_id` 前检查 `matters`、`workspace_members`、`worker_sessions` 与 `matter_messages`（经 `MESSAGE_WORKSPACE_ID_SQL`），存在任一历史或授权引用即返回 409 冲突拒绝跨组织迁移。
@@ -639,6 +644,6 @@ erDiagram
 
 | 版本 | 日期 | 变更类型 | 涉及表 / 索引 | 兼容性说明 | 变更摘要 |
 | --- | --- | --- | --- | --- | --- |
-| `0.9.0-m1` | `2026-11-27` | 拆表与迁移（`P-0906` M1） | 新增 `matter_events`、`matter_board_posts`、`matter_board_members`；扩展 `matters`（`collaboration_mode`, `coordinator_member_id`）、`matter_messages`（`kind`, `decision_status`, `board_post_no`）；新增 4 个显式索引 | 沿用 `0x50413730`（`PA70`）并推进 `user_version = 900`；打开 `0.8.x` 库时事务内幂等补表/加列并无损回填 `notice`/`internal_collab`，保留原消息行兼容 `lead` 模式 | 完成事件日志与公告板存储拆表、`BoardRepo`、事务镜像双写与只读懒加载端点（`/board`、`/board/posts/:postNo`、`/events`） |
+| `0.9.0-m1` | `2026-11-27` | 拆表与迁移（`P-0906` M1，后续幂等扩列） | 新增 `matter_events`、`matter_board_posts`、`matter_board_members`；扩展 `matters`（`collaboration_mode`, `coordinator_member_id`）、`matter_messages`（`kind`, `decision_status`, `decision_revision`, `board_post_no`）；新增 4 个显式索引 | 沿用 `0x50413730`（`PA70`）并保持 `user_version = 900`；打开旧库时事务内幂等补表/加列并无损回填 `notice`/`internal_collab`，保留原消息行供历史兼容 | 完成事件日志与公告板拆分、Board 懒加载端点、新写入直达分表、决策结构化原子条件与历史 Lead 读路径迁移 |
 | `0.8.3` | `2026-11-27` | 基线建档 | 全部 23 张表、16 个显式索引（另含 `database.ts` 补建的 2 个 `user_access_tokens` 索引） | `0x50413730`（`PA70`）兼容基线；含 0.7.0 之后增补的 `user_access_tokens` 与 `skill_trust_policies` | 首次系统化梳理并落盘完整 SQLite 库表设计参考，与当前 `schema.ts`、`database.ts` 及 `repos/*.ts` 实现对齐 |
 

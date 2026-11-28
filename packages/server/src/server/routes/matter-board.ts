@@ -298,6 +298,20 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 		return c.json({ member: updated });
 	});
 
+	app.get("/api/matters/:matterId/board/posts/by-source/:sourceMessageId", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const res = c.var.nodeRes!;
+		const matterId = c.req.param("matterId");
+		const sourceMessageId = c.req.param("sourceMessageId");
+		const matter = store.getMatter(matterId);
+		if (!matter) throw new HttpRequestError(404, `Matter not found: ${matterId}`);
+		if (!requireMatterReadAccess(res, store, actor, matter)) return c.body(null);
+		const post = store.getBoardPostBySourceMessageId(matterId, sourceMessageId);
+		if (!post) throw new HttpRequestError(404, "Mirrored board post not found");
+		return c.json({ post });
+	});
+
 	app.get("/api/matters/:matterId/board/posts/:postNo", (c) => {
 		const { store } = c.var.routeCtx;
 		const actor = c.var.actor;
@@ -335,6 +349,7 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 		const cursor = c.req.query("cursor")?.trim() || undefined;
 		const agentId = c.req.query("agentId")?.trim() || undefined;
 		const eventType = c.req.query("eventType")?.trim() || undefined;
+		const runId = c.req.query("runId")?.trim() || undefined;
 		const limit = parseOptionalPositiveInt(c.req.query("limit"), "limit");
 		const boardPostNo = parseOptionalPositiveInt(c.req.query("boardPostNo"), "boardPostNo");
 		const order = parseOptionalOrder(c.req.query("order"));
@@ -346,9 +361,17 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 				...(agentId ? { agentId } : {}),
 				...(boardPostNo !== undefined ? { boardPostNo } : {}),
 				...(eventType ? { eventType } : {}),
+				...(runId ? { runId } : {}),
 				...(order !== undefined ? { order } : {}),
 			});
-			return c.json({ matterId, ...result });
+			return c.json({
+				matterId,
+				...result,
+				events: result.events.map(({ payload, ...event }) => ({
+					...event,
+					payload: Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "metadata")),
+				})),
+			});
 		} catch (error) {
 			if (error instanceof InvalidEventsCursorError) {
 				throw new HttpRequestError(400, error.message);

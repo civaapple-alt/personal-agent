@@ -428,8 +428,7 @@ export class MatterRepo {
 		const changed = this.db
 			.prepare(`UPDATE matter_messages SET metadata_json = ?, decision_status = ?
 			WHERE id = ? AND channel = 'user' AND sender_type = 'user'
-			AND json_extract(metadata_json, '$.mode') = 'ai_request'
-			AND json_extract(metadata_json, '$.aiRequestStatus') = 'pending'`)
+			AND kind = 'ai_request' AND decision_status = 'pending'`)
 			.run(JSON.stringify(metadata), status, messageId).changes;
 		return changed ? this.getMessage(messageId) : null;
 	}
@@ -439,11 +438,10 @@ export class MatterRepo {
 		const changed = this.db
 			.prepare(`UPDATE matter_messages
 				SET metadata_json = json_set(metadata_json, '$.humanDecision', json(?)),
-					decision_status = ?
+					decision_status = ?, decision_revision = ?
 				WHERE id = ? AND channel = 'user' AND sender_type = 'member'
-				AND json_extract(metadata_json, '$.humanDecision.status') = 'pending'
-				AND json_extract(metadata_json, '$.humanDecision.revision') = ?`)
-			.run(JSON.stringify(decision), decisionStatus, messageId, revision).changes;
+				AND kind = 'human_decision' AND decision_status = 'pending' AND decision_revision = ?`)
+			.run(JSON.stringify(decision), decisionStatus, decision.revision, messageId, revision).changes;
 		return changed ? this.getMessage(messageId) : null;
 	}
 
@@ -468,28 +466,31 @@ export class MatterRepo {
 				...input.metadata,
 			};
 			const lifecycle = deriveMessageLifecycleFields(input.channel, metadata);
-			this.db
-				.prepare(
-					`INSERT INTO matter_messages (
-						id, matter_id, channel, sender_type, sender_id, content, metadata_json,
-						kind, decision_status, board_post_no, created_at
+			if (input.channel === "user") {
+				this.db
+					.prepare(
+						`INSERT INTO matter_messages (
+							id, matter_id, channel, sender_type, sender_id, content, metadata_json,
+							kind, decision_status, decision_revision, board_post_no, created_at
+						)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				)
-				.run(
-					id,
-					input.matterId,
-					input.channel,
-					input.senderType,
-					input.senderId,
-					input.content,
-					JSON.stringify(metadata),
-					lifecycle.kind,
-					lifecycle.decisionStatus,
-					lifecycle.boardPostNo,
-					timestamp,
-				);
-			this.db.prepare("UPDATE matters SET updated_at = ? WHERE id = ?").run(timestamp, input.matterId);
+					.run(
+						id,
+						input.matterId,
+						input.channel,
+						input.senderType,
+						input.senderId,
+						input.content,
+						JSON.stringify(metadata),
+						lifecycle.kind,
+						lifecycle.decisionStatus,
+						lifecycle.decisionRevision,
+						lifecycle.boardPostNo,
+						timestamp,
+					);
+				this.db.prepare("UPDATE matters SET updated_at = ? WHERE id = ?").run(timestamp, input.matterId);
+			}
 			const message: MatterMessage = {
 				id,
 				matterId: input.matterId,
@@ -503,12 +504,13 @@ export class MatterRepo {
 			if (input.channel === "notice") {
 				mirrorNoticeMessageToEvent(this.db, this.boardRepo, message);
 			} else if (input.channel === "internal_collab") {
-				mirrorInternalCollabMessageToBoardPost(this.db, this.boardRepo, message, { skipMatterUpdatedAt: true });
+				mirrorInternalCollabMessageToBoardPost(this.db, this.boardRepo, message);
 			}
 			return message;
 		});
 	}
 
+	/** @deprecated Compatibility projection for historical channels; production callers must use user messages, events, or Board posts directly. */
 	listMessages(matterId: string, channel?: MatterMessageChannel): MatterMessage[] {
 		const rows = (
 			channel
@@ -522,6 +524,55 @@ export class MatterRepo {
 						.all(matterId)
 		) as Record<string, unknown>[];
 
-		return rows.map((row) => mapMessageRow(row));
+		const messages = rows.map((row) => mapMessageRow(row));
+		const knownIds = new Set(messages.map((message) => message.id));
+		if (!channel || channel === "internal_collab") {
+			for (const post of this.boardRepo.listBoardPosts(matterId)) {
+				if (!post.sourceMessageId || knownIds.has(post.sourceMessageId)) continue;
+				messages.push({
+					id: post.sourceMessageId,
+					matterId,
+					channel: "internal_collab",
+					senderType: post.authorType === "user" ? "user" : post.sourceMetadata?.failed ? "system" : "member",
+					senderId: post.authorId,
+					content: post.body,
+					metadata: { orgId: post.orgId, workspaceId: post.workspaceId, ...post.sourceMetadata },
+					createdAt: post.createdAt,
+				});
+				knownIds.add(post.sourceMessageId);
+			}
+		}
+		if (!channel || channel === "notice") {
+			let cursor: string | null = null;
+			do {
+				const page = this.boardRepo.listEvents(matterId, { order: "asc", limit: 200, cursor });
+				for (const event of page.events) {
+					const legacyId = event.id.startsWith("mevt_msg_") ? event.id.slice("mevt_".length) : null;
+					if (legacyId && knownIds.has(legacyId)) continue;
+					const metadata = event.payload.metadata;
+					messages.push({
+						id: legacyId ?? event.id,
+						matterId,
+						channel: "notice",
+						senderType: "system",
+						senderId: event.agentId ?? "orchestrator",
+						content: JSON.stringify(
+							Object.fromEntries(Object.entries(event.payload).filter(([key]) => key !== "metadata")),
+						),
+						metadata:
+							metadata && typeof metadata === "object" && !Array.isArray(metadata)
+								? {
+										...(metadata as Record<string, unknown>),
+										sourceUserMessageId: event.runId,
+										boardPostNo: event.boardPostNo,
+									}
+								: { sourceUserMessageId: event.runId, boardPostNo: event.boardPostNo },
+						createdAt: event.createdAt,
+					});
+				}
+				cursor = page.nextCursor;
+			} while (cursor);
+		}
+		return messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 	}
 }
