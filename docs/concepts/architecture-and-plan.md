@@ -15,7 +15,7 @@
 
 当前已实现范围与边界（`0.8.x` 已收敛为 **LTS 候选基线**，详见[0.8.x LTS 候选基线说明](../releases/v0.8-lts-baseline.md)）：
 
-- 已实现「**顺着 Pi 纹理生长**」三层闭环：**Roles 身份能力配置**（内置 4 个业务岗位 + `Pi Default` 独立单兵轨道 + `Role Architect`）、**双协作模式并行主链路**（`Lead` 轻量主责同步委托 + `0.9.0 Board` 公告板总控动态组队异步协同，支持同事项 `Lead ↔ Board` 切换与上下文无缝交接）、**Skills & 脚本能力沉淀**（`propose_skill` 落盘标准 `SKILL.md` + `scripts/*`、紧凑分页 `skill-catalog` 按需读取、Git 资料空间承接正式成果与 `handoffDocumentIds` 委托预检）与 **RSI 自我改进**（零模型成本确定性 `session-insights` + CoE Board 摩擦信号闭环 + `Role Architect` 团队体检 + `tool_call` 信任四步脚本门禁）。详情见 [0.9.0 存储拆表与事项公告板设计](v0.9-board-and-storage-design.md)。
+- 已实现「**顺着 Pi 纹理生长**」三层闭环：**Roles 身份能力配置**（内置 4 个业务岗位 + `Pi Default` 独立单兵轨道 + `Role Architect`）、**双协作模式并行主链路**（`Lead` 轻量主责同步委托 + `0.9.0 Board` 公告板总控动态组队异步协同，支持同事项 `Lead ↔ Board` 切换与上下文无缝交接）、**Skills & 脚本能力沉淀**（`propose_skill` 落盘标准 `SKILL.md` + `scripts/*`、紧凑分页 `skill-catalog` 按需读取、Git 资料空间承接正式成果与 `handoffDocumentIds` 委托预检）与 **RSI 自我改进**（零模型成本确定性 `session-insights` + CoE Board 摩擦信号闭环 + `Role Architect` 团队体检 + `tool_call` 信任四步脚本门禁）。详情见 [P-0906 事项存储拆分与 Board 协作](../proposed/p-0906/README.md)。
 - 这里的“自主”指成员在一轮任务内自行使用工具、委托同事并整合结果，并在中断后可按快照简报续接；不代表已有跨重启自动运行的定时后台任务系统，也不代表操作系统级执行沙箱或无人值守长期演进已验证。
 - 产品依据见[产品方向确认稿](product-direction.md)与[产品讨论记录](../history/product-discussion.md)。本轮实现不涉及先前试用的业务项目，该项目只作为网页体验背景。
 
@@ -369,7 +369,7 @@ sequenceDiagram
     R-->>U: SSE 增量更新成员、板帖、关系图与主回复
 ```
 
-典型场景与收尾边界（以 `Lead`「用户 `@Engineering Manager` 实现、`@QA Manager` 复核、产品经理主责收口、旁听列席」为例；`Board` 详细协议见 [0.9.0 设计草案](v0.9-board-and-storage-design.md)）：
+典型场景与收尾边界（以 `Lead`「用户 `@Engineering Manager` 实现、`@QA Manager` 复核、产品经理主责收口、旁听列席」为例；`Board` 详细协议见 [P-0906 Board 编排设计](../proposed/p-0906/board-orchestration.md)）：
 
 - **主责统筹 `@AI成员`**：已有业务主责时，显式 `@` 不直接跳过主责，而是由宿主临时放行被提及同事的委托权限，由主责结合完整上下文按序委托并在最后统一汇总。
 - **三通道落盘职责**：`user` 保存用户可见交流、主回复与旁听补充；`internal_collab` 保存委托请求、编号、验收任务与同事回报；`notice` 保存紧凑工具事件摘要与能力清单。

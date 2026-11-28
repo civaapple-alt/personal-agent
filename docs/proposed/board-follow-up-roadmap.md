@@ -1,8 +1,13 @@
 # PA Board 后续推进路线图
 
-本文面向项目维护者，整理 PA Board 基于当前 PA 架构的后续方向。它是独立草案，不分配新的 P 编号，也不承诺版本或日期。正式提案及架构演进仍以[未来版本提案](../concepts/future-proposals.md)和[0.10.x 规模拐点架构演进方案](../concepts/v0.10-scale-architecture-evolution.md)为准。
+本文面向项目维护者，整理 PA Board 基于当前 PA 架构的后续方向。它是无编号的拟议路线图，不承诺版本或日期。正式提案及架构演进见[提案目录](README.md)、[P-0906](p-0906/README.md)和[P-0908](p-0908/README.md)。
 
 ## 路线判断
+
+| 字段 | 值 |
+| --- | --- |
+| 状态 | 拟议 |
+| 最近更新 | 2026-11-29 |
 
 Board 已从 PA 的整体框架中长出。后续工作应优先提高任务分流、验收和运行恢复的可信度，再根据真实运行数据决定是否增加并行执行和隔离能力。
 
@@ -15,7 +20,7 @@ PA 保持三环硬边界、多包架构，并通过本机 Pi RPC 子进程驱动
 - Builder 在同一仓库写入时由 Board 串行调度。`ownedScope` 的 Pi `tool_call` Hook 限制 `write` / `edit` 的目标路径，但 Pi 子进程仍使用宿主服务账号权限，PA 当前不提供操作系统级执行沙箱。
 - P-0908 阶段 A 与 B 已完成。SQLite 类型安全查询阶段 C 和前端 Vite 开发态阶段 D 均为按需项目。长期后台调度与跨重启自治、安全沙箱分别仍属于远期提案 P-1002 和 P-1001。
 
-详细实现边界见 [Board 与存储设计](../concepts/v0.9-board-and-storage-design.md)、[Orchestrator 说明](../../packages/server/src/orchestrator/README.md)和[规模演进方案](../concepts/v0.10-scale-architecture-evolution.md)。
+详细实现边界见 [Board 与存储设计](p-0906/README.md)、[Orchestrator 说明](../../packages/server/src/orchestrator/README.md)和[规模演进方案](p-0908/README.md)。
 
 ## 分阶段推进
 
