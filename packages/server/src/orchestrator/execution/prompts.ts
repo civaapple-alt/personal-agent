@@ -73,8 +73,23 @@ export function buildInterruptionResumeBrief(input: {
 			: undefined;
 	const collabMessages = selectMatterContext({
 		...input,
-		messages: input.store.listMessages(input.matterId),
-	}).messages.filter((msg) => msg.channel === "internal_collab");
+		messages: input.store.listBoardPosts(input.matterId).flatMap((post) =>
+			post.sourceMessageId
+				? [
+						{
+							id: post.sourceMessageId,
+							matterId: post.matterId,
+							channel: "internal_collab" as const,
+							senderType: post.authorType === "user" ? ("user" as const) : ("member" as const),
+							senderId: post.authorId,
+							content: post.body,
+							metadata: { orgId: post.orgId, workspaceId: post.workspaceId, ...post.sourceMetadata },
+							createdAt: post.createdAt,
+						},
+					]
+				: [],
+		),
+	}).messages;
 	const responseByReqId = new Map<string, MatterMessage>();
 	for (const msg of collabMessages) {
 		const reqId = typeof msg.metadata?.requestMessageId === "string" ? msg.metadata.requestMessageId : null;

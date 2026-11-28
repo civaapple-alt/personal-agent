@@ -11,7 +11,7 @@
 - [matter-context.ts](runtime/matter-context.ts) 按历史消息中的工作区锚点筛选证据与有来源关联的成果，不以事项今天的绑定推断旧消息范围。
   筛选同时校验组织快照；旁听主题、摘要、断点简报与复盘均不得带入其他组织的旧背景。
 - [team-capabilities.ts](runtime/team-capabilities.ts) 提供两层团队能力视图：`buildCompactTeamCapabilities` 向主责 `PA_TURN_CONTEXT` 注入稳定、保 Prompt Cache 的极简同事索引（仅含一句核心职责、边界条数与是否已有内部启动记录，不含易变时间戳或完整工具清单），主责按需调用 `read_team_roles({ includeCapabilities: true })` 获取 `buildTeamCapabilities` 生成的完整能力卡（角色声明、边界、Skills/MCP 声明与同事项同工作区最近一次内部协作启动清单）；工作台帮助的 `team_capabilities` 主题亦复用同一完整视图。
-- 独立合成场景的真实模型检查使用 `npm run demo:team:capabilities`，保留启动事件、回复和内部消息，仍需人工审阅；详见[运行验证](../../../../docs/validation/runtime-checks.md)。
+- 独立合成场景的真实模型检查使用 `npm run demo:team:capabilities`，保留启动事件、回复和 Board 帖子，仍需人工审阅；详见[运行验证](../../../../docs/validation/runtime-checks.md)。团队能力卡与工作台说明从事件仓储读取启动记录，不再扫描消息通道。
 - GitHub `fetch_content` 结束后，岗位运行器在事项事件中记录工具明确报告的获取方式、去除参数的来源和截断标记；不把临时路径当作持久工作区。续接时团队扩展对已知失效的临时路径补充提示。
 
 - [conversation-intent.ts](architect/conversation-intent.ts) 通过 [system-one.ts](architect/system-one.ts) 调用 Jev，也可降级到隔离 Pi 决策和本地规则。编排核保留事项占用、授权证据和成员范围校验。[matter-roster-query.ts](runtime/matter-roster-query.ts) 直接从当前事项配置生成名单。
@@ -45,7 +45,7 @@
   - [prompts.ts](execution/prompts.ts) 将岗位规则、工作区约束和运行模式保存在系统提示中。实时名册、适用经验、目录清单和身份信息通过 `PA_TURN_CONTEXT` 追加到 Pi 会话。角色架构师的业务名录、Skill 目录和体检证据也随轮更新。
   - 默认（`organization.useRoleGitIdentity !== true` 或独立无组织仓库）**不注入** `GIT_AUTHOR_*` / `GIT_COMMITTER_*`，保持 `git commit` 使用目标仓库目录自身的 Git 配置；仅当所属组织显式启用 `useRoleGitIdentity` 时，经 `resolveEffectiveGitIdentity` 向 `PiRpcWorker` 注入角色/组织覆盖 `GIT_AUTHOR_*` 与仓库真实用户 `GIT_COMMITTER_*`（未配置真实用户时回退至角色身份），同时注入 `PA_MEMBER_*` / `PA_ORG_*` 环境变量（不改写目标仓库 `.git/config`）。
   - 在 `buildMemberPrompt` 中注入「角色与组织身份」、目标工作区作用域边界与顶层目录清单（并经 `PA_TARGET_WORKSPACE_ROOT` 在扩展内过滤掉宿主/父目录 `AGENTS.md`，同时在隔离辅助 pass `meta-architect.ts`/`pi-decision.ts` 传入 `--no-context-files`，且 `meta-architect.ts` 仅开放只读工具 `read,grep,find,ls`）。
-  - 工具事件（`tool_execution_start` / `tool_execution_end`）只写入精简合法 JSON（工具名、截断后关键参数、`isError`）到 `notice` 通道。执行进度快照保留最近活动的工具状态，页面按来源轮次和范围重建实际工具调用及 Skill 读取；已注册不等于已调用，读取不等于应用。
+  - 工具事件（`tool_execution_start` / `tool_execution_end`）以精简合法 JSON（工具名、截断后关键参数、`isError`）直接写入 `matter_events`。执行进度快照保留最近活动的工具状态，页面按来源轮次和范围分页读取事件并重建实际工具调用及 Skill 读取；已注册不等于已调用，读取不等于应用。
   - 成果草稿、`propose_skill` 与 `propose_role` 提案先暂存，主执行成功后再提交（`propose_role` 挂载至消息 `metadata.roleProposals` 复用确认卡），失败或取消分支不保留候选。
 - 持久化澄清由 [human-decision.ts](human-decision.ts) 定义。主责在正式执行中提请人类决定，协作者将问题回交委托者。具体状态和分工见[运行说明](../../../../docs/reference/runtime-collaboration.md#等待人类决定)。
 - `delegate`：由真实 `delegate_to_member` 工具触发，校验目标、调用链、重复执行和数量边界，将内部答案/错误返回调用者。

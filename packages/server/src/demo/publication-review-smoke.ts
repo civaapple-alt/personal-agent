@@ -209,7 +209,7 @@ async function run(input: {
 					documents: fresh,
 					reply: result?.replyText,
 					traces,
-					internalMessages: store.listMessages(matter.id, "internal_collab"),
+					internalMessages: store.listBoardPosts(matter.id),
 				},
 				null,
 				2,

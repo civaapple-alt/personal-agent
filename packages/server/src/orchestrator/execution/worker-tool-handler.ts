@@ -14,6 +14,7 @@ import {
 	type MetaArchitectRoleAdjustment,
 } from "../architect/meta-architect.ts";
 import { filterTeamMembersForScope } from "../rsi/team-health.ts";
+import { listMatterEventNotices } from "../runtime/event-message-projection.ts";
 import { buildTeamCapabilities } from "../runtime/team-capabilities.ts";
 import type {
 	DelegateInput,
@@ -149,7 +150,7 @@ export function createWorkerToolHandler(ctx: WorkerToolHandlerContext) {
 							teamCapabilities: buildTeamCapabilities({
 								matter,
 								members: matterAiMembers,
-								messages: deps.store.listMessages(matterId),
+								messages: listMatterEventNotices(deps.store, matterId),
 								workspaceId: workspace?.id ?? null,
 								repoPath: cwd,
 								orgId: activeOrgId,

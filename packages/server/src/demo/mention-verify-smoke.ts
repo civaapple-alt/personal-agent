@@ -226,20 +226,21 @@ try {
 	assert.match(turn3.directReply.content, /5000/, "Lead follow-up must retain defaultTimeoutMs=5000");
 	assert.match(turn3.directReply.content, /\b1\b/, "Lead follow-up must retain maxRetries=1");
 
-	const internalCollab = store.listMessages(matter.id, "internal_collab");
+	const internalCollab = store.listBoardPosts(matter.id);
 	assert.ok(
-		internalCollab.some((m) => m.senderId === "engineering-manager" && m.content.includes("1000")),
+		internalCollab.some((post) => post.authorId === "engineering-manager" && post.body.includes("1000")),
 		"Internal collab must record engineering-manager response with 1000",
 	);
 	assert.ok(
-		internalCollab.some((m) => m.senderId === "qa-manager" && m.content.includes("5000")),
+		internalCollab.some((post) => post.authorId === "qa-manager" && post.body.includes("5000")),
 		"Internal collab must record qa-manager verification response with 5000",
 	);
 
-	const notices = store.listMessages(matter.id, "notice").filter((m) => m.senderId === "qa-manager");
-	const qaInspectedConfig = notices.some(
-		(m) => m.content.includes("config.mjs") && (m.content.includes('"read"') || m.content.includes('"bash"')),
-	);
+	const notices = store.listEvents(matter.id, { agentId: "qa-manager", limit: 200 }).events;
+	const qaInspectedConfig = notices.some((event) => {
+		const content = JSON.stringify(event.payload);
+		return content.includes("config.mjs") && (content.includes('"read"') || content.includes('"bash"'));
+	});
 	assert.ok(qaInspectedConfig, "QA Manager must actually inspect src/config.mjs via read/bash tools");
 
 	const report = {

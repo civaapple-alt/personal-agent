@@ -3,6 +3,7 @@ import type { RoleTemplate } from "../../roles/types.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { Matter, MatterMessage, TeamMember } from "../../storage/types.ts";
 import { isCurrentHumanDecision, readHumanDecision } from "../human-decision.ts";
+import { listMatterEventNotices } from "./event-message-projection.ts";
 import { scopedSpaceDocumentIds, selectMatterContext, type WorkspaceContext } from "./matter-context.ts";
 import { buildTeamCapabilities } from "./team-capabilities.ts";
 
@@ -63,7 +64,7 @@ function describeTurnToolCalls(store: PersonalAgentStore, context: WorkbenchCont
 			: "Current call results are unknown; a historical startup is not proof of a successful call.";
 	}
 	const calls = new Map<string, { name: string; outcome: "pending" | "success" | "error" | "unknown" }>();
-	for (const message of selectMatterContext({ ...context, messages: store.listMessages(context.matter.id) })
+	for (const message of selectMatterContext({ ...context, messages: listMatterEventNotices(store, context.matter.id) })
 		.messages) {
 		if (
 			message.channel !== "notice" ||
@@ -141,7 +142,7 @@ function describeRuntimeTools(store: PersonalAgentStore, context: WorkbenchConte
 	if (!tools && member) {
 		const { messages } = selectMatterContext({
 			...context,
-			messages: store.listMessages(matter.id),
+			messages: listMatterEventNotices(store, matter.id),
 		});
 		for (const message of messages.toReversed()) {
 			if (message.senderId !== member.id) continue;
@@ -209,7 +210,7 @@ export async function readWorkbenchTopic(
 			heading: chinese ? "当前事项团队能力与证据" : "Team capabilities and evidence",
 			content: buildTeamCapabilities({
 				...context,
-				messages: store.listMessages(context.matter.id),
+				messages: listMatterEventNotices(store, context.matter.id),
 				getTemplate: context.getTemplate ?? (() => undefined),
 			}),
 		};

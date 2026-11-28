@@ -19,6 +19,7 @@ import {
 	type MetaArchitectBlueprintProposal,
 	type MetaArchitectRoleAdjustment,
 } from "../architect/meta-architect.ts";
+import { listMatterEventNotices } from "../runtime/event-message-projection.ts";
 import { messageMatchesContext, scopedSpaceDocumentIds, selectMatterContext } from "../runtime/matter-context.ts";
 import { applyWorkerModel, type ReadPiModels } from "../runtime/model-selection.ts";
 import { buildCompactTeamCapabilities } from "../runtime/team-capabilities.ts";
@@ -378,7 +379,7 @@ export async function executeWithWorkerPass(
 					? buildCompactTeamCapabilities({
 							matter,
 							members: matterAiMembers,
-							messages: deps.store.listMessages(input.matterId),
+							messages: listMatterEventNotices(deps.store, input.matterId),
 							workspaceId: input.workspace?.id ?? null,
 							repoPath: cwd,
 							orgId: activeOrgId,
@@ -555,7 +556,7 @@ export async function executeWithWorkerPass(
 		);
 		const scopedContext = selectMatterContext({
 			orgId: activeOrgId,
-			messages: deps.store.listMessages(input.matterId),
+			messages: deps.store.listMessages(input.matterId, "user"),
 			workspaceId: input.workspace?.id ?? null,
 			repoPath: cwd,
 		});

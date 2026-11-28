@@ -132,10 +132,14 @@ export function registerHumanDecisionRoutes(app: Hono<ApiRouterEnv>): void {
 				if (!ensureOrgEnabledAiRequest(res, ctx, actor, matter.orgId, message.senderId, [])) return null;
 			} else if (!canTargetMatterAi(store, actor, matter.orgId, message.senderId)) return false;
 			const questions = decision.requests.map(({ question }) => question).join("\n");
-			const assignment = decision.source ? store.getMessage(decision.source.messageId) : null;
+			const assignment = decision.source
+				? store.getBoardPostBySourceMessageId(matterId, decision.source.messageId)
+				: null;
 			const handoff =
-				decision.source && assignment?.matterId === matterId && assignment.channel === "internal_collab"
-					? `\n来源委托 #${decision.source.assignmentNumber}（${decision.source.memberId}）。若该委托仍需继续，请以确认结果补齐原任务后交回该协作者。\n原委托：${assignment.content.slice(0, 4000)}`
+				decision.source &&
+				assignment?.matterId === matterId &&
+				assignment.sourceMessageId === decision.source.messageId
+					? `\n来源委托 #${decision.source.assignmentNumber}（${decision.source.memberId}）。若该委托仍需继续，请以确认结果补齐原任务后交回该协作者。\n原委托：${assignment.body.slice(0, 4000)}`
 					: "";
 			await settleMatterObserverPass(ctx, matterId);
 			const latestMatter = store.getMatter(matterId);

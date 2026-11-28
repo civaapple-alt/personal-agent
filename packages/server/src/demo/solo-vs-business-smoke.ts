@@ -67,15 +67,11 @@ const orchestrator = new TeamOrchestrator({
 });
 
 function readObservedTools(matterId: string, memberId: string): string[] {
-	const notices = store.listMessages(matterId, "notice").filter((m) => m.senderId === memberId);
-	for (const notice of notices) {
-		try {
-			const parsed = JSON.parse(notice.content) as { method?: string; tools?: unknown };
-			if (parsed.method === "runtime_ready" && Array.isArray(parsed.tools)) {
-				return parsed.tools.filter((t): t is string => typeof t === "string");
-			}
-		} catch {
-			// Ignore non-JSON notices.
+	const events = store.listEvents(matterId, { agentId: memberId, limit: 200 }).events;
+	for (const event of events.toReversed()) {
+		const payload = event.payload;
+		if (payload.method === "runtime_ready" && Array.isArray(payload.tools)) {
+			return payload.tools.filter((tool): tool is string => typeof tool === "string");
 		}
 	}
 	return [];

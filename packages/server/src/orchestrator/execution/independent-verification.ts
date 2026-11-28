@@ -61,25 +61,25 @@ function findCompletedAssignment(
 	number: number,
 	verifierId: string,
 ) {
-	const records = store.listMessages(matterId, "internal_collab");
+	const records = store.listBoardPosts(matterId);
 	const original = records.find(
-		(message) =>
-			message.metadata?.sourceUserMessageId === run.userMessageId &&
-			message.metadata.delegationNumber === number &&
-			typeof message.metadata.toMemberId === "string" &&
-			!message.metadata.verification,
+		(post) =>
+			post.sourceMetadata?.sourceUserMessageId === run.userMessageId &&
+			post.sourceMetadata.delegationNumber === number &&
+			typeof post.sourceMetadata.toMemberId === "string" &&
+			!post.sourceMetadata.verification,
 	);
 	const reply = original
 		? records.find(
-				(message) =>
-					message.metadata?.requestMessageId === original.id &&
-					message.senderType === "member" &&
-					message.senderId === original.metadata?.toMemberId &&
-					!message.metadata.failed,
+				(post) =>
+					post.sourceMetadata?.requestMessageId === original.sourceMessageId &&
+					post.authorType === "agent" &&
+					post.authorId === original.sourceMetadata?.toMemberId &&
+					!post.sourceMetadata?.failed,
 			)
 		: undefined;
 	if (!original || !reply) throw new Error("Refer to a completed work assignment in this turn");
-	if (reply.senderId === verifierId) throw new Error("The author of the assignment cannot verify their own work");
+	if (reply.authorId === verifierId) throw new Error("The author of the assignment cannot verify their own work");
 	return original;
 }
 

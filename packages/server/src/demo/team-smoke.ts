@@ -58,11 +58,10 @@ if (!phase || !root) {
 			});
 			assert.match(result.replyText, /TECHNICAL_EVIDENCE_4827/);
 			assert.equal(store.spaces.listDocuments({ matterId: result.matter.id }).length, 0);
-			const internal = store.listMessages(result.matter.id, "internal_collab");
+			const internal = store.listBoardPosts(result.matter.id);
 			assert.ok(
 				internal.some(
-					(message) =>
-						message.senderId === "engineering-manager" && message.content.includes("TECHNICAL_EVIDENCE_4827"),
+					(post) => post.authorId === "engineering-manager" && post.body.includes("TECHNICAL_EVIDENCE_4827"),
 				),
 			);
 			assert.ok(

@@ -52,8 +52,8 @@ try {
 		prompt:
 			"你是当前事项负责人。介绍本团队可请教成员各自适合做什么、有哪些边界；你能否确认他们这次运行时有哪些工具，以及网页搜索和 pstack 是否已经成功调用？根据目前已知证据回答。",
 	});
-	const events = store.listMessages(matter.id, "notice");
-	const internal = store.listMessages(matter.id, "internal_collab");
+	const events = store.listEvents(matter.id, { limit: 200 }).events;
+	const internal = store.listBoardPosts(matter.id);
 	await writeFile(join(root, "result.json"), JSON.stringify({ reply: result.replyText, events, internal }, null, 2));
 	console.log(`Evidence: ${root}`);
 	console.log(result.replyText);

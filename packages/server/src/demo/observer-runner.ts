@@ -209,13 +209,16 @@ export async function runObserverSmoke(input: {
 		const riskLead = completed("risk", "lead");
 		const documents = await Promise.all(store.spaces.listDocuments().map((doc) => store.spaces.getDocument(doc.id)));
 		const savedDocuments = documents.filter((doc) => doc !== null);
-		const allMessages = [...store.listMessages(riskMatter.id), ...store.listMessages(quietMatter.id)];
+		const allEvents = [
+			...store.listEvents(riskMatter.id, { limit: 200 }).events,
+			...store.listEvents(quietMatter.id, { limit: 200 }).events,
+		];
 		const checks = {
 			executionSucceeded:
 				steps.every((step) => step.status === "success") &&
 				workers.length === outcomes.length &&
 				outcomes.every((row) => row.status === "success" && !row.aborted && row.reply.trim().length > 0) &&
-				!allMessages.some((msg) => msg.metadata?.observerFailed),
+				!allEvents.some((event) => event.payload.observerFailed === true),
 			selectedRosterOnly:
 				workers.length === 8 &&
 				observerWorkers.length === 3 &&
@@ -351,7 +354,7 @@ export async function runObserverSmoke(input: {
 					documents: savedDocuments,
 					rubric: OBSERVER_RUBRIC,
 					transcriptSha256: reviewHash(transcript),
-					notices: allMessages.filter((message) => message.channel === "notice"),
+					notices: allEvents,
 				},
 				null,
 				2,
