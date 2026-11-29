@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-29
+
+See the [0.9.1 release guide](docs/releases/v0.9.1.md) for downloads and upgrade instructions.
+
 - Close the main P-0906 Lead storage paths: new `notice` and `internal_collab` records now write directly to `matter_events` and `matter_board_posts`; runtime capability readers use events, and decision transitions use structured status/revision columns rather than JSON predicates.
 - Preserve Lead delegation identity on mirrored `matter_board_posts` rows with `source_message_id` and lazily returned `source_metadata_json`, adding idempotent columns to existing PA70 databases so delegation readers can migrate without loading message history in the matter-detail response.
 - Move independent verification's completed-assignment lookup from `internal_collab` messages to Board post records, using the preserved source metadata and author identity while keeping reply bodies out of summary reads.

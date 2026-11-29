@@ -82,4 +82,4 @@ Personal Agent 是一支长期为使用者工作的 AI 团队。成员按岗位�
 
 ## 当前实现与推进状态
 
-本页记录长期产品目标与形成这些目标的反馈，不维护当前版本进度。当前能力和限制见[当前架构](architecture.md)及[发布说明](../releases/v0.9.0.md)，后续事项及其状态见[提案目录](../proposed/README.md)，实机结果见[验证记录](../validation/runtime-checks.md)。早期讨论背景见[产品讨论记录](../history/product-discussion.md)。
+本页记录长期产品目标与形成这些目标的反馈，不维护当前版本进度。当前能力和限制见[当前架构](architecture.md)及[发布说明](../releases/v0.9.1.md)，后续事项及其状态见[提案目录](../proposed/README.md)，实机结果见[验证记录](../validation/runtime-checks.md)。早期讨论背景见[产品讨论记录](../history/product-discussion.md)。

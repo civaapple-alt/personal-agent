@@ -81,9 +81,9 @@ export function isGuideTopic(topic: WorkbenchTopic): topic is keyof typeof GUIDE
 }
 
 export async function readWorkbenchGuide(topic: keyof typeof GUIDES, chinese: boolean) {
- const file = chinese ? "workbench-quick-reference.md" : "workbench-quick-reference.en.md";
+	const file = chinese ? "workbench-quick-reference.md" : "workbench-quick-reference.en.md";
 	const heading = chinese ? GUIDES[topic].heading : GUIDES[topic].english;
- const source = `docs/reference/${file}`;
+	const source = `docs/reference/${file}`;
 	const fileContents = await readFile(resolveRepoAssetPath(source, import.meta.url), "utf8");
 	const section = fileContents
 		.split(/^## /m)
