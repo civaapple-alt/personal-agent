@@ -15,6 +15,7 @@ export interface SseEventPayloadMap {
 	auth_revoked: { collaboratorId: string; reason: string };
 	matter_started: { matterId: string };
 	text_delta: { matterId: string; delta: string };
+	text_segment_start: { matterId: string };
 	matter_progress: { matterId: string; [key: string]: unknown };
 	matter_settled: { matterId: string; [key: string]: unknown };
 	matter_failed: { matterId: string; error?: string; [key: string]: unknown };

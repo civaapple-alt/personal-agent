@@ -250,3 +250,23 @@ test("matterRuntimeStore handles active runs, progress upserts, streaming deltas
 	assert.equal(afterRevoke.sseConnected, false);
 	assert.equal(afterRevoke.streamingDelta, "");
 });
+
+test("matterRuntimeStore separates completed streaming segments and hydrates active-run snapshots", () => {
+	const store = useMatterRuntimeStore.getState();
+	store.resetRuntimeOnRevoke();
+	store.appendStreamingDelta("第一阶段");
+	store.startStreamingSegment();
+	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, ["第一阶段"]);
+	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "");
+
+	store.appendStreamingDelta("当前回复");
+	store.upsertMatterProgress("m_1", { matterId: "m_1", stage: "thinking", label: "整理中" }, 1000, "快照当前", [
+		"快照阶段",
+	]);
+	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, ["快照阶段"]);
+	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "快照当前");
+
+	store.resetStreaming();
+	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, []);
+	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "");
+});

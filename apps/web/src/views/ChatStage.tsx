@@ -124,6 +124,7 @@ interface ChatStageProps {
 	activeMatterProgress: MatterProgressDto | null;
 	progressStartedAt: number | null;
 	streamingDelta: string;
+	streamingSegments: string[];
 	submitting: boolean;
 	templateByRoleId: Map<string, RoleTemplateDto>;
 	memberName: (id: string) => string;
@@ -762,6 +763,7 @@ export function ChatStage(props: ChatStageProps) {
 						floatingClarificationMessageId={activeFloatingClarification?.messageId ?? null}
 						progressStartedAt={props.progressStartedAt}
 						streamingDelta={props.streamingDelta}
+						streamingSegments={props.streamingSegments}
 						isNewMatter={isNewMatter}
 						isOwner={isOwner}
 						canManageMatter={canManageMatter}

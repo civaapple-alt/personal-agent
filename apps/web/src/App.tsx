@@ -137,7 +137,13 @@ export function App() {
 		if (revision !== matterStreamRevision.current.byMatter.get(matterId)) return;
 		const snapshot = detail.activeRun;
 		if (!snapshot) return;
-		runtimeStore.upsertMatterProgress(matterId, snapshot, snapshot.startedAt, snapshot.streamingDelta);
+		runtimeStore.upsertMatterProgress(
+			matterId,
+			snapshot,
+			snapshot.startedAt,
+			snapshot.streamingDelta,
+			snapshot.streamingSegments,
+		);
 	}, []);
 
 	const {

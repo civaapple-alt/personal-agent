@@ -143,17 +143,21 @@ export class PersonalAgentStore {
 		status: Parameters<MatterRepo["updateMatterStatus"]>[1];
 		summary: string;
 		terminationEvent?: Parameters<BoardRepo["appendEvent"]>[0];
+		leadingMessages?: Array<Parameters<MatterRepo["appendMessage"]>[0]>;
 		finalMessage?: Parameters<MatterRepo["appendMessage"]>[0];
 	}) {
 		if (input.terminationEvent && input.terminationEvent.matterId !== input.matterId) {
 			throw new Error("Board run termination event must belong to the finalized matter");
 		}
-		if (input.finalMessage && input.finalMessage.matterId !== input.matterId) {
-			throw new Error("Board run final message must belong to the finalized matter");
+		for (const message of [...(input.leadingMessages ?? []), ...(input.finalMessage ? [input.finalMessage] : [])]) {
+			if (message.matterId !== input.matterId) {
+				throw new Error("Board run messages must belong to the finalized matter");
+			}
 		}
 		return runInImmediateTransaction(this.db, () => {
 			const terminationEvent = input.terminationEvent ? this.board.appendEvent(input.terminationEvent) : null;
 			const matter = this.matters.updateMatterStatus(input.matterId, input.status, input.summary);
+			for (const message of input.leadingMessages ?? []) this.matters.appendMessage(message);
 			const finalMessage = input.finalMessage ? this.matters.appendMessage(input.finalMessage) : null;
 			return { matter, terminationEvent, finalMessage };
 		});

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { attachJsonlLineReader, PiRpcWorker, serializeJsonLine } from "../packages/server/src/index.ts";
+import {
+	attachJsonlLineReader,
+	extractAssistantTextSegments,
+	PiRpcWorker,
+	serializeJsonLine,
+} from "../packages/server/src/index.ts";
 
 function makeInlineMockScript(body: string): { executable: string; leadingArgs: string[] } {
 	return {
@@ -197,6 +202,49 @@ test("PiRpcWorker handles bidirectional extension_ui_request, notices, streaming
 		assert.deepEqual(result.dialogs[0]?.response, { confirmed: true });
 		assert.equal(result.toolExecutions.length, 1);
 		assert.equal(result.toolExecutions[0]?.durationMs, 12);
+	} finally {
+		await worker.stop();
+	}
+});
+
+test("PiRpcWorker preserves distinct assistant messages and announces each text segment", async () => {
+	const mock = makeInlineMockScript(`
+		let buf = "";
+		process.stdin.setEncoding("utf8");
+		const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+		process.stdin.on("data", (chunk) => {
+			buf += chunk;
+			while (buf.includes("\\n")) {
+				const idx = buf.indexOf("\\n");
+				const msg = JSON.parse(buf.slice(0, idx)); buf = buf.slice(idx + 1);
+				if (msg.type === "prompt") {
+					send({ id: msg.id, type: "response", command: "prompt", success: true, data: { disposition: "started" } });
+					send({ type: "message_start", message: { role: "assistant", content: [] } });
+					send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "First segment." } });
+					send({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "First segment." }] } });
+					send({ type: "message_start", message: { role: "assistant", content: [] } });
+					send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "Final segment." } });
+					send({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "Final segment." }] } });
+					send({ type: "agent_settled", aborted: false });
+				}
+			}
+		});
+	`);
+	const worker = new PiRpcWorker({ executable: mock.executable, leadingArgs: mock.leadingArgs });
+	await worker.start();
+	try {
+		let segmentStarts = 0;
+		const deltas: string[] = [];
+		const result = await worker.runPromptAndWait("two messages", {
+			onTextSegmentStart: () => {
+				segmentStarts += 1;
+			},
+			onTextDelta: (delta) => deltas.push(delta),
+		});
+		assert.equal(segmentStarts, 2);
+		assert.deepEqual(deltas, ["First segment.", "Final segment."]);
+		assert.equal(result.assistantText, "Final segment.");
+		assert.deepEqual(extractAssistantTextSegments(result.assistantMessages), ["First segment.", "Final segment."]);
 	} finally {
 		await worker.stop();
 	}

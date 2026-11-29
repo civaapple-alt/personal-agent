@@ -328,6 +328,16 @@ test("spawn_board_agent parses modelOverride, passes it to Verifier worker, and 
 								},
 								workerInput.signal,
 							);
+							return {
+								disposition: "started",
+								aborted: false,
+								assistantText: "Coordinator initial stage.",
+								assistantMessages: [{ role: "assistant", content: "Coordinator initial stage." }],
+								toolExecutions: [],
+								notices: [],
+								dialogs: [],
+								events: [],
+							};
 						} else {
 							const space = store.spaces.resolveMatterDefaultSpace(matter);
 							const savedDoc = await store.spaces.createDocument({
@@ -366,7 +376,10 @@ test("spawn_board_agent parses modelOverride, passes it to Verifier worker, and 
 								disposition: "started",
 								aborted: false,
 								assistantText: "Final verified board report archived.",
-								assistantMessages: [],
+								assistantMessages: [
+									{ role: "assistant", content: "Coordinator stage summary." },
+									{ role: "assistant", content: "Final verified board report archived." },
+								],
 								toolExecutions: [],
 								notices: [],
 								dialogs: [],
@@ -446,6 +459,10 @@ test("spawn_board_agent parses modelOverride, passes it to Verifier worker, and 
 
 		const userMessages = store.listMessages(matter.id, "user");
 		const finalReply = userMessages.at(-1);
+		assert.equal(userMessages.at(-3)?.content, "Coordinator initial stage.");
+		assert.equal(userMessages.at(-2)?.content, "Coordinator stage summary.");
+		assert.equal(userMessages.at(-2)?.metadata?.turnSegment, "intermediate");
+		assert.equal(finalReply?.content, "Final verified board report archived.");
 		assert.equal(finalReply?.senderType, "member");
 		const attachedDocs = Array.isArray(finalReply?.metadata?.spaceDocuments)
 			? finalReply.metadata.spaceDocuments

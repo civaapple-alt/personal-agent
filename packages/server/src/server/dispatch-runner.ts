@@ -20,6 +20,7 @@ export interface ActiveRunState {
 	progress: DispatchProgressEvent;
 	startedAt: number;
 	accumulatedDelta: string;
+	accumulatedSegments: string[];
 	startedByUserId?: string | null;
 	orgId?: string | null;
 }
@@ -94,6 +95,7 @@ export function createDispatchRunner(deps: {
 			},
 			startedAt: Date.now(),
 			accumulatedDelta: "",
+			accumulatedSegments: [],
 			startedByUserId: input.startedByUserId ?? null,
 			orgId: input.orgId ?? null,
 		};
@@ -173,6 +175,14 @@ export function createDispatchRunner(deps: {
 					activeEntry.accumulatedDelta = accumulatedDelta;
 					broadcast("text_delta", { matterId: input.matterId, delta });
 				},
+				onTextSegmentStart: () => {
+					if (accumulatedDelta.trim()) {
+						activeEntry.accumulatedSegments.push(accumulatedDelta);
+						accumulatedDelta = "";
+						activeEntry.accumulatedDelta = "";
+					}
+					broadcast("text_segment_start", { matterId: input.matterId });
+				},
 				onProgress: (progress) => {
 					activeEntry.progress = progress;
 					broadcast("matter_progress", { matterId: input.matterId, ...progress });
@@ -236,7 +246,9 @@ export function createDispatchRunner(deps: {
 					messages.some(
 						(msg) => msg.senderType === "member" && msg.metadata?.sourceUserMessageId === sourceMessage.id,
 					);
-				const partialText = hasSavedReply ? "" : accumulatedDelta.trim();
+				const partialText = hasSavedReply
+					? ""
+					: [...activeEntry.accumulatedSegments, accumulatedDelta].join("\n\n").trim();
 				const partialNote = partialText ? `${partialText}\n\n---\n\n` : "";
 				store.appendMessage({
 					matterId: input.matterId,

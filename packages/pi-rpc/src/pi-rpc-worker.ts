@@ -102,6 +102,8 @@ export interface RunPromptOptions {
 	idleTimeoutMs?: number;
 	/** Optional per-run streaming delta callback. */
 	onTextDelta?: (delta: string) => void;
+	/** Called when Pi starts a distinct assistant message within the same prompt run. */
+	onTextSegmentStart?: () => void;
 }
 
 const DIALOG_METHODS = new Set<RpcExtensionUIDialogRequest["method"]>(["select", "confirm", "input", "editor"]);
@@ -121,6 +123,11 @@ export function extractMessageText(message: AgentMessage): string {
 		.filter((block) => block.type === "text" && typeof block.text === "string")
 		.map((block) => block.text ?? "")
 		.join("");
+}
+
+/** Returns every non-empty assistant text in Pi message order, without merging adjacent messages. */
+export function extractAssistantTextSegments(messages: readonly AgentMessage[]): string[] {
+	return messages.map((message) => extractMessageText(message)).filter((text) => text.trim().length > 0);
 }
 
 /**
@@ -540,7 +547,9 @@ export class PiRpcWorker {
 			events.push(event);
 			resetIdleTimer();
 
-			if (
+			if (event.type === "message_start" && event.message && (event.message as AgentMessage).role === "assistant") {
+				options.onTextSegmentStart?.();
+			} else if (
 				event.type === "message_update" &&
 				event.assistantMessageEvent &&
 				typeof event.assistantMessageEvent === "object"

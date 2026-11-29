@@ -4,6 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Preserve distinct assistant messages as numbered stage replies during streaming and after settlement, including active-run refresh and atomic Board Coordinator finalization.
 - Show when a Board verification post lacks a structured record, including after live updates, without treating absent data as proof that checks were not run.
 - Show declared verification targets and criteria, flag conflicting verdicts, and let users follow Board post references and Space document artifacts.
 - Preserve Lead mirrored verification posts when rendering Board evidence: format object-shaped targets and recognize existing Lead verdicts without false conflict warnings.

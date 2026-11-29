@@ -22,6 +22,15 @@
 - 新委托保存 `sourceUserMessageId` 和本轮 `delegationNumber`。执行成员收到任务编号，工具答复向委托方返回同一个编号。转派记录通过 `parentRequestMessageId` 指向上游，回报和失败记录用 `requestMessageId` 关联原任务。SSE 和事项详情快照携带相同的轮次锚点与当前调用关系，网页据此展示交接公告板和实时关系图。
 - 旧委托缺少轮次 ID 时，网页根据已有消息的时间和回复范围归入轮次。独立委托和无法确定归属的记录可从历史入口查看。
 
+### 同一回合的阶段回复
+
+Pi 的 assistant `message_start` 将同一 prompt 中的多条回复分成真实消息边界。宿主据此广播 `text_segment_start`，当前文本仍通过 `text_delta` 增量传输；事项详情快照分别携带已完成的 `streamingSegments` 和当前 `streamingDelta`，因此网页刷新后可以继续区分阶段，而不是把整轮文字拼成一个气泡。
+
+- Solo / Lead 的主成员与 Board Coordinator 使用这条主对话流式通道；内部 Builder、Verifier、委托成员和旁听不会因此向主对话流式输出。
+- 正常收尾时，最终非空回复之前的 assistant 文本按原顺序保存为 `turnSegment=intermediate`、`segmentIndex` 的阶段消息。最终回复继续保存成果、Skill 提案、验收和进度快照。角色架构师的结构化提案回复仍沿用既有单条处理路径。
+- Board 多次 Coordinator 唤醒产生的消息按顺序累计，阶段消息与最终回复、事项状态及终止事件通过 `persistBoardRunOutcome` 的 `leadingMessages` 在同一 SQLite 事务中保存。
+- 异常或取消仍按对应失败/中断路径保留可读部分文本和进度快照；这不表示所有异常路径都提供与正常收尾相同的分段持久化。
+
 正式执行的主责可在 `delegate_to_member` 中传入 `verification`，包括 `target`、`criteria` 和可选的 `assignmentNumber`。对象可以是完整 Git 提交哈希、仓库内文本文件，或按标题匹配的本轮暂存文档。引用已有委托时，宿主要求该委托属于当前轮次且已成功回报，验收者与执行者必须是不同成员。
 
 验收使用独立会话，向角色提供目标版本和验收条件，使用共享运行工具。`bash` 仍以宿主权限运行。验收结论有通过、需返工和待复验三种。宿主校验返回结构、文件或文档快照，以及要求仓库证据时的工具完成事件。具体检查结论由验收员提供。对主动送审的文档，归档前比较最终正文的哈希和最新验收结论。

@@ -198,6 +198,7 @@ export interface ProgressSnapshotDto {
 export interface ActiveRunSnapshotDto extends MatterProgressDto {
 	startedAt: number;
 	streamingDelta?: string;
+	streamingSegments?: string[];
 }
 
 export type HumanDecisionAction =

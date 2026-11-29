@@ -116,6 +116,7 @@ export function AppStageRouter({
 	const matterDetail = useMatterRuntimeStore((s) => s.matterDetail);
 	const setMatterDetail = useMatterRuntimeStore((s) => s.setMatterDetail);
 	const streamingDelta = useMatterRuntimeStore((s) => s.streamingDelta);
+	const streamingSegments = useMatterRuntimeStore((s) => s.streamingSegments);
 	const submitting = useMatterRuntimeStore((s) => s.submitting);
 	const draftModelSelection = useMatterRuntimeStore((s) => s.draftModelSelection);
 	const setDraftModelSelection = useMatterRuntimeStore((s) => s.setDraftModelSelection);
@@ -183,6 +184,7 @@ export function AppStageRouter({
 						activeMatterProgress={activeMatterProgress}
 						progressStartedAt={activeProgressStartedAt}
 						streamingDelta={streamingDelta}
+						streamingSegments={streamingSegments}
 						submitting={submitting}
 						templateByRoleId={templateByRoleId}
 						memberName={memberName}

@@ -4,7 +4,7 @@ import { NEXT_STEPS_TOOL_NAME, normalizeNextSteps } from "@pa/contracts/next-ste
 import { isSoloRoleTemplate, ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
 import { isExplicitRoleSetupRequest } from "../../roles/role-setup-intent.ts";
 import type { RoleTemplate } from "../../roles/types.ts";
-import type { PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
+import { extractAssistantTextSegments, type PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
 import type { ImageContent } from "../../rpc/types.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { Matter, MatterMessage, TeamMember } from "../../storage/types.ts";
@@ -511,6 +511,7 @@ export async function dispatchMatterTurn(
 				signal: run.controller.signal,
 				effectsTarget: run.effects,
 				onTextDelta: assignedIsArchitect ? undefined : input.onTextDelta,
+				onTextSegmentStart: assignedIsArchitect ? undefined : input.onTextSegmentStart,
 				onProgress: emitDispatchProgress,
 			});
 		} catch (error) {
@@ -589,6 +590,26 @@ export async function dispatchMatterTurn(
 						?.suggestions ?? (latestNextStepsTool.args as { suggestions?: unknown } | undefined)?.suggestions,
 				)
 			: [];
+		const intermediateReplyTexts = assignedIsArchitect
+			? []
+			: extractAssistantTextSegments(result.assistantMessages).slice(0, -1);
+		for (const [index, content] of intermediateReplyTexts.entries()) {
+			deps.store.appendMessage({
+				matterId: matter.id,
+				channel: "user",
+				senderType: "member",
+				senderId: activeSpeaker.id,
+				content,
+				metadata: {
+					disposition: result.disposition,
+					turnSegment: "intermediate",
+					segmentIndex: index + 1,
+					sourceUserMessageId: run.userMessageId,
+					workspaceId: workspace?.id ?? null,
+					repoPath: resolve(workspace?.repoPath ?? deps.defaultCwd),
+				},
+			});
+		}
 		const leadMessage = deps.store.appendMessage({
 			matterId: matter.id,
 			channel: "user",

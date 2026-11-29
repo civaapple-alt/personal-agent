@@ -472,6 +472,16 @@ test("Board run termination event, matter summary, and final reply commit atomic
 				eventType: "monitor_alert",
 				payload: { reason: "user_cancelled", message: "Final Board response" },
 			},
+			leadingMessages: [
+				{
+					matterId: matter.id,
+					channel: "user" as const,
+					senderType: "member" as const,
+					senderId: "product-manager",
+					content: "Coordinator stage response",
+					metadata: { turnSegment: "intermediate", segmentIndex: 1 },
+				},
+			],
 			finalMessage: {
 				matterId: matter.id,
 				channel: "user" as const,
@@ -486,10 +496,7 @@ test("Board run termination event, matter summary, and final reply commit atomic
 		assert.equal(store.getMatter(matter.id)?.status, before.status);
 		assert.equal(store.getMatter(matter.id)?.summary, before.summary);
 		assert.equal(store.listEvents(matter.id, { runId: "run-atomic-finalization" }).events.length, 0);
-		assert.equal(
-			store.listMessages(matter.id, "user").some((message) => message.content === "Final Board response"),
-			false,
-		);
+		assert.equal(store.listMessages(matter.id, "user").length, 0);
 
 		db.exec("DROP TRIGGER fail_board_final_reply");
 		const persisted = store.persistBoardRunOutcome(outcome);
@@ -497,6 +504,10 @@ test("Board run termination event, matter summary, and final reply commit atomic
 		assert.equal(persisted.matter.summary, "Final Board response");
 		assert.equal(persisted.terminationEvent?.payload.reason, "user_cancelled");
 		assert.equal(persisted.finalMessage?.content, "Final Board response");
+		assert.deepEqual(
+			store.listMessages(matter.id, "user").map((message) => message.content),
+			["Coordinator stage response", "Final Board response"],
+		);
 	} finally {
 		db.close();
 	}

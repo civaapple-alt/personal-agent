@@ -50,7 +50,7 @@ export function useMatterEventSync({
 			markStreamUpdate(matterId);
 			const runtime = useMatterRuntimeStore.getState();
 			if (selectedMatterIdRef.current === matterId) {
-				runtime.setStreamingDelta("");
+				runtime.resetStreaming();
 			}
 			runtime.clearMatterProgress(matterId);
 			void refreshBootstrap();
@@ -68,6 +68,13 @@ export function useMatterEventSync({
 				void workbenchQueryClient.invalidateQueries();
 			}
 			hasConnected = true;
+		});
+		es.addEventListener("text_segment_start", (ev) => {
+			const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["text_segment_start"];
+			if (data.matterId === selectedMatterIdRef.current) {
+				markStreamUpdate(data.matterId);
+				useMatterRuntimeStore.getState().startStreamingSegment();
+			}
 		});
 		es.addEventListener("text_delta", (ev) => {
 			const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["text_delta"];

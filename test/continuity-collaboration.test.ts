@@ -50,6 +50,7 @@ class SessionWorker implements RpcWorkerLike {
 	readonly sessionId: string;
 	readonly sessionFile: string;
 	toolExecutions: PromptRunResult["toolExecutions"] = [];
+	assistantMessages: PromptRunResult["assistantMessages"] = [];
 	priorTranscript = "";
 	stopped = false;
 	prompt = "";
@@ -175,7 +176,7 @@ class SessionWorker implements RpcWorkerLike {
 			disposition: "started",
 			aborted: false,
 			assistantText: text,
-			assistantMessages: [],
+			assistantMessages: this.assistantMessages,
 			toolExecutions: this.toolExecutions,
 			notices: [],
 			dialogs: [],
@@ -208,6 +209,31 @@ async function fixture(t: test.TestContext, respond: Responder, classifier?: Dec
 	const workspace = store.upsertWorkspace({ name: "A", repoPath: root });
 	return { root, db, store, templates, workers, options, orchestrator, workspace };
 }
+
+test("persists intermediate Lead replies as ordered stage messages before the final reply", async (t) => {
+	const f = await fixture(t, async (worker) => {
+		worker.assistantMessages = [
+			{ role: "assistant", content: "第一段阶段回复" },
+			{ role: "assistant", content: "第二段阶段回复" },
+			{ role: "assistant", content: "最终回复" },
+		];
+		return "最终回复";
+	});
+	const result = await f.orchestrator.dispatchMatter({
+		prompt: "分段展示并保留回复",
+		preferredMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+	});
+	const messages = f.store.listMessages(result.matter.id, "user");
+	assert.deepEqual(
+		messages.map((message) => message.content),
+		["分段展示并保留回复", "第一段阶段回复", "第二段阶段回复", "最终回复"],
+	);
+	assert.equal(messages[1]?.metadata?.turnSegment, "intermediate");
+	assert.equal(messages[1]?.metadata?.segmentIndex, 1);
+	assert.equal(messages[2]?.metadata?.segmentIndex, 2);
+	assert.equal(messages[3]?.metadata?.matterLeadReply, true);
+});
 
 test("workspace writes stay in the workspace without duplicating documents", async (t) => {
 	let version = 0;

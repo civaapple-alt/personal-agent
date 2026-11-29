@@ -37,6 +37,7 @@ export function registerMatterRoutes(app: Hono<ApiRouterEnv>): void {
 						matterId,
 						startedAt: active.startedAt,
 						streamingDelta: active.accumulatedDelta,
+						streamingSegments: active.accumulatedSegments,
 					}
 				: null,
 		});

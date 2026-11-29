@@ -102,6 +102,7 @@ export {
 	type DialogInteractionRecord,
 	type ExtensionUiDialogHandler,
 	type ExtensionUiNoticeListener,
+	extractAssistantTextSegments,
 	extractMessageText,
 	PiRpcWorker,
 	type PiRpcWorkerOptions,

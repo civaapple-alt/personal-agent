@@ -118,6 +118,7 @@ export interface ExecuteWorkerInput {
 	signal: AbortSignal;
 	effectsTarget: ExecutionEffects;
 	onTextDelta?: (delta: string) => void;
+	onTextSegmentStart?: () => void;
 	onProgress?: (progress: DispatchProgressEvent) => void;
 }
 
@@ -672,6 +673,7 @@ export async function executeWithWorkerPass(
 				activity?.pulse("收到回复片段");
 				input.onTextDelta?.(delta);
 			},
+			onTextSegmentStart: input.onTextSegmentStart,
 		});
 		if (boardCtx) {
 			const summaryEvent = deps.store.appendEvent({

@@ -267,6 +267,7 @@ interface MessageFeedProps {
 	floatingClarificationMessageId?: string | null;
 	progressStartedAt: number | null;
 	streamingDelta: string;
+	streamingSegments: string[];
 	isNewMatter?: boolean;
 	isOwner: boolean;
 	canManageMatter: boolean;
@@ -551,6 +552,10 @@ export function MessageFeed(props: MessageFeedProps) {
 									msg.metadata?.humanDecisionHelp === true);
 							const isObserver = msg.metadata?.observerIntervention === true;
 							const isLeadReply = msg.senderType === "member" && msg.metadata?.matterLeadReply === true;
+							const turnSegmentIndex =
+								msg.metadata?.turnSegment === "intermediate" && typeof msg.metadata.segmentIndex === "number"
+									? msg.metadata.segmentIndex
+									: null;
 							const isDiscussionReply =
 								!isUser && !isSystem && !isObserver && msg.metadata?.discussionTurn === true;
 							const msgMode = isUser && typeof msg.metadata?.mode === "string" ? msg.metadata.mode : "dispatch";
@@ -617,13 +622,16 @@ export function MessageFeed(props: MessageFeedProps) {
 									: aiReqStatus === "dismissed"
 										? "已忽略"
 										: "待所有者确认";
-							const memberRoleBadge = isLeadReply
-								? { tone: "info" as const, label: "主责" }
-								: isDiscussionReply
-									? { tone: "info" as const, label: "讨论参与" }
-									: isObserver
-										? { tone: "observer" as const, label: "旁听补充" }
-										: null;
+							let memberRoleBadge: { tone: "info" | "neutral" | "observer"; label: string } | null = null;
+							if (turnSegmentIndex !== null) {
+								memberRoleBadge = { tone: "neutral", label: `阶段回复 ${turnSegmentIndex}` };
+							} else if (isLeadReply) {
+								memberRoleBadge = { tone: "info", label: "主责" };
+							} else if (isDiscussionReply) {
+								memberRoleBadge = { tone: "info", label: "讨论参与" };
+							} else if (isObserver) {
+								memberRoleBadge = { tone: "observer", label: "旁听补充" };
+							}
 							const copyLabel = isUser ? "复制" : "复制 Markdown";
 							const copyTitle = isUser ? "复制消息内容" : "复制原始 Markdown 内容";
 							const isCopied = copiedMessageId === msg.id;
@@ -929,6 +937,17 @@ export function MessageFeed(props: MessageFeedProps) {
 							history
 							onOpen={() => props.onOpenDelegations("history")}
 						/>
+
+						{props.streamingSegments.map((segment, index) => (
+							<div key={`streaming-segment-${index}`} className="flex flex-col items-start gap-1 min-w-0">
+								<div className="inline-flex items-center gap-1.5 text-xs text-ink-muted px-1">
+									阶段回复 {index + 1}
+								</div>
+								<div className={cn(MEMBER_BUBBLE_BASE_CLASSES, "bg-sidebar text-ink border border-line")}>
+									<MarkdownView content={segment} />
+								</div>
+							</div>
+						))}
 
 						{props.streamingDelta && (
 							<div className="flex flex-col items-start gap-1 min-w-0">

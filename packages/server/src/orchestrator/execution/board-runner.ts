@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { BoardPostKind } from "@pa/contracts/board";
-import type { PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
+import { extractAssistantTextSegments, type PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
 import type { BoardMemberRecord, BoardPostRecord, MatterEventRecord } from "../../storage/repos/board-repo.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { CollaboratorRole, Matter, TeamMember, WorkspaceLink } from "../../storage/types.ts";
@@ -173,6 +173,7 @@ export async function runBoardCollaborationTurn(
 	let coordinatorError = "";
 	const workerFailures: Array<{ agentId: string; boardRole: string; error: string }> = [];
 	const coordinatorResultState: { current: PromptRunResult | null } = { current: null };
+	const coordinatorAssistantMessages: PromptRunResult["assistantMessages"] = [];
 	let lastCoordinatorText = "";
 	const summaryState: { post: BoardPostRecord | null } = { post: null };
 	let lastActivityAt = Date.now();
@@ -584,6 +585,7 @@ export async function runBoardCollaborationTurn(
 						},
 					},
 					onTextDelta: agentId === "coordinator" ? input.onTextDelta : undefined,
+					onTextSegmentStart: agentId === "coordinator" ? input.onTextSegmentStart : undefined,
 					onProgress: (p) =>
 						emitDispatchProgress({
 							...p,
@@ -592,6 +594,7 @@ export async function runBoardCollaborationTurn(
 				});
 				if (agentId === "coordinator") {
 					coordinatorResultState.current = result;
+					coordinatorAssistantMessages.push(...result.assistantMessages);
 					if (result.assistantText.trim()) {
 						lastCoordinatorText = result.assistantText.trim();
 					}
@@ -896,6 +899,12 @@ export async function runBoardCollaborationTurn(
 
 	const currentMatter = deps.store.getMatter(matter.id) ?? matter;
 	const finalStatus = pausedForHuman && !run.cancelled ? "waiting_user" : "open";
+	const coordinatorResult = coordinatorResultState.current;
+	const coordinatorTexts = extractAssistantTextSegments(coordinatorAssistantMessages);
+	const intermediateCoordinatorTexts =
+		!run.cancelled && !hasUnhandledFailure && summaryText === lastCoordinatorText
+			? coordinatorTexts.slice(0, -1)
+			: coordinatorTexts;
 	const persistedOutcome = deps.store.persistBoardRunOutcome({
 		matterId: matter.id,
 		status: finalStatus,
@@ -903,6 +912,21 @@ export async function runBoardCollaborationTurn(
 		...(terminationEventInput ? { terminationEvent: terminationEventInput } : {}),
 		...(!pausedForHuman || run.cancelled
 			? {
+					leadingMessages: intermediateCoordinatorTexts.map((content, index) => ({
+						matterId: matter.id,
+						channel: "user" as const,
+						senderType: "member" as const,
+						senderId: coordinatorBaseMember.id,
+						content,
+						metadata: {
+							turnSegment: "intermediate",
+							segmentIndex: index + 1,
+							workspaceId: workspace?.id ?? null,
+							repoPath,
+							orgId: effectiveOrgId,
+							sourceUserMessageId: run.userMessageId,
+						},
+					})),
 					finalMessage: {
 						matterId: matter.id,
 						channel: "user",
@@ -935,8 +959,6 @@ export async function runBoardCollaborationTurn(
 		input.onMatterStatusUpdated?.({ matterId: matter.id, status: "open" });
 	}
 	if (persistedOutcome.terminationEvent) emitEvent(persistedOutcome.terminationEvent);
-	const coordinatorResult = coordinatorResultState.current;
-
 	return {
 		matter: finalMatter,
 		assignedMember: coordinatorBaseMember,

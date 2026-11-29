@@ -157,6 +157,7 @@ export interface RpcWorkerLike {
 			signal?: AbortSignal;
 			images?: ImageContent[];
 			onTextDelta?: (delta: string) => void;
+			onTextSegmentStart?: () => void;
 		},
 	): Promise<PromptRunResult>;
 }
@@ -235,6 +236,7 @@ export interface DispatchMatterInput {
 	boardMonitorSilenceMs?: number;
 	boardMaxReworkRounds?: number;
 	onTextDelta?: (delta: string) => void;
+	onTextSegmentStart?: () => void;
 	onProgress?: (progress: DispatchProgressEvent) => void;
 	onBoardPostCreated?: (payload: { matterId: string; post: BoardPostSummaryDto }) => void;
 	onBoardMemberUpdated?: (payload: { matterId: string; member: BoardMemberDto }) => void;

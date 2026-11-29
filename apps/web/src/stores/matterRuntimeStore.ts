@@ -18,6 +18,7 @@ export interface MatterRuntimeStoreState {
 	sseConnected: boolean;
 	submitting: boolean;
 	streamingDelta: string;
+	streamingSegments: string[];
 	progressByMatter: Record<string, MatterProgressDto>;
 	progressStartedAt: Record<string, number>;
 	draftModelSelection: ModelSelection | null;
@@ -31,6 +32,8 @@ export interface MatterRuntimeStoreState {
 	setSubmitting: (next: StateUpdater<boolean>) => void;
 	setStreamingDelta: (next: StateUpdater<string>) => void;
 	appendStreamingDelta: (chunk: string) => void;
+	startStreamingSegment: () => void;
+	resetStreaming: () => void;
 	setProgressByMatter: (next: StateUpdater<Record<string, MatterProgressDto>>) => void;
 	setProgressStartedAt: (next: StateUpdater<Record<string, number>>) => void;
 	applyActiveRuns: (activeRuns: Record<string, ActiveRunSnapshotDto>) => void;
@@ -39,6 +42,7 @@ export interface MatterRuntimeStoreState {
 		snapshot: MatterProgressDto,
 		startedAtOverride?: number,
 		streamingDelta?: string,
+		streamingSegments?: string[],
 	) => void;
 	clearMatterProgress: (matterId: string) => void;
 	setDraftModelSelection: (next: StateUpdater<ModelSelection | null>) => void;
@@ -54,6 +58,7 @@ export const useMatterRuntimeStore = create<MatterRuntimeStoreState>((set) => ({
 	sseConnected: false,
 	submitting: false,
 	streamingDelta: "",
+	streamingSegments: [],
 	progressByMatter: {},
 	progressStartedAt: {},
 	draftModelSelection: null,
@@ -67,6 +72,14 @@ export const useMatterRuntimeStore = create<MatterRuntimeStoreState>((set) => ({
 	setSubmitting: (next) => set((state) => ({ submitting: resolveUpdater(state.submitting, next) })),
 	setStreamingDelta: (next) => set((state) => ({ streamingDelta: resolveUpdater(state.streamingDelta, next) })),
 	appendStreamingDelta: (chunk) => set((state) => ({ streamingDelta: state.streamingDelta + chunk })),
+	startStreamingSegment: () =>
+		set((state) => ({
+			streamingSegments: state.streamingDelta.trim()
+				? [...state.streamingSegments, state.streamingDelta]
+				: state.streamingSegments,
+			streamingDelta: "",
+		})),
+	resetStreaming: () => set({ streamingDelta: "", streamingSegments: [] }),
 	setProgressByMatter: (next) => set((state) => ({ progressByMatter: resolveUpdater(state.progressByMatter, next) })),
 	setProgressStartedAt: (next) =>
 		set((state) => ({ progressStartedAt: resolveUpdater(state.progressStartedAt, next) })),
@@ -82,7 +95,7 @@ export const useMatterRuntimeStore = create<MatterRuntimeStoreState>((set) => ({
 			progressStartedAt: nextStartedAt,
 		});
 	},
-	upsertMatterProgress: (matterId, snapshot, startedAtOverride, streamingDelta) =>
+	upsertMatterProgress: (matterId, snapshot, startedAtOverride, streamingDelta, streamingSegments) =>
 		set((state) => ({
 			progressByMatter: { ...state.progressByMatter, [matterId]: snapshot },
 			progressStartedAt: {
@@ -90,6 +103,7 @@ export const useMatterRuntimeStore = create<MatterRuntimeStoreState>((set) => ({
 				[matterId]: state.progressStartedAt[matterId] ?? startedAtOverride ?? Date.now(),
 			},
 			...(streamingDelta !== undefined ? { streamingDelta } : {}),
+			...(streamingSegments !== undefined ? { streamingSegments } : {}),
 		})),
 	clearMatterProgress: (matterId) =>
 		set((state) => {
@@ -119,6 +133,7 @@ export const useMatterRuntimeStore = create<MatterRuntimeStoreState>((set) => ({
 			progressByMatter: {},
 			progressStartedAt: {},
 			streamingDelta: "",
+			streamingSegments: [],
 			sseConnected: false,
 		}),
 }));
