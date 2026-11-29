@@ -40,6 +40,9 @@ describe("collaboration entry consolidation", () => {
 			"moreMenuOpen",
 			"data-open-delegations",
 			'aria-label="更多功能"',
+			// P-0917 slice A: the delegation pane and its panel are gone; the board tab carries their value.
+			"MatterDelegationPanel",
+			"filterDelegationBoard",
 		];
 		const offenders: string[] = [];
 		for (const file of await sourceFiles(WEB_SRC)) {
@@ -49,6 +52,60 @@ describe("collaboration entry consolidation", () => {
 			}
 		}
 		assert.deepEqual(offenders, []);
+	});
+
+	it("keeps the collaboration pane to four tabs without a delegation tab", async () => {
+		const pane = await readFile(join(WEB_SRC, "components/chat/MatterBoardPane.tsx"), "utf8");
+		const declared = pane.match(/export type BoardPaneTab = ([^;]+);/)?.[1] ?? "";
+		assert.ok(declared.includes('"members"'), "the participant tab stays");
+		assert.ok(declared.includes('"board"'), "the board tab stays");
+		assert.ok(declared.includes('"graph"'), "the graph tab stays");
+		assert.ok(declared.includes('"events"'), "the events tab stays");
+		assert.equal(declared.includes("delegations"), false, "no separate delegation tab");
+	});
+
+	it("keeps the per-matter delegation fetch on a stable notice callback instead of the inline prop", async () => {
+		// `AppStageRouter` passes `onNotice={(msg) => setNoticeBanner(msg)}`; a prop identity dependency would
+		// clear the loaded records and refetch on every parent rerender (streaming), so the effect must hang
+		// off a stable wrapper and depend on the matter selection alone.
+		const stage = await readFile(join(WEB_SRC, "views/ChatStage.tsx"), "utf8");
+		assert.ok(
+			stage.includes("useStableCallback(props.onNotice)"),
+			"the notice callback must be wrapped in the repo's stable-callback helper",
+		);
+		const fetchAt = stage.indexOf("fetchMatterDelegationMessages(selectedMatterId)");
+		assert.ok(fetchAt > 0, "the per-matter delegation fetch must stay");
+		const afterFetch = stage.slice(fetchAt);
+		const deps = afterFetch.match(/\}, \[([^\]]*)\]\);/)?.[1] ?? "";
+		assert.ok(deps.includes("selectedMatterId"), `effect deps must key on the matter selection, got [${deps}]`);
+		assert.equal(deps.includes("onNotice"), false, `effect deps must not track the notice prop, got [${deps}]`);
+		assert.ok(afterFetch.includes("notify("), "errors must go through the stable callback");
+		assert.equal(afterFetch.slice(0, afterFetch.indexOf("});")).includes("props.onNotice("), false);
+	});
+
+	it("keeps a whole conversation round visible when the chat stream jumps to a handoff", async () => {
+		const stage = await readFile(join(WEB_SRC, "views/ChatStage.tsx"), "utf8");
+		assert.ok(
+			stage.includes('{ kind: "round", turnId: target.turnId, postNo, nonce }'),
+			"the turn card must select its conversation round",
+		);
+		assert.equal(stage.includes('{ kind: "post", postNo'), false, "no single-post focus mode may remain");
+
+		const pane = await readFile(join(WEB_SRC, "components/chat/MatterBoardPane.tsx"), "utf8");
+		const focusAt = pane.indexOf("if (!focus) return;");
+		assert.ok(focusAt > 0);
+		const body = pane.slice(focusAt, pane.indexOf("[focus]);", focusAt));
+		assert.ok(body.includes('setPostQuery("")'), "the jump must clear a conflicting text search");
+		assert.ok(body.includes('setPostKindFilterId("all")'), "the jump must clear a conflicting kind chip");
+		assert.ok(body.includes("setBoardRoundFilter(`turn:${" + "focus.turnId}`)"), "the jump must select the round");
+		assert.ok(body.includes("setFocusedPostNo(focus.postNo)"), "the target post must stay highlighted");
+		assert.equal(body.includes("setPostQuery(`#"), false, "the round jump must not narrow to a single #N card");
+	});
+
+	it("renames the running-turn graph entry so its label matches the whole-matter graph", async () => {
+		const exploring = await readFile(join(WEB_SRC, "components/ExploringStatus.tsx"), "utf8");
+		assert.equal(exploring.includes("查看本轮关系图"), false);
+		assert.ok(exploring.includes("查看关系图"));
 	});
 
 	it("keeps the stage header down to the side-pane toggle and the roster trigger", async () => {

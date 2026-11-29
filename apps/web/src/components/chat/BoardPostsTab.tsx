@@ -13,6 +13,7 @@ import {
 	Textarea,
 } from "../../primitives/index.ts";
 import { type BoardPostKindFilter, projectBoardPostLabel } from "../../utils/boardPostLabels.ts";
+import { type BoardRoundFilterId, type BoardRoundOption, delegationOrdinalLabel } from "../../utils/boardRounds.ts";
 import { cn } from "../../utils/cn.ts";
 
 const COMPOSER_KIND_OPTIONS: ReadonlyArray<{ value: BoardPostKind; label: string }> = [
@@ -79,6 +80,11 @@ export interface BoardPostsTabProps {
 	onPostKindFilterChange: (filterId: string) => void;
 	/** Chips derived from the labels the current cards show, so a mixed matter never mislabels a kind. */
 	kindFilters: readonly BoardPostKindFilter[];
+	boardRoundFilter: BoardRoundFilterId;
+	onBoardRoundFilterChange: (round: BoardRoundFilterId) => void;
+	roundOptions: readonly BoardRoundOption[];
+	/** Post located by a chat-stream 「查看交接」 jump; highlighted so the jump is visible. */
+	focusedPostNo: number | null;
 	expandedPostNos: Record<number, boolean>;
 	postBodiesByNo: Record<number, BoardPostDto>;
 	loadingPostNos: Record<number, boolean>;
@@ -111,6 +117,10 @@ export function BoardPostsTab({
 	postKindFilter,
 	onPostKindFilterChange,
 	kindFilters,
+	boardRoundFilter,
+	onBoardRoundFilterChange,
+	roundOptions,
+	focusedPostNo,
 	expandedPostNos,
 	postBodiesByNo,
 	loadingPostNos,
@@ -166,6 +176,18 @@ export function BoardPostsTab({
 						);
 					})}
 				</fieldset>
+				<Select
+					size="sm"
+					aria-label="按对话轮次筛选板帖"
+					value={boardRoundFilter}
+					onChange={(event) => onBoardRoundFilterChange(event.target.value as BoardRoundFilterId)}
+				>
+					{roundOptions.map((option) => (
+						<option key={option.id} value={option.id}>
+							{option.label}
+						</option>
+					))}
+				</Select>
 			</div>
 
 			<div className="flex flex-col gap-2">
@@ -187,15 +209,20 @@ export function BoardPostsTab({
 						const isLoadingBody = Boolean(loadingPostNos[post.postNo]);
 						const bodyError = postBodyErrors[post.postNo];
 						const canExpandBody = Boolean(post.hasBody || post.artifacts || fullPost);
+						const isFocused = focusedPostNo === post.postNo;
+						const ordinalLabel = delegationOrdinalLabel(post);
 						return (
 							<Card
 								key={post.postNo}
 								padding="sm"
+								data-located={isFocused ? "true" : undefined}
 								className={cn(
 									"board-post-card flex flex-col gap-1.5",
-									missingVerification || conflictingVerification
-										? "border-warn-border"
-										: postCardBorderClass(post.kind),
+									isFocused
+										? "border-accent bg-accent-soft"
+										: missingVerification || conflictingVerification
+											? "border-warn-border"
+											: postCardBorderClass(post.kind),
 								)}
 							>
 								<header className="flex items-center justify-between gap-2">
@@ -226,6 +253,11 @@ export function BoardPostsTab({
 												title="由 Lead 的委托与回传记录镜像而来，不是 Board 运行的板帖"
 											>
 												{postLabel.sourceLabel}
+											</Badge>
+										)}
+										{ordinalLabel && (
+											<Badge tone="neutral" size="xs" title="本轮第几次委托（副标签，不是可引用的板帖号）">
+												{ordinalLabel}
 											</Badge>
 										)}
 										{post.verification && (

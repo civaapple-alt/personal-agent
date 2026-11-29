@@ -20,6 +20,7 @@ import {
 	updateBoardMemberControl,
 } from "../api.ts";
 import { type BoardPostSource, boardPostSource } from "../utils/boardPostLabels.ts";
+import { type BoardRoundFilterId, matchesBoardRound } from "../utils/boardRounds.ts";
 import { subscribeBoardSseEvents } from "./useMatterEventSync.ts";
 
 export interface BoardMemberGroup {
@@ -136,15 +137,16 @@ export function groupBoardMembers(members: readonly BoardMemberDto[]): {
 	return { coordinator, groups };
 }
 
-/** Filters board post summaries by semantic kind, record origin, and free-text query across postNo, author, mentions, and summary. */
+/** Filters board post summaries by semantic kind, record origin, conversation round, and free-text query. */
 export function filterBoardPosts(
 	posts: readonly BoardPostSummaryDto[],
-	options: { query: string; kind: BoardPostKind | "all"; source?: BoardPostSource },
+	options: { query: string; kind: BoardPostKind | "all"; source?: BoardPostSource; round?: BoardRoundFilterId },
 ): BoardPostSummaryDto[] {
 	const normalizedQuery = options.query.trim().toLowerCase();
 	return posts.filter((post) => {
 		if (options.kind !== "all" && post.kind !== options.kind) return false;
 		if (options.source && boardPostSource(post) !== options.source) return false;
+		if (options.round && !matchesBoardRound(post, options.round)) return false;
 		if (!normalizedQuery) return true;
 		const haystack = [
 			`#${post.postNo}`,

@@ -19,25 +19,14 @@ export interface DelegationAssignment {
 	status: "running" | "completed" | "failed";
 }
 
-export type DelegationPost = {
-	message: MatterMessageDto;
-	assignment: DelegationAssignment;
-	kind: "assignment" | "reply" | "failure";
-};
-
 export interface DelegationBoard {
 	assignments: DelegationAssignment[];
-	posts: DelegationPost[];
 }
 
 export interface MatterDelegations {
 	byTurn: Map<string, DelegationBoard>;
 	history: DelegationBoard;
 	assignments: DelegationAssignment[];
-}
-
-export function delegationTaskText(content: string): string {
-	return content.replace(/^@[^:\n：]+[:：]\s*/, "");
 }
 
 /** Project stored handoffs into conversation rounds using explicit turn references. */
@@ -54,8 +43,7 @@ export function buildMatterDelegations(
 	};
 
 	const byTurn = new Map<string, DelegationBoard>();
-	const history: DelegationBoard = { assignments: [], posts: [] };
-	const scopes = new Map<string, { board: DelegationBoard; assignment: DelegationAssignment }>();
+	const history: DelegationBoard = { assignments: [] };
 	const answers = new Map<string, MatterMessageDto>();
 	for (const message of internalMessages) {
 		const requestId = message.metadata?.requestMessageId;
@@ -71,7 +59,7 @@ export function buildMatterDelegations(
 		const turnId = locateTurn(message);
 		let board = history;
 		if (turnId) {
-			board = byTurn.get(turnId) ?? { assignments: [], posts: [] };
+			board = byTurn.get(turnId) ?? { assignments: [] };
 			byTurn.set(turnId, board);
 		}
 		const parent = message.metadata?.parentRequestMessageId;
@@ -100,23 +88,6 @@ export function buildMatterDelegations(
 		};
 		board.assignments.push(assignment);
 		assignments.push(assignment);
-		scopes.set(message.id, { board, assignment });
-	}
-	for (const message of internalMessages) {
-		const requestId = message.metadata?.requestMessageId;
-		const scope = scopes.get(typeof requestId === "string" ? requestId : message.id);
-		if (scope) {
-			scope.board.posts.push({
-				message,
-				assignment: scope.assignment,
-				kind:
-					typeof requestId === "string"
-						? message.metadata?.failed || message.senderType === "system"
-							? "failure"
-							: "reply"
-						: "assignment",
-			});
-		}
 	}
 	return { byTurn, history, assignments };
 }
@@ -143,32 +114,6 @@ function readVerification(raw: unknown, outcome: unknown): DelegationAssignment[
 				? outcome.verdict
 				: undefined,
 	};
-}
-
-export type BoardFilter = "all" | "verification" | `member:${string}` | `branch:${string}`;
-
-export function filterDelegationBoard(assignments: DelegationAssignment[], filter: BoardFilter) {
-	if (filter === "all") return assignments;
-	if (filter === "verification") return assignments.filter((assignment) => assignment.verification);
-	if (filter.startsWith("member:")) {
-		const member = filter.slice("member:".length);
-		return assignments.filter(({ fromMemberId, toMemberId }) => fromMemberId === member || toMemberId === member);
-	}
-	const rootId = filter.slice("branch:".length);
-	const parents = new Map(
-		assignments.map((assignment) => [
-			assignment.id,
-			assignment.parentRequestMessageId ?? assignment.verification?.assignmentId,
-		]),
-	);
-	return assignments.filter((assignment) => {
-		const seen = new Set<string>();
-		for (let id: string | undefined = assignment.id; id && !seen.has(id); id = parents.get(id)) {
-			if (id === rootId) return true;
-			seen.add(id);
-		}
-		return false;
-	});
 }
 
 export interface DelegationEdge {
@@ -201,3 +146,9 @@ export function liveDelegationEdges(
 		verification: entry.verification,
 	}));
 }
+
+/**
+ * Where a chat-stream collaboration entry should land now that the delegation pane is gone:
+ * the board tab (that round's first mirrored post, or the unconfirmed-round bucket) or the mention graph.
+ */
+export type DelegationOpenTarget = { kind: "turn"; turnId: string } | { kind: "unconfirmed" } | { kind: "graph" };

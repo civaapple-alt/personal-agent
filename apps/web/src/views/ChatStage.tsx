@@ -23,26 +23,25 @@ import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
 import { FloatingClarificationDock } from "../components/chat/FloatingClarificationDock.tsx";
-import type { BoardPaneTab } from "../components/chat/MatterBoardPane.tsx";
-import {
-	type DelegationScope,
-	type DelegationView,
-	MatterDelegationPanel,
-} from "../components/chat/MatterDelegationPanel.tsx";
+import type { BoardPaneFocus, BoardPaneTab } from "../components/chat/MatterBoardPane.tsx";
 import { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
 import { MatterPaneDivider, useMatterPaneWidth } from "../components/chat/MatterPaneDivider.tsx";
 import { MatterRosterPopover } from "../components/chat/MatterRosterPopover.tsx";
 import { MessageFeed } from "../components/chat/MessageFeed.tsx";
-import { fetchMatterDelegationMessages } from "../components/chat/matterDelegationMessages.ts";
+import {
+	fetchMatterDelegationMessages,
+	locateDelegationBoardPost,
+} from "../components/chat/matterDelegationMessages.ts";
 import { useActiveClarification } from "../hooks/useActiveClarification.ts";
 import { useChatScroll } from "../hooks/useChatScroll.ts";
 import { useChatStageParticipants } from "../hooks/useChatStageParticipants.ts";
 import { summarizeBoardStatus, useMatterBoard } from "../hooks/useMatterBoard.ts";
 import { useMatterSideDocs } from "../hooks/useMatterSideDocs.ts";
+import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { Badge, Button } from "../primitives/index.ts";
 import { ViewFade } from "../primitives/ViewTransitions.tsx";
 import { cn } from "../utils/cn.ts";
-import { buildMatterDelegations } from "../utils/matterDelegations.ts";
+import { buildMatterDelegations, type DelegationOpenTarget } from "../utils/matterDelegations.ts";
 import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
 
@@ -200,10 +199,11 @@ export function ChatStage(props: ChatStageProps) {
 	const { onExpandPastedFile, ...dockDraft } = composerDraft;
 	const { composerText, pendingFiles } = dockDraft;
 	const [delegationMessages, setDelegationMessages] = useState<MatterMessageDto[]>([]);
-	const [delegationMessagesLoading, setDelegationMessagesLoading] = useState(false);
-	const [delegationMessagesError, setDelegationMessagesError] = useState<string | null>(null);
-	const [delegationScope, setDelegationScope] = useState<DelegationScope>("latest");
-	const [delegationView, setDelegationView] = useState<DelegationView>("board");
+	// The fetch below must survive parent rerenders: an inline notice prop changes identity on every render,
+	// so the effect depends on this stable wrapper instead of on the prop itself.
+	const notify = useStableCallback(props.onNotice);
+	const [boardFocus, setBoardFocus] = useState<BoardPaneFocus | null>(null);
+	const boardFocusNonce = useRef(0);
 	const [rosterOpen, setRosterOpen] = useState(false);
 	const [rosterMode, setRosterMode] = useState<"view" | "add" | "remove">("view");
 	const [rosterSearch, setRosterSearch] = useState("");
@@ -260,11 +260,33 @@ export function ChatStage(props: ChatStageProps) {
 		setRosterSearch("");
 	}, []);
 	const closeRoster = () => transitionView("panel", () => resetRoster(false));
-	/** 查看交接 / 查看委托 open the single pane on its 委托 tab with the caller's scope and view. */
-	const openDelegations = (scope: DelegationScope, view: DelegationView = "board") => {
-		setDelegationScope(scope);
-		setDelegationView(view);
-		toggleBoardPane("delegations");
+	/**
+	 * Chat-stream collaboration entries all land on the single pane: 「查看交接」 selects that conversation
+	 * round and highlights its first mirrored post (the whole round stays visible), the history card selects
+	 * the unconfirmed-round bucket, 「查看关系图」 opens the graph tab.
+	 */
+	const openDelegationTarget = (target: DelegationOpenTarget) => {
+		if (target.kind === "graph") {
+			toggleBoardPane("graph");
+			return;
+		}
+		boardFocusNonce.current += 1;
+		const nonce = boardFocusNonce.current;
+		if (target.kind === "unconfirmed") {
+			setBoardFocus({ kind: "unconfirmed", nonce });
+			toggleBoardPane("board");
+			return;
+		}
+		const postNo = locateDelegationBoardPost({
+			turnId: target.turnId,
+			delegations,
+			messages: delegationMessages,
+		});
+		setBoardFocus({ kind: "round", turnId: target.turnId, postNo, nonce });
+		toggleBoardPane("board");
+		if (postNo === null) {
+			notify("该记录尚未生成板帖，无法定位到具体板帖；已为你选中该轮次。");
+		}
 	};
 
 	useEffect(() => {
@@ -299,28 +321,25 @@ export function ChatStage(props: ChatStageProps) {
 		streamLen,
 	});
 
-	// Mirrored delegation records feed both the feed's 「查看交接」 cards and the pane's 委托 tab, so they load
-	// with the matter: the cards are the only entry point and must be there before any tab is opened.
+	// Mirrored delegation records feed the feed's 「查看交接」 cards and the board-post lookup they jump to, so
+	// they load with the matter: the cards are the entry point and must exist before any tab is opened.
 	useEffect(() => {
 		if (!selectedMatterId) return;
 		let cancelled = false;
 		setDelegationMessages([]);
-		setDelegationMessagesLoading(true);
-		setDelegationMessagesError(null);
 		void (async () => {
 			try {
 				const mirrored = await fetchMatterDelegationMessages(selectedMatterId);
 				if (!cancelled) setDelegationMessages(mirrored);
 			} catch (error) {
-				if (!cancelled) setDelegationMessagesError(error instanceof Error ? error.message : String(error));
-			} finally {
-				if (!cancelled) setDelegationMessagesLoading(false);
+				if (cancelled) return;
+				notify(`读取委托记录失败：${error instanceof Error ? error.message : String(error)}`);
 			}
 		})();
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedMatterId]);
+	}, [selectedMatterId, notify]);
 
 	const conversationMessages = matterDetail?.userMessages;
 	const activeTurnId = activeMatterProgress?.sourceUserMessageId;
@@ -644,7 +663,7 @@ export function ChatStage(props: ChatStageProps) {
 						members={members}
 						memberName={memberName}
 						delegations={delegations}
-						onOpenDelegations={openDelegations}
+						onOpenDelegations={openDelegationTarget}
 						onOpenLightbox={setLightboxImage}
 						onPreviewFile={openFilePreview}
 						onOpenDeliverables={onOpenDeliverables}
@@ -820,28 +839,7 @@ export function ChatStage(props: ChatStageProps) {
 					setEventType={setBoardEventType}
 					canControl={Boolean(isOwner || canManageMatter)}
 					allowBoard={!isSoloMode}
-					delegationsPanel={
-						<MatterDelegationPanel
-							matterId={matterDetail.matter.id}
-							delegations={delegations}
-							messages={matterDetail.userMessages}
-							loading={delegationMessagesLoading}
-							error={delegationMessagesError}
-							progress={activeMatterProgress}
-							scope={delegationScope}
-							view={delegationView}
-							memberName={memberName}
-							onSelectScope={setDelegationScope}
-							onSelectView={setDelegationView}
-							onLocateTurn={(id) => {
-								requestAnimationFrame(() => {
-									const message = document.getElementById(`matter-message-${id}`);
-									message?.focus({ preventScroll: true });
-									message?.scrollIntoView({ block: "center" });
-								});
-							}}
-						/>
-					}
+					boardFocus={boardFocus}
 					overlay={!paneWidth.resizable}
 					workspaces={workspaces}
 					memberName={memberName}

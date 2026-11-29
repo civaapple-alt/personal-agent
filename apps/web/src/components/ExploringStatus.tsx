@@ -208,7 +208,7 @@ function ProgressDetails({
 						<span>{delegationHeading}</span>
 						{onOpenDelegations && activeDelegations.some((entry) => entry.kind === "delegation") && (
 							<Button variant="inline" size="xs" onClick={onOpenDelegations}>
-								查看本轮关系图
+								查看关系图
 							</Button>
 						)}
 					</div>

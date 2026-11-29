@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ModelSelection } from "../../api/models.ts";
 import type {
 	BoardMemberDto,
@@ -9,6 +9,7 @@ import type {
 	MatterCollaborationMode,
 	MatterEventDto,
 	MatterEventType,
+	MatterMessageDto,
 	UpdateBoardMemberControlInput,
 } from "../../api.ts";
 import {
@@ -30,6 +31,7 @@ import {
 	Tabs,
 } from "../../primitives/index.ts";
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
+import { type BoardRoundFilterId, buildBoardRoundOptions } from "../../utils/boardRounds.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
 import { BoardEventsTab } from "./BoardEventsTab.tsx";
@@ -46,7 +48,15 @@ function formatTime(iso: string): string {
 	return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export type BoardPaneTab = "members" | "delegations" | "board" | "graph" | "events";
+export type BoardPaneTab = "members" | "board" | "graph" | "events";
+
+/**
+ * A chat-stream entry asking the board tab to show one conversation round: the round becomes the active
+ * filter (so every post of that round stays visible) and the target post is highlighted inside it.
+ */
+export type BoardPaneFocus =
+	| { kind: "round"; turnId: string; postNo: number | null; nonce: number }
+	| { kind: "unconfirmed"; nonce: number };
 
 interface MatterBoardPaneProps {
 	matterId: string;
@@ -57,8 +67,13 @@ interface MatterBoardPaneProps {
 	snapshot: MatterBoardSnapshotDto | null;
 	/** Lead-mode participant projection; Board mode renders the live board members instead. */
 	participants: readonly MatterParticipant[];
-	/** Rendered 委托 tab content; the delegation projection and its scope/view state stay with ChatStage. */
-	delegationsPanel: ReactNode;
+	/** User turns feed the board tab's conversation-round filter. */
+	userMessages: readonly MatterMessageDto[];
+	/**
+	 * Last chat-stream jump: it selects a conversation round and highlights one post in it. Switching tabs
+	 * leaves it untouched, so the board tab keeps the round the user arrived from until the next jump.
+	 */
+	focus: BoardPaneFocus | null;
 	loading: boolean;
 	error: string | null;
 	activeTab: BoardPaneTab;
@@ -90,7 +105,7 @@ function summaryBadgeTone(tone: "working" | "blocked" | "idle"): BadgeTone {
 	return "neutral";
 }
 
-/** Right-side split pane for matter collaboration: participants, delegations, board posts, graph, and events. */
+/** Right-side split pane for matter collaboration: participants, board posts, graph, and events. */
 export function MatterBoardPane({
 	matterTitle,
 	collaborationMode,
@@ -98,7 +113,8 @@ export function MatterBoardPane({
 	canPostToBoard,
 	snapshot,
 	participants,
-	delegationsPanel,
+	userMessages,
+	focus,
 	loading,
 	error,
 	activeTab,
@@ -126,6 +142,8 @@ export function MatterBoardPane({
 	const { catalog, reload: reloadModels } = useModelCatalog();
 	const [postQuery, setPostQuery] = useState("");
 	const [postKindFilterId, setPostKindFilterId] = useState<string>("all");
+	const [boardRoundFilter, setBoardRoundFilter] = useState<BoardRoundFilterId>("all");
+	const [focusedPostNo, setFocusedPostNo] = useState<number | null>(null);
 	const [expandedPostNos, setExpandedPostNos] = useState<Record<number, boolean>>({});
 	const [hideInactive, setHideInactive] = useState(false);
 	const [showRetiredGroup, setShowRetiredGroup] = useState(false);
@@ -159,15 +177,32 @@ export function MatterBoardPane({
 	// filtered out) falls back to 「全部」 instead of keeping an invisible filter.
 	const kindFilters = useMemo(() => buildBoardKindFilters(posts, collaborationMode), [posts, collaborationMode]);
 	const activeKindFilter = kindFilters.find((filter) => filter.id === postKindFilterId) ?? kindFilters[0]!;
+	const roundOptions = useMemo(() => buildBoardRoundOptions(userMessages), [userMessages]);
 	const filteredPosts = useMemo(
 		() =>
 			filterBoardPosts(posts, {
 				query: postQuery,
 				kind: activeKindFilter.kind,
 				source: activeKindFilter.source,
+				round: boardRoundFilter,
 			}),
-		[posts, postQuery, activeKindFilter],
+		[posts, postQuery, activeKindFilter, boardRoundFilter],
 	);
+
+	// A chat-stream jump selects the conversation round it came from and clears filters that would hide
+	// its records (kind chip, text search), then highlights the target post inside that round.
+	useEffect(() => {
+		if (!focus) return;
+		setPostKindFilterId("all");
+		setPostQuery("");
+		if (focus.kind === "unconfirmed") {
+			setBoardRoundFilter("unconfirmed");
+			setFocusedPostNo(null);
+			return;
+		}
+		setBoardRoundFilter(`turn:${focus.turnId}`);
+		setFocusedPostNo(focus.postNo);
+	}, [focus]);
 
 	const mentionCandidates = useMemo(() => buildActiveMentionCandidates(members), [members]);
 
@@ -200,7 +235,6 @@ export function MatterBoardPane({
 				),
 				count: isBoardMode ? (retiredCount > 0 ? undefined : members.length) : participants.length,
 			},
-			{ id: "delegations", label: "委托" },
 			{ id: "board", label: "公告板", count: posts.length },
 			{ id: "graph", label: "关系图" },
 			{ id: "events", label: "事件轨迹" },
@@ -410,8 +444,6 @@ export function MatterBoardPane({
 					/>
 				)}
 
-				{activeTab === "delegations" && <div className="flex flex-col gap-2.5">{delegationsPanel}</div>}
-
 				{activeTab === "board" && (
 					<BoardPostsTab
 						collaborationMode={collaborationMode}
@@ -422,6 +454,13 @@ export function MatterBoardPane({
 						postKindFilter={activeKindFilter.id}
 						onPostKindFilterChange={setPostKindFilterId}
 						kindFilters={kindFilters}
+						boardRoundFilter={boardRoundFilter}
+						onBoardRoundFilterChange={(round) => {
+							setBoardRoundFilter(round);
+							setFocusedPostNo(null);
+						}}
+						roundOptions={roundOptions}
+						focusedPostNo={focusedPostNo}
 						expandedPostNos={expandedPostNos}
 						postBodiesByNo={postBodiesByNo}
 						loadingPostNos={loadingPostNos}

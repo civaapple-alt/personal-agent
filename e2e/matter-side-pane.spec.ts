@@ -93,7 +93,9 @@ test("right pane opens Board and Space tabs, retains edits, and resizes", async 
 	expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(true);
 });
 
-test("narrow overlay reaches 委托, 事项事件, and documents from the single side-pane entry", async ({ page }) => {
+test("narrow overlay reaches the board round filter, events, and documents from the single side-pane entry", async ({
+	page,
+}) => {
 	const host = server!;
 	const matterId = host.seededLeadMatterId!;
 	const db = openPersonalAgentDatabase(host.dbPath);
@@ -126,16 +128,31 @@ test("narrow overlay reaches 委托, 事项事件, and documents from the single
 	await expect(pane).toBeVisible();
 	const board = pane.getByRole("complementary", { name: "团队公告板面板" });
 
-	// The pane replaces the drawer's 团队委托 page on the same overlay layout.
+	// Four tabs only: the delegation tab and its panel are gone (P-0917 slice A).
 	await pane.getByRole("button", { name: /团队公告板/ }).click();
-	// `exact` keeps this clear of the delegation panel's own 「委托关系图」 tab.
-	const delegationsTab = board.getByRole("tab", { name: "委托", exact: true });
-	await expect(delegationsTab).toBeVisible();
-	await delegationsTab.click();
-	await expect(delegationsTab).toHaveAttribute("aria-selected", "true");
-	await expect(board.getByRole("region", { name: "按轮次查看团队委托" })).toBeVisible();
-	await expect(board.getByText(/请实现 Lead 参与者页/)).toBeVisible();
-	await expect(board.getByRole("tab", { name: "交接公告板" })).toBeVisible();
+	await expect(board.getByRole("tab", { name: "委托", exact: true })).toHaveCount(0);
+	await board.getByRole("tab", { name: /公告板/ }).click();
+
+	// The round filter defaults to 全部轮次 and offers each user turn plus the unconfirmed bucket.
+	const roundSelect = board.getByLabel("按对话轮次筛选板帖");
+	await expect(roundSelect).toHaveValue("all");
+	await expect(roundSelect.locator("option")).toHaveCount(3);
+	await expect(roundSelect.locator("option", { hasText: "轮次未确认" })).toHaveCount(1);
+	// Options inside a closed select are not "visible" to Playwright; read the value instead.
+	const turnValue = await roundSelect.locator('option[value^="turn:"]').first().getAttribute("value");
+	await roundSelect.selectOption(turnValue!);
+	await expect(board.locator(".board-post-card")).toHaveCount(3);
+	await roundSelect.selectOption("unconfirmed");
+	await expect(board.locator(".board-post-card")).toHaveCount(0);
+	await expect(board.getByText("没有匹配当前筛选条件的板帖。")).toBeVisible();
+	await roundSelect.selectOption("all");
+	await expect(board.locator(".board-post-card")).toHaveCount(3);
+
+	// Mirrored posts carry the delegation ordinal as a secondary label, never as a #N reference.
+	const assignCard = board.locator(".board-post-card", { hasText: "请实现 Lead 参与者页" });
+	await expect(assignCard.getByText("本轮第 1 次委托", { exact: true })).toBeVisible();
+	await expect(assignCard.getByText("#1", { exact: true })).toBeVisible();
+	await expect(board.locator(".board-post-card", { hasText: "S1 核查通过" }).getByText("本轮第 2 次委托")).toBeVisible();
 
 	// 事项事件 parity: the key-only toggle filters the same list the drawer showed.
 	await board.getByRole("tab", { name: "事件轨迹" }).click();
@@ -160,23 +177,41 @@ test("narrow overlay reaches 委托, 事项事件, and documents from the single
 	await expect(page.getByRole("button", { name: "打开侧栏" })).toBeVisible();
 });
 
-test("查看交接 in the feed opens the pane's 委托 tab with the caller's scope", async ({ page }) => {
+test("查看交接 selects the whole conversation round and highlights the target post", async ({ page }) => {
 	const host = server!;
 	const matterId = host.seededLeadMatterId!;
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(`${host.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
 
-	// The feed's turn card is the only delegation entry point; it must land on the pane tab, not a drawer.
+	// The feed's turn card lands on the board tab with that conversation round selected.
 	await page.getByRole("button", { name: "查看交接" }).first().click();
 	const pane = page.getByRole("region", { name: "事项右侧面板" });
 	await expect(pane).toBeVisible();
 	const board = pane.getByRole("complementary", { name: "团队公告板面板" });
-	const delegationsTab = board.getByRole("tab", { name: "委托", exact: true });
-	await expect(delegationsTab).toHaveAttribute("aria-selected", "true");
-	await expect(board.getByRole("region", { name: "按轮次查看团队委托" })).toBeVisible();
-	await expect(board.getByText(/请实现 Lead 参与者页/)).toBeVisible();
+	await expect(board.getByRole("tab", { name: /公告板/ })).toHaveAttribute("aria-selected", "true");
 
-	// The same entry stays usable from 委托关系图 view without reopening the pane twice.
-	await board.getByRole("tab", { name: "委托关系图" }).click();
-	await expect(board.getByRole("tab", { name: "委托关系图" })).toHaveAttribute("aria-selected", "true");
+	// The round filter carries the jump, so the whole round stays readable rather than collapsing to one card.
+	const roundSelect = board.getByLabel("按对话轮次筛选板帖");
+	await expect(roundSelect).toHaveValue(/^turn:/);
+	await expect(board.locator(".board-post-card")).toHaveCount(3);
+	await expect(board.getByText("请实现 Lead 参与者页")).toBeVisible();
+	await expect(board.getByText("S1 已实现：参与者页与镜像记录来源标记就绪。")).toBeVisible();
+	await expect(board.getByText("S1 核查通过：Lead 参与者页与关系图断言均成立。")).toBeVisible();
+
+	// The target post of the jump is highlighted inside that round.
+	const located = board.locator('.board-post-card[data-located="true"]');
+	await expect(located).toHaveCount(1);
+	await expect(located).toContainText("#1");
+	await expect(located).toContainText("请实现 Lead 参与者页");
+
+	// A conflicting text search is cleared by the jump so the round is not hidden by an old query.
+	await board.getByLabel("搜索公告板帖子").fill("核查通过");
+	await expect(board.locator(".board-post-card")).toHaveCount(1);
+	await page.getByRole("button", { name: "查看交接" }).first().click();
+	await expect(board.getByLabel("搜索公告板帖子")).toHaveValue("");
+	await expect(board.locator(".board-post-card")).toHaveCount(3);
+
+	// The mention graph stays a whole-matter view and is reached from its own tab.
+	await board.getByRole("tab", { name: "关系图" }).click();
+	await expect(board.getByRole("region", { name: "团队 @mention 协作关系图" })).toBeVisible();
 });

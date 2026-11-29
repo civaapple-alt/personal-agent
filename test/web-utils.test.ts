@@ -121,10 +121,12 @@ test("delegation boards place historical handoffs and keep only the active turn 
 		["completed", "failed"],
 	);
 	assert.deepEqual(
-		firstRound?.posts.map((post) => post.kind),
-		["assignment", "assignment", "reply", "failure"],
+		firstRound?.assignments.map((item) => [item.id, item.number, item.toMemberId]),
+		[
+			["c-req-1", 1, "engineering-manager"],
+			["c-req-2", 2, "qa-manager"],
+		],
 	);
-	assert.equal(firstRound?.posts[2]?.message.content, "需要 3 人日。");
 	assert.equal(placedRunning.byTurn.get("u2")?.assignments[0]?.status, "running");
 
 	const placedStopped = buildMatterDelegations(userMessages, ordered);
@@ -191,19 +193,17 @@ test("anchored handoffs and nested edges survive intervening user discussion and
 	assert.deepEqual([...projected.byTurn.keys()], ["assign", "next"]);
 	const first = projected.byTurn.get("assign");
 	assert.deepEqual(
-		first?.posts.map(({ message, assignment }) => [message.id, assignment.number]),
+		first?.assignments.map((assignment) => [assignment.id, assignment.number]),
 		[
 			["one", 1],
 			["two", 2],
-			["two-reply", 2],
-			["one-reply", 1],
 			["pending", 3],
 		],
 	);
 	assert.equal(first?.assignments.find(({ id }) => id === "two")?.parentRequestMessageId, "one");
 	assert.equal(first?.assignments.at(-1)?.status, "failed");
 	assert.equal(projected.byTurn.get("next")?.assignments[0]?.status, "running");
-	assert.equal(projected.history.posts[0]?.message.id, "unknown");
+	assert.equal(projected.history.assignments[0]?.id, "unknown");
 	const graph = liveDelegationEdges([
 		{
 			requestMessageId: "one",

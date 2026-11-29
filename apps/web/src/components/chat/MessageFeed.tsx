@@ -23,7 +23,7 @@ import { writeTextToClipboard } from "../../clipboard.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, BotFaceIcon, Button, Card, Input } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
-import type { MatterDelegations } from "../../utils/matterDelegations.ts";
+import type { DelegationOpenTarget, MatterDelegations } from "../../utils/matterDelegations.ts";
 import { collectTurnToolCalls } from "../../utils/matterStream.ts";
 import {
 	formatByteSize,
@@ -39,7 +39,6 @@ import type { PreviewableTextAttachment } from "./ComposerDock.tsx";
 import { DecisionDemo } from "./DecisionDemo.tsx";
 import { DelegationSummaryCard } from "./DelegationSummaryCard.tsx";
 import { HumanDecisionCard } from "./HumanDecisionCard.tsx";
-import type { DelegationScope, DelegationView } from "./MatterDelegationPanel.tsx";
 import { fetchTurnEventMessages } from "./matterEventMessages.ts";
 import { RoleProposalCard } from "./RoleProposalCard.tsx";
 import { SaveToSpaceForm } from "./SaveToSpaceForm.tsx";
@@ -280,7 +279,7 @@ interface MessageFeedProps {
 	members: TeamMemberDto[];
 	memberName: (id: string) => string;
 	delegations: MatterDelegations;
-	onOpenDelegations: (scope: DelegationScope, view?: DelegationView) => void;
+	onOpenDelegations: (target: DelegationOpenTarget) => void;
 	onOpenLightbox: (img: { src: string; alt: string }) => void;
 	onPreviewFile: (file: PreviewableTextAttachment) => void;
 	onOpenDeliverables: (deliverableId?: string) => void;
@@ -826,7 +825,7 @@ export function MessageFeed(props: MessageFeedProps) {
 									{attachedDelegations && (
 										<DelegationSummaryCard
 											items={attachedDelegations}
-											onOpen={() => props.onOpenDelegations(`turn:${msg.id}`)}
+											onOpen={() => props.onOpenDelegations({ kind: "turn", turnId: msg.id })}
 										/>
 									)}
 									{decision && (
@@ -935,7 +934,7 @@ export function MessageFeed(props: MessageFeedProps) {
 						<DelegationSummaryCard
 							items={props.delegations.history.assignments}
 							history
-							onOpen={() => props.onOpenDelegations("history")}
+							onOpen={() => props.onOpenDelegations({ kind: "unconfirmed" })}
 						/>
 
 						{props.streamingSegments.map((segment, index) => (
@@ -967,9 +966,7 @@ export function MessageFeed(props: MessageFeedProps) {
 								members={members}
 								leadMemberId={activeSpeakerId}
 								leadDisplayName={activeSpeakerId ? memberName(activeSpeakerId) : undefined}
-								onOpenDelegations={
-									activeTurnId ? () => props.onOpenDelegations(`turn:${activeTurnId}`, "graph") : undefined
-								}
+								onOpenDelegations={activeTurnId ? () => props.onOpenDelegations({ kind: "graph" }) : undefined}
 								onAbort={() => props.onAbortMatter(props.selectedMatterId!)}
 							/>
 						)}

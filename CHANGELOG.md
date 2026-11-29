@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete P-0917 (P-0918 slice A): remove the duplicate 委托 pane tab, move conversation-round filtering into the board tab, keep board post `#N` as the single record identity with 本轮第 N 次委托 as a secondary label, and make 查看交接 preserve the whole round while highlighting its target post.
+
 - Accept the P-0918 slice structure and draft slices B (roster unification), C (Lead stall escalation) and D (Lead verification constraint assessment) as pending documents to be scoped after slice A (P-0917) starts.
 
 - Add P-0918 as the parent proposal for Lead/Board scheduling convergence, split into independently acceptable slices (A = P-0917 view and numbering dedup, B roster unification, C Lead stall escalation, D Lead verification constraint assessment) with explicit non-goals and blocking questions.

@@ -1,9 +1,9 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { MatterCollaborationMode, MatterDetailPayload, MatterEventType, WorkspaceDto } from "../../api.ts";
 import type { useMatterBoard } from "../../hooks/useMatterBoard.ts";
 import type { useMatterSideDocs } from "../../hooks/useMatterSideDocs.ts";
 import { buildMatterParticipants } from "../../utils/matterParticipants.ts";
-import { type BoardPaneTab, MatterBoardPane } from "./MatterBoardPane.tsx";
+import { type BoardPaneFocus, type BoardPaneTab, MatterBoardPane } from "./MatterBoardPane.tsx";
 import { MatterDocSidePane } from "./MatterDocSidePane.tsx";
 import { MatterRightPane } from "./MatterRightPane.tsx";
 
@@ -20,8 +20,8 @@ interface Props {
 	setEventType: Dispatch<SetStateAction<MatterEventType | "all">>;
 	canControl: boolean;
 	allowBoard: boolean;
-	/** 委托 tab content; the delegation projection stays owned by ChatStage. */
-	delegationsPanel: ReactNode;
+	/** Set when the chat stream asks the board tab to locate a record. */
+	boardFocus: BoardPaneFocus | null;
 	overlay: boolean;
 	workspaces: WorkspaceDto[];
 	memberName: (id: string) => string;
@@ -43,7 +43,7 @@ export function ChatStageSideContent({
 	setEventType,
 	canControl,
 	allowBoard,
-	delegationsPanel,
+	boardFocus,
 	overlay,
 	workspaces,
 	memberName,
@@ -86,7 +86,8 @@ export function ChatStageSideContent({
 					canPostToBoard={matter.matter.status !== "archived"}
 					snapshot={board.snapshot}
 					participants={participants}
-					delegationsPanel={delegationsPanel}
+					userMessages={matter.userMessages}
+					focus={boardFocus}
 					loading={board.loading}
 					error={board.error}
 					activeTab={boardTab}
