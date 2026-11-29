@@ -605,6 +605,7 @@ export async function dispatchMatterTurn(
 					disposition: result.disposition,
 					turnSegment: "intermediate",
 					segmentIndex: index + 1,
+					...(aborted ? { aborted: true } : {}),
 					sourceUserMessageId: run.userMessageId,
 					workspaceId: workspace?.id ?? null,
 					repoPath: resolve(workspace?.repoPath ?? deps.defaultCwd),

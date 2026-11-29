@@ -250,6 +250,48 @@ test("persists intermediate Lead replies as ordered stage messages before the fi
 	assert.equal(messages[3]?.metadata?.matterLeadReply, true);
 });
 
+test("persists completed stage replies and the partial reply when the user stops the turn", async (t) => {
+	let notifyStarted!: () => void;
+	const started = new Promise<void>((resolve) => {
+		notifyStarted = resolve;
+	});
+	const f = await fixture(t, async (worker, _prompt, options) => {
+		worker.assistantMessages = [
+			{ role: "assistant", content: "第一段阶段回复" },
+			{ role: "assistant", content: "第二段阶段回复" },
+			{ role: "assistant", content: "写到一半的回复" },
+		];
+		notifyStarted();
+		await new Promise<void>((resolve) => options.signal?.addEventListener("abort", () => resolve(), { once: true }));
+		return "写到一半的回复";
+	});
+	const matter = f.store.createMatter({
+		title: "中断保留阶段回复",
+		leadMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+	});
+	const running = f.orchestrator.dispatchMatter({ matterId: matter.id, prompt: "分段展示后停止" });
+	await started;
+	assert.equal(await f.orchestrator.abortMatter(matter.id), true);
+	const result = await running;
+	assert.equal(result.runResult.aborted, true);
+	const messages = f.store.listMessages(matter.id, "user");
+	assert.deepEqual(
+		messages.map((message) => message.content),
+		["分段展示后停止", "第一段阶段回复", "第二段阶段回复", "[已中断执行]\n\n写到一半的回复"],
+	);
+	assert.equal(messages[1]?.metadata?.turnSegment, "intermediate");
+	assert.equal(messages[1]?.metadata?.segmentIndex, 1);
+	assert.equal(messages[1]?.metadata?.aborted, true);
+	assert.equal(messages[2]?.metadata?.turnSegment, "intermediate");
+	assert.equal(messages[2]?.metadata?.segmentIndex, 2);
+	assert.equal(messages[2]?.metadata?.aborted, true);
+	assert.equal(messages[3]?.metadata?.aborted, true);
+	assert.equal(messages[3]?.metadata?.matterLeadReply, true);
+	// No text is duplicated between the last intermediate segment and the final reply.
+	assert.ok(!messages[2]?.content.includes("写到一半"));
+});
+
 test("workspace writes stay in the workspace without duplicating documents", async (t) => {
 	let version = 0;
 	const f = await fixture(t, async (worker) => {

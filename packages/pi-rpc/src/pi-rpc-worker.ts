@@ -100,6 +100,13 @@ export interface RunPromptOptions {
 	 * Use `0` to disable (default: `PA_IDLE_TIMEOUT_MS` or `900000` = 15 min, capped by positive `timeoutMs`).
 	 */
 	idleTimeoutMs?: number;
+	/**
+	 * Grace window in milliseconds after `signal` aborts, giving the caller-driven
+	 * `abort()` a chance to make Pi flush the in-flight assistant message and emit
+	 * `agent_settled`. The wait then resolves with the partial result instead of
+	 * rejecting (default: `2000`).
+	 */
+	abortGraceMs?: number;
 	/** Optional per-run streaming delta callback. */
 	onTextDelta?: (delta: string) => void;
 	/** Called when Pi starts a distinct assistant message within the same prompt run. */
@@ -468,6 +475,9 @@ export class PiRpcWorker {
 	 * - Only one `runPromptAndWait` may be active per worker instance at a time.
 	 * - `options.signal` cancels the local wait only; callers remain responsible for
 	 *   issuing `abort()` and/or `stop()` on the child process when cancelling a turn.
+	 *   A signal abort does not reject: the wait resolves with `aborted: true` and the
+	 *   assistant messages collected so far, after a bounded `abortGraceMs` window for
+	 *   Pi's native abort to flush the in-flight message (`message_end` + `agent_settled`).
 	 */
 	async runPromptAndWait(message: string, options: RunPromptOptions = {}): Promise<PromptRunResult> {
 		options.signal?.throwIfAborted();
@@ -489,6 +499,10 @@ export class PiRpcWorker {
 				? options.idleTimeoutMs
 				: parseNonNegativeMs(process.env.PA_IDLE_TIMEOUT_MS, 900_000);
 		const idleTimeoutMs = timeoutMs > 0 ? Math.min(timeoutMs, configuredIdleMs) : configuredIdleMs;
+		const abortGraceMs =
+			options.abortGraceMs !== undefined && Number.isFinite(options.abortGraceMs) && options.abortGraceMs >= 0
+				? options.abortGraceMs
+				: 2_000;
 		const events: RpcSessionEvent[] = [];
 		const notices: RpcExtensionUINoticeRequest[] = [];
 		const dialogs: DialogInteractionRecord[] = [];
@@ -499,6 +513,7 @@ export class PiRpcWorker {
 		let resolveSettled!: (aborted: boolean) => void;
 		let rejectSettled!: (error: Error) => void;
 		let settledDone = false;
+		let signalAborted = false;
 		const settledPromise = new Promise<boolean>((resolve, reject) => {
 			resolveSettled = (aborted) => {
 				if (settledDone) return;
@@ -514,8 +529,16 @@ export class PiRpcWorker {
 		// Prevent unhandled rejection if `prompt()` rejects before `settledPromise` is awaited.
 		settledPromise.catch(() => {});
 
+		// Once the caller cancels via signal, every exit path resolves with the partial
+		// result instead of rejecting, so text produced before the stop is never dropped.
+		const failOrResolveAborted = (err: Error) => {
+			if (signalAborted) resolveSettled(true);
+			else rejectSettled(err);
+		};
+
 		let hardTimer: NodeJS.Timeout | undefined;
 		let idleTimer: NodeJS.Timeout | undefined;
+		let abortGraceTimer: NodeJS.Timeout | undefined;
 		let inDialog = false;
 
 		const resetIdleTimer = () => {
@@ -531,14 +554,16 @@ export class PiRpcWorker {
 				return;
 			}
 			idleTimer = setTimeout(() => {
-				rejectSettled(new Error(`Timed out after ${idleTimeoutMs}ms of inactivity waiting for agent_settled`));
+				failOrResolveAborted(
+					new Error(`Timed out after ${idleTimeoutMs}ms of inactivity waiting for agent_settled`),
+				);
 			}, idleTimeoutMs);
 		};
 
 		this.idleStateListeners.add(resetIdleTimer);
 		if (timeoutMs > 0) {
 			hardTimer = setTimeout(() => {
-				rejectSettled(new Error(`Timed out after ${timeoutMs}ms waiting for agent_settled`));
+				failOrResolveAborted(new Error(`Timed out after ${timeoutMs}ms waiting for agent_settled`));
 			}, timeoutMs);
 		}
 		resetIdleTimer();
@@ -606,14 +631,20 @@ export class PiRpcWorker {
 			}
 		};
 
-		const onAbort = () => rejectSettled(new Error("Prompt cancelled", { cause: options.signal?.reason }));
+		const onAbort = () => {
+			if (settledDone || signalAborted) return;
+			signalAborted = true;
+			// The caller cancels the worker separately; keep waiting briefly so Pi's native
+			// abort flushes the in-flight assistant message into the resolved result.
+			abortGraceTimer = setTimeout(() => resolveSettled(true), abortGraceMs);
+		};
 		options.signal?.addEventListener("abort", onAbort, { once: true });
 		if (options.signal?.aborted) onAbort();
 
 		// Monitor unexpected child exit while waiting for agent_settled.
 		const child = this.child;
 		const onChildExit = (code: number | null, signal: NodeJS.Signals | null) => {
-			rejectSettled(this.buildExitError(code, signal));
+			failOrResolveAborted(this.buildExitError(code, signal));
 		};
 		child?.once("exit", onChildExit);
 
@@ -659,6 +690,7 @@ export class PiRpcWorker {
 			options.signal?.removeEventListener("abort", onAbort);
 			if (hardTimer) clearTimeout(hardTimer);
 			if (idleTimer) clearTimeout(idleTimer);
+			if (abortGraceTimer) clearTimeout(abortGraceTimer);
 			offEvent();
 			offNotice();
 			child?.off("exit", onChildExit);

@@ -413,7 +413,7 @@ test("PiRpcWorker forwards exact session paths and surfaces provider error messa
 	}
 });
 
-test("PiRpcWorker signal interrupts an unsettled real subprocess promptly and stop is idempotent", async () => {
+test("PiRpcWorker signal abort resolves with the partial result after the grace window and stop is idempotent", async () => {
 	const mock = makeInlineMockScript(`
 		process.stdin.setEncoding("utf8");
 		process.stdin.on("data", data => {
@@ -425,11 +425,59 @@ test("PiRpcWorker signal interrupts an unsettled real subprocess promptly and st
 	await worker.start();
 	try {
 		const controller = new AbortController();
-		const running = worker.runPromptAndWait("slow", { signal: controller.signal });
+		const running = worker.runPromptAndWait("slow", { signal: controller.signal, abortGraceMs: 50 });
 		controller.abort();
-		await assert.rejects(running, /cancelled/);
+		const result = await running;
+		assert.equal(result.aborted, true);
+		assert.equal(result.assistantText, "");
+		assert.deepEqual(result.assistantMessages, []);
 	} finally {
 		await Promise.all([worker.stop(), worker.stop()]);
+	}
+});
+
+test("PiRpcWorker signal abort waits for Pi's native abort flush and keeps pre-stop text", async () => {
+	const mock = makeInlineMockScript(`
+		let buf = "";
+		process.stdin.setEncoding("utf8");
+		const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+		process.stdin.on("data", (chunk) => {
+			buf += chunk;
+			while (buf.includes("\\n")) {
+				const idx = buf.indexOf("\\n");
+				const msg = JSON.parse(buf.slice(0, idx)); buf = buf.slice(idx + 1);
+				if (msg.type === "prompt") {
+					send({ id: msg.id, type: "response", command: "prompt", success: true, data: { disposition: "started" } });
+					send({ type: "message_start", message: { role: "assistant", content: [] } });
+					send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "已完成段落" } });
+					send({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "已完成段落" }] } });
+					send({ type: "message_start", message: { role: "assistant", content: [] } });
+					send({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "写到一半" } });
+					// The in-flight second message stays unflushed until the abort command arrives.
+				} else if (msg.type === "abort") {
+					send({ id: msg.id, type: "response", command: "abort", success: true, data: {} });
+					send({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "写到一半" }], stopReason: "aborted" } });
+					send({ type: "agent_settled", aborted: true });
+				}
+			}
+		});
+	`);
+	const worker = new PiRpcWorker({ executable: mock.executable, leadingArgs: mock.leadingArgs });
+	await worker.start();
+	try {
+		const controller = new AbortController();
+		const running = worker.runPromptAndWait("分段后停止", { signal: controller.signal, abortGraceMs: 500 });
+		// Let the partial second segment start streaming before cancelling.
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		controller.abort();
+		const aborting = worker.abort();
+		const result = await running;
+		await aborting;
+		assert.equal(result.aborted, true);
+		assert.equal(result.assistantText, "写到一半");
+		assert.deepEqual(extractAssistantTextSegments(result.assistantMessages), ["已完成段落", "写到一半"]);
+	} finally {
+		await worker.stop();
 	}
 });
 

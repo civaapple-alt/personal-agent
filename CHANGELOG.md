@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Keep the assistant text produced before a manual stop: an interrupted turn now persists the completed stage replies and the partial reply instead of discarding them, waiting for Pi's native abort flush within a bounded window (P-0915).
+
 - Add a resizable right-hand workspace for Board, Space and document tabs, with a searchable new-tab page and preserved document edits while switching tabs.
 
 - Keep the board entry available in Lead mode after refresh, so users can reopen collaboration history without switching modes; label historical board status as a Lead record.
