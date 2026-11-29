@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Document Lead and Board as two scheduling policies over one collaboration substrate in the architecture concept, refine P-0917 accordingly, and record two follow-up candidates (Lead stall escalation, roster and wording unification) in the board roadmap.
+
+- Propose P-0917 to delete the duplicate 委托 pane tab, move its conversation-round filter into the board tab, and unify collaboration numbering on board post numbers instead of two independent counters.
+
 - Consolidate collaboration content into the right-hand pane (P-0916 S2–S3): the top bar keeps only the side-pane toggle and the roster trigger, the 「···」 menu and `MatterCollabDrawer` are gone, delegations gain their own pane tab with the caller's scope preserved from chat cards, the event trace keeps its key-event toggle, and the Space tab shows revision, commit, linked path, updater and time per document.
 
 - Show Lead collaboration records on their own terms in the right-hand pane: the first page lists active participants with their latest activity instead of the Board roster empty state, mirrored Lead delegation posts carry 委托/回传/核查 wording plus a source marker, filter chips follow the labels the cards actually show, and the mention graph no longer draws a placeholder Coordinator node in Lead mode (P-0916 S1).
