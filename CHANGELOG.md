@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Accept P-0919 with fixed Builder/Verifier defaults plus in-pool Coordinator overrides, no out-of-pool exemption, explicit failure on unavailable models, and no mandatory cross-provider verification in the first stage.
+
+- Propose P-0919 for per-turn actual model visibility and a superadmin-managed Board model pool with host-enforced Builder/Verifier assignment, explicitly distinguishing Pi's available catalog from provider subscription or quota evidence.
+
 - Improve Lead mention-graph readability: place the real matter lead at the top, arrange other participants in balanced rows of up to four, and preserve the Board coordinator layout without reintroducing a virtual Lead coordinator.
 
 - Complete P-0917 (P-0918 slice A): remove the duplicate 委托 pane tab, move conversation-round filtering into the board tab, keep board post `#N` as the single record identity with 本轮第 N 次委托 as a secondary label, and make 查看交接 preserve the whole round while highlighting its target post.
