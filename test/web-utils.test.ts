@@ -16,7 +16,6 @@ import {
 	collectTurnToolCalls,
 	formatByteSize,
 	formatElapsedDuration,
-	formatNoticeEventLine,
 	getMemberThemeById,
 	inferDelegationMood,
 	isKeyNoticeEvent,
@@ -131,12 +130,6 @@ test("delegation boards place historical handoffs and keep only the active turn 
 	const placedStopped = buildMatterDelegations(userMessages, ordered);
 	assert.equal(placedStopped.byTurn.get("u2")?.assignments[0]?.status, "failed");
 
-	assert.equal(
-		formatNoticeEventLine(
-			JSON.stringify({ type: "tool_execution_start", toolName: "read", args: { path: "docs/prd.md" } }),
-		),
-		"开始工具 read (docs/prd.md)",
-	);
 	assert.equal(inferDelegationMood("读取文件 docs/prd.md"), "tool");
 	assert.equal(inferDelegationMood("撰写结论：已完成评估"), "finalizing");
 	assert.equal(inferDelegationMood("待你确认方案取舍"), "waiting_user");
@@ -304,15 +297,13 @@ test("collectMatterParticipantIds aggregates multi-role participants", () => {
 	assert.deepEqual(new Set(participants), new Set(["product-manager", "qa-manager", "engineering-manager"]));
 });
 
-test("formatNoticeEventLine and isKeyNoticeEvent handle truncated tool JSON notices safely", () => {
+test("isKeyNoticeEvent handles truncated tool JSON notices safely", () => {
 	const truncatedRead =
 		'{"type":"tool_execution_end","toolCallId":"tool_1","toolName":"read","result":{"content":[{"type":"text","text":"# Huge PRD doc without closing brace...';
-	assert.equal(formatNoticeEventLine(truncatedRead), "结束工具 read");
 	assert.equal(isKeyNoticeEvent(truncatedRead), false);
 
 	const truncatedFailedBash =
 		'{"type":"tool_execution_end","toolCallId":"tool_2","toolName":"bash","isError":true,"result":"long...';
-	assert.equal(formatNoticeEventLine(truncatedFailedBash), "结束工具 bash（失败）");
 	assert.equal(isKeyNoticeEvent(truncatedFailedBash), true);
 
 	assert.equal(isKeyNoticeEvent('{"method":"error","message":"Timed out"}'), true);

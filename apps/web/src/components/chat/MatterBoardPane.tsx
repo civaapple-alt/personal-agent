@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { ModelSelection } from "../../api/models.ts";
 import type {
 	BoardMemberDto,
@@ -15,7 +15,6 @@ import {
 	buildActiveMentionCandidates,
 	filterBoardPosts,
 	filterVisibleBoardMembers,
-	formatBoardEventPayload,
 	groupBoardMembers,
 	summarizeBoardStatus,
 } from "../../hooks/useMatterBoard.ts";
@@ -24,7 +23,6 @@ import {
 	type BadgeTone,
 	Banner,
 	Button,
-	EmptyState,
 	FieldGroup,
 	ModalDialog,
 	Select,
@@ -32,9 +30,9 @@ import {
 	Tabs,
 } from "../../primitives/index.ts";
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
-import { cn } from "../../utils/cn.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
+import { BoardEventsTab } from "./BoardEventsTab.tsx";
 import { BoardMembersTab } from "./BoardMembersTab.tsx";
 import { BoardMentionGraph } from "./BoardMentionGraph.tsx";
 import { BoardParticipantsTab } from "./BoardParticipantsTab.tsx";
@@ -48,7 +46,7 @@ function formatTime(iso: string): string {
 	return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export type BoardPaneTab = "members" | "board" | "graph" | "events";
+export type BoardPaneTab = "members" | "delegations" | "board" | "graph" | "events";
 
 interface MatterBoardPaneProps {
 	matterId: string;
@@ -59,6 +57,8 @@ interface MatterBoardPaneProps {
 	snapshot: MatterBoardSnapshotDto | null;
 	/** Lead-mode participant projection; Board mode renders the live board members instead. */
 	participants: readonly MatterParticipant[];
+	/** Rendered 委托 tab content; the delegation projection and its scope/view state stay with ChatStage. */
+	delegationsPanel: ReactNode;
 	loading: boolean;
 	error: string | null;
 	activeTab: BoardPaneTab;
@@ -84,49 +84,13 @@ interface MatterBoardPaneProps {
 	onNotice?: (message: string) => void;
 }
 
-const EVENT_TYPE_FILTERS: ReadonlyArray<{ value: MatterEventType | "all"; label: string }> = [
-	{ value: "all", label: "全部事件" },
-	{ value: "tool_start", label: "工具开始" },
-	{ value: "tool_end", label: "工具完成" },
-	{ value: "monitor_alert", label: "停滞告警" },
-	{ value: "turn_summary", label: "轮次摘要" },
-];
-
-function eventTypeLabel(eventType: MatterEventType): string {
-	switch (eventType) {
-		case "tool_start":
-			return "工具开始";
-		case "tool_end":
-			return "工具完成";
-		case "capability_ready":
-			return "能力就绪";
-		case "monitor_alert":
-			return "停滞告警";
-		case "turn_summary":
-			return "轮次摘要";
-	}
-}
-
-function eventTypeTone(eventType: MatterEventType): BadgeTone {
-	switch (eventType) {
-		case "monitor_alert":
-			return "danger";
-		case "tool_start":
-		case "tool_end":
-			return "info";
-		case "capability_ready":
-		case "turn_summary":
-			return "success";
-	}
-}
-
 function summaryBadgeTone(tone: "working" | "blocked" | "idle"): BadgeTone {
 	if (tone === "working") return "success";
 	if (tone === "blocked") return "warn";
 	return "neutral";
 }
 
-/** Right-side split pane / drawer for 0.9.0 Board observability (Members, Board posts, and Events). */
+/** Right-side split pane for matter collaboration: participants, delegations, board posts, graph, and events. */
 export function MatterBoardPane({
 	matterTitle,
 	collaborationMode,
@@ -134,6 +98,7 @@ export function MatterBoardPane({
 	canPostToBoard,
 	snapshot,
 	participants,
+	delegationsPanel,
 	loading,
 	error,
 	activeTab,
@@ -235,6 +200,7 @@ export function MatterBoardPane({
 				),
 				count: isBoardMode ? (retiredCount > 0 ? undefined : members.length) : participants.length,
 			},
+			{ id: "delegations", label: "委托" },
 			{ id: "board", label: "公告板", count: posts.length },
 			{ id: "graph", label: "关系图" },
 			{ id: "events", label: "事件轨迹" },
@@ -444,6 +410,8 @@ export function MatterBoardPane({
 					/>
 				)}
 
+				{activeTab === "delegations" && <div className="flex flex-col gap-2.5">{delegationsPanel}</div>}
+
 				{activeTab === "board" && (
 					<BoardPostsTab
 						collaborationMode={collaborationMode}
@@ -494,111 +462,20 @@ export function MatterBoardPane({
 				)}
 
 				{activeTab === "events" && (
-					<div className="flex flex-col gap-2.5">
-						<div className="flex items-center justify-between gap-2 flex-wrap">
-							<Select
-								size="sm"
-								aria-label="按成员筛选事件"
-								value={eventFilterAgentId}
-								onChange={(event) => onChangeEventFilterAgentId(event.target.value)}
-								className="flex-1 min-w-0"
-							>
-								<option value="">全部成员</option>
-								{members.map((member) => (
-									<option key={member.agentId} value={member.agentId}>
-										{member.displayName} (@{member.agentId})
-									</option>
-								))}
-							</Select>
-							<Button variant="secondary" size="xs" disabled={eventsLoading} onClick={onRefreshEvents}>
-								{eventsLoading ? "加载中…" : "刷新事件"}
-							</Button>
-						</div>
-
-						<fieldset className="flex flex-wrap gap-1 m-0 p-0 border-0" aria-label="按事件类型筛选">
-							{EVENT_TYPE_FILTERS.map((item) => {
-								const active = eventFilterType === item.value;
-								return (
-									<button
-										key={item.value}
-										type="button"
-										aria-pressed={active}
-										onClick={() => onChangeEventFilterType(item.value)}
-										className={cn(
-											"px-2.5 py-0.5 rounded-pill text-micro border transition-colors cursor-pointer",
-											active
-												? "border-accent bg-accent-soft text-accent font-semibold"
-												: "border-line bg-stage text-ink-secondary font-medium hover:border-line-strong hover:text-ink",
-										)}
-									>
-										{item.label}
-									</button>
-								);
-							})}
-						</fieldset>
-
-						{eventsError && (
-							<Banner
-								tone="danger"
-								actions={
-									<Button variant="inline" size="xs" onClick={onRefreshEvents}>
-										重试
-									</Button>
-								}
-							>
-								加载事件失败：{eventsError}
-							</Banner>
-						)}
-
-						<div className="flex flex-col gap-1.5">
-							{events.length === 0 && !eventsLoading ? (
-								<EmptyState compact title="暂无匹配的事件轨迹。" />
-							) : (
-								events.map((event) => {
-									const isAlert = event.eventType === "monitor_alert";
-									return (
-										<div
-											key={event.id}
-											className={cn(
-												"board-event-row flex flex-col gap-1 px-2.5 py-2 border rounded-sm",
-												isAlert ? "is-alert border-warn-border bg-warn-bg" : "border-line bg-card",
-											)}
-										>
-											<div className="flex items-center gap-1.5 flex-wrap">
-												<Badge tone={eventTypeTone(event.eventType)} size="xs" className="rounded-xs">
-													{eventTypeLabel(event.eventType)}
-												</Badge>
-												{event.agentId && (
-													<span className="font-mono text-micro text-accent font-semibold">
-														@{event.agentId}
-													</span>
-												)}
-												{event.boardPostNo !== null && (
-													<span className="font-mono text-xs font-semibold text-ink">
-														#{event.boardPostNo}
-													</span>
-												)}
-												<span className="text-micro text-ink-muted ml-auto tabular-nums">
-													{formatTime(event.createdAt)}
-												</span>
-											</div>
-											<p className="m-0 text-xs text-ink leading-normal break-words">
-												{formatBoardEventPayload(event)}
-											</p>
-										</div>
-									);
-								})
-							)}
-						</div>
-
-						{eventsHasMore && (
-							<div className="flex justify-center py-1">
-								<Button variant="secondary" size="xs" disabled={eventsLoading} onClick={onLoadMoreEvents}>
-									{eventsLoading ? "加载中…" : "加载更多"}
-								</Button>
-							</div>
-						)}
-					</div>
+					<BoardEventsTab
+						events={events}
+						eventsHasMore={eventsHasMore}
+						eventsLoading={eventsLoading}
+						eventsError={eventsError}
+						members={members}
+						eventFilterAgentId={eventFilterAgentId}
+						eventFilterType={eventFilterType}
+						onChangeEventFilterAgentId={onChangeEventFilterAgentId}
+						onChangeEventFilterType={onChangeEventFilterType}
+						onRefreshEvents={onRefreshEvents}
+						onLoadMoreEvents={onLoadMoreEvents}
+						formatTime={formatTime}
+					/>
 				)}
 			</div>
 

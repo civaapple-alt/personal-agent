@@ -289,6 +289,15 @@ async function prepareDatabasePreBoot(options: {
 				collaboratorIds: [],
 			});
 			seededLeadMatterId = matter.id;
+			// One user turn anchors the mirrored records to a round, so the pane's 委托 tab shows real content.
+			const turn = store.appendMessage({
+				matterId: matter.id,
+				channel: "user",
+				senderType: "user",
+				senderId: "user",
+				content: "实现 P-0916 S2/S3：收敛入口并删除协作抽屉。",
+			});
+			const sourceUserMessageId = turn.id;
 			// AppendMessage mirrors internal_collab rows into matter_board_posts with a source message id,
 			// which is exactly how production Lead delegations become pane records.
 			store.appendMessage({
@@ -300,7 +309,7 @@ async function prepareDatabasePreBoot(options: {
 				metadata: {
 					toMemberId: "engineering-manager",
 					delegationNumber: 1,
-					sourceUserMessageId: "umsg_e2e_lead_turn",
+					sourceUserMessageId,
 					orgId: resolvedOrgId,
 				},
 			});
@@ -313,7 +322,7 @@ async function prepareDatabasePreBoot(options: {
 				metadata: {
 					replyToMemberId: "product-manager",
 					delegationNumber: 1,
-					sourceUserMessageId: "umsg_e2e_lead_turn",
+					sourceUserMessageId,
 					orgId: resolvedOrgId,
 				},
 			});
@@ -327,7 +336,7 @@ async function prepareDatabasePreBoot(options: {
 					replyToMemberId: "product-manager",
 					delegationNumber: 2,
 					verification: { verdict: "passed", target: "apps/web/src/components/chat/BoardParticipantsTab.tsx" },
-					sourceUserMessageId: "umsg_e2e_lead_turn",
+					sourceUserMessageId,
 					orgId: resolvedOrgId,
 				},
 			});

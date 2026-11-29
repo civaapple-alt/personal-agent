@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { MatterCollaborationMode, MatterDetailPayload, MatterEventType, WorkspaceDto } from "../../api.ts";
 import type { useMatterBoard } from "../../hooks/useMatterBoard.ts";
 import type { useMatterSideDocs } from "../../hooks/useMatterSideDocs.ts";
@@ -20,6 +20,8 @@ interface Props {
 	setEventType: Dispatch<SetStateAction<MatterEventType | "all">>;
 	canControl: boolean;
 	allowBoard: boolean;
+	/** 委托 tab content; the delegation projection stays owned by ChatStage. */
+	delegationsPanel: ReactNode;
 	overlay: boolean;
 	workspaces: WorkspaceDto[];
 	memberName: (id: string) => string;
@@ -41,6 +43,7 @@ export function ChatStageSideContent({
 	setEventType,
 	canControl,
 	allowBoard,
+	delegationsPanel,
 	overlay,
 	workspaces,
 	memberName,
@@ -63,6 +66,7 @@ export function ChatStageSideContent({
 			visible={side.visible}
 			spaceId={matter.defaultSpace?.id ?? null}
 			docTitlesById={side.docTitlesById}
+			memberName={memberName}
 			allowBoard={allowBoard}
 			overlay={overlay}
 			onSelect={side.selectTab}
@@ -82,6 +86,7 @@ export function ChatStageSideContent({
 					canPostToBoard={matter.matter.status !== "archived"}
 					snapshot={board.snapshot}
 					participants={participants}
+					delegationsPanel={delegationsPanel}
 					loading={board.loading}
 					error={board.error}
 					activeTab={boardTab}

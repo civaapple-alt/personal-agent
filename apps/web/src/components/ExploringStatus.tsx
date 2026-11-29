@@ -207,7 +207,7 @@ function ProgressDetails({
 					<div className="flex items-center justify-between gap-2 text-micro font-semibold text-ink-muted">
 						<span>{delegationHeading}</span>
 						{onOpenDelegations && activeDelegations.some((entry) => entry.kind === "delegation") && (
-							<Button variant="inline" size="xs" data-open-delegations onClick={onOpenDelegations}>
+							<Button variant="inline" size="xs" onClick={onOpenDelegations}>
 								查看本轮关系图
 							</Button>
 						)}

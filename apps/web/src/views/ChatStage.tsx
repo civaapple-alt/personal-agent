@@ -24,7 +24,6 @@ import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.ts
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
 import { FloatingClarificationDock } from "../components/chat/FloatingClarificationDock.tsx";
 import type { BoardPaneTab } from "../components/chat/MatterBoardPane.tsx";
-import { MatterCollabDrawer, type MatterCollabTab } from "../components/chat/MatterCollabDrawer.tsx";
 import {
 	type DelegationScope,
 	type DelegationView,
@@ -200,9 +199,6 @@ export function ChatStage(props: ChatStageProps) {
 	} = props;
 	const { onExpandPastedFile, ...dockDraft } = composerDraft;
 	const { composerText, pendingFiles } = dockDraft;
-	const [collabMatterId, setCollabMatterId] = useState<string | null>(null);
-	const collabOpen = collabMatterId !== null && collabMatterId === selectedMatterId;
-	const [collabTab, setCollabTab] = useState<MatterCollabTab>("delegations");
 	const [delegationMessages, setDelegationMessages] = useState<MatterMessageDto[]>([]);
 	const [delegationMessagesLoading, setDelegationMessagesLoading] = useState(false);
 	const [delegationMessagesError, setDelegationMessagesError] = useState<string | null>(null);
@@ -211,19 +207,10 @@ export function ChatStage(props: ChatStageProps) {
 	const [rosterOpen, setRosterOpen] = useState(false);
 	const [rosterMode, setRosterMode] = useState<"view" | "add" | "remove">("view");
 	const [rosterSearch, setRosterSearch] = useState("");
-	const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 	const [boardPaneTab, setBoardPaneTab] = useState<BoardPaneTab>("members");
 	const [boardEventAgentId, setBoardEventAgentId] = useState("");
 	const [boardEventType, setBoardEventType] = useState<MatterEventType | "all">("all");
-	const handleSideDocOpened = useCallback(() => {
-		setCollabMatterId(null);
-		collabTriggerRef.current = null;
-	}, []);
-	const sideDocs = useMatterSideDocs({
-		selectedMatterId,
-		matterDetail,
-		onOpened: handleSideDocOpened,
-	});
+	const sideDocs = useMatterSideDocs({ selectedMatterId, matterDetail });
 
 	useEffect(() => {
 		setBoardPaneTab("members");
@@ -256,14 +243,10 @@ export function ChatStage(props: ChatStageProps) {
 			if (targetTab) setBoardPaneTab(targetTab);
 			if (!targetTab && boardPaneOpen) sideDocs.closePane();
 			else sideDocs.openBoard();
-			setCollabMatterId(null);
 		},
 		[boardPaneOpen, sideDocs],
 	);
 
-	const moreMenuWrapRef = useRef<HTMLDivElement | null>(null);
-	const collabPanelRef = useRef<HTMLDivElement | null>(null);
-	const collabTriggerRef = useRef<HTMLElement | null>(null);
 	const composerDockRef = useRef<HTMLDivElement | null>(null);
 	const rosterPanelRef = useRef<HTMLDivElement | null>(null);
 	const headerHumansBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -277,75 +260,24 @@ export function ChatStage(props: ChatStageProps) {
 		setRosterSearch("");
 	}, []);
 	const closeRoster = () => transitionView("panel", () => resetRoster(false));
-	const closeCollab = useCallback(() => {
-		setCollabMatterId(null);
-		const trigger = collabTriggerRef.current;
-		collabTriggerRef.current = null;
-		if (trigger) requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
-	}, []);
-	const openCollab = (
-		tab: MatterCollabTab,
-		trigger: Element | null,
-		scope: DelegationScope = "latest",
-		view: DelegationView = "board",
-	) => {
-		if (!selectedMatterId) return;
-		if (trigger instanceof HTMLElement && !collabPanelRef.current?.contains(trigger)) {
-			collabTriggerRef.current = trigger;
-		}
-		transitionView("panel", () => {
-			if (tab === "delegations") {
-				setDelegationScope(scope);
-				setDelegationView(view);
-			}
-			setCollabTab(tab);
-			setCollabMatterId(selectedMatterId);
-			collabPanelRef.current?.focus({ preventScroll: true });
-		});
-	};
-
-	const openDelegations = (scope: DelegationScope, view: DelegationView = "board") =>
-		openCollab("delegations", document.activeElement, scope, view);
-	const toggleMorePanel = (tab: Exclude<MatterCollabTab, "events">) => {
-		setMoreMenuOpen(false);
-		if (collabOpen && (collabTab === tab || (tab === "delegations" && collabTab === "events"))) {
-			transitionView("panel", closeCollab);
-		} else {
-			openCollab(tab, moreMenuWrapRef.current?.querySelector("button") ?? null);
-		}
+	/** 查看交接 / 查看委托 open the single pane on its 委托 tab with the caller's scope and view. */
+	const openDelegations = (scope: DelegationScope, view: DelegationView = "board") => {
+		setDelegationScope(scope);
+		setDelegationView(view);
+		toggleBoardPane("delegations");
 	};
 
 	useEffect(() => {
-		if (!collabOpen && !rosterOpen && !moreMenuOpen) return;
+		if (!rosterOpen) return;
 		const onMouseDown = (event: MouseEvent) => {
 			const target = event.target as Node | null;
 			if (!target) return;
-			if (
-				collabOpen &&
-				!collabPanelRef.current?.contains(target) &&
-				!moreMenuWrapRef.current?.contains(target) &&
-				!(target instanceof Element && target.closest("[data-open-delegations]"))
-			) {
-				transitionView("panel", () => {
-					setCollabMatterId(null);
-					collabTriggerRef.current = null;
-				});
-			}
-			if (rosterOpen && !rosterPanelRef.current?.contains(target) && !headerHumansBtnRef.current?.contains(target)) {
+			if (!rosterPanelRef.current?.contains(target) && !headerHumansBtnRef.current?.contains(target)) {
 				transitionView("panel", () => resetRoster(false));
-			}
-			if (moreMenuOpen && !moreMenuWrapRef.current?.contains(target)) {
-				setMoreMenuOpen(false);
 			}
 		};
 		const onKeyDown = (event: globalThis.KeyboardEvent) => {
-			if (event.key === "Escape") {
-				setMoreMenuOpen(false);
-				transitionView("panel", () => {
-					closeCollab();
-					resetRoster(false);
-				});
-			}
+			if (event.key === "Escape") transitionView("panel", () => resetRoster(false));
 		};
 		document.addEventListener("mousedown", onMouseDown);
 		document.addEventListener("keydown", onKeyDown);
@@ -353,7 +285,7 @@ export function ChatStage(props: ChatStageProps) {
 			document.removeEventListener("mousedown", onMouseDown);
 			document.removeEventListener("keydown", onKeyDown);
 		};
-	}, [closeCollab, collabOpen, rosterOpen, moreMenuOpen, resetRoster]);
+	}, [rosterOpen, resetRoster]);
 
 	const isTurnRunning = Boolean(selectedMatterId && activeMatterProgress);
 	const loadedMatterId = matterDetail?.matter.id ?? null;
@@ -367,8 +299,10 @@ export function ChatStage(props: ChatStageProps) {
 		streamLen,
 	});
 
+	// Mirrored delegation records feed both the feed's 「查看交接」 cards and the pane's 委托 tab, so they load
+	// with the matter: the cards are the only entry point and must be there before any tab is opened.
 	useEffect(() => {
-		if (!collabOpen || collabTab !== "delegations" || !selectedMatterId) return;
+		if (!selectedMatterId) return;
 		let cancelled = false;
 		setDelegationMessages([]);
 		setDelegationMessagesLoading(true);
@@ -386,7 +320,7 @@ export function ChatStage(props: ChatStageProps) {
 		return () => {
 			cancelled = true;
 		};
-	}, [collabOpen, collabTab, selectedMatterId]);
+	}, [selectedMatterId]);
 
 	const conversationMessages = matterDetail?.userMessages;
 	const activeTurnId = activeMatterProgress?.sourceUserMessageId;
@@ -534,24 +468,8 @@ export function ChatStage(props: ChatStageProps) {
 					observerAis={observerAis}
 					observersEnabled={observersEnabled}
 					rosterOpen={rosterOpen}
-					collabOpen={collabOpen}
-					collabTab={collabTab}
-					moreMenuOpen={moreMenuOpen}
-					deliverablesCount={matterDetail?.spaceDocuments?.length ?? 0}
 					headerHumansBtnRef={headerHumansBtnRef}
-					moreMenuWrapRef={moreMenuWrapRef}
-					onToggleRoster={() => {
-						transitionView("panel", () => {
-							setMoreMenuOpen(false);
-							closeCollab();
-							resetRoster(!rosterOpen);
-						});
-					}}
-					onToggleMoreMenu={() => {
-						closeRoster();
-						setMoreMenuOpen((open) => !open);
-					}}
-					onSelectMorePanel={toggleMorePanel}
+					onToggleRoster={() => transitionView("panel", () => resetRoster(!rosterOpen))}
 					sidePaneOpen={sideDocs.visible}
 					onToggleSidePane={sideDocs.togglePane}
 				/>
@@ -665,50 +583,6 @@ export function ChatStage(props: ChatStageProps) {
 								onUpdateMatterObservers={onUpdateMatterObservers}
 								onUpdateMatterCollaborators={props.onUpdateMatterCollaborators}
 								onConsultArchitect={props.onConsultArchitect}
-							/>
-						</ViewFade>
-					)}
-
-					{collabOpen && activeLoadedId && matterDetail && (
-						<ViewFade type="panel">
-							<MatterCollabDrawer
-								panelRef={collabPanelRef}
-								collabTab={collabTab}
-								matterDetail={matterDetail}
-								onOpenDeliverable={(targetId) => {
-									if (targetId && (targetId.startsWith("doc_") || targetId.startsWith("page_"))) {
-										sideDocs.openDoc(targetId);
-									} else {
-										onOpenDeliverables(targetId);
-									}
-								}}
-								delegationPanel={
-									<MatterDelegationPanel
-										matterId={matterDetail.matter.id}
-										delegations={delegations}
-										messages={matterDetail.userMessages}
-										loading={delegationMessagesLoading}
-										error={delegationMessagesError}
-										progress={activeMatterProgress}
-										scope={delegationScope}
-										view={delegationView}
-										memberName={memberName}
-										onSelectScope={setDelegationScope}
-										onSelectView={setDelegationView}
-										onLocateTurn={(id) => {
-											setCollabMatterId(null);
-											collabTriggerRef.current = null;
-											requestAnimationFrame(() => {
-												const message = document.getElementById(`matter-message-${id}`);
-												message?.focus({ preventScroll: true });
-												message?.scrollIntoView({ block: "center" });
-											});
-										}}
-									/>
-								}
-								memberName={memberName}
-								onSelectTab={setCollabTab}
-								onClose={() => transitionView("panel", closeCollab)}
 							/>
 						</ViewFade>
 					)}
@@ -946,6 +820,28 @@ export function ChatStage(props: ChatStageProps) {
 					setEventType={setBoardEventType}
 					canControl={Boolean(isOwner || canManageMatter)}
 					allowBoard={!isSoloMode}
+					delegationsPanel={
+						<MatterDelegationPanel
+							matterId={matterDetail.matter.id}
+							delegations={delegations}
+							messages={matterDetail.userMessages}
+							loading={delegationMessagesLoading}
+							error={delegationMessagesError}
+							progress={activeMatterProgress}
+							scope={delegationScope}
+							view={delegationView}
+							memberName={memberName}
+							onSelectScope={setDelegationScope}
+							onSelectView={setDelegationView}
+							onLocateTurn={(id) => {
+								requestAnimationFrame(() => {
+									const message = document.getElementById(`matter-message-${id}`);
+									message?.focus({ preventScroll: true });
+									message?.scrollIntoView({ block: "center" });
+								});
+							}}
+						/>
+					}
 					overlay={!paneWidth.resizable}
 					workspaces={workspaces}
 					memberName={memberName}

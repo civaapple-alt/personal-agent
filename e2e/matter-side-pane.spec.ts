@@ -3,7 +3,7 @@ import { openPersonalAgentDatabase, PersonalAgentStore } from "@pa/server";
 import { type IsolatedPaServer, startIsolatedPaServer } from "./fixtures/server.ts";
 
 let server: IsolatedPaServer | undefined;
-test.beforeEach(async () => { server = await startIsolatedPaServer({ authMode: "personal", seedBoard: true }); });
+test.beforeEach(async () => { server = await startIsolatedPaServer({ authMode: "personal", seedBoard: true, seedLead: true }); });
 test.afterEach(async ({ page }) => { await page.close(); await server?.stop(); server = undefined; });
 
 test("right pane opens Board and Space tabs, retains edits, and resizes", async ({ page }) => {
@@ -91,4 +91,92 @@ test("right pane opens Board and Space tabs, retains edits, and resizes", async 
 	await page.setViewportSize({ width: 970, height: 840 });
 	await expect(pane).toBeVisible();
 	expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(true);
+});
+
+test("narrow overlay reaches 委托, 事项事件, and documents from the single side-pane entry", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	const db = openPersonalAgentDatabase(host.dbPath);
+	try {
+		const store = new PersonalAgentStore(db, { spacesDir: `${host.tempDir}/spaces` });
+		const matter = store.getMatter(matterId)!;
+		const space = store.spaces.resolveMatterDefaultSpace(matter);
+		await store.spaces.createDocument({
+			spaceId: space.id,
+			matterId,
+			title: "窄屏资料",
+			content: "窄屏内容",
+			actorId: "product-manager",
+			actorName: "Product Manager",
+		});
+	} finally {
+		db.close();
+	}
+
+	await page.setViewportSize({ width: 420, height: 840 });
+	await page.goto(`${host.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+
+	// The header exposes exactly the side-pane toggle and the roster trigger.
+	await expect(page.getByRole("button", { name: "更多功能" })).toHaveCount(0);
+	const openPane = page.getByRole("button", { name: "打开侧栏" });
+	await expect(openPane).toBeVisible();
+	await openPane.click();
+
+	const pane = page.getByRole("region", { name: "事项右侧面板" });
+	await expect(pane).toBeVisible();
+	const board = pane.getByRole("complementary", { name: "团队公告板面板" });
+
+	// The pane replaces the drawer's 团队委托 page on the same overlay layout.
+	await pane.getByRole("button", { name: /团队公告板/ }).click();
+	// `exact` keeps this clear of the delegation panel's own 「委托关系图」 tab.
+	const delegationsTab = board.getByRole("tab", { name: "委托", exact: true });
+	await expect(delegationsTab).toBeVisible();
+	await delegationsTab.click();
+	await expect(delegationsTab).toHaveAttribute("aria-selected", "true");
+	await expect(board.getByRole("region", { name: "按轮次查看团队委托" })).toBeVisible();
+	await expect(board.getByText(/请实现 Lead 参与者页/)).toBeVisible();
+	await expect(board.getByRole("tab", { name: "交接公告板" })).toBeVisible();
+
+	// 事项事件 parity: the key-only toggle filters the same list the drawer showed.
+	await board.getByRole("tab", { name: "事件轨迹" }).click();
+	const keyOnly = board.getByRole("button", { name: "只看关键事件" });
+	await expect(keyOnly).toHaveAttribute("aria-pressed", "false");
+	await keyOnly.click();
+	await expect(keyOnly).toHaveAttribute("aria-pressed", "true");
+	await expect(board.getByRole("button", { name: "加载更多" })).toHaveCount(0);
+
+	// Space parity: the default-space document opens from the pane with its revision metadata.
+	await pane.getByRole("button", { name: /团队公告板/ }).click();
+	await pane.getByRole("button", { name: /资料空间.*浏览空间/ }).click();
+	const docRow = pane.getByRole("button", { name: /窄屏资料/ });
+	await expect(docRow).toContainText(/rev \d+/);
+	await docRow.click();
+	await expect(pane.getByRole("heading", { name: "窄屏资料" })).toBeVisible();
+
+	// Closing the single entry returns the whole stage to the chat on a phone-width viewport.
+	await pane.getByRole("button", { name: "收起右侧面板" }).click();
+	await expect(pane).toBeHidden();
+	expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(true);
+	await expect(page.getByRole("button", { name: "打开侧栏" })).toBeVisible();
+});
+
+test("查看交接 in the feed opens the pane's 委托 tab with the caller's scope", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`${host.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+
+	// The feed's turn card is the only delegation entry point; it must land on the pane tab, not a drawer.
+	await page.getByRole("button", { name: "查看交接" }).first().click();
+	const pane = page.getByRole("region", { name: "事项右侧面板" });
+	await expect(pane).toBeVisible();
+	const board = pane.getByRole("complementary", { name: "团队公告板面板" });
+	const delegationsTab = board.getByRole("tab", { name: "委托", exact: true });
+	await expect(delegationsTab).toHaveAttribute("aria-selected", "true");
+	await expect(board.getByRole("region", { name: "按轮次查看团队委托" })).toBeVisible();
+	await expect(board.getByText(/请实现 Lead 参与者页/)).toBeVisible();
+
+	// The same entry stays usable from 委托关系图 view without reopening the pane twice.
+	await board.getByRole("tab", { name: "委托关系图" }).click();
+	await expect(board.getByRole("tab", { name: "委托关系图" })).toHaveAttribute("aria-selected", "true");
 });

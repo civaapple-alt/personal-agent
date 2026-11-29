@@ -393,6 +393,91 @@ describe("board UI projections & SSE reducers", () => {
 		assert.equal(formatBoardEventPayload(toolEvent), "bash · npm test · [ok]");
 	});
 
+	it("formatBoardEventPayload keeps readable lines for method-payload notices instead of raw JSON", () => {
+		// `matter_events.event_type` stores the notice method (web_fetch_evidence / rsi_*) even though the DTO
+		// union only lists the five board types, so the formatter keys on `payload.method` at runtime.
+		const base: MatterEventDto = {
+			id: "mevt-method",
+			matterId: "matter-1",
+			runId: "run-1",
+			agentId: "product-manager",
+			boardPostNo: null,
+			eventType: "web_fetch_evidence" as MatterEventDto["eventType"],
+			payload: {
+				method: "web_fetch_evidence",
+				kind: "temporary_clone",
+				source: "https://github.com/earendil-works/pi",
+				truncated: true,
+			},
+			createdAt: "2026-11-27T08:14:00.000Z",
+		};
+		const fetchLine = formatBoardEventPayload(base);
+		assert.equal(
+			fetchLine,
+			"已获取 GitHub 临时副本（跨轮次可能失效）：https://github.com/earendil-works/pi；返回内容有截断",
+		);
+		// The regression: these payloads carry no summary/message, so they used to dump raw JSON.
+		assert.doesNotMatch(fetchLine, /\{.*"method"/);
+		assert.equal(
+			formatBoardEventPayload({ ...base, payload: { method: "web_fetch_evidence", kind: "github_api" } }),
+			"已获取 GitHub API 视图（未确认本地克隆）",
+		);
+		assert.equal(
+			formatBoardEventPayload({ ...base, payload: { method: "web_fetch_evidence", kind: "unknown" } }),
+			"已获取 GitHub 内容（获取方式未确认）",
+		);
+
+		const usageEvent: MatterEventDto = {
+			...base,
+			eventType: "turn_summary",
+			payload: {
+				method: "runtime_model_usage",
+				firstRequest: { cacheRead: 100, input: 20, cacheWrite: 5 },
+				totals: { cacheRead: 300, input: 40, cacheWrite: 10 },
+				sourceUserMessageId: "msg-1",
+			},
+		};
+		assert.equal(formatBoardEventPayload(usageEvent), "缓存读入 tokens（首个有效请求 100/125，本轮 300/350）");
+		// A Board turn summary without usage numbers keeps the concise generic label.
+		assert.equal(
+			formatBoardEventPayload({ ...usageEvent, payload: { boardRole: "coordinator", aborted: false } }),
+			"执行轮次完成",
+		);
+		// Without /totals the usage payload cannot produce a token line either.
+		assert.equal(
+			formatBoardEventPayload({ ...usageEvent, payload: { method: "runtime_model_usage" } }),
+			"执行轮次完成",
+		);
+
+		assert.equal(
+			formatBoardEventPayload({ ...base, payload: { method: "rsi_distilled", createdCount: 2 } }),
+			"AI 经验提炼完成（新增 2 条待核验候选）",
+		);
+		assert.equal(
+			formatBoardEventPayload({
+				...base,
+				payload: { method: "rsi_candidate_proposed", scope: "role_general", content: "先读 README 再改代码" },
+			}),
+			"提出待核验经验（role_general）：先读 README 再改代码",
+		);
+		assert.equal(
+			formatBoardEventPayload({ ...base, eventType: "capability_ready", payload: { method: "runtime_ready" } }),
+			"工作进程就绪（标准工具）",
+		);
+		assert.equal(
+			formatBoardEventPayload({
+				...base,
+				eventType: "capability_ready",
+				payload: { method: "runtime_ready", tools: ["read", "grep"] },
+			}),
+			"工作进程就绪（read, grep）",
+		);
+		assert.equal(
+			formatBoardEventPayload({ ...base, payload: { method: "error", message: "Timed out" } }),
+			"执行异常：Timed out",
+		);
+	});
+
 	it("applyBoardPostCreatedEvent respects explicit authorType and hasBody from SSE", () => {
 		const base: MatterBoardSnapshotDto = {
 			matterId: "matter-1",

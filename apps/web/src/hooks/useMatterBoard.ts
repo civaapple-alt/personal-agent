@@ -235,6 +235,52 @@ export function applyBoardMemberUpdatedEvent(
 }
 
 /** Formats a `matter_events` payload into a concise one-line description for the Events tab. */
+function formatModelUsageTokens(value: unknown): string {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+	const record = value as Record<string, unknown>;
+	const cacheRead = record.cacheRead;
+	const input = record.input;
+	const cacheWrite = record.cacheWrite;
+	if (typeof cacheRead !== "number" || typeof input !== "number" || typeof cacheWrite !== "number") return "";
+	return `${cacheRead}/${input + cacheRead + cacheWrite}`;
+}
+
+/**
+ * Human-readable line for notice methods whose payload carries no `summary`/`message`, so they would
+ * otherwise render as raw JSON. Keys on `method`, the same wire field the notice event type derives from.
+ */
+function formatMethodPayloadLine(method: string, payload: Record<string, unknown>): string {
+	switch (method) {
+		case "web_fetch_evidence": {
+			const kind = typeof payload.kind === "string" ? payload.kind : "";
+			const action =
+				kind === "temporary_clone"
+					? "GitHub 临时副本（跨轮次可能失效）"
+					: kind === "github_api"
+						? "GitHub API 视图（未确认本地克隆）"
+						: "GitHub 内容（获取方式未确认）";
+			const source = typeof payload.source === "string" && payload.source.trim() ? `：${payload.source.trim()}` : "";
+			const truncated = payload.truncated === true ? "；返回内容有截断" : "";
+			return `已获取 ${action}${source}${truncated}`;
+		}
+		case "rsi_candidate_proposed": {
+			const scope = typeof payload.scope === "string" && payload.scope ? payload.scope : "role_general";
+			const content = typeof payload.content === "string" ? payload.content.slice(0, 48) : "";
+			return `提出待核验经验（${scope}）：${content}`;
+		}
+		case "rsi_distilled": {
+			const created = typeof payload.createdCount === "number" ? payload.createdCount : 0;
+			return `AI 经验提炼完成（新增 ${created} 条待核验候选）`;
+		}
+		case "error": {
+			const message = typeof payload.message === "string" ? payload.message.trim() : "";
+			return message ? `执行异常：${message}` : "";
+		}
+		default:
+			return "";
+	}
+}
+
 export function formatBoardEventPayload(event: MatterEventDto): string {
 	const payload = event.payload ?? {};
 	const str = (key: string): string => {
@@ -291,8 +337,22 @@ export function formatBoardEventPayload(event: MatterEventDto): string {
 		return [toolName, detail, status ? `[${status}]` : ""].filter(Boolean).join(" · ") || event.eventType;
 	}
 	if (event.eventType === "turn_summary") {
+		// Usage notices are also turn summaries: keep their token line instead of the generic label.
+		const firstRequest = formatModelUsageTokens(payload.firstRequest);
+		const totals = formatModelUsageTokens(payload.totals);
+		if (str("method") === "runtime_model_usage" && firstRequest && totals) {
+			return `缓存读入 tokens（首个有效请求 ${firstRequest}，本轮 ${totals}）`;
+		}
 		return str("summary") || str("message") || str("stage") || "执行轮次完成";
 	}
+	if (event.eventType === "capability_ready") {
+		const tools = Array.isArray(payload.tools)
+			? payload.tools.filter((tool): tool is string => typeof tool === "string" && tool.length > 0)
+			: [];
+		return `工作进程就绪（${tools.join(", ") || "标准工具"}）`;
+	}
+	const methodLine = formatMethodPayloadLine(str("method"), payload);
+	if (methodLine) return methodLine;
 	return str("summary") || str("message") || JSON.stringify(payload).slice(0, 160);
 }
 

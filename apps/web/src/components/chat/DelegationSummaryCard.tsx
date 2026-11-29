@@ -33,7 +33,6 @@ export function DelegationSummaryCard({
 			<button
 				type="button"
 				className="w-full border-0 bg-transparent px-3 py-1.5 flex items-center justify-between gap-3.5 text-xs text-ink-secondary cursor-pointer text-left hover:bg-hover/50 transition-colors"
-				data-open-delegations
 				onClick={onOpen}
 			>
 				<span className="inline-flex items-center gap-2 flex-wrap">

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatNoticeEventLine, isKeyNoticeEvent } from "../apps/web/src/utils/matterStream.ts";
+import type { MatterEventDto } from "@pa/contracts/board";
+import { formatBoardEventPayload } from "../apps/web/src/hooks/useMatterBoard.ts";
+import { isKeyNoticeEvent } from "../apps/web/src/utils/matterStream.ts";
 import workerRuntimeExtension from "../pa-extensions/worker-runtime/pi/index.ts";
 import { classifyGithubFetch, classifyGithubFetches } from "../pa-extensions/worker-runtime/pi/web-fetch-evidence.js";
 
@@ -62,15 +64,22 @@ test("GitHub fetch evidence distinguishes temporary clones, API views, unknown a
 		truncated: true,
 	});
 	assert.equal(isKeyNoticeEvent(notice), true);
-	assert.match(formatNoticeEventLine(notice), /临时副本.*跨轮次可能失效.*返回内容有截断/);
-	assert.match(
-		formatNoticeEventLine(JSON.stringify({ method: "web_fetch_evidence", kind: "github_api" })),
-		/API 视图/,
-	);
-	assert.match(
-		formatNoticeEventLine(JSON.stringify({ method: "web_fetch_evidence", kind: "unknown" })),
-		/获取方式未确认/,
-	);
+	assert.equal(isKeyNoticeEvent(JSON.stringify({ method: "web_fetch_evidence", kind: "github_api" })), true);
+
+	// The pane's event line (single owner of formatting) keeps the evidence wording readable.
+	const eventLine = formatBoardEventPayload({
+		id: "mevt-fetch",
+		matterId: "matter-1",
+		runId: "run-1",
+		agentId: "product-manager",
+		boardPostNo: null,
+		// Notice method names reach `event_type` beyond the DTO union; the formatter keys on payload.method.
+		eventType: "web_fetch_evidence" as MatterEventDto["eventType"],
+		payload: { method: "web_fetch_evidence", kind: "temporary_clone", source: url, truncated: true },
+		createdAt: "2026-11-29T09:00:00.000Z",
+	});
+	assert.match(eventLine, /临时副本.*跨轮次可能失效.*返回内容有截断/);
+	assert.doesNotMatch(eventLine, /\{.*"method"/);
 });
 
 test("tool result guidance preserves structured output and recognizes restored stale clone paths", (t) => {

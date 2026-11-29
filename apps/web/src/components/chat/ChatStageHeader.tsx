@@ -10,8 +10,6 @@ import type {
 import { Badge, BotFaceIcon, Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 
-import type { MatterCollabTab } from "./MatterCollabDrawer.tsx";
-
 interface ChatStageHeaderProps {
 	selectedOrganization: OrganizationDto | null;
 	selectedWorkspace: WorkspaceDto | null;
@@ -29,20 +27,13 @@ interface ChatStageHeaderProps {
 	observerAis: TeamMemberDto[];
 	observersEnabled: boolean;
 	rosterOpen: boolean;
-	collabOpen: boolean;
-	collabTab: MatterCollabTab;
-	moreMenuOpen: boolean;
-	deliverablesCount: number;
 	headerHumansBtnRef: RefObject<HTMLButtonElement | null>;
-	moreMenuWrapRef: RefObject<HTMLDivElement | null>;
 	onToggleRoster: () => void;
-	onToggleMoreMenu: () => void;
-	onSelectMorePanel: (tab: Exclude<MatterCollabTab, "events">) => void;
 	sidePaneOpen: boolean;
 	onToggleSidePane: () => void;
 }
 
-/** Top header bar of the active chat workspace with context pills, roster trigger, and overflow actions. */
+/** Top header bar of the active chat workspace: context pills, the single side-pane toggle, and the roster trigger. */
 export function ChatStageHeader({
 	selectedOrganization,
 	selectedWorkspace,
@@ -59,15 +50,8 @@ export function ChatStageHeader({
 	observerAis,
 	observersEnabled,
 	rosterOpen,
-	collabOpen,
-	collabTab,
-	moreMenuOpen,
-	deliverablesCount,
 	headerHumansBtnRef,
-	moreMenuWrapRef,
 	onToggleRoster,
-	onToggleMoreMenu,
-	onSelectMorePanel,
 	sidePaneOpen,
 	onToggleSidePane,
 }: ChatStageHeaderProps) {
@@ -187,62 +171,6 @@ export function ChatStageHeader({
 						</Badge>
 					)}
 				</Button>
-				{matterDetail && (
-					<div ref={moreMenuWrapRef} className="relative inline-flex items-center">
-						<Button
-							variant="secondary"
-							size="xs"
-							aria-label="更多功能"
-							aria-haspopup="menu"
-							aria-expanded={moreMenuOpen}
-							className={cn(
-								"min-w-9 h-[30px] px-2.5 rounded-pill font-bold tracking-wider",
-								(moreMenuOpen || collabOpen) && "border-accent bg-accent-soft text-accent",
-							)}
-							title="团队委托与资料空间"
-							onClick={onToggleMoreMenu}
-						>
-							<span aria-hidden="true">···</span>
-						</Button>
-						{moreMenuOpen && (
-							<div
-								role="menu"
-								aria-label="更多功能"
-								className="absolute top-[calc(100%+6px)] right-0 z-40 min-w-[224px] p-1.5 rounded-lg border border-line bg-card shadow-lg flex flex-col gap-0.5"
-							>
-								<button
-									type="button"
-									role="menuitem"
-									className={cn(
-										"w-full border-0 rounded-sm px-2.5 py-2 flex items-center justify-between gap-3 text-sm text-left cursor-pointer transition-colors",
-										collabOpen && (collabTab === "delegations" || collabTab === "events")
-											? "bg-accent-soft text-accent font-semibold"
-											: "bg-transparent text-ink hover:bg-hover",
-									)}
-									onClick={() => onSelectMorePanel("delegations")}
-								>
-									<span className="whitespace-nowrap">团队委托与事件</span>
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									className={cn(
-										"w-full border-0 rounded-sm px-2.5 py-2 flex items-center justify-between gap-3 text-sm text-left cursor-pointer transition-colors",
-										collabOpen && collabTab === "deliverables"
-											? "bg-accent-soft text-accent font-semibold"
-											: "bg-transparent text-ink hover:bg-hover",
-									)}
-									onClick={() => onSelectMorePanel("deliverables")}
-								>
-									<span className="whitespace-nowrap">资料空间</span>
-									<span className="text-xs text-ink-secondary tabular-nums whitespace-nowrap">
-										{deliverablesCount}
-									</span>
-								</button>
-							</div>
-						)}
-					</div>
-				)}
 			</div>
 		</header>
 	);

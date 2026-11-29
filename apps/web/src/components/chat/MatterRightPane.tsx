@@ -3,6 +3,7 @@ import { listSpaceDocuments, listSpaces, type SpaceDocumentMetaDto, type SpaceDt
 import { type MatterSideTab, sideTabKey } from "../../hooks/useMatterSideDocs.ts";
 import { Button, Input, Select } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
+import { formatClockTime } from "../../utils/formatters.ts";
 
 interface Props {
 	tabs: MatterSideTab[];
@@ -10,6 +11,7 @@ interface Props {
 	visible: boolean;
 	spaceId: string | null;
 	docTitlesById: Map<string, string>;
+	memberName: (id: string) => string;
 	allowBoard: boolean;
 	overlay: boolean;
 	onSelect: (key: string) => void;
@@ -35,6 +37,7 @@ export function MatterRightPane({
 	visible,
 	spaceId,
 	docTitlesById,
+	memberName,
 	allowBoard,
 	overlay,
 	onSelect,
@@ -130,6 +133,7 @@ export function MatterRightPane({
 		const filter = query.trim().toLowerCase();
 		return [...result].filter(([, title]) => !filter || title.toLowerCase().includes(filter));
 	}, [active, docTitlesById, documents, query]);
+	const documentMetaById = useMemo(() => new Map(documents.map((doc) => [doc.id, doc])), [documents]);
 	const closeTab = (tab: MatterSideTab) => {
 		if (
 			tab.kind === "document" &&
@@ -351,17 +355,28 @@ export function MatterRightPane({
 										{query ? "没有匹配的文档。" : "当前没有可打开的文档。"}
 									</p>
 								)}
-								{entries.map(([id, title]) => (
-									<button
-										key={id}
-										type="button"
-										onClick={() => onOpenDoc(id, { title })}
-										className="w-full rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-ink cursor-pointer hover:bg-hover truncate"
-										title={title}
-									>
-										{title}
-									</button>
-								))}
+								{entries.map(([id, title]) => {
+									// Space documents carry the drawer's old per-record metadata (rev/commit/author/time).
+									const meta = documentMetaById.get(id);
+									return (
+										<button
+											key={id}
+											type="button"
+											onClick={() => onOpenDoc(id, { title })}
+											className="w-full rounded-md border border-line bg-surface px-3 py-2 text-left text-sm text-ink cursor-pointer hover:bg-hover"
+											title={title}
+										>
+											<span className="block truncate">{title}</span>
+											{meta && (
+												<span className="mt-0.5 block truncate text-micro text-ink-muted">
+													rev {meta.revision} · {meta.headCommit.slice(0, 7)}
+													{meta.linkedFilePath ? ` · ${meta.linkedFilePath}` : ""} ·{" "}
+													{memberName(meta.updatedBy)} · {formatClockTime(meta.updatedAt)}
+												</span>
+											)}
+										</button>
+									);
+								})}
 							</section>
 						</div>
 					</div>
