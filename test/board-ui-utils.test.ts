@@ -255,6 +255,40 @@ describe("board UI projections & SSE reducers", () => {
 			createdAt: "2026-11-27T08:12:00.000Z",
 		};
 		assert.equal(formatBoardEventPayload(alertEvent), "@coordinator · 全部成员停滞超过 30 秒（第 2 次提醒）");
+		assert.equal(
+			formatBoardEventPayload({
+				...alertEvent,
+				payload: { reason: "host_restart_interrupted", message: "重启后请检查未处理帖子。" },
+			}),
+			"重启后请检查未处理帖子。",
+		);
+		assert.equal(
+			formatBoardEventPayload({
+				...alertEvent,
+				payload: { reason: "matter_turn_timeout", message: "Matter turn timed out after 120s" },
+			}),
+			"Board 执行超时：Matter turn timed out after 120s",
+		);
+		assert.equal(
+			formatBoardEventPayload({
+				...alertEvent,
+				agentId: "coordinator",
+				payload: {
+					agentId: "coordinator",
+					boardRole: "coordinator",
+					error: "Pi RPC request failed after retry.",
+					reason: "worker_execution_failed",
+				},
+			}),
+			"@coordinator（总控）执行失败，可能已产生未完整记录的外部操作；请先核实后再恢复：Pi RPC request failed after retry.",
+		);
+		assert.equal(
+			formatBoardEventPayload({
+				...alertEvent,
+				payload: { error: "First Pi RPC request failed.", reason: "coordinator_retry" },
+			}),
+			"总控首次尝试失败，正在自动重试：First Pi RPC request failed.",
+		);
 
 		const toolEvent: MatterEventDto = {
 			id: "mevt-2",

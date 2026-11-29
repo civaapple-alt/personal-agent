@@ -14,6 +14,8 @@ import {
 	type RpcWorkerLike,
 	TeamOrchestrator,
 } from "../packages/server/src/index.ts";
+import { readProcessStartToken } from "../packages/server/src/storage/process-identity.ts";
+import { SessionRepo } from "../packages/server/src/storage/repos/session-repo.ts";
 
 function createStubOrchestrator(
 	store: PersonalAgentStore,
@@ -46,11 +48,11 @@ function createStubOrchestrator(
 	});
 }
 
-test("fresh 0.9.0 database creates split tables, columns, and indexes cleanly", () => {
+test("fresh database creates split tables, columns, and indexes cleanly", () => {
 	const db = openPersonalAgentDatabase(":memory:");
 	try {
 		assert.equal(Number(db.prepare("PRAGMA application_id").get()?.application_id), 0x50413730);
-		assert.equal(Number(db.prepare("PRAGMA user_version").get()?.user_version), 900);
+		assert.equal(Number(db.prepare("PRAGMA user_version").get()?.user_version), 901);
 		assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
 
 		const tables = new Set(
@@ -75,6 +77,10 @@ test("fresh 0.9.0 database creates split tables, columns, and indexes cleanly", 
 		assert.ok(msgCols.has("decision_status"));
 		assert.ok(msgCols.has("decision_revision"));
 		assert.ok(msgCols.has("board_post_no"));
+		const leaseCols = new Set(
+			(db.prepare("PRAGMA table_info(matter_execution_leases)").all() as Array<{ name: string }>).map((r) => r.name),
+		);
+		assert.ok(leaseCols.has("owner_process_start_token"));
 
 		const indexes = new Set(
 			(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>).map(
@@ -186,12 +192,19 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 				metadata_json TEXT,
 				created_at TEXT NOT NULL
 			);
+			CREATE TABLE matter_execution_leases (
+				matter_id TEXT PRIMARY KEY REFERENCES matters(id) ON DELETE CASCADE,
+				owner_id TEXT NOT NULL,
+				owner_pid INTEGER NOT NULL
+			);
 			INSERT INTO team_members (id, template_id, display_name, role_title, created_at, updated_at)
 			VALUES ('product-manager', 'product-manager', 'PM', 'Product Manager', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
 			       ('qa-manager', 'qa-manager', 'QA', 'QA Manager', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
 			INSERT INTO matters (id, title, status, lead_member_id, created_at, updated_at)
 			VALUES ('mat_1', 'Legacy Matter 1', 'open', 'product-manager', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
 			       ('mat_2', 'Legacy Matter 2', 'open', 'product-manager', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+			INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid)
+			VALUES ('mat_1', 'legacy-owner', ${process.pid});
 			INSERT INTO matter_messages (id, matter_id, channel, sender_type, sender_id, content, metadata_json, created_at)
 			VALUES
 				('msg_u1', 'mat_1', 'user', 'user', 'usr_1', 'Build feature', '{"mode":"ai_request","aiRequestStatus":"pending"}', '2026-01-01T00:00:01Z'),
@@ -210,8 +223,16 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 		// First open: migrates schema and backfills
 		const migrated = openPersonalAgentDatabase(dbPath);
 		const store = new PersonalAgentStore(migrated);
-		assert.equal(Number(migrated.prepare("PRAGMA user_version").get()?.user_version), 900);
+		assert.equal(Number(migrated.prepare("PRAGMA user_version").get()?.user_version), 901);
 		assert.equal(migrated.prepare("PRAGMA foreign_key_check").all().length, 0);
+		const migratedLease = migrated
+			.prepare(
+				"SELECT owner_id, owner_pid, owner_process_start_token FROM matter_execution_leases WHERE matter_id = 'mat_1'",
+			)
+			.get();
+		assert.equal(migratedLease?.owner_id, "legacy-owner");
+		assert.equal(Number(migratedLease?.owner_pid), process.pid);
+		assert.equal(migratedLease?.owner_process_start_token, null);
 
 		// Verify backward-compatible listMessages still returns all historical channels losslessly
 		assert.equal(store.listMessages("mat_1", "user").length, 3);
@@ -302,6 +323,333 @@ test("0.8.x (0x50413730) database migrates losslessly and idempotently with sequ
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("matter leases detect PID reuse and preserve legacy leases when process identity is unreadable", () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	try {
+		const store = new PersonalAgentStore(db);
+		const org = store.ensureDefaultOrganization();
+		store.upsertMember({
+			id: "product-manager",
+			templateId: "product-manager",
+			displayName: "PM",
+			roleTitle: "Product Manager",
+			isPrimaryContact: true,
+			keywords: [],
+		});
+		const matter = store.createMatter({
+			title: "PID reuse lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const legacyMatter = store.createMatter({
+			title: "Legacy lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const unreadableIdentityMatter = store.createMatter({
+			title: "Unreadable process identity lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const livePeerMatter = store.createMatter({
+			title: "Live peer process lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const stalePeerMatter = store.createMatter({
+			title: "Reused peer process lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const sameSecondPidReuseMatter = store.createMatter({
+			title: "Same-second PID reuse lease check",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			orgId: org.id,
+		});
+		const repo = new SessionRepo(db, () => "current-process-start");
+		db.prepare(
+			"INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+		).run(matter.id, "stale-owner", process.pid, "previous-process-start");
+		assert.equal(repo.hasLiveMatterLease(matter.id), false);
+		assert.equal(repo.acquireMatterLease(matter.id, "new-owner"), true);
+		const replaced = db
+			.prepare("SELECT owner_id, owner_process_start_token FROM matter_execution_leases WHERE matter_id = ?")
+			.get(matter.id);
+		assert.equal(replaced?.owner_id, "new-owner");
+		assert.equal(replaced?.owner_process_start_token, "current-process-start");
+
+		const sameSecondRepo = new SessionRepo(db, () => "same-second-process-start");
+		db.prepare(
+			"INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+		).run(sameSecondPidReuseMatter.id, "prior-host-instance", process.pid, "same-second-process-start");
+		assert.equal(sameSecondRepo.hasLiveMatterLease(sameSecondPidReuseMatter.id), false);
+		assert.equal(sameSecondRepo.acquireMatterLease(sameSecondPidReuseMatter.id, "current-host-instance"), true);
+		assert.equal(sameSecondRepo.hasLiveMatterLease(sameSecondPidReuseMatter.id), true);
+		sameSecondRepo.releaseMatterLease(sameSecondPidReuseMatter.id, "current-host-instance");
+		assert.equal(sameSecondRepo.hasLiveMatterLease(sameSecondPidReuseMatter.id), false);
+
+		db.prepare("INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid) VALUES (?, ?, ?)").run(
+			legacyMatter.id,
+			"legacy-owner",
+			process.pid,
+		);
+		assert.equal(repo.hasLiveMatterLease(legacyMatter.id), true);
+		assert.equal(repo.acquireMatterLease(legacyMatter.id, "must-not-steal"), false);
+
+		db.prepare(
+			"INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+		).run(unreadableIdentityMatter.id, "unreadable-owner", process.ppid, "stored-process-start");
+		const unreadableRepo = new SessionRepo(db, () => null);
+		assert.equal(unreadableRepo.hasLiveMatterLease(unreadableIdentityMatter.id), true);
+		assert.equal(unreadableRepo.acquireMatterLease(unreadableIdentityMatter.id, "must-not-steal"), false);
+
+		const livePeerRepo = new SessionRepo(db, () => "peer-process-start");
+		db.prepare(
+			"INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+		).run(livePeerMatter.id, "live-peer-owner", process.ppid, "peer-process-start");
+		assert.equal(livePeerRepo.hasLiveMatterLease(livePeerMatter.id), true);
+		assert.equal(livePeerRepo.acquireMatterLease(livePeerMatter.id, "must-not-steal"), false);
+
+		const stalePeerRepo = new SessionRepo(db, () => "reused-process-start");
+		db.prepare(
+			"INSERT INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+		).run(stalePeerMatter.id, "prior-peer-owner", process.ppid, "prior-peer-process-start");
+		assert.equal(stalePeerRepo.hasLiveMatterLease(stalePeerMatter.id), false);
+		assert.equal(stalePeerRepo.acquireMatterLease(stalePeerMatter.id, "replacement-owner"), true);
+		repo.releaseMatterLease(matter.id, "new-owner");
+	} finally {
+		db.close();
+	}
+});
+
+test("Board run termination event, matter summary, and final reply commit atomically", () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	try {
+		const store = new PersonalAgentStore(db);
+		const org = store.ensureDefaultOrganization();
+		store.upsertMember({
+			id: "product-manager",
+			templateId: "product-manager",
+			displayName: "PM",
+			roleTitle: "Product Manager",
+			isPrimaryContact: true,
+			keywords: [],
+		});
+		const matter = store.createMatter({
+			title: "Atomic Board finalization",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		store.updateMatterStatus(matter.id, "waiting_user", "Awaiting a previous clarification");
+		const before = store.getMatter(matter.id);
+		assert.ok(before);
+		db.exec(`
+			CREATE TRIGGER fail_board_final_reply
+			BEFORE INSERT ON matter_messages
+			WHEN NEW.matter_id = '${matter.id}' AND NEW.content = 'Final Board response'
+			BEGIN
+				SELECT RAISE(ABORT, 'injected Board final reply failure');
+			END;
+		`);
+		const outcome = {
+			matterId: matter.id,
+			status: "open" as const,
+			summary: "Final Board response",
+			terminationEvent: {
+				matterId: matter.id,
+				runId: "run-atomic-finalization",
+				agentId: "coordinator",
+				eventType: "monitor_alert",
+				payload: { reason: "user_cancelled", message: "Final Board response" },
+			},
+			finalMessage: {
+				matterId: matter.id,
+				channel: "user" as const,
+				senderType: "member" as const,
+				senderId: "product-manager",
+				content: "Final Board response",
+				metadata: { workspaceId: null, repoPath: process.cwd(), orgId: org.id, aborted: true },
+			},
+		};
+
+		assert.throws(() => store.persistBoardRunOutcome(outcome), /injected Board final reply failure/);
+		assert.equal(store.getMatter(matter.id)?.status, before.status);
+		assert.equal(store.getMatter(matter.id)?.summary, before.summary);
+		assert.equal(store.listEvents(matter.id, { runId: "run-atomic-finalization" }).events.length, 0);
+		assert.equal(
+			store.listMessages(matter.id, "user").some((message) => message.content === "Final Board response"),
+			false,
+		);
+
+		db.exec("DROP TRIGGER fail_board_final_reply");
+		const persisted = store.persistBoardRunOutcome(outcome);
+		assert.equal(persisted.matter.status, "open");
+		assert.equal(persisted.matter.summary, "Final Board response");
+		assert.equal(persisted.terminationEvent?.payload.reason, "user_cancelled");
+		assert.equal(persisted.finalMessage?.content, "Final Board response");
+	} finally {
+		db.close();
+	}
+});
+
+test("Board human clarification post, waiting state, and chat request commit atomically", () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	try {
+		const store = new PersonalAgentStore(db);
+		const org = store.ensureDefaultOrganization();
+		store.upsertMember({
+			id: "product-manager",
+			templateId: "product-manager",
+			displayName: "PM",
+			roleTitle: "Product Manager",
+			isPrimaryContact: true,
+			keywords: [],
+		});
+		const matter = store.createMatter({
+			title: "Atomic Board clarification request",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		store.upsertBoardMember({
+			matterId: matter.id,
+			agentId: "builder",
+			displayName: "Builder",
+			boardRole: "builder",
+			status: "working",
+		});
+		db.exec(`
+			CREATE TRIGGER fail_board_clarification_message
+			BEFORE INSERT ON matter_messages
+			WHEN NEW.matter_id = '${matter.id}' AND NEW.content LIKE 'Clarification needed%'
+			BEGIN
+				SELECT RAISE(ABORT, 'injected Board clarification message failure');
+			END;
+		`);
+		const request = {
+			post: {
+				matterId: matter.id,
+				authorType: "agent" as const,
+				authorId: "builder",
+				kind: "clarification" as const,
+				mentions: ["user"],
+				summary: "Clarification needed before implementation",
+				body: "Which compatibility mode should be preserved?",
+				orgId: org.id,
+				workspaceId: null,
+			},
+			coordinatorMemberId: "product-manager",
+			repoPath: process.cwd(),
+			sourceUserMessageId: "source-user-turn",
+		};
+
+		assert.throws(
+			() => store.createAgentBoardClarificationAndApplyWaitState(request),
+			/Injected Board clarification message failure/iu,
+		);
+		assert.equal(store.listBoardPostSummaries(matter.id).length, 0);
+		assert.equal(store.getMatter(matter.id)?.status, "open");
+		assert.equal(store.getBoardMember(matter.id, "builder")?.status, "working");
+		assert.equal(store.listMessages(matter.id, "user").length, 0);
+
+		db.exec("DROP TRIGGER fail_board_clarification_message");
+		const persisted = store.createAgentBoardClarificationAndApplyWaitState(request);
+		assert.equal(persisted.post.postNo, 1);
+		assert.equal(persisted.member.status, "blocked_human");
+		assert.equal(persisted.matter.status, "waiting_user");
+		assert.equal(persisted.message.metadata?.boardPostNo, 1);
+		assert.equal((persisted.message.metadata?.humanDecision as { status?: string } | undefined)?.status, "pending");
+	} finally {
+		db.close();
+	}
+});
+
+test("user Board answers atomically persist the post and restore waiting matter and members", () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	try {
+		const store = new PersonalAgentStore(db);
+		const org = store.ensureDefaultOrganization();
+		store.upsertMember({
+			id: "product-manager",
+			templateId: "product-manager",
+			displayName: "PM",
+			roleTitle: "Product Manager",
+			isPrimaryContact: true,
+			keywords: [],
+		});
+		const matter = store.createMatter({
+			title: "Atomic Board clarification answer",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		store.upsertBoardMember({
+			matterId: matter.id,
+			agentId: "builder",
+			displayName: "Builder",
+			boardRole: "builder",
+			status: "blocked_human",
+			lastReadPostNo: 2,
+		});
+		store.updateMatterStatus(matter.id, "waiting_user");
+
+		db.exec(`CREATE TRIGGER reject_board_member_resume
+			BEFORE UPDATE OF status ON matter_board_members
+			WHEN NEW.status = 'waiting'
+			BEGIN SELECT RAISE(ABORT, 'forced member resume failure'); END`);
+		assert.throws(
+			() =>
+				store.createUserBoardPostAndApplyWaitState({
+					matterId: matter.id,
+					authorType: "user",
+					authorId: "usr_local_owner",
+					kind: "clarification",
+					mentions: ["builder"],
+					summary: "Keep the current config compatible",
+				}),
+			/forced member resume failure/,
+		);
+		db.exec("DROP TRIGGER reject_board_member_resume");
+		assert.equal(store.getLatestBoardPostNo(matter.id), 0);
+		assert.equal(store.getMatter(matter.id)?.status, "waiting_user");
+		assert.equal(store.getBoardMember(matter.id, "builder")?.status, "blocked_human");
+
+		const result = store.createUserBoardPostAndApplyWaitState({
+			matterId: matter.id,
+			authorType: "user",
+			authorId: "usr_local_owner",
+			kind: "clarification",
+			mentions: ["builder"],
+			summary: "Keep the current config compatible",
+		});
+		assert.equal(result.post.postNo, 1);
+		assert.equal(result.matterStatusChanged, true);
+		assert.equal(result.members.find((member) => member.agentId === "builder")?.status, "blocked_human");
+		assert.equal(result.resumedMembers.find((member) => member.agentId === "builder")?.status, "waiting");
+		assert.equal(store.getMatter(matter.id)?.status, "open");
+		assert.equal(store.getBoardMember(matter.id, "builder")?.status, "waiting");
+		assert.equal(store.getBoardMember(matter.id, "builder")?.lastReadPostNo, 2);
+	} finally {
+		db.close();
+	}
+});
+
+test("process identity reader returns a stable start token for the current host process", () => {
+	const token = readProcessStartToken(process.pid);
+	assert.ok(token, `Expected a process start token on ${process.platform}`);
+	assert.equal(readProcessStartToken(process.pid), token);
 });
 
 test("BoardRepo monotonic post_no, lazy body loading, member state, event pagination, and split-channel persistence", () => {
@@ -498,6 +846,80 @@ test("BoardRepo monotonic post_no, lazy body loading, member state, event pagina
 			page3.events.map((e) => e.payload.seq),
 			[5],
 		);
+	} finally {
+		db.close();
+	}
+});
+
+test("Board startup recovery stops only members without a live matter lease and records an alert", () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	try {
+		const store = new PersonalAgentStore(db);
+		const org = store.ensureDefaultOrganization();
+		store.upsertMember({
+			id: "product-manager",
+			templateId: "product-manager",
+			displayName: "PM",
+			roleTitle: "Product Manager",
+			isPrimaryContact: true,
+			keywords: [],
+		});
+		const matter = store.createMatter({
+			title: "Interrupted Board recovery",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		store.upsertBoardMember({
+			matterId: matter.id,
+			agentId: "builder",
+			displayName: "Builder",
+			boardRole: "builder",
+			status: "working",
+			activePostNo: 4,
+			lastReadPostNo: 2,
+		});
+
+		const interrupted = store.markWorkingBoardMembersInterrupted(matter.id);
+		assert.equal(interrupted.length, 1);
+		assert.equal(interrupted[0]?.status, "stopped");
+		assert.equal(interrupted[0]?.activePostNo, null);
+		assert.equal(interrupted[0]?.lastReadPostNo, 2);
+		const alert = store.listEvents(matter.id, { eventType: "monitor_alert" }).events[0];
+		assert.equal(alert?.payload.reason, "host_restart_interrupted");
+		assert.deepEqual(alert?.payload.interruptedAgentIds, ["builder"]);
+		const recoveryMessages = store
+			.listMessages(matter.id, "user")
+			.filter(
+				(message) =>
+					(message.metadata?.boardRecovery as { reason?: string } | undefined)?.reason ===
+					"host_restart_interrupted",
+			);
+		assert.equal(recoveryMessages.length, 1);
+		assert.match(recoveryMessages[0]?.content ?? "", /检查未处理帖子和外部操作结果，再手动恢复/);
+
+		store.upsertBoardMember({
+			matterId: matter.id,
+			agentId: "builder-live",
+			displayName: "Live Builder",
+			boardRole: "builder",
+			status: "working",
+		});
+		assert.equal(store.acquireMatterLease(matter.id, "live-owner"), true);
+		assert.deepEqual(store.markWorkingBoardMembersInterrupted(matter.id), []);
+		assert.equal(store.getBoardMember(matter.id, "builder-live")?.status, "working");
+		assert.equal(
+			store
+				.listMessages(matter.id, "user")
+				.filter(
+					(message) =>
+						(message.metadata?.boardRecovery as { reason?: string } | undefined)?.reason ===
+						"host_restart_interrupted",
+				).length,
+			1,
+		);
+		store.releaseMatterLease(matter.id, "live-owner");
 	} finally {
 		db.close();
 	}

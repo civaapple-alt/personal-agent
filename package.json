@@ -52,6 +52,7 @@
     "demo:architect": "node packages/server/src/demo/role-design-smoke.ts --scenario architect",
     "demo:roles": "node packages/server/src/demo/role-design-smoke.ts --scenario builtin",
     "demo:decision": "node packages/server/src/demo/decision-smoke.ts",
+    "demo:board:session-recovery": "node packages/server/src/demo/board-pi-session-recovery-smoke.ts",
     "demo:pstack": "node packages/server/src/demo/pstack-smoke.ts",
     "demo:pstack:selection": "node packages/server/src/demo/pstack-selection-smoke.ts"
   },

@@ -644,6 +644,9 @@ test("Hardening 5: fault governance handles builder crash, coordinator 1x auto-r
 			alertsA.some((e) => e.payload.reason === "worker_execution_failed" && e.agentId === "builder-crash"),
 			true,
 		);
+		const builderFailurePost = store.listBoardPosts(matterA.id).find((post) => post.kind === "escalate");
+		assert.match(builderFailurePost?.summary ?? "", /可能已产生未记录副作用/);
+		assert.match(builderFailurePost?.body ?? "", /不要盲目重放/);
 
 		// Case B: Coordinator fails persistently -> must NOT return silent "已完成本轮看板协同。"
 		const caseB = createHardeningOrchestrator({

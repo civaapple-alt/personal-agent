@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -14,6 +15,7 @@ import {
 	type RpcWorkerLike,
 	TeamOrchestrator,
 } from "../packages/server/src/index.ts";
+import { closeHttpServer } from "../packages/server/src/server/http-lifecycle.ts";
 
 interface RecordedWorkerLaunch {
 	agentId: string;
@@ -945,6 +947,1325 @@ test("Board matter created via Web conversation mode enters runBoardCollaboratio
 		assert.ok(store.getBoardMember(matter.id, "builder-web"));
 		assert.equal(result.replyText, "Final coordinator report");
 	} finally {
+		db.close();
+	}
+});
+
+test("cancelled Board worker keeps unread post cursor available for explicit continuation", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator, launches } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-cancel",
+					boardRole: "builder",
+					brief: "Handle the assigned post",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-cancel"],
+					summary: "Assigned work that must remain visible after cancellation",
+				});
+				return;
+			}
+			if (agentId === "builder-cancel") {
+				signalBuilderStarted();
+				await builderGate;
+			}
+		},
+	});
+
+	try {
+		const matter = store.createMatter({
+			title: "Board cancellation cursor recovery",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const dispatch = orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Assign and pause" });
+		await builderStarted;
+
+		const abort = orchestrator.abortMatter(matter.id);
+		releaseBuilder();
+		assert.equal(await abort, true);
+		const result = await dispatch;
+
+		assert.match(result.replyText, /已中断执行/);
+		assert.equal(store.getBoardMember(matter.id, "builder-cancel")?.lastReadPostNo, 0);
+		assert.equal(store.getBoardMember(matter.id, "builder-cancel")?.status, "waiting");
+		assert.equal(
+			store.getBoardPost(matter.id, 1)?.summary,
+			"Assigned work that must remain visible after cancellation",
+		);
+		const finalMessage = store.listMessages(matter.id, "user").at(-1);
+		assert.equal(finalMessage?.metadata?.aborted, true);
+		assert.equal(finalMessage?.metadata?.cancelReason, "user");
+
+		await orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Resume after reviewing the interrupted work" });
+		const resumedCoordinator = [...launches].reverse().find((launch) => launch.agentId === "coordinator");
+		assert.match(resumedCoordinator?.turnContext ?? "", /Previous Board run interruption and resume brief/);
+		assert.match(resumedCoordinator?.turnContext ?? "", /The user stopped the run/);
+		assert.match(resumedCoordinator?.turnContext ?? "", /do not blindly replay the interrupted operation/);
+		await orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Continue with a fresh task" });
+		const cleanCoordinator = [...launches].reverse().find((launch) => launch.agentId === "coordinator");
+		assert.doesNotMatch(cleanCoordinator?.turnContext ?? "", /Previous Board run interruption and resume brief/);
+	} finally {
+		db.close();
+	}
+});
+
+test("timed out Board worker records failure and keeps unread post cursor", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	let signalBuilderStarted!: () => void;
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-timeout",
+					boardRole: "builder",
+					brief: "Handle work that will time out",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-timeout"],
+					summary: "Assignment remains unread after timeout",
+				});
+				return;
+			}
+			if (agentId === "builder-timeout") {
+				signalBuilderStarted();
+				await new Promise<void>((resolveRelease) => setTimeout(resolveRelease, 400));
+			}
+		},
+	});
+	try {
+		const matter = store.createMatter({
+			title: "Board timeout cursor recovery",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const dispatch = orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Assign and time out",
+			timeoutMs: 250,
+		});
+		await builderStarted;
+		const result = await dispatch;
+
+		assert.match(result.replyText, /协作超过时限/);
+		assert.equal(result.runResult.aborted, true);
+		assert.equal(store.getBoardMember(matter.id, "builder-timeout")?.lastReadPostNo, 0);
+		assert.equal(store.getBoardPost(matter.id, 1)?.summary, "Assignment remains unread after timeout");
+		const timeoutEvent = store
+			.listEvents(matter.id, { eventType: "monitor_alert" })
+			.events.find((event) => event.payload.reason === "matter_turn_timeout");
+		assert.ok(timeoutEvent);
+		const finalMessage = store.listMessages(matter.id, "user").at(-1);
+		assert.equal(finalMessage?.metadata?.failed, true);
+		assert.match(String(finalMessage?.metadata?.error), /timed out/);
+	} finally {
+		db.close();
+	}
+});
+
+test("graceful shutdown interrupts Board work and preserves its unread cursor", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-shutdown",
+					boardRole: "builder",
+					brief: "Handle work interrupted by graceful shutdown",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-shutdown"],
+					summary: "Assignment remains unread after graceful shutdown",
+				});
+				return;
+			}
+			if (agentId === "builder-shutdown") {
+				signalBuilderStarted();
+				await builderGate;
+			}
+		},
+	});
+	let resumeHost: ReturnType<typeof createBoardTestOrchestrator> | undefined;
+
+	try {
+		const matter = store.createMatter({
+			title: "Board graceful shutdown recovery",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const dispatch = orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Assign and shut down" });
+		await builderStarted;
+
+		const shutdown = orchestrator.shutdown();
+		releaseBuilder();
+		await shutdown;
+		const result = await dispatch;
+
+		assert.match(result.replyText, /服务关闭中断/);
+		assert.equal(result.runResult.aborted, true);
+		assert.equal(store.getBoardMember(matter.id, "builder-shutdown")?.lastReadPostNo, 0);
+		assert.equal(store.getBoardPost(matter.id, 1)?.summary, "Assignment remains unread after graceful shutdown");
+		const shutdownEvent = store
+			.listEvents(matter.id, { eventType: "monitor_alert" })
+			.events.find((event) => event.payload.reason === "host_shutdown_interrupted");
+		assert.ok(shutdownEvent);
+		const finalMessage = store.listMessages(matter.id, "user").at(-1);
+		assert.equal(finalMessage?.metadata?.cancelReason, "shutdown");
+		resumeHost = createBoardTestOrchestrator({
+			store,
+			templates,
+			async onWorkerTurn({ agentId }) {
+				return agentId === "coordinator"
+					? { assistantText: "Continued after checking the shutdown interruption." }
+					: undefined;
+			},
+		});
+		await resumeHost.orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Resume after checking the graceful shutdown",
+		});
+		assert.match(resumeHost.launches[0]?.turnContext ?? "", /Previous Board run interruption and resume brief/);
+		assert.match(resumeHost.launches[0]?.turnContext ?? "", /The PA host shut down/);
+	} finally {
+		releaseBuilder();
+		await resumeHost?.orchestrator.shutdown();
+		db.close();
+	}
+});
+
+test("Board step limit is persisted as failure when work remains unresolved", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	const { orchestrator, turnCounts } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-loop",
+					boardRole: "builder",
+					brief: "Continue until the Board reaches its explicit step limit",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-loop"],
+					summary: "Begin the repeated progress handoff",
+				});
+				return;
+			}
+			if (agentId === "builder-loop") {
+				await callTool("post_to_board", {
+					kind: "progress",
+					mentions: ["coordinator"],
+					summary: `Builder progress ${turnIndex}`,
+				});
+				return;
+			}
+			if (agentId !== "coordinator") return;
+			await callTool("post_to_board", {
+				kind: "progress",
+				mentions: ["builder-loop"],
+				summary: `Continue coordinator wakeup ${turnIndex}`,
+			});
+		},
+	});
+
+	try {
+		const matter = store.createMatter({
+			title: "Board step limit settlement",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const result = await orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Keep processing coordinator updates",
+		});
+
+		assert.equal((turnCounts.get("coordinator") ?? 0) + (turnCounts.get("builder-loop") ?? 0), 48);
+		assert.match(result.replyText, /48 个执行步骤的上限/);
+		assert.equal(store.getMatter(matter.id)?.status, "open");
+		const limitEvent = store
+			.listEvents(matter.id, { eventType: "monitor_alert" })
+			.events.find((event) => event.payload.reason === "board_step_limit");
+		assert.ok(limitEvent);
+		const finalMessage = store.listMessages(matter.id, "user").at(-1);
+		assert.equal(finalMessage?.metadata?.failed, true);
+		assert.match(String(finalMessage?.metadata?.error), /48 个执行步骤/);
+	} finally {
+		db.close();
+	}
+});
+
+test("Coordinator failure after a Board tool call is not auto-retried and warns about uncertain side effects", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	const sideEffectDir = mkdtempSync(join(tmpdir(), "pa-board-partial-side-effect-"));
+	const sideEffectPath = join(sideEffectDir, "external-operation.txt");
+	const { orchestrator, launches, turnCounts } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool, emitEvent }) {
+			if (agentId !== "coordinator") return;
+			if (turnIndex > 1) return { assistantText: "Resumed after inspecting the prior side effect." };
+			await callTool("spawn_board_agent", {
+				agentId: "builder-partial-coordinator",
+				boardRole: "builder",
+				brief: "Handle the task after a Coordinator interruption",
+			});
+			await callTool("post_to_board", {
+				kind: "assign",
+				mentions: ["builder-partial-coordinator"],
+				summary: "Assignment persisted before the Coordinator interruption",
+			});
+			emitEvent({
+				type: "tool_execution_start",
+				toolCallId: "coordinator_file_write",
+				toolName: "write",
+				args: { path: sideEffectPath },
+			});
+			writeFileSync(sideEffectPath, "External operation completed before the Coordinator interruption.\n", "utf8");
+			throw new Error("Coordinator RPC failed after writing a file and posting an assignment");
+		},
+	});
+
+	try {
+		const matter = store.createMatter({
+			title: "Coordinator partial side effect",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const result = await orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Write the file and create a Board assignment",
+		});
+		assert.match(result.replyText, /可能已产生未完整记录的文件或外部副作用/);
+		assert.equal(turnCounts.get("coordinator"), 1);
+		assert.equal(
+			readFileSync(sideEffectPath, "utf8"),
+			"External operation completed before the Coordinator interruption.\n",
+		);
+		assert.ok(
+			store
+				.listEvents(matter.id, { eventType: "tool_start", order: "asc" })
+				.events.some((event) => event.agentId === "coordinator" && event.payload.toolName === "write"),
+		);
+		assert.equal(
+			store.getBoardPost(matter.id, 1)?.summary,
+			"Assignment persisted before the Coordinator interruption",
+		);
+		assert.equal(store.getBoardMember(matter.id, "coordinator")?.status, "stopped");
+		const alerts = store.listEvents(matter.id, { eventType: "monitor_alert", order: "asc" }).events;
+		assert.ok(alerts.some((event) => event.payload.reason === "worker_execution_failed"));
+		assert.equal(
+			alerts.some((event) => event.payload.reason === "coordinator_retry"),
+			false,
+		);
+		await orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Resume only after checking the file and assignment",
+		});
+		const resumedCoordinator = [...launches].reverse().find((launch) => launch.agentId === "coordinator");
+		assert.match(resumedCoordinator?.turnContext ?? "", /Previous Board run interruption and resume brief/);
+		assert.match(resumedCoordinator?.turnContext ?? "", /The previous Board run failed/);
+		assert.match(resumedCoordinator?.turnContext ?? "", /Coordinator RPC failed after writing a file/);
+	} finally {
+		await orchestrator.shutdown();
+		rmSync(sideEffectDir, { recursive: true, force: true });
+		db.close();
+	}
+});
+
+test("Coordinator tool activity suppresses retry when persisting its start event fails", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	const sideEffectDir = mkdtempSync(join(tmpdir(), "pa-board-event-write-failure-"));
+	const sideEffectPath = join(sideEffectDir, "external-operation.txt");
+	const appendEvent = store.appendEvent.bind(store);
+	let failedToolStartWrites = 0;
+	store.appendEvent = (input) => {
+		if (input.eventType === "tool_start" && input.agentId === "coordinator") {
+			failedToolStartWrites += 1;
+			throw new Error("Injected tool_start persistence failure");
+		}
+		return appendEvent(input);
+	};
+	const { orchestrator, turnCounts } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, emitEvent }) {
+			if (agentId !== "coordinator") return;
+			try {
+				emitEvent({
+					type: "tool_execution_start",
+					toolCallId: "coordinator_file_write",
+					toolName: "write",
+					args: { path: sideEffectPath },
+				});
+			} catch {
+				// The simulated external tool can continue after telemetry persistence fails.
+			}
+			writeFileSync(sideEffectPath, "External operation completed despite telemetry failure.\n", "utf8");
+			throw new Error("Coordinator RPC failed after an unrecorded file write");
+		},
+	});
+
+	try {
+		const matter = store.createMatter({
+			title: "Coordinator tool event persistence failure",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const result = await orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Write a file and report the result",
+		});
+		assert.match(result.replyText, /可能已产生未完整记录的文件或外部副作用/);
+		assert.equal(turnCounts.get("coordinator"), 1);
+		assert.equal(failedToolStartWrites, 1);
+		assert.equal(readFileSync(sideEffectPath, "utf8"), "External operation completed despite telemetry failure.\n");
+		const alerts = store.listEvents(matter.id, { eventType: "monitor_alert", order: "asc" }).events;
+		assert.ok(alerts.some((event) => event.payload.reason === "worker_execution_failed"));
+		assert.equal(
+			alerts.some((event) => event.payload.reason === "coordinator_retry"),
+			false,
+		);
+	} finally {
+		await orchestrator.shutdown();
+		rmSync(sideEffectDir, { recursive: true, force: true });
+		db.close();
+	}
+});
+
+test("HTTP Board post during an active run wakes the mentioned worker once", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const owner = store.createUser({
+		email: "board-wake@example.com",
+		displayName: "Board Owner",
+		password: "password-123",
+		platformRole: "user",
+	});
+	const org = store.upsertOrganization({ name: "Board Wake Org", createdByUserId: owner.id });
+	store.upsertOrgMember({ orgId: org.id, userId: owner.id, orgRole: "org_owner" });
+	const ownerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator, launches } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-http-wake",
+					boardRole: "builder",
+					brief: "Handle new Board posts while working",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-http-wake"],
+					summary: "Initial assignment",
+				});
+				return;
+			}
+			if (agentId === "builder-http-wake" && turnIndex === 1) {
+				await callTool("post_to_board", {
+					kind: "clarification",
+					mentions: ["user"],
+					summary: "Confirm the public field name",
+				});
+				signalBuilderStarted();
+				await builderGate;
+				return;
+			}
+			if (agentId === "builder-http-wake" && turnIndex === 2) {
+				await callTool("post_to_board", {
+					kind: "handoff",
+					mentions: ["coordinator"],
+					summary: "Processed the concurrent owner update",
+				});
+				return;
+			}
+			if (agentId === "coordinator" && turnIndex === 2) {
+				await callTool("post_to_board", {
+					kind: "summary",
+					mentions: [],
+					summary: "Concurrent post processed",
+				});
+				return { assistantText: "Concurrent post processed" };
+			}
+		},
+	});
+	const previewManager = new PreviewManager();
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager,
+		requireAuth: true,
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	const baseUrl = `http://127.0.0.1:${address.port}`;
+	const emittedPosts: number[] = [];
+
+	try {
+		const matter = store.createMatter({
+			title: "Concurrent HTTP Board post",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const dispatch = orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Start the Board run",
+			onBoardPostCreated: ({ post }) => emittedPosts.push(post.postNo),
+		});
+		await builderStarted;
+
+		const postResponse = await fetch(`${baseUrl}/api/matters/${matter.id}/board/posts`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({
+				kind: "clarification",
+				mentions: ["builder-http-wake"],
+				summary: "Owner answered the concurrent clarification",
+				body: "Preserve the existing public field name.",
+			}),
+		});
+		assert.equal(postResponse.status, 201);
+		const duplicateAnswerResponse = await fetch(`${baseUrl}/api/matters/${matter.id}/board/posts`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({
+				kind: "clarification",
+				mentions: ["builder-http-wake"],
+				summary: "Owner answered the concurrent clarification",
+				body: "Preserve the existing public field name.",
+			}),
+		});
+		assert.equal(duplicateAnswerResponse.status, 201);
+		releaseBuilder();
+		const result = await dispatch;
+
+		assert.equal(result.replyText, "Concurrent post processed");
+		assert.equal(store.getMatter(matter.id)?.status, "open");
+		const builderLaunches = launches.filter((launch) => launch.agentId === "builder-http-wake");
+		assert.equal(builderLaunches.length, 2);
+		assert.ok(builderLaunches[1]?.turnContext.includes("Owner answered the concurrent clarification"));
+		assert.deepEqual(
+			emittedPosts.filter((postNo) => postNo === 3),
+			[3],
+		);
+		assert.deepEqual(
+			emittedPosts.filter((postNo) => postNo === 4),
+			[4],
+		);
+		assert.equal(store.getBoardPost(matter.id, 3)?.summary, store.getBoardPost(matter.id, 4)?.summary);
+		assert.equal(store.getBoardMember(matter.id, "builder-http-wake")?.lastReadPostNo, 4);
+	} finally {
+		releaseBuilder();
+		await previewManager.stopAll();
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+		db.close();
+	}
+});
+
+test("answer arriving after cancellation is resumed from its unread Board post", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const owner = store.createUser({
+		email: "board-cancel-answer@example.com",
+		displayName: "Board Owner",
+		password: "password-123",
+		platformRole: "user",
+	});
+	const org = store.upsertOrganization({ name: "Board Cancel Answer Org", createdByUserId: owner.id });
+	store.upsertOrgMember({ orgId: org.id, userId: owner.id, orgRole: "org_owner" });
+	const ownerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator, launches, turnCounts } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-cancel-answer",
+					boardRole: "builder",
+					brief: "Ask for a decision and resume after cancellation",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-cancel-answer"],
+					summary: "Initial work before user cancellation",
+				});
+				return;
+			}
+			if (agentId === "builder-cancel-answer" && turnIndex === 1) {
+				await callTool("post_to_board", {
+					kind: "clarification",
+					mentions: ["user"],
+					summary: "Confirm behavior before implementation",
+				});
+				signalBuilderStarted();
+				await builderGate;
+				return;
+			}
+			if (agentId === "builder-cancel-answer" && turnIndex === 2) {
+				await callTool("post_to_board", {
+					kind: "handoff",
+					mentions: ["coordinator"],
+					summary: "Continued after the cancellation-race answer",
+				});
+				return;
+			}
+			if (agentId === "coordinator" && turnIndex === 2) {
+				await callTool("post_to_board", {
+					kind: "summary",
+					mentions: [],
+					summary: "Resumed after the cancellation-race answer",
+				});
+				return { assistantText: "Resumed after the cancellation-race answer" };
+			}
+		},
+	});
+	const previewManager = new PreviewManager();
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager,
+		requireAuth: true,
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	const baseUrl = `http://127.0.0.1:${address.port}`;
+	let matterId = "";
+
+	try {
+		const createResponse = await fetch(`${baseUrl}/api/matters`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({
+				prompt: "Start the Board run",
+				orgId: org.id,
+				collaborationMode: "board",
+				coordinatorMemberId: "product-manager",
+			}),
+		});
+		assert.equal(createResponse.status, 202);
+		const created = (await createResponse.json()) as { matter: { id: string } };
+		matterId = created.matter.id;
+		await builderStarted;
+
+		const cancellation = orchestrator.abortMatter(matterId);
+		const answer = fetch(`${baseUrl}/api/matters/${matterId}/board/posts`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({
+				kind: "clarification",
+				mentions: ["builder-cancel-answer"],
+				summary: "Owner answers while cancellation is settling",
+				body: "Keep the existing public field name.",
+			}),
+		});
+		for (let attempt = 0; attempt < 100 && store.getLatestBoardPostNo(matterId) < 3; attempt += 1) {
+			await new Promise((resolveDelay) => setTimeout(resolveDelay, 10));
+		}
+		assert.equal(store.getLatestBoardPostNo(matterId), 3);
+		releaseBuilder();
+		assert.equal(await cancellation, true);
+		assert.equal((await answer).status, 201);
+
+		for (let attempt = 0; attempt < 100; attempt += 1) {
+			if (turnCounts.get("builder-cancel-answer") === 2 && !orchestrator.isMatterRunning(matterId)) break;
+			await new Promise((resolveDelay) => setTimeout(resolveDelay, 20));
+		}
+		assert.equal(turnCounts.get("builder-cancel-answer"), 2);
+		assert.equal(store.getMatter(matterId)?.status, "open");
+		assert.ok(
+			launches.some(
+				(launch) =>
+					launch.agentId === "builder-cancel-answer" &&
+					launch.turnContext.includes("Owner answers while cancellation is settling"),
+			),
+		);
+		assert.equal(store.getBoardMember(matterId, "builder-cancel-answer")?.lastReadPostNo, 3);
+		const messages = store.listMessages(matterId, "user");
+		assert.ok(messages.some((message) => message.metadata?.cancelReason === "user"));
+		assert.equal(messages.at(-1)?.content, "Resumed after the cancellation-race answer");
+		assert.equal(store.getBoardPost(matterId, 3)?.summary, "Owner answers while cancellation is settling");
+	} finally {
+		releaseBuilder();
+		await orchestrator.shutdown();
+		await previewManager.stopAll();
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+		db.close();
+	}
+});
+
+test("answer queued before cancellation remains unread for the next explicit run", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const owner = store.createUser({
+		email: "board-answer-cancel@example.com",
+		displayName: "Board Owner",
+		password: "password-123",
+		platformRole: "user",
+	});
+	const org = store.upsertOrganization({ name: "Board Answer Cancel Org", createdByUserId: owner.id });
+	store.upsertOrgMember({ orgId: org.id, userId: owner.id, orgRole: "org_owner" });
+	const ownerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator, launches } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, turnIndex, callTool }) {
+			if (agentId === "coordinator" && turnIndex === 1) {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-answer-cancel",
+					boardRole: "builder",
+					brief: "Wait for a human decision before continuing",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-answer-cancel"],
+					summary: "Initial work before answer-first cancellation",
+				});
+				return;
+			}
+			if (agentId === "builder-answer-cancel" && turnIndex === 1) {
+				await callTool("post_to_board", {
+					kind: "clarification",
+					mentions: ["user"],
+					summary: "Choose whether the public field remains optional",
+				});
+				signalBuilderStarted();
+				await builderGate;
+				return;
+			}
+			if (agentId === "coordinator" && turnIndex === 2) {
+				await callTool("post_to_board", {
+					kind: "summary",
+					mentions: [],
+					summary: "Explicit continuation read the preserved human answer",
+				});
+				return { assistantText: "Explicit continuation read the preserved human answer" };
+			}
+		},
+	});
+	const previewManager = new PreviewManager();
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager,
+		requireAuth: true,
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	const baseUrl = `http://127.0.0.1:${address.port}`;
+
+	try {
+		const matter = store.createMatter({
+			title: "Board answer before cancellation",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const firstRun = orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Start and ask for a decision" });
+		await builderStarted;
+
+		const answerResponse = await fetch(`${baseUrl}/api/matters/${matter.id}/board/posts`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({
+				kind: "clarification",
+				mentions: ["builder-answer-cancel"],
+				summary: "Owner chooses to keep the field optional",
+			}),
+		});
+		assert.equal(answerResponse.status, 201);
+		assert.equal(store.getLatestBoardPostNo(matter.id), 3);
+		const cancellation = orchestrator.abortMatter(matter.id);
+		releaseBuilder();
+		assert.equal(await cancellation, true);
+		const interruptedRun = await firstRun;
+
+		assert.match(interruptedRun.replyText, /已中断执行/);
+		assert.equal(store.getBoardMember(matter.id, "builder-answer-cancel")?.lastReadPostNo, 0);
+		assert.equal(store.getBoardPost(matter.id, 3)?.summary, "Owner chooses to keep the field optional");
+		assert.ok(
+			store
+				.listEvents(matter.id, { eventType: "monitor_alert" })
+				.events.some((event) => event.payload.reason === "user_cancelled"),
+		);
+
+		const resumed = await orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Continue after checking the interrupted work",
+		});
+		assert.equal(resumed.replyText, "Explicit continuation read the preserved human answer");
+		assert.ok(
+			launches.some(
+				(launch) =>
+					launch.agentId === "coordinator" &&
+					launch.turnContext.includes("Owner chooses to keep the field optional"),
+			),
+		);
+	} finally {
+		releaseBuilder();
+		await orchestrator.shutdown();
+		await previewManager.stopAll();
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+		db.close();
+	}
+});
+
+test("Board worker session survives orchestrator restart and explicit recovery", async () => {
+	const root = mkdtempSync(join(tmpdir(), "pa-board-session-restart-"));
+	const dbPath = join(root, "personal-agent.db");
+	const sessionDir = join(root, "sessions");
+	mkdirSync(sessionDir, { recursive: true });
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	let db = openPersonalAgentDatabase(dbPath);
+	let store = new PersonalAgentStore(db);
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	const matter = store.createMatter({
+		title: "Board session recovery",
+		leadMemberId: "product-manager",
+		collaborationMode: "board",
+		coordinatorMemberId: "product-manager",
+		orgId: org.id,
+	});
+	const firstHost = createBoardTestOrchestrator({
+		store,
+		templates,
+		sessionDir,
+		noSession: false,
+		async onWorkerTurn({ agentId, callTool }) {
+			if (agentId !== "coordinator") return;
+			await callTool("post_to_board", {
+				kind: "summary",
+				mentions: [],
+				summary: "First host recorded a checkpoint",
+			});
+			return { assistantText: "First host recorded a checkpoint" };
+		},
+	});
+	let secondHost: ReturnType<typeof createBoardTestOrchestrator> | undefined;
+	try {
+		const firstResult = await firstHost.orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Start the Board run",
+		});
+		assert.equal(firstResult.replyText, "First host recorded a checkpoint");
+		const firstSession = store.listWorkerSessions({ matterId: matter.id })[0];
+		assert.ok(firstSession?.sessionFile);
+		assert.equal(store.getBoardMember(matter.id, "coordinator")?.status, "waiting");
+
+		store.updateBoardMemberState(matter.id, "coordinator", { status: "working" });
+		db.prepare("UPDATE worker_sessions SET status = 'active' WHERE id = ?").run(firstSession.id);
+		await firstHost.orchestrator.shutdown();
+		db.close();
+
+		db = openPersonalAgentDatabase(dbPath);
+		store = new PersonalAgentStore(db);
+		const recovered = store.markWorkingBoardMembersInterrupted(matter.id);
+		assert.deepEqual(
+			recovered.map((member) => member.agentId),
+			["coordinator"],
+		);
+		assert.equal(store.getBoardMember(matter.id, "coordinator")?.status, "stopped");
+		store.updateBoardMemberState(matter.id, "coordinator", { status: "waiting" });
+		secondHost = createBoardTestOrchestrator({
+			store,
+			templates,
+			sessionDir,
+			noSession: false,
+			async onWorkerTurn({ agentId, callTool }) {
+				if (agentId !== "coordinator") return;
+				await callTool("post_to_board", {
+					kind: "summary",
+					mentions: [],
+					summary: "Explicit recovery reused the saved worker session",
+				});
+				return { assistantText: "Explicit recovery reused the saved worker session" };
+			},
+		});
+		const resumed = await secondHost.orchestrator.dispatchMatter({
+			matterId: matter.id,
+			prompt: "Continue after reviewing the interrupted work",
+		});
+
+		assert.equal(resumed.replyText, "Explicit recovery reused the saved worker session");
+		assert.equal(secondHost.launches[0]?.sessionFile, firstSession.sessionFile);
+		assert.match(secondHost.launches[0]?.turnContext ?? "", /Previous Board run interruption and resume brief/);
+		assert.match(secondHost.launches[0]?.turnContext ?? "", /host stopped unexpectedly/);
+		assert.ok(store.getBoardPost(matter.id, 2));
+	} finally {
+		await firstHost.orchestrator.shutdown();
+		await secondHost?.orchestrator.shutdown();
+		db.close();
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("host shutdown drops an incomplete Board HTTP request before settling the active run", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, callTool }) {
+			if (agentId === "coordinator") {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-shutdown-inflight",
+					boardRole: "builder",
+					brief: "Work remains active while the host closes its listener",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-shutdown-inflight"],
+					summary: "Assignment stays unread during shutdown",
+				});
+				return;
+			}
+			if (agentId === "builder-shutdown-inflight") {
+				signalBuilderStarted();
+				await builderGate;
+			}
+		},
+	});
+	const previewManager = new PreviewManager();
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager,
+		requireAuth: false,
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	const baseUrl = `http://127.0.0.1:${address.port}`;
+	let signalPartialPostAccepted!: () => void;
+	const partialPostAccepted = new Promise<void>((resolveAccepted) => {
+		signalPartialPostAccepted = resolveAccepted;
+	});
+
+	try {
+		const matter = store.createMatter({
+			title: "Board listener shutdown boundary",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const postPath = `/api/matters/${encodeURIComponent(matter.id)}/board/posts`;
+		server.on("request", (incoming) => {
+			if (incoming.method === "POST" && incoming.url === postPath) signalPartialPostAccepted();
+		});
+		const dispatchResponse = await fetch(`${baseUrl}/api/matters/${matter.id}/messages`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ prompt: "Start Board work before listener shutdown", mode: "dispatch" }),
+		});
+		assert.equal(dispatchResponse.status, 202);
+		await builderStarted;
+
+		const partialRequest = httpRequest(`${baseUrl}${postPath}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", "Content-Length": "120" },
+		});
+		const partialRequestResult = new Promise<number | null>((resolveResult) => {
+			partialRequest.once("response", (response) => {
+				response.resume();
+				response.once("end", () => resolveResult(response.statusCode ?? null));
+				response.once("aborted", () => resolveResult(null));
+			});
+			partialRequest.once("error", () => resolveResult(null));
+		});
+		partialRequest.write('{"kind":"clarification","mentions":["builder-shutdown-inflight"],"summary":"incomplete');
+		await partialPostAccepted;
+
+		const listenerClosed = closeHttpServer(server);
+		const latePostResponse = await fetch(`${baseUrl}${postPath}`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ kind: "clarification", summary: "Request after listener close" }),
+		})
+			.then((response) => response.status)
+			.catch(() => null);
+		const shutdown = orchestrator.shutdown();
+		releaseBuilder();
+		await Promise.all([shutdown, listenerClosed]);
+		assert.notEqual(await partialRequestResult, 201);
+		assert.equal(latePostResponse, null);
+		assert.equal(store.getLatestBoardPostNo(matter.id), 1);
+		assert.equal(store.getBoardPost(matter.id, 1)?.summary, "Assignment stays unread during shutdown");
+		assert.equal(store.getBoardMember(matter.id, "builder-shutdown-inflight")?.lastReadPostNo, 0);
+		assert.match(store.listMessages(matter.id, "user").at(-1)?.content ?? "", /服务关闭中断/);
+		assert.ok(
+			store
+				.listEvents(matter.id, { eventType: "monitor_alert" })
+				.events.some((event) => event.payload.reason === "host_shutdown_interrupted"),
+		);
+	} finally {
+		releaseBuilder();
+		await orchestrator.shutdown();
+		await previewManager.stopAll();
+		if (server.listening) await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+		db.close();
+	}
+});
+
+test("Board answers accepted during shutdown stay unread without a failed auto-resume", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const owner = store.createUser({
+		email: "board-answer-shutdown@example.com",
+		displayName: "Board Owner",
+		password: "password-123",
+		platformRole: "user",
+	});
+	const org = store.upsertOrganization({ name: "Board Answer Shutdown Org", createdByUserId: owner.id });
+	store.upsertOrgMember({ orgId: org.id, userId: owner.id, orgRole: "org_owner" });
+	const ownerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
+	let releaseBuilder!: () => void;
+	let signalBuilderStarted!: () => void;
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
+	});
+	const builderStarted = new Promise<void>((resolveStarted) => {
+		signalBuilderStarted = resolveStarted;
+	});
+	const { orchestrator, launches } = createBoardTestOrchestrator({
+		store,
+		templates,
+		async onWorkerTurn({ agentId, callTool }) {
+			if (agentId === "coordinator") {
+				await callTool("spawn_board_agent", {
+					agentId: "builder-shutdown-answer",
+					boardRole: "builder",
+					brief: "Wait for a human decision during host shutdown",
+				});
+				await callTool("post_to_board", {
+					kind: "assign",
+					mentions: ["builder-shutdown-answer"],
+					summary: "Start work that needs a decision",
+				});
+				return;
+			}
+			if (agentId === "builder-shutdown-answer") {
+				await callTool("post_to_board", {
+					kind: "clarification",
+					mentions: ["user"],
+					summary: "Confirm the public field behavior",
+				});
+				signalBuilderStarted();
+				await builderGate;
+			}
+		},
+	});
+	const previewManager = new PreviewManager();
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager,
+		requireAuth: true,
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	const baseUrl = `http://127.0.0.1:${address.port}`;
+
+	try {
+		const matter = store.createMatter({
+			title: "Board answer during shutdown",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		const dispatchResponse = await fetch(`${baseUrl}/api/matters/${matter.id}/messages`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+			body: JSON.stringify({ prompt: "Start the Board work", mode: "dispatch" }),
+		});
+		assert.equal(dispatchResponse.status, 202);
+		await builderStarted;
+
+		const shutdown = orchestrator.shutdown();
+		assert.equal(orchestrator.isShuttingDown(), true);
+		const answerResponsePromises = [
+			"Keep the public field optional",
+			"Preserve the existing default for older clients",
+		].map((summary) =>
+			fetch(`${baseUrl}/api/matters/${matter.id}/board/posts`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Cookie: ownerCookie },
+				body: JSON.stringify({
+					kind: "clarification",
+					mentions: ["builder-shutdown-answer"],
+					summary,
+				}),
+			}),
+		);
+		for (let attempt = 0; attempt < 100 && store.getLatestBoardPostNo(matter.id) < 4; attempt += 1) {
+			await new Promise((resolveWait) => setTimeout(resolveWait, 10));
+		}
+		assert.deepEqual(
+			[store.getBoardPost(matter.id, 3)?.summary, store.getBoardPost(matter.id, 4)?.summary].sort(),
+			["Keep the public field optional", "Preserve the existing default for older clients"].sort(),
+		);
+
+		releaseBuilder();
+		await shutdown;
+		const answerResponses = await Promise.all(answerResponsePromises);
+		assert.deepEqual(
+			answerResponses.map((response) => response.status),
+			[201, 201],
+		);
+		await new Promise<void>((resolveTurn) => setImmediate(resolveTurn));
+
+		assert.equal(launches.length, 2);
+		assert.equal(store.getBoardMember(matter.id, "builder-shutdown-answer")?.lastReadPostNo, 0);
+		assert.deepEqual(
+			[store.getBoardPost(matter.id, 3)?.summary, store.getBoardPost(matter.id, 4)?.summary].sort(),
+			["Keep the public field optional", "Preserve the existing default for older clients"].sort(),
+		);
+		assert.ok(
+			!store
+				.listMessages(matter.id, "user")
+				.some((message) => message.content.includes("Orchestrator is shutting down")),
+		);
+	} finally {
+		releaseBuilder();
+		await orchestrator.shutdown();
+		await previewManager.stopAll();
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
 		db.close();
 	}
 });

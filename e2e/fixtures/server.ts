@@ -19,10 +19,16 @@ export interface SandboxSeedAccount {
 }
 
 export interface IsolatedPaServerOptions {
+	/** Reuse a known port when restarting a persistent isolated server. */
+	port?: number;
 	authMode?: "personal" | "team-sandbox";
 	seedBoard?: boolean;
+	/** Leave the seeded working member without a lease so boot recovery can be exercised. */
+	seedInterruptedBoard?: boolean;
 	/** Inherit host `~/.pi` login credentials & omit `PI_OFFLINE=1` for opt-in `@live` tests. */
 	livePi?: boolean;
+	/** Use the isolated PI_CODING_AGENT_DIR while allowing its explicitly configured local test endpoint. */
+	piOffline?: boolean;
 	/** Preserve server DB, spaces, sessions, and server.log inside this `.data-e2e/runs/...` directory. */
 	persistentRunDir?: string;
 	/** Optional initial default model selection saved into platform settings before server start. */
@@ -38,6 +44,7 @@ export interface IsolatedPaServerOptions {
 export interface IsolatedPaServer {
 	baseUrl: string;
 	port: number;
+	pid: number;
 	tempDir: string;
 	persistent: boolean;
 	dbPath: string;
@@ -46,6 +53,7 @@ export interface IsolatedPaServer {
 	sandboxPassword: string;
 	sandboxAccounts: SandboxSeedAccount[];
 	stop: () => Promise<void>;
+	killHard: () => Promise<void>;
 }
 
 async function allocateFreePort(): Promise<number> {
@@ -73,6 +81,7 @@ async function prepareDatabasePreBoot(options: {
 	spacesDir: string;
 	workspacesRoot: string;
 	seedBoard?: boolean;
+	seedInterruptedBoard?: boolean;
 	defaultModelSelection?: ModelSelection;
 	registerWorkspace?: { name: string; repoPath: string; defaultBranch?: string };
 }): Promise<{ seededBoardMatterId: string | null; registeredWorkspaceId: string | null }> {
@@ -254,6 +263,9 @@ async function prepareDatabasePreBoot(options: {
 					createdAt,
 				});
 			}
+			if (!options.seedInterruptedBoard) {
+				store.acquireMatterLease(matter.id, "e2e-seeded-board-live");
+			}
 		}
 
 		return { seededBoardMatterId, registeredWorkspaceId };
@@ -298,7 +310,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 		: await mkdtemp(join(tmpdir(), "pa-e2e-"));
 	await mkdir(tempDir, { recursive: true });
 
-	const port = await allocateFreePort();
+	const port = options.port ?? (await allocateFreePort());
 	const baseUrl = `http://127.0.0.1:${port}`;
 	const dbDir = options.persistentRunDir ? join(tempDir, "db") : tempDir;
 	const spacesDir = join(tempDir, "spaces");
@@ -346,12 +358,13 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 
 		let seededBoardMatterId: string | null = null;
 		let registeredWorkspaceId: string | null = null;
-		if (options.seedBoard || options.defaultModelSelection || options.registerWorkspace) {
+		if (options.seedBoard || options.seedInterruptedBoard || options.defaultModelSelection || options.registerWorkspace) {
 			const prep = await prepareDatabasePreBoot({
 				dbPath,
 				spacesDir,
 				workspacesRoot: sandboxWorkspacesRoot,
 				seedBoard: options.seedBoard,
+				seedInterruptedBoard: options.seedInterruptedBoard,
 				defaultModelSelection: options.defaultModelSelection,
 				registerWorkspace: options.registerWorkspace,
 			});
@@ -379,7 +392,8 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 			await mkdir(piAgentDir, { recursive: true });
 			childEnv.PA_LOCAL_PI_RESOURCES = "0";
 			childEnv.PI_CODING_AGENT_DIR = piAgentDir;
-			childEnv.PI_OFFLINE = "1";
+			if (options.piOffline === false) delete childEnv.PI_OFFLINE;
+			else childEnv.PI_OFFLINE = "1";
 		}
 
 		const logs: string[] = [];
@@ -426,10 +440,19 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 				}
 			}
 		};
+		const killHard = async () => {
+			if (stopped) return;
+			stopped = true;
+			if (child.exitCode !== null || child.signalCode !== null) return;
+			const exited = new Promise<void>((resolveExit) => child.once("exit", () => resolveExit()));
+			child.kill("SIGKILL");
+			await exited;
+		};
 
 		return {
 			baseUrl,
 			port,
+			pid: child.pid ?? -1,
 			tempDir,
 			persistent,
 			dbPath,
@@ -438,6 +461,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 			sandboxPassword,
 			sandboxAccounts,
 			stop,
+			killHard,
 		};
 	} catch (error) {
 		if (!persistent) {
