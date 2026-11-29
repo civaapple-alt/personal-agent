@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Accept the P-0918 slice structure and draft slices B (roster unification), C (Lead stall escalation) and D (Lead verification constraint assessment) as pending documents to be scoped after slice A (P-0917) starts.
+
+- Add P-0918 as the parent proposal for Lead/Board scheduling convergence, split into independently acceptable slices (A = P-0917 view and numbering dedup, B roster unification, C Lead stall escalation, D Lead verification constraint assessment) with explicit non-goals and blocking questions.
+
 - Document Lead and Board as two scheduling policies over one collaboration substrate in the architecture concept, refine P-0917 accordingly, and record two follow-up candidates (Lead stall escalation, roster and wording unification) in the board roadmap.
 
 - Propose P-0917 to delete the duplicate 委托 pane tab, move its conversation-round filter into the board tab, and unify collaboration numbering on board post numbers instead of two independent counters.
