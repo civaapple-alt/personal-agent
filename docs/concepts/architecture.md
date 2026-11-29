@@ -207,6 +207,32 @@ flowchart TB
 
 前端立项面板（[MatterInitiationPanel.tsx](../../apps/web/src/components/chat/MatterInitiationPanel.tsx)）严格按所选模式分流：选中 `轻量主责` 时展示「AI 阵型决策」与静态可委托开关；切换至 `团队公告板 (Board)` 时收起 `Lead` 专属静态委托开关与静态阵型建议，仅保留「交付总控」选择与可见性配置，由总控按任务结构动态组建看板成员。
 
+#### 4.1.1 同一协作基底上的两种调度策略
+
+`Lead` 与 `Board` 不是两个产品，而是**同一条协作基底上的两种调度策略**：单主责调度（一个主责同步指挥）与板协作调度（总控 + 板帖异步唤醒）。把 `Lead` 理解成“特殊的 `Board`”方向正确，但更准确的描述是：两者共用绝大部分机制，只在调度方式、成员来源与验收约束上分叉。
+
+共用基底：
+
+| 机制 | 两种模式下的表现 |
+| --- | --- |
+| 事项与权限 | 同一 `matters`、同一 ACL、同一租约与生命周期 |
+| 协作身份 | 都是持久岗位成员；升级到 Board 时 `coordinatorMemberId` 直接写当前主责，总控权限还要求 `isMatterLead`（[runtime.ts](../../packages/server/src/extensions/team-extension/runtime.ts)）——同一个人，两个名字 |
+| 委托消息 | `internal_collab` 消息是唯一事实来源，两种模式都写这张表 |
+| 板帖视图 | 委托记录镜像写入 `matter_board_posts`，所以 Lead 也能在公告板里看到「委托 / 回传 / 核查」 |
+| 停滞监测 | 都由 `createTurnMonitor` 检测静默并写 `turn_stalled`（[turn-monitor.ts](../../packages/server/src/orchestrator/execution/turn-monitor.ts)） |
+| Pi 会话 | 会话复用、压缩与恢复对两种模式一致 |
+
+真正的结构性差异只有四条：
+
+| 维度 | 单主责调度（`Lead`） | 板协作调度（`Board`） |
+| --- | --- | --- |
+| 成员表 | 不写 `matter_board_members`，只用事项名册，所以没有 Builder/Verifier 行 | 写入总控/Builder/Verifier 名册与游标 |
+| 工具面 | `delegate_to_member`（目标限定在当前协作成员/顾问） | `spawn_board_agent` + `post_to_board` / `read_board_post` |
+| 时序 | 一轮内同步等回报 | 异步 `@mention` + 游标增量唤醒，可跨轮次恢复 |
+| 验收约束 | 核验成员用普通工具，约束靠角色边界与提示词 | Verifier 装配为只读/只测，发帖路径拒绝产出者自判 |
+
+由此得到三条产品结论：同一批协作记录只应有一个主视图（板帖号）而非两套编号；参与者与成员不应是两套名册；Lead 也应获得与 Board 同级的停滞催促与升级能力，而不只是被动提示。具体推进见[P-0917](../proposed/p-0917.md)与[Board 后续路线图](../proposed/board-follow-up-roadmap.md)。
+
 ### 4.2 `Lead` 模式同步委托与成果数据流
 
 1. HTTP 接收请求（[matter-messages.ts](../../packages/server/src/server/routes/matter-messages.ts)）：
