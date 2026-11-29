@@ -30,7 +30,7 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 
 Board 验收帖测试还覆盖缺少结构化记录时的提示、有记录的展示、实时新增及刷新后的状态，并通过真实 `internal_collab` 镜像路径验证 Lead 对象型验收对象及 `passed` / `changes_requested` / `inconclusive` 结论不会被误报为冲突。
 
-- [workbench-personal.spec.ts](workbench-personal.spec.ts)：个人版冷启动、侧栏导航（资料空间 / AI 团队 / 设置）、新事项 `Lead ↔ Board` 切换及已有事项 L1 状态条模式切换。
+- [workbench-personal.spec.ts](workbench-personal.spec.ts)：个人版冷启动、侧栏导航（资料空间 / AI 团队 / 设置）、新事项 `Lead ↔ Board` 切换及已有事项 L1 状态条模式切换；另验证输入区组织/仓库/新事项在桌面端同一行左右分布，以及 420px 窄屏无横向溢出。
 - [streaming-segments.spec.ts](streaming-segments.spec.ts)：通过本地假 OpenAI 端点和真实 Pi RPC 产生两条带工具调用的阶段回复及最终回复，暂停最终响应结束事件，验证运行中分段、页面刷新后的 `activeRun` 恢复，以及收尾和再次刷新后的阶段消息历史；不访问外部模型。
 - [board-ui.spec.ts](board-ui.spec.ts)：预置多轮 `0.9.0` Board 夹具，真实点击验证 `MatterBoardPane` 全部交互——Coordinator 置顶且无退场按钮、`隐藏非活跃` 切换、默认折叠 `已退场` 展开、`working` 禁用换模型、暂停/恢复、`waiting` 原地换模型弹窗、非 Coordinator 一键 `退场`、公告板筛选/搜索/Markdown 正文懒加载/发帖、SVG `@mention` 关系图与点击节点跳回过滤、游标分页事件与 `monitor_alert` 高亮、真实 Pi RPC Coordinator 重试耗尽及失败刷新展示、真实 Pi 通过 Bash 或 PowerShell 写入临时文件并调用本地 HTTP 接收器后遇模型错误且不自动重放、共享 `/api/events` SSE 增量、真实 PA 服务重启后的 EventSource 重连、隔离反向代理切断已建立 SSE 流后的重连与 Board 事件接收、待决人工澄清在宿主强杀重启后保持可见并可答复，以及真实 Pi RPC 请求期间 SIGKILL PA 宿主后，通过本地假模型端点显式续接同一 Board Coordinator 会话。Pi 故障与恢复用例都连接本地假模型端点。另有受控 SSE 流测试用于验证重连事件处理。
 - [team-sandbox-rbac.spec.ts](team-sandbox-rbac.spec.ts)：在 `PA_REQUIRE_AUTH=1`（复用 [start-team-sandbox.mjs](../scripts/start-team-sandbox.mjs) `--seed-only`）下验证 `AuthGateView` 登录、多组织资料空间隔离（`org_viewer` 不可见其他组织文档）及看板只读权限边界（直接发帖返回 `403`）。

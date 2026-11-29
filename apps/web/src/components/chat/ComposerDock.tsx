@@ -456,11 +456,11 @@ export function ComposerDock({
 						</output>
 					)}
 
-					<div className="flex items-center justify-between gap-x-3.5 gap-y-2 flex-wrap min-w-0">
-						<div className="flex items-center gap-2 flex-wrap min-w-0 ml-auto">
+					<div className="@container flex items-center justify-between gap-x-3.5 gap-y-2 flex-wrap min-w-0">
+						<div className="flex items-center gap-2 flex-wrap min-w-0">
 							<Select
 								size="sm"
-								className="w-auto max-w-[210px] rounded-pill bg-transparent border-transparent text-ink-secondary hover:bg-subtle hover:border-line hover:text-ink"
+								className="!w-auto max-w-[210px] rounded-pill bg-transparent border-transparent text-ink-secondary hover:bg-subtle hover:border-line hover:text-ink"
 								aria-label="所属组织"
 								value={effectiveOrgId ?? ""}
 								disabled={isTurnRunning || !isOwner}
@@ -487,7 +487,7 @@ export function ComposerDock({
 							</Select>
 							<Select
 								size="sm"
-								className="w-auto max-w-[210px] rounded-pill bg-transparent border-transparent text-ink-secondary hover:bg-subtle hover:border-line hover:text-ink"
+								className="!w-auto max-w-[210px] rounded-pill bg-transparent border-transparent text-ink-secondary hover:bg-subtle hover:border-line hover:text-ink"
 								aria-label="项目仓库"
 								value={selectedWorkspaceId}
 								disabled={isTurnRunning || !isOwner}
@@ -511,12 +511,12 @@ export function ComposerDock({
 									</option>
 								))}
 							</Select>
-							{selectedMatterId && (
-								<Button variant="secondary" size="xs" className="rounded-pill" onClick={onNewMatter}>
-									+ 新事项
-								</Button>
-							)}
 						</div>
+						{selectedMatterId && (
+							<Button variant="secondary" size="xs" className="rounded-pill shrink-0" onClick={onNewMatter}>
+								+ 新事项
+							</Button>
+						)}
 					</div>
 
 					{hasAttachments && (

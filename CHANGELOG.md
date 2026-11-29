@@ -4,6 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Keep composer organization and workspace selectors on one left-aligned desktop row, with the new-matter action on the right and natural wrapping on narrow screens.
 - Record P-0912 rejecting coordinated hot reload for PA self-development, retaining explicit builds and restarts rather than adding frontend/backend watcher and restart orchestration.
 - Preserve distinct assistant messages as numbered stage replies during streaming and after settlement, including active-run refresh and atomic Board Coordinator finalization.
 - Show when a Board verification post lacks a structured record, including after live updates, without treating absent data as proof that checks were not run.

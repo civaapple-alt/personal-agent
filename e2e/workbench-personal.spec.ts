@@ -82,3 +82,44 @@ test("personal workbench renders SPA views, creates discussion matter, and switc
 
 	expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.map((e) => e.message).join("; ")}`).toEqual([]);
 });
+
+test("composer scope controls stay left-aligned on one desktop row and fit narrow screens", async ({ page }) => {
+	const activeServer = server!;
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const created = await page.request.post(`${activeServer.baseUrl}/api/matters`, {
+		data: {
+			mode: "discussion",
+			title: "输入区作用域布局验证",
+			prompt: "仅用于无模型布局验证",
+			collaborationMode: "lead",
+		},
+	});
+	expect(created.status()).toBe(201);
+	const { matter } = (await created.json()) as { matter: { id: string } };
+	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matter.id)}`);
+
+	const composer = page.getByRole("region", { name: "统一输入与配置区" });
+	const organization = page.getByLabel("所属组织");
+	const workspace = page.getByLabel("项目仓库");
+	const newMatter = page.getByRole("button", { name: "+ 新事项" });
+	const [composerBox, orgBox, workspaceBox, newMatterBox] = await Promise.all([
+		composer.boundingBox(),
+		organization.boundingBox(),
+		workspace.boundingBox(),
+		newMatter.boundingBox(),
+	]);
+	if (!composerBox || !orgBox || !workspaceBox || !newMatterBox) throw new Error("Composer controls are not visible");
+	const centerY = (box: { y: number; height: number }) => box.y + box.height / 2;
+	expect(Math.abs(centerY(orgBox) - centerY(workspaceBox))).toBeLessThanOrEqual(2);
+	expect(Math.abs(centerY(workspaceBox) - centerY(newMatterBox))).toBeLessThanOrEqual(2);
+	expect(orgBox.x - composerBox.x).toBeLessThan(40);
+	expect(workspaceBox.x).toBeGreaterThan(orgBox.x + orgBox.width);
+	expect(newMatterBox.x).toBeGreaterThanOrEqual(workspaceBox.x + workspaceBox.width);
+	expect(composerBox.x + composerBox.width - (newMatterBox.x + newMatterBox.width)).toBeLessThan(40);
+
+	await page.setViewportSize({ width: 420, height: 840 });
+	await expect(organization).toBeVisible();
+	await expect(workspace).toBeVisible();
+	await expect(newMatter).toBeVisible();
+	expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(true);
+});
