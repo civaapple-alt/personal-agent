@@ -275,7 +275,7 @@ Personal Agent 不在 Pi 之外自造 Agent 运行时，而是通过原生 `pi` 
 
 ## 相关文档
 
-- 架构与模块边界：[当前架构与后续计划](../concepts/architecture-and-plan.md)
+- 架构与模块边界：[当前架构](../concepts/architecture.md)
 - 会话隔离、委托与归档机制：[连续上下文与内部角色协作](runtime-collaboration.md)
 - 岗位资产维护说明：[roles/README.md](../../roles/README.md)、[pi-extensions/role-skills/README.md](../../pi-extensions/role-skills/README.md)
 - 常用构建与检验命令：[scripts/README.md](../../scripts/README.md)

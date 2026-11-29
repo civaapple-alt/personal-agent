@@ -53,7 +53,7 @@ npm run start:team:sandbox
 
 后端使用 TypeScript、Node.js 自带的 SQLite 与 Hono 路由（入参由 `@pa/contracts/schemas` 的 Valibot Schema 校验），前端用 React、Tailwind v4、Zustand、TanStack Query 和 esbuild 构建。修改源码后重新构建。`apps/cli/dist/main.js` 和 `apps/web/dist/` 会由构建生成。命令和依赖见 [package.json](../../package.json)。
 
-从维护该行为的模块开始。修改 HTTP 接口时，同时检查服务端返回值和前端调用。调整数据库结构时，验证已有数据可以升级。跨模块的数据流见[架构说明](../concepts/architecture-and-plan.md)。
+从维护该行为的模块开始。修改 HTTP 接口时，同时检查服务端返回值和前端调用。调整数据库结构时，验证已有数据可以升级。跨模块的数据流见[架构说明](../concepts/architecture.md)。
 
 ## 选择验证范围
 
@@ -89,9 +89,9 @@ npm run demo:team
 
 ## 同步文档与变更记录
 
-先确定读者及其要完成的任务，再按[文档索引](../README.md#维护文档)选择目录。从索引或已有指南链接到新增文档。
+先确定读者及其要完成的任务，再按[文档索引](../README.md#维护文档)选择一种主要文档类型。从索引或已有页面链接到新增文档；实现说明更新模块 README，计划和状态更新提案页，验证结果记录在验证页。
 
-改行为时更新对应模块 README，参数变化更新[配置参考](../reference/configuration.md)，跨模块边界变化更新[架构](../concepts/architecture-and-plan.md)或[运行与协作参考](../reference/runtime-collaboration.md)。在 [CHANGELOG.md](../../CHANGELOG.md) 的 Unreleased 记录用户可观察到的改变及重要限制。
+改行为时更新对应模块 README，参数变化更新[配置参考](../reference/configuration.md)，跨模块边界变化更新[架构](../concepts/architecture.md)或[运行与协作参考](../reference/runtime-collaboration.md)。在 [CHANGELOG.md](../../CHANGELOG.md) 的 Unreleased 记录用户可观察到的改变及重要限制。
 
 文档命令从仓库根执行，示例使用占位路径和合成数据。不要将本机绝对路径、真实公司资料、密钥或会话原文写入共享岗位与公开文档。保留失败证据的含义，原型按版本追加，不覆盖旧图。
 

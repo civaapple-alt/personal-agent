@@ -1,6 +1,6 @@
 # Workbench features at a glance
 
-This guide ships with PA. The [user guide](user-guide.md) covers the full workbench UI.
+This reference summarizes current workbench behavior by feature. The [user guide](../guides/user-guide.md) covers the full workbench UI.
 
 ## PA and Pi
 

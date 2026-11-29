@@ -17,7 +17,7 @@
 | 宿主扩展与便携 Pi 扩展 | [pa-extensions/README.md](pa-extensions/README.md)、[pi-extensions/README.md](pi-extensions/README.md) |
 | 角色定义或 Skill | [roles/README.md](roles/README.md)、[pi-extensions/role-skills/README.md](pi-extensions/role-skills/README.md)；解析代码在 [packages/server/src/roles/](packages/server/src/roles/README.md) |
 | 测试、脚本或实机验证 | [test/README.md](test/README.md)、[e2e/README.md](e2e/README.md)、[scripts/README.md](scripts/README.md)、[demo](packages/server/src/demo/README.md) |
-| 产品、架构或历史依据 | [docs/README.md](docs/README.md)，按问题进入当前说明或历史记录 |
+| 产品、架构或历史依据 | 先读 [docs/README.md](docs/README.md) 的分类与任务入口，再只打开相关说明 |
 | 复盘事项、角色执行与 PA 架构 | [事项与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
 
 ## 开发与验证
@@ -47,3 +47,5 @@
 验证读写变更、多账号切换或权限边界时使用临时工作区、数据库、会话或 `npm run start:team:sandbox`，保护 `.data/`、已登记业务仓库及本地未入库的 `.notes/`（早期 V1–V4 原型与参考研究）；仅做不改写数据的只读展示排查时，可直接复用 `.data/` 已有工作台。源码和可分享定义中不加入私有工作背景、会话内容或密钥。Pi 本机权限不构成沙箱。
 
 会话范围、真实委托、内部成员不能发布、正式成果才归档等规则分别由编排与运行模块维护；修改前沿 README 找到拥有该规则的源码，避免用提示词声明替代实际能力。同步受影响的局部说明与 CHANGELOG，报告验证范围和保留限制。
+
+修改文档时先按任务查看 [docs/README.md](docs/README.md)，再打开所需页面。根目录 `README.md` 面向初次访问者；本文件只保留开发代理需要的路由和约束，不复制完整文档目录说明。

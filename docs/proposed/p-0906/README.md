@@ -64,7 +64,7 @@
    - 保留 `GET /api/matters/:id` 返回核心事项与 `user` 对话消息；
    - 新增 `GET /api/matters/:id/board`（动态成员状态 + 板帖摘要列表）、`GET /api/matters/:id/board/posts/:postNo`（单帖完整正文懒加载）、`POST /api/matters/:id/board/posts`（用户发帖/纠偏）与 `GET /api/matters/:id/events`（过程事件分页）。
 3. **文档与变更记录同步**：
-   - 实施时同步更新 [SQLite 库表设计参考](../../reference/database-schema.md#6-维护流程与变更记录)、[运行与协作参考](../../reference/runtime-collaboration.md) 与 [架构说明](../../concepts/architecture-and-plan.md)。
+   - 实施时同步更新 [SQLite 库表设计参考](../../reference/database-schema.md#6-维护流程与变更记录)、[运行与协作参考](../../reference/runtime-collaboration.md) 与 [架构说明](../../concepts/architecture.md)。
 
 ---
 

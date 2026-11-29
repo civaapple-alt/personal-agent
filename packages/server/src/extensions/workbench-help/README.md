@@ -1,6 +1,6 @@
 # 工作台帮助
 
-[catalog.ts](catalog.ts) 定义岗位可查的主题，并按主题读取随版本发布的[工作台功能速查](../../../../../docs/guides/agent-workbench.md)。扩展向岗位提供简短的主题索引。
+[catalog.ts](catalog.ts) 定义岗位可查的主题，并按主题读取随版本发布的[工作台功能速查](../../../../../docs/reference/workbench-quick-reference.md)。扩展向岗位提供简短的主题索引。
 
 发送流程识别出工作台问题时，[岗位运行器](../../orchestrator/execution/worker-runner.ts)通过[编排模块](../../orchestrator/runtime/workbench-context.ts)按主题读取静态速查或当前事项/工作区实时状态，放入本轮参考资料由岗位结合对话回答；常规问答则通过 `<pa_docs>` 指针由岗位使用原生 `read` 按需查阅文档。
 

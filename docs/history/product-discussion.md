@@ -1,6 +1,6 @@
 # 产品讨论记录
 
-本页按当时的进度保留早期讨论。今天的能力范围见[当前架构](../concepts/architecture-and-plan.md)。
+本页按当时的进度保留早期讨论。今天的能力范围见[当前架构](../concepts/architecture.md)。
 
 ## 2026-11-14：初步想法
 

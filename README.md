@@ -2,13 +2,9 @@
 
 Personal Agent 是一套可自部署的 AI 团队工作台。你可以把一件需求交给产品经理，让它按需请教研发和测试，形成可审阅的方案，再根据反馈修订；也可以在探索期直接使用内置的 `Pi Default` 单兵助手直连干活。各岗位可在不同项目中连续工作，交付成果在 Git 资料空间（Space）中保留完整版本和修改依据。
 
-## 架构方向：顺着 Pi 纹理生长
+## 架构方向
 
-核心原则是 **「喂养而不自造（Influence by feeding, never by assembling）」**：不在 Pi 之外另建私有 Agent 框架或平行记忆库，而是把 **角色身份（Roles）**、**能力沉淀（Skills & 脚本）** 和 **RSI 自我改进（Session Insights + Team Health + Four-Step Trust）** 拆成三层，全部直接长在 Pi 原生原语上：
-
-- **角色身份层（Roles）**：基于标准可分享 Markdown（`roles/*.md`）定义岗位职责、方法、明确不做清单（`antiJobs`）与可选默认 `thinking` 档位；岗位专业定义与运行态主责/内部委托/旁听解耦，同时支持多岗位协作与 `Pi Default`（`roleKind: solo`）原生单兵轨道。
-- **能力沉淀层（Skills & 脚本）**：可复用流程与确定性脚本通过 `propose_skill` 沉淀为标准磁盘 `SKILL.md` + `scripts/*`，依托 Pi 原生 `--skill` 发现与紧凑分页 `skill-catalog` 按需读取；正式文档与版本修订归档于 Git 资料空间。
-- **RSI 自我改进层**：结合零模型成本的确定性 **Session Insights**、**Team Health** 协作体检（`Role Architect` + `read_team_roles` / `propose_role`）与基于 Pi `tool_call` Hook 的 **信任四步（Four-Step Trust）**，让角色边界与可复用脚本在真实运行证据中持续演化。
+PA 通过本机 Pi RPC 驱动岗位会话，使用 Pi 原生 Roles、Skills 和扩展机制，不另建平行 Agent 运行时。当前模块关系、数据流和边界见[架构说明](docs/concepts/architecture.md)；角色、技能与 RSI 的设计取舍见[设计思路](docs/concepts/design-principles.md)。
 
 ## 开始使用或参与开发
 
@@ -46,7 +42,7 @@ npm run start:web
 - 团队部署支持账号审核、组织邀请、项目仓库授权和私密事项。Pi 和它调用的工具以服务所在机器的系统账号权限运行。请在接入真实仓库或向团队开放前阅读[安全说明](SECURITY.md)。
 - 支持导入/设计岗位角色包、沉淀与信任分级管理 Skills 及脚本、基于真实会话日志运行洞察与团队协作体检。当前适合个人或可信小团队使用并审阅输出；操作系统级执行隔离、长期无人值守后台自治和公开人才市场仍在规划中。
 
-[完整文档索引](docs/README.md) · [0.9.0 发布说明](docs/releases/v0.9.0.md) · [0.8.x LTS 候选基线](docs/releases/v0.8-lts-baseline.md) · [单兵与团队模式](docs/concepts/solo-and-team-modes.md) · [变更日志](CHANGELOG.md)
+[完整文档索引](docs/README.md) · [当前架构](docs/concepts/architecture.md) · [提案与推进状态](docs/proposed/README.md) · [0.9.0 发布说明](docs/releases/v0.9.0.md) · [变更日志](CHANGELOG.md)
 
 ## 仓库目录全景
 
@@ -64,7 +60,7 @@ personal-agent/
 ├── pa-extensions/  # PA 宿主扩展（双半边 ./server + ./web，含宿主专有 workflow 技能包）
 ├── pi-extensions/  # 便携 Pi 扩展与标准 Pi 包（role-skills、skill-catalog、human-question、team-extension）
 ├── roles/          # 内置可分享 AI 岗位角色定义（Markdown）
-├── docs/           # 使用教程、部署指南、配置与架构参考（入口见 docs/README.md）
+├── docs/           # 教程、操作指南、当前参考、设计说明、提案与验证记录（入口见 docs/README.md）
 ├── test/           # 离线单元测试、边界门禁测试与集成测试
 ├── scripts/        # 构建、打包、三环边界校验、文档校验与隔离团队沙盒启动脚本
 └── .data/          # 运行期私有数据（不入库：SQLite、spaces/ Git 仓库、会话、自定义角色与附件）
