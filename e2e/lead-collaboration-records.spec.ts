@@ -69,15 +69,39 @@ test("Lead mode labels mirrored delegation records with delegation wording and a
 	await expect(pane.locator(".board-post-card").first()).toContainText("S1 核查通过");
 });
 
-test("Lead mode keeps the mention graph but drops the virtual Coordinator node", async ({ page }) => {
+test("Lead mode roots the mention graph at the real lead and drops the virtual Coordinator", async ({ page }) => {
 	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
 	await pane.getByRole("tab", { name: "关系图" }).click();
 
 	const graph = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
 	await expect(graph).toBeVisible();
-	await expect(graph.getByTitle("Coordinator · @coordinator · 0帖")).toHaveCount(0);
+	await expect(graph.getByTitle(/^Coordinator · @coordinator/)).toHaveCount(0);
 	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
-	await expect(pane.getByRole("button", { name: "@engineering-manager", exact: true })).toBeVisible();
+
+	// The matter's real lead is the single root node, labelled with its own name and agent id.
+	const leadNode = graph.locator("g.board-graph-node", { hasText: "@product-manager" });
+	await expect(leadNode).toHaveCount(1);
+	await expect(leadNode).toHaveAttribute("aria-label", /@product-manager/);
+	await expect(leadNode).toContainText("Product Manager");
+	await expect(leadNode).toContainText("@product-manager");
+	// Root + the two collaborators: no fabricated node sneaks in.
+	await expect(graph.locator("g.board-graph-node")).toHaveCount(3);
+
+	// Root above, participants staggered below: the three nodes must not be collinear.
+	const leadBox = await leadNode.boundingBox();
+	const otherIds = ["@engineering-manager", "@qa-manager"];
+	const otherBoxes: Array<{ x: number; y: number }> = [];
+	for (const id of otherIds) {
+		const node = graph.locator("g.board-graph-node", { hasText: id });
+		await expect(node).toHaveCount(1);
+		const box = await node.boundingBox();
+		if (!box) throw new Error(`Missing graph node box for ${id}`);
+		otherBoxes.push({ x: box.x, y: box.y });
+	}
+	if (!leadBox) throw new Error("Missing lead node box");
+	for (const box of otherBoxes) expect(box.y).toBeGreaterThan(leadBox.y);
+	expect(new Set(otherBoxes.map((box) => Math.round(box.y))).size).toBe(1);
+	expect(new Set(otherBoxes.map((box) => Math.round(box.x))).size).toBe(2);
 });
 
 test("mixed matters keep every filter chip label identical to the cards it selects", async ({ page }) => {

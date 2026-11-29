@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { BoardMemberDto, BoardPostSummaryDto } from "../../api.ts";
-import { buildBoardMentionGraph } from "../../hooks/useMatterBoard.ts";
+import { type BoardMentionGraphNode, buildBoardMentionGraph } from "../../hooks/useMatterBoard.ts";
 import { EmptyState } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 
@@ -10,6 +10,8 @@ interface BoardMentionGraphProps {
 	hideInactive: boolean;
 	/** Lead-mode matters have no Board coordinator, so the virtual placeholder node is left out. */
 	omitVirtualCoordinator: boolean;
+	/** The matter's real lead: in Lead mode it becomes the graph root instead of a virtual Coordinator. */
+	lead: { agentId: string; displayName: string; status?: BoardMentionGraphNode["status"] } | null;
 	onToggleHideInactive: () => void;
 	onSelectAgent: (agentId: string) => void;
 }
@@ -27,12 +29,13 @@ export function BoardMentionGraph({
 	posts,
 	hideInactive,
 	omitVirtualCoordinator,
+	lead,
 	onToggleHideInactive,
 	onSelectAgent,
 }: BoardMentionGraphProps) {
 	const graph = useMemo(
-		() => buildBoardMentionGraph(members, posts, { hideInactive, omitVirtualCoordinator }),
-		[members, posts, hideInactive, omitVirtualCoordinator],
+		() => buildBoardMentionGraph(members, posts, { hideInactive, omitVirtualCoordinator, lead }),
+		[members, posts, hideInactive, omitVirtualCoordinator, lead],
 	);
 
 	const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.agentId, node])), [graph.nodes]);

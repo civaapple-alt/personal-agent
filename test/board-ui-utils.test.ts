@@ -208,6 +208,90 @@ describe("board UI projections & SSE reducers", () => {
 		assert.equal(withCoordinator.nodes.find((node) => node.agentId === "product-manager")?.role, "coordinator");
 	});
 
+	it("roots the Lead graph at the real lead and staggers participants into a readable triangle", () => {
+		const posts = [
+			makePost({ postNo: 1, authorId: "product-manager", kind: "assign", mentions: ["engineering-manager"] }),
+			makePost({ postNo: 2, authorId: "engineering-manager", kind: "handoff", mentions: ["qa-manager"] }),
+			makePost({ postNo: 3, authorId: "qa-manager", kind: "verify_pass", mentions: ["product-manager"] }),
+		];
+		const lead = { agentId: "product-manager", displayName: "Product Manager", status: "waiting" as const };
+		const graph = buildBoardMentionGraph([], posts, {
+			hideInactive: false,
+			omitVirtualCoordinator: true,
+			lead,
+		});
+
+		// The real lead is the single root node, labelled as itself and never as a fabricated agent.
+		const root = graph.nodes.filter((node) => node.agentId === "product-manager");
+		assert.equal(root.length, 1, "the lead must not be duplicated among historical participants");
+		assert.equal(root[0]?.role, "lead");
+		assert.equal(root[0]?.displayName, "Product Manager");
+		assert.equal(
+			graph.nodes.some((node) => node.agentId === "coordinator"),
+			false,
+		);
+
+		// Nobody sits above the lead, and the other two are below it on different x positions: a triangle.
+		const below = graph.nodes.filter((node) => node.agentId !== "product-manager");
+		assert.equal(below.length, 2);
+		for (const node of below) assert.ok(node.y > root[0]!.y);
+		const distinctX = new Set(below.map((node) => node.x));
+		assert.equal(distinctX.size, 2, "lead + two collaborators must not be collinear");
+		// The two collaborators share a row below the root: distinct x, same y, root off that line.
+		assert.equal(below[0]?.y, below[1]?.y);
+		assert.ok(graph.height > root[0]!.y + 40);
+
+		// Board mode keeps its coordinator root even when a lead descriptor is offered.
+		const boardGraph = buildBoardMentionGraph([], posts, { hideInactive: false, lead });
+		assert.equal(
+			boardGraph.nodes.some((node) => node.agentId === "coordinator"),
+			true,
+		);
+		assert.equal(
+			boardGraph.nodes.some((node) => node.role === "lead"),
+			false,
+		);
+	});
+
+	it("keeps the real lead visible when inactive members are hidden", () => {
+		const posts = [makePost({ postNo: 1, authorId: "product-manager", kind: "assign", mentions: ["qa-manager"] })];
+		const graph = buildBoardMentionGraph([], posts, {
+			hideInactive: true,
+			omitVirtualCoordinator: true,
+			lead: { agentId: "product-manager", displayName: "Product Manager" },
+		});
+		const root = graph.nodes.find((node) => node.agentId === "product-manager");
+		assert.equal(root?.role, "lead");
+		assert.equal(root?.displayName, "Product Manager");
+	});
+
+	it("lays out large Lead rosters in bounded balanced rows instead of one wide line", () => {
+		const ids = ["lead", "a", "b", "c", "d", "e", "f", "g", "h"];
+		const posts = ids
+			.filter((id) => id !== "lead")
+			.map((id, index) => makePost({ postNo: index + 1, authorId: id, kind: "progress", mentions: ["lead"] }));
+		const graph = buildBoardMentionGraph([], posts, {
+			hideInactive: false,
+			omitVirtualCoordinator: true,
+			lead: { agentId: "lead", displayName: "Lead" },
+		});
+		const root = graph.nodes.find((node) => node.agentId === "lead");
+		assert.equal(root?.role, "lead");
+		const rows = new Map<number, number>();
+		for (const node of graph.nodes) {
+			if (node.agentId === "lead") continue;
+			rows.set(node.y, (rows.get(node.y) ?? 0) + 1);
+		}
+		assert.ok(rows.size >= 2, "eight participants must wrap into more than one row");
+		for (const count of rows.values()) assert.ok(count <= 4, `a row kept ${count} nodes, expected at most 4`);
+		assert.equal(
+			[...rows.values()].reduce((total, count) => total + count, 0),
+			8,
+		);
+		// Bounded width: the graph never scales with the roster beyond the four-column cap.
+		assert.ok(graph.width <= 4 * 140);
+	});
+
 	it("applyBoardPostCreatedEvent synthesizes direct Board records, which is why mirrors must never broadcast", () => {
 		// Lead mirrors are written by the storage mirror and never broadcast over SSE, so a synthesized
 		// DTO carries no `sourceMessageId` and is labelled with Board wording. If mirrors ever broadcast,

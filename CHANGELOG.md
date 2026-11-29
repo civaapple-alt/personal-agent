@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Improve Lead mention-graph readability: place the real matter lead at the top, arrange other participants in balanced rows of up to four, and preserve the Board coordinator layout without reintroducing a virtual Lead coordinator.
+
 - Complete P-0917 (P-0918 slice A): remove the duplicate 委托 pane tab, move conversation-round filtering into the board tab, keep board post `#N` as the single record identity with 本轮第 N 次委托 as a secondary label, and make 查看交接 preserve the whole round while highlighting its target post.
 
 - Accept the P-0918 slice structure and draft slices B (roster unification), C (Lead stall escalation) and D (Lead verification constraint assessment) as pending documents to be scoped after slice A (P-0917) starts.

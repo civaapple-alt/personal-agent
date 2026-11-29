@@ -205,6 +205,14 @@ export function MatterBoardPane({
 	}, [focus]);
 
 	const mentionCandidates = useMemo(() => buildActiveMentionCandidates(members), [members]);
+	const leadParticipant = participants.find((participant) => participant.kind === "lead") ?? null;
+	const graphLead = leadParticipant
+		? {
+				agentId: leadParticipant.id,
+				displayName: leadParticipant.name,
+				status: leadParticipant.turn.status === "running" ? ("active" as const) : ("waiting" as const),
+			}
+		: null;
 
 	const modelOptions = catalog?.models ?? [];
 	const selectedSwapModelOption = useMemo(() => {
@@ -491,6 +499,7 @@ export function MatterBoardPane({
 						posts={posts}
 						hideInactive={hideInactive}
 						omitVirtualCoordinator={!isBoardMode}
+						lead={graphLead}
 						onToggleHideInactive={() => setHideInactive((prev) => !prev)}
 						onSelectAgent={(agentId) => {
 							setPostKindFilterId("all");
