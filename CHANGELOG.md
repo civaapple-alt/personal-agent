@@ -4,6 +4,9 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Extract the proposed Board lifecycle and explicit recovery work into [P-0909](docs/proposed/p-0909.md), with baseline investigation, failure scenarios, and acceptance criteria.
+- Extract proposed Board delivery verification and task slicing work into [P-0910](docs/proposed/p-0910.md) and [P-0911](docs/proposed/p-0911.md).
+
 ## [0.9.1] - 2026-11-29
 
 See the [0.9.1 release guide](docs/releases/v0.9.1.md) for downloads and upgrade instructions.
