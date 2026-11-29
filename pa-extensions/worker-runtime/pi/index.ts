@@ -127,7 +127,7 @@ export function buildPaDocumentationSection(
 		`- PA main navigation: ${root}/AGENTS.md and ${root}/docs/README.md`,
 		`- PA docs: ${root}/docs (resolve docs/... under PA docs, not the business workspace cwd)`,
 		`- PA runnable examples: ${root}/examples (dual-half external extension, Skill + script, custom role template)`,
-		"- When asked about PA: architecture & boundaries (docs/concepts/architecture-and-plan.md), collaboration & sessions (docs/reference/runtime-collaboration.md), Git spaces (docs/concepts/space-design.md), configuration & env (docs/reference/configuration.md), roles & capabilities (docs/reference/role-design.md, roles/README.md), PA host extensions (pa-extensions/README.md), portable Pi extensions (pi-extensions/README.md), self-inspection & session insights (pa-extensions/self-inspect/skills/pa-self-inspection/SKILL.md).",
+		"- When asked about PA: architecture & boundaries (docs/concepts/architecture.md), collaboration & sessions (docs/reference/runtime-collaboration.md), Git spaces (docs/reference/space-model.md), configuration & env (docs/reference/configuration.md), roles & capabilities (docs/reference/role-design.md, roles/README.md), PA host extensions (pa-extensions/README.md), portable Pi extensions (pi-extensions/README.md), self-inspection & session insights (pa-extensions/self-inspect/skills/pa-self-inspection/SKILL.md).",
 		"- For live state of THIS matter, use the runtime context snapshot (current matter, active tools, team capabilities, pending decisions) and `read_space` for saved space documents. Before explaining or modifying PA or Pi internals, read the relevant docs and examples in full, following cross-references.",
 		"</pa_docs>",
 	].join("\n");

@@ -43,7 +43,8 @@
 | `TeamOrchestrator` | 事项负责人、工作区、运行所有权、委托树、用户回复与成果收尾 |
 | `execution-context.ts` | Skill 路径解析、保存会话的身份验证、交付文件与 URL 验证 |
 | `matter-context.ts` | 基于工作区 ID/路径和明确用户轮次锚点选择复盘/旁听证据及成果 |
-| [pa-extensions/*](../../pa-extensions/README.md) | 按能力拆分并在 Pi 内按需挂载 `worker-runtime`、`workbench-help`、`space`、`delegation`、`skill-capture` |
+| [pa-extensions/*](../../pa-extensions/README.md) | 按能力拆分并在 Pi 内按需挂载 `worker-runtime`、`space`、`delegation`、`skill-capture` 等宿主扩展 |
+| `workbench-help/catalog.ts` 与 `workbench-context.ts` | 识别工作台帮助主题，从[工作台功能速查](workbench-quick-reference.md)读取对应段落，并补充当前事项的实时信息；这是宿主侧上下文装配，不是 Pi 扩展或独立工具 |
 | `team-tool-bridge.ts` | bearer token、请求解析、大小限制、调用 ID 去重、连接取消与清理 |
 | `PiRpcWorker` | JSONL RPC、确切 session 启动参数、流式事件、settled、模型错误与进程退出 |
 | SQLite store | 会话映射、消息、成果版本、原子批量归档与事项执行占用 |

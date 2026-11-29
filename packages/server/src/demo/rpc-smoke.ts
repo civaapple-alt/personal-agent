@@ -30,7 +30,7 @@ async function main(): Promise<void> {
 		});
 
 		const result = await worker.runPromptAndWait(
-			"Read docs/concepts/architecture-and-plan.md and reply in two short Chinese sentences explaining what the workbench and Pi Worker each do.",
+			"Read docs/concepts/architecture.md and reply in two short Chinese sentences explaining what the workbench and Pi Worker each do.",
 			{
 				timeoutMs: 90_000,
 				onTextDelta: (delta) => process.stdout.write(delta),
