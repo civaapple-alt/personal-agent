@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Isolate inherited `PA_*` runtime variables from offline test processes and make the Board timeout test advance its deadline only after its builder starts, preventing load-dependent indefinite waits (P-0914).
+
 - Complete P-0913 stage 1: split SkillsTrustPanel (950 → 354 lines) into skillsTrustUtils, SkillPreviewDialog, SkillsTrustNav, and ManagedSkillCard with no behavior change; trust-level updates stay synced between list and preview via props callbacks.
 
 - Propose P-0914 to fix test infrastructure reliability: intermittent full-suite hang in board-orchestration-m2 under parallel runs and PA_* environment variable leakage causing false failures in team-tool-bridge tests, with interim timeout-wrapped verification guidance for Board builders.

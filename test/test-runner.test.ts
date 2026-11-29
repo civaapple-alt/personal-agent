@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+
+test("test runner isolates PA runtime variables and keeps unrelated environment", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pa-test-runner-"));
+	try {
+		mkdirSync(join(dir, "test"));
+		writeFileSync(
+			join(dir, "test", "environment.test.ts"),
+			`
+import assert from "node:assert/strict";
+import test from "node:test";
+test("isolated environment", () => {
+  assert.equal(process.env.PA_WEB_SEARCH_PROVIDER, undefined);
+  assert.equal(process.env.PA_ATTACHED_CONTEXT_FILES_JSON, undefined);
+  assert.equal(process.env.PA_UNKNOWN_FUTURE_SETTING, undefined);
+  assert.equal(process.env.RUNNER_TEST_SENTINEL, "preserved");
+  assert.ok(process.env.PI_CODING_AGENT_DIR);
+  assert.notEqual(process.env.PI_CODING_AGENT_DIR, "original-pi-dir");
+});
+`,
+		);
+		const result = spawnSync(process.execPath, [resolve("scripts/run-tests.mjs")], {
+			cwd: dir,
+			encoding: "utf8",
+			timeout: 15_000,
+			env: {
+				...process.env,
+				PA_WEB_SEARCH_PROVIDER: "exa",
+				PA_ATTACHED_CONTEXT_FILES_JSON: "[]",
+				PA_UNKNOWN_FUTURE_SETTING: "present",
+				PI_CODING_AGENT_DIR: "original-pi-dir",
+				RUNNER_TEST_SENTINEL: "preserved",
+			},
+		});
+		assert.equal(result.status, 0, result.stderr || result.stdout);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

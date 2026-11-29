@@ -1038,7 +1038,7 @@ test("cancelled Board worker keeps unread post cursor available for explicit con
 	}
 });
 
-test("timed out Board worker records failure and keeps unread post cursor", async () => {
+test("timed out Board worker records failure and keeps unread post cursor", async (t) => {
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
 	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
@@ -1054,8 +1054,12 @@ test("timed out Board worker records failure and keeps unread post cursor", asyn
 	}
 	const org = store.ensureDefaultOrganization();
 	let signalBuilderStarted!: () => void;
+	let releaseBuilder!: () => void;
 	const builderStarted = new Promise<void>((resolveStarted) => {
 		signalBuilderStarted = resolveStarted;
+	});
+	const builderGate = new Promise<void>((resolveGate) => {
+		releaseBuilder = resolveGate;
 	});
 	const { orchestrator } = createBoardTestOrchestrator({
 		store,
@@ -1076,7 +1080,7 @@ test("timed out Board worker records failure and keeps unread post cursor", asyn
 			}
 			if (agentId === "builder-timeout") {
 				signalBuilderStarted();
-				await new Promise<void>((resolveRelease) => setTimeout(resolveRelease, 400));
+				await builderGate;
 			}
 		},
 	});
@@ -1088,12 +1092,20 @@ test("timed out Board worker records failure and keeps unread post cursor", asyn
 			coordinatorMemberId: "product-manager",
 			orgId: org.id,
 		});
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const dispatch = orchestrator.dispatchMatter({
 			matterId: matter.id,
 			prompt: "Assign and time out",
 			timeoutMs: 250,
 		});
-		await builderStarted;
+		await Promise.race([
+			builderStarted,
+			dispatch.then(() => {
+				throw new Error("Board run finished before the builder started");
+			}),
+		]);
+		t.mock.timers.tick(250);
+		releaseBuilder();
 		const result = await dispatch;
 
 		assert.match(result.replyText, /协作超过时限/);
@@ -1108,6 +1120,8 @@ test("timed out Board worker records failure and keeps unread post cursor", asyn
 		assert.equal(finalMessage?.metadata?.failed, true);
 		assert.match(String(finalMessage?.metadata?.error), /timed out/);
 	} finally {
+		releaseBuilder();
+		t.mock.timers.reset();
 		db.close();
 	}
 });

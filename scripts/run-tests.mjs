@@ -18,9 +18,11 @@ async function collectTests(directory) {
 const piDir = await mkdtemp(join(tmpdir(), "personal-agent-test-pi-"));
 try {
 	const tests = (await collectTests("test")).sort();
+	const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("PA_")));
+	env.PI_CODING_AGENT_DIR = piDir;
 	const child = spawn(process.execPath, ["--test", ...process.argv.slice(2), ...tests], {
 		stdio: "inherit",
-		env: { ...process.env, PI_CODING_AGENT_DIR: piDir },
+		env,
 	});
 	const relayInterrupt = () => child.kill("SIGINT");
 	const relayTerminate = () => child.kill("SIGTERM");
