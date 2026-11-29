@@ -1,6 +1,6 @@
 # Personal Agent 当前架构与后续计划
 
-供贡献者和维护者查阅工作台、编排器、Pi Worker 与存储之间的关系，以及当前实现和后续计划。具体运行契约见[会话与协作参考](../reference/runtime-collaboration.md)，历史基线见[架构演进记录](../history/architecture-history.md)。
+供贡献者和维护者查阅工作台、编排器、Pi Worker 与存储之间的关系，以及当前实现边界。具体运行契约见[会话与协作参考](../reference/runtime-collaboration.md)，提案状态与后续计划见[提案目录](../proposed/README.md)。
 
 ## 1. 产品目标与实现边界
 
