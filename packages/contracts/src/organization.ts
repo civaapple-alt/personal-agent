@@ -49,6 +49,24 @@ export interface AccessTokenDto {
 	createdAt: string;
 }
 
+/** One exact allowed Board selection. `thinkingLevel` must match exactly when matching a request. */
+export interface BoardModelPoolEntry {
+	provider: string;
+	model: string;
+	thinkingLevel?: ThinkingLevel;
+}
+
+/**
+ * Superadmin-managed Board model pool. Disabled by default; while disabled Board spawn behaves exactly as
+ * before. `models` is the allowed set, and each default must be one exact member of it.
+ */
+export interface BoardModelPoolSettings {
+	enabled: boolean;
+	models: BoardModelPoolEntry[];
+	builderDefault: BoardModelPoolEntry | null;
+	verifierDefault: BoardModelPoolEntry | null;
+}
+
 export interface PlatformSettingsDto {
 	registrationMode: RegistrationMode;
 	workspacesRoot: string;
@@ -62,6 +80,7 @@ export interface PlatformSettingsDto {
 	webAccessDeniedRoles?: Record<string, string>;
 	webSearchProvider?: WebSearchProviderPreference;
 	defaultModelSelection?: ModelSelection | null;
+	boardModelPool?: BoardModelPoolSettings;
 	updatedAt: string;
 }
 

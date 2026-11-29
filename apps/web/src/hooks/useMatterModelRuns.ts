@@ -8,6 +8,7 @@ import { subscribeBoardSseEvents } from "./useMatterEventSync.ts";
 
 export interface MatterModelRunsState {
 	runs: MatterModelRunsPayload["runs"];
+	next: MatterModelRunsPayload["next"];
 	truncated: boolean;
 	loading: boolean;
 	error: string | null;
@@ -22,6 +23,7 @@ export interface MatterModelRunsState {
  */
 export function useMatterModelRuns(matterId: string | null, options: { enabled: boolean }): MatterModelRunsState {
 	const [runs, setRuns] = useState<MatterModelRunsPayload["runs"]>([]);
+	const [next, setNext] = useState<MatterModelRunsPayload["next"]>([]);
 	const [truncated, setTruncated] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -40,6 +42,7 @@ export function useMatterModelRuns(matterId: string | null, options: { enabled: 
 			const payload = await fetchMatterModelRuns(targetId);
 			if (matterIdRef.current !== targetId) return;
 			setRuns(payload.runs);
+			setNext(payload.next ?? []);
 			setTruncated(payload.truncated);
 		} catch (err: unknown) {
 			if (matterIdRef.current !== targetId) return;
@@ -67,6 +70,7 @@ export function useMatterModelRuns(matterId: string | null, options: { enabled: 
 		queuedRef.current = false;
 		if (!options.enabled || !matterId) {
 			setRuns([]);
+			setNext([]);
 			setTruncated(false);
 			setError(null);
 			setLoading(false);
@@ -84,8 +88,14 @@ export function useMatterModelRuns(matterId: string | null, options: { enabled: 
 				if (!shouldRefreshModelRunsForEvent(event, matterIdRef.current)) return;
 				refresh();
 			},
+			// A Board member's model override only affects its next execution, so the next-configuration row
+			// must follow it without touching the recorded history.
+			onBoardMemberUpdated: (event) => {
+				if (event.matterId !== matterIdRef.current) return;
+				refresh();
+			},
 		});
 	}, [matterId, options.enabled, refresh]);
 
-	return { runs, truncated, loading, error, refresh };
+	return { runs, next, truncated, loading, error, refresh };
 }

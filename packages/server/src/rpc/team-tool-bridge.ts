@@ -54,7 +54,8 @@ export type TeamToolCall =
 			tool: "spawn_board_agent";
 			callId: string;
 			agentId: string;
-			boardRole: BoardRole;
+			/** Spawnable roles only; the bridge rejects any other role before this call is produced. */
+			boardRole: Extract<BoardRole, "builder" | "verifier">;
 			displayName?: string;
 			sourceMemberId?: string;
 			brief: string;

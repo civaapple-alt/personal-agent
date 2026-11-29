@@ -12,6 +12,7 @@
 		"./team-verification": "./src/team-verification.ts",
 		"./model-selection": "./src/model-selection.ts",
 		"./model-runs": "./src/model-runs.ts",
+		"./board-model-pool": "./src/board-model-pool.ts",
 		"./thinking-levels": "./src/thinking-levels.ts",
 		"./skill-proposal": "./src/skill-proposal.ts",
 		"./skill-trust": "./src/skill-trust.ts",

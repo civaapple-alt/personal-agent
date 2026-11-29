@@ -89,6 +89,11 @@ export function ChatStageSideContent({
 					userMessages={matter.userMessages}
 					focus={boardFocus}
 					activeTurnId={matter.activeRun?.sourceUserMessageId ?? null}
+					matterModelKey={
+						matter.matter.modelSelection
+							? `${matter.matter.modelSelection.provider}/${matter.matter.modelSelection.model}/${matter.matter.modelSelection.thinkingLevel ?? ""}`
+							: null
+					}
 					loading={board.loading}
 					error={board.error}
 					activeTab={boardTab}

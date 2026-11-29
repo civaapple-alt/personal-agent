@@ -1,10 +1,9 @@
-import type { ModelSelection } from "../../api/models.ts";
 import type { BoardMemberDto, BoardMemberStatus, BoardPostSummaryDto, BoardRole } from "../../api.ts";
 import type { BoardMemberGroup } from "../../hooks/useMatterBoard.ts";
 import { canSwapBoardMemberModel } from "../../hooks/useMatterBoard.ts";
 import { Badge, type BadgeTone, Banner, BotFaceIcon, Button, Card, EmptyState } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
-import type { ModelRunSummary } from "../../utils/modelRuns.ts";
+import type { ModelRunSummary, NextConfigurationRow } from "../../utils/modelRuns.ts";
 import { getBotTheme, type RoleMood } from "../../utils.ts";
 import { ModelRunCard } from "./ModelRunCard.tsx";
 
@@ -55,15 +54,11 @@ function boardStatusMood(status: BoardMemberStatus): RoleMood {
 	return "idle";
 }
 
-function formatModelBadge(model: ModelSelection | null): string | null {
-	if (!model) return null;
-	return `${model.provider}/${model.model}${model.thinkingLevel ? ` (${model.thinkingLevel})` : ""}`;
-}
-
 export interface BoardMembersTabProps {
 	coordinator: BoardMemberDto | null;
 	/** Actual-model evidence keyed by Board agent id; `null` means "nothing recorded yet". */
 	modelSummaryFor: (member: BoardMemberDto) => ModelRunSummary | null;
+	nextConfigFor: (member: BoardMemberDto) => NextConfigurationRow | null;
 	modelRunsLoading: boolean;
 	modelRunsError: string | null;
 	modelRunsTruncated: boolean;
@@ -89,6 +84,7 @@ export interface BoardMembersTabProps {
 export function BoardMembersTab({
 	coordinator,
 	modelSummaryFor,
+	nextConfigFor,
 	modelRunsLoading,
 	modelRunsError,
 	modelRunsTruncated,
@@ -114,7 +110,6 @@ export function BoardMembersTab({
 		const theme = getBotTheme(index);
 		const isWaiting = canSwapBoardMemberModel(member);
 		const isBusy = busyAgentId === member.agentId;
-		const modelLabel = formatModelBadge(member.modelOverride);
 		const metrics = member.metrics;
 		const activePostNo = member.activePostNo;
 		const activePost = activePostNo === null ? null : posts.find((post) => post.postNo === activePostNo);
@@ -175,6 +170,7 @@ export function BoardMembersTab({
 					loading={modelRunsLoading}
 					error={modelRunsError}
 					truncated={modelRunsTruncated}
+					next={nextConfigFor(member)}
 					ariaLabel={`实际模型 ${member.displayName}`}
 				/>
 				{member.ownedScope.length > 0 && (
@@ -212,11 +208,6 @@ export function BoardMembersTab({
 						<Badge tone="success" size="xs">
 							测试 {metrics.testsPassed}
 							{metrics.testsTotal !== undefined ? `/${metrics.testsTotal}` : ""} 通过
-						</Badge>
-					)}
-					{modelLabel && (
-						<Badge tone="observer" size="xs" className="font-mono" title={`模型覆盖：${modelLabel}`}>
-							{modelLabel}
 						</Badge>
 					)}
 				</div>

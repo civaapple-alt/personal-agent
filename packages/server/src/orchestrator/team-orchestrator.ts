@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { MatterModelNextConfigDto } from "@pa/contracts/model-runs";
 import {
 	isArchitectRoleTemplate,
 	isSoloRoleTemplate,
@@ -30,7 +31,8 @@ import { dispatchMatterTurn } from "./execution/matter-dispatch.ts";
 import { buildMemberPrompts } from "./execution/prompts.ts";
 import { type ExecuteWorkerInput, executeWithWorkerPass } from "./execution/worker-runner.ts";
 import { filterTeamMembersForScope } from "./rsi/team-health.ts";
-import { type ReadPiModels, resolveConfiguredModel } from "./runtime/model-selection.ts";
+import { type ReadPiModels, readOrgRoleModelOverride, resolveConfiguredModel } from "./runtime/model-selection.ts";
+import { applyNextModelLevels, resolveNextModelConfiguration } from "./runtime/next-model-configuration.ts";
 import type { OrchestratorRuntimeConfig } from "./runtime/runtime-info.ts";
 import {
 	type DelegateInput,
@@ -119,6 +121,95 @@ export class TeamOrchestrator {
 		const probe = this.readPiModels(selection).finally(() => this.piModelProbes.delete(key));
 		this.piModelProbes.set(key, probe);
 		return probe;
+	}
+
+	/**
+	 * Next-execution configuration per in-scope owner, resolved with the same precedence a worker applies.
+	 * Callers (the pane) render it verbatim; they must not re-derive org/platform rules themselves.
+	 */
+	async resolveNextModelConfigurations(matterId: string): Promise<MatterModelNextConfigDto[]> {
+		const matter = this.requireMatter(matterId);
+		const orgId = matter.orgId ?? null;
+		const platformDefault = this.store.getPlatformSettings().defaultModelSelection ?? null;
+		const owners: Array<{
+			ownerKind: MatterModelNextConfigDto["ownerKind"];
+			ownerId: string;
+			memberId: string | null;
+			templateId: string | null;
+			boardOverride: ModelSelection | null;
+			matterOverride: ModelSelection | null;
+		}> = [];
+
+		const roster = new Set<string>(
+			[
+				matter.leadMemberId,
+				...(matter.aiMemberIds ?? []),
+				...(matter.consultMemberIds ?? []),
+				...(matter.observerMemberIds ?? []),
+			].filter((id): id is string => Boolean(id)),
+		);
+		// Explicit rosters (lead + AI + consult + observer) are addressed by id so consult/observer members are
+		// covered even though the worker pool only lists AI members; a null roster means "all business members".
+		const memberIds =
+			matter.aiMemberIds === null ? this.resolveMatterAiMembers(matter).map((member) => member.id) : [...roster];
+		for (const memberId of memberIds) {
+			const member = this.store.getMember(memberId);
+			owners.push({
+				ownerKind: "member",
+				ownerId: memberId,
+				memberId,
+				templateId: member?.templateId ?? memberId,
+				boardOverride: null,
+				// Only the matter lead's own lead turn picks up the matter override, exactly as the worker does.
+				matterOverride: memberId === matter.leadMemberId ? (matter.modelSelection ?? null) : null,
+			});
+		}
+		for (const boardMember of this.store.listBoardMembers(matter.id)) {
+			owners.push({
+				ownerKind: "board",
+				ownerId: boardMember.agentId,
+				memberId: boardMember.sourceMemberId ?? null,
+				templateId: null,
+				boardOverride: boardMember.modelOverride ?? null,
+				matterOverride: null,
+			});
+		}
+
+		const resolutions = owners.map((owner) => {
+			const orgOverride = readOrgRoleModelOverride(this.store, orgId, owner.memberId ?? undefined);
+			const resolved = resolveNextModelConfiguration({
+				boardOverride: owner.boardOverride,
+				matterOverride: owner.matterOverride,
+				orgOverride,
+				platformDefault,
+			});
+			const template = owner.templateId ? this.templatesById.get(owner.templateId) : undefined;
+			return { owner, resolved, templateThinking: template?.thinking };
+		});
+
+		// One shared catalog/default read per resolution (in-flight dedup lives in getPiModels), never per card.
+		const needsPiDefault = resolutions.some(
+			({ resolved }) => !resolved.selection || resolved.selection.thinkingLevel === undefined,
+		);
+		const piDefault = needsPiDefault ? ((await this.getPiModels().catch(() => null))?.defaultModel ?? null) : null;
+
+		return resolutions.map(({ owner, resolved, templateThinking }) => {
+			// Mirrors the worker branch: Pi default and role template may only fill an unspecified level.
+			const { selection, thinkingLevelInherited } = applyNextModelLevels({
+				configured: resolved.selection,
+				piDefault,
+				templateThinking,
+			});
+			return {
+				ownerId: owner.ownerId,
+				ownerKind: owner.ownerKind,
+				source: resolved.source,
+				provider: selection?.provider ?? null,
+				model: selection?.model ?? null,
+				thinkingLevel: selection?.thinkingLevel ?? null,
+				thinkingLevelInherited,
+			} satisfies MatterModelNextConfigDto;
+		});
 	}
 
 	getDefaultCwd(): string {

@@ -3,7 +3,7 @@ import type { BoardPostSummaryDto } from "../../api.ts";
 import { Badge, BotFaceIcon, Button, Card, EmptyState } from "../../primitives/index.ts";
 import { projectBoardPostLabel } from "../../utils/boardPostLabels.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
-import type { ModelRunSummary } from "../../utils/modelRuns.ts";
+import type { ModelRunSummary, NextConfigurationRow } from "../../utils/modelRuns.ts";
 import { getBotTheme } from "../../utils.ts";
 import { ModelRunCard } from "./ModelRunCard.tsx";
 
@@ -11,6 +11,7 @@ export interface BoardParticipantsTabProps {
 	participants: readonly MatterParticipant[];
 	/** Actual-model evidence per participant id; humans are skipped by the caller. */
 	modelSummaryFor: (participant: MatterParticipant) => ModelRunSummary | null;
+	nextConfigFor: (participant: MatterParticipant) => NextConfigurationRow | null;
 	modelRunsLoading: boolean;
 	modelRunsError: string | null;
 	modelRunsTruncated: boolean;
@@ -32,6 +33,7 @@ function leadRecordLabel(post: BoardPostSummaryDto): string {
 export function BoardParticipantsTab({
 	participants,
 	modelSummaryFor,
+	nextConfigFor,
 	modelRunsLoading,
 	modelRunsError,
 	modelRunsTruncated,
@@ -97,6 +99,7 @@ export function BoardParticipantsTab({
 												loading={modelRunsLoading}
 												error={modelRunsError}
 												truncated={modelRunsTruncated}
+												next={nextConfigFor(participant)}
 												ariaLabel={`实际模型 ${participant.name}`}
 											/>
 										)}

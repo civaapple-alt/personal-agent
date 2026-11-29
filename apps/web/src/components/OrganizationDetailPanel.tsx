@@ -24,7 +24,7 @@ import { copyTextToClipboard } from "../clipboard.ts";
 import { Badge, Button, Card, EmptyState, Input, Select, Tabs } from "../primitives/index.ts";
 import { queryKeys } from "../queries/index.ts";
 import { formatMemberGitIdentity } from "../utils.ts";
-import { ModelPicker } from "./ModelPicker.tsx";
+import { ModelPicker, useModelCatalog } from "./ModelPicker.tsx";
 
 const EMPTY_INVITES: OrganizationInviteDto[] = [];
 
@@ -71,6 +71,10 @@ export function OrganizationDetailPanel({
 }: OrganizationDetailPanelProps) {
 	const queryClient = useQueryClient();
 	const [subTab, setSubTab] = useState<"members" | "roles" | "workspaces">("members");
+	// Role templates carry no supplier/model field, so an "inherit" role falls back to the platform default and
+	// then Pi's default. Show that resolved value instead of implying a hidden role default model.
+	const { catalog: modelCatalog } = useModelCatalog();
+	const inheritedDefaultModel = modelCatalog?.platformDefault ?? modelCatalog?.defaultModel ?? null;
 
 	// Human members & invites state
 	const [addMemberEmail, setAddMemberEmail] = useState("");
@@ -652,7 +656,8 @@ export function OrganizationDetailPanel({
 											<div className="shrink-0">
 												<ModelPicker
 													value={resolvedModel ?? null}
-													inheritLabel="沿用角色默认模型"
+													inheritLabel="沿用默认配置"
+													inheritModel={inheritedDefaultModel}
 													onChange={(next) => {
 														setModelEdits((prev) => ({ ...prev, [member.id]: next }));
 														setDirtyAiRoles(true);

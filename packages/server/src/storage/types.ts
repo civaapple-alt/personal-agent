@@ -16,6 +16,7 @@ import type {
 	AccessTokenScope,
 	AccountUserDto,
 	AuditLogEntryDto,
+	BoardModelPoolSettings,
 	CollaboratorDto,
 	CollaboratorRole,
 	OrganizationAiRoleConfigDto,
@@ -76,6 +77,7 @@ export interface PlatformSettings extends PlatformSettingsDto {
 	webAccessDeniedRoles: Record<string, string>;
 	webSearchProvider: WebSearchProviderPreference;
 	defaultModelSelection: ModelSelection | null;
+	boardModelPool: BoardModelPoolSettings;
 }
 
 export interface OrganizationMember extends OrganizationMemberDto {

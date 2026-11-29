@@ -163,11 +163,14 @@ export async function resolveWorkerModelSelection(input: {
 	boardModelOverride?: ModelSelection | null;
 	signal: AbortSignal;
 }): Promise<ModelSelection | null> {
+	// The composer's 「主责模型」 belongs to the matter's main responsible member only. Every case where the
+	// current lead used to receive `matter.modelSelection` keeps doing so (architect lead, discussion lead,
+	// `keepMatterLead` lead); non-lead architect/discussion/keepMatterLead speakers fall out because they are
+	// not the lead, and internal/observer/Board sessions fall out by session mode. The next-configuration
+	// projection applies the same rule.
 	const matterModel =
-		input.sessionMode === "lead" &&
-		(!(input.isArchitect || input.isDiscussionMode || input.keepMatterLead) ||
-			input.memberId === input.matter?.leadMemberId)
-			? input.matter?.modelSelection
+		input.sessionMode === "lead" && input.memberId === input.matter?.leadMemberId
+			? (input.matter?.modelSelection ?? null)
 			: null;
 	const configuredModel =
 		input.boardModelOverride ?? resolveConfiguredModel(input.store, input.activeOrgId, input.memberId, matterModel);

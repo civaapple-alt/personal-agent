@@ -371,6 +371,151 @@ test("M2 Scenario 1: dynamic spawning, async @mention loop, summary-only cursor 
 	}
 });
 
+test("Board model pool: host auto-configures spawns, rejects out-of-pool models, and keeps existing overrides", async () => {
+	const db = openPersonalAgentDatabase(":memory:");
+	const store = new PersonalAgentStore(db);
+	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
+	for (const tpl of templates) {
+		store.upsertMember({
+			id: tpl.id,
+			templateId: tpl.id,
+			displayName: tpl.name,
+			roleTitle: tpl.title,
+			isPrimaryContact: tpl.isPrimaryContact,
+			keywords: tpl.keywords,
+		});
+	}
+	const org = store.ensureDefaultOrganization();
+	const builderDefault = { provider: "anthropic", model: "claude-sonnet", thinkingLevel: "high" as const };
+	const verifierDefault = { provider: "openai", model: "gpt-5.2", thinkingLevel: "low" as const };
+	try {
+		let outOfPoolErr = "";
+		let missingDefaultErr = "";
+		let inPoolRejected = false;
+		const { orchestrator, launches } = createBoardTestOrchestrator({
+			store,
+			templates,
+			async onWorkerTurn({ agentId, turnIndex, callTool }) {
+				if (agentId !== "coordinator" || turnIndex !== 1) return;
+				// No override -> the host applies the Builder default from the enabled pool.
+				const autoBuilder = await callTool("spawn_board_agent", {
+					agentId: "builder-auto",
+					boardRole: "builder",
+					brief: "Implement the slice",
+				});
+				assert.equal(autoBuilder.status, 200);
+				// An explicit in-pool selection is accepted and persisted verbatim.
+				const explicitVerifier = await callTool("spawn_board_agent", {
+					agentId: "verifier-auto",
+					boardRole: "verifier",
+					brief: "Verify independently",
+					modelOverride: verifierDefault,
+				});
+				assert.equal(explicitVerifier.status, 200);
+				// Out-of-pool selection (unapproved thinking level) is rejected by the host.
+				const bad = await callTool("spawn_board_agent", {
+					agentId: "builder-bad",
+					boardRole: "builder",
+					brief: "Outside the pool",
+					modelOverride: { provider: "anthropic", model: "claude-sonnet", thinkingLevel: "medium" },
+				});
+				inPoolRejected = bad.status === 400;
+				outOfPoolErr = String(bad.json.error ?? "");
+				// A role without a configured default cannot be spawned when the policy is on.
+				const missing = await callTool("spawn_board_agent", {
+					agentId: "verifier-missing",
+					boardRole: "verifier",
+					brief: "No default configured",
+				});
+				missingDefaultErr = missing.status === 400 ? String(missing.json.error ?? "") : "";
+				await callTool("post_to_board", { kind: "progress", mentions: [], summary: "Pool gate checked" });
+				return { assistantText: "Pool gate checked." };
+			},
+		});
+		const matter = store.createMatter({
+			title: "Board pool",
+			leadMemberId: "product-manager",
+			collaborationMode: "board",
+			coordinatorMemberId: "product-manager",
+			orgId: org.id,
+		});
+		store.updatePlatformSettings({
+			boardModelPool: {
+				enabled: true,
+				models: [builderDefault, verifierDefault],
+				builderDefault,
+				verifierDefault: null,
+			},
+		});
+		await orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Run with the pool enabled" });
+
+		const autoSpawned = store.getBoardMember(matter.id, "builder-auto");
+		assert.deepEqual(autoSpawned?.modelOverride, builderDefault);
+		assert.deepEqual(store.getBoardMember(matter.id, "verifier-auto")?.modelOverride, verifierDefault);
+		assert.equal(store.getBoardMember(matter.id, "builder-bad"), null);
+		assert.equal(inPoolRejected, true);
+		assert.match(outOfPoolErr, /不在 Board 常用模型池内/);
+		assert.match(missingDefaultErr, /未配置 Verifier 默认模型/);
+		// The coordinator's own model is untouched by the pool.
+		const coordinator = store.getBoardMember(matter.id, "coordinator");
+		assert.equal(coordinator?.modelOverride ?? null, null);
+		assert.ok(launches.some((launch) => launch.agentId === "coordinator"));
+
+		// Editing the pool later must not rewrite an already spawned member's persisted override.
+		store.updatePlatformSettings({
+			boardModelPool: {
+				enabled: true,
+				models: [{ provider: "openai", model: "gpt-5.2", thinkingLevel: "high" }],
+				builderDefault: { provider: "openai", model: "gpt-5.2", thinkingLevel: "high" },
+				verifierDefault: null,
+			},
+		});
+		store.updateBoardMemberState(matter.id, "builder-auto", { status: "waiting" });
+		const { orchestrator: second } = createBoardTestOrchestrator({
+			store,
+			templates,
+			async onWorkerTurn({ agentId, turnIndex, callTool }) {
+				if (agentId !== "coordinator" || turnIndex !== 1) return;
+				await callTool("spawn_board_agent", { agentId: "builder-auto", boardRole: "builder", brief: "Re-spawn" });
+				await callTool("post_to_board", { kind: "progress", mentions: [], summary: "Re-spawned" });
+			},
+		});
+		await second.dispatchMatter({ matterId: matter.id, prompt: "Re-spawn the same agent" });
+		assert.deepEqual(
+			store.getBoardMember(matter.id, "builder-auto")?.modelOverride,
+			builderDefault,
+			"an existing member keeps its persisted override after global pool edits",
+		);
+
+		// Disabled policy restores the legacy behaviour: an out-of-pool override is accepted again.
+		store.updatePlatformSettings({
+			boardModelPool: { enabled: false, models: [], builderDefault: null, verifierDefault: null },
+		});
+		const { orchestrator: third } = createBoardTestOrchestrator({
+			store,
+			templates,
+			async onWorkerTurn({ agentId, turnIndex, callTool }) {
+				if (agentId !== "coordinator" || turnIndex !== 1) return;
+				const res = await callTool("spawn_board_agent", {
+					agentId: "builder-legacy",
+					boardRole: "builder",
+					brief: "Legacy spawn",
+					modelOverride: { provider: "legacy-provider", model: "legacy-model" },
+				});
+				assert.equal(res.status, 200);
+				await callTool("post_to_board", { kind: "progress", mentions: [], summary: "Legacy spawn" });
+			},
+		});
+		await third.dispatchMatter({ matterId: matter.id, prompt: "Disabled policy" });
+		assert.deepEqual(store.getBoardMember(matter.id, "builder-legacy")?.modelOverride, {
+			provider: "legacy-provider",
+			model: "legacy-model",
+		});
+	} finally {
+		db.close();
+	}
+});
+
 test("M2 Scenario 2: hard runtime security boundaries (builder spawn blocked, verifier no write/edit, anti-self-verification)", async () => {
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);

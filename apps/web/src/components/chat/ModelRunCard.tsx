@@ -1,7 +1,13 @@
 /** Actual-model line plus expandable per-turn history for participant and Board member cards (P-0919 S1). */
 import { Badge } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
-import { formatModelLine, MODEL_HISTORY_LIMIT, type ModelRunSummary } from "../../utils/modelRuns.ts";
+import {
+	formatModelLine,
+	formatNextConfigurationLine,
+	MODEL_HISTORY_LIMIT,
+	type ModelRunSummary,
+	type NextConfigurationRow,
+} from "../../utils/modelRuns.ts";
 
 export interface ModelRunCardProps {
 	summary: ModelRunSummary | null;
@@ -9,6 +15,8 @@ export interface ModelRunCardProps {
 	error: string | null;
 	/** True when the bounded projection stopped before the oldest records. */
 	truncated: boolean;
+	/** Next-execution configuration, `null` when it equals the latest actual run or is unknown. */
+	next: NextConfigurationRow | null;
 	/** Distinguishes the cards in tests and for screen readers, e.g. 「实际模型 Product Manager」. */
 	ariaLabel: string;
 }
@@ -22,7 +30,7 @@ function formatHistoryTime(iso: string): string {
  * Shows one owner's latest actually-applied model. Without runtime evidence it states that nothing was
  * recorded — never a value inferred from the current configuration.
  */
-export function ModelRunCard({ summary, loading, error, truncated, ariaLabel }: ModelRunCardProps) {
+export function ModelRunCard({ summary, loading, error, truncated, next, ariaLabel }: ModelRunCardProps) {
 	return (
 		<section className="flex flex-col gap-1" aria-label={ariaLabel}>
 			{loading && !summary ? (
@@ -34,9 +42,16 @@ export function ModelRunCard({ summary, loading, error, truncated, ariaLabel }: 
 					读取实际模型失败：{error}
 				</p>
 			) : !summary ? (
-				<p className="m-0 text-micro text-ink-muted" data-model-state="unrecorded">
-					尚未记录实际模型
-				</p>
+				<>
+					<p className="m-0 text-micro text-ink-muted" data-model-state="unrecorded">
+						尚未记录实际模型
+					</p>
+					{next && (
+						<p className="m-0 text-micro text-ink-secondary" data-model-next="true">
+							下次执行 · {formatNextConfigurationLine(next)}
+						</p>
+					)}
+				</>
 			) : (
 				<>
 					<div className="flex items-center gap-1.5 flex-wrap text-micro">
@@ -48,6 +63,11 @@ export function ModelRunCard({ summary, loading, error, truncated, ariaLabel }: 
 							· {summary.latestTurnLabel ?? formatHistoryTime(summary.latestAt)}
 						</span>
 					</div>
+					{next && (
+						<p className="m-0 text-micro text-ink-secondary" data-model-next="true">
+							下次执行 · {formatNextConfigurationLine(next)}
+						</p>
+					)}
 					<details className="text-micro text-ink-secondary">
 						<summary className="cursor-pointer text-ink-muted">
 							按回合查看实际模型（{summary.history.length}）

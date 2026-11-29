@@ -4,6 +4,7 @@ import { extractAssistantTextSegments, type PromptRunResult } from "../../rpc/pi
 import type { BoardMemberRecord, BoardPostRecord, MatterEventRecord } from "../../storage/repos/board-repo.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { CollaboratorRole, Matter, TeamMember, WorkspaceLink } from "../../storage/types.ts";
+import { resolveSpawnModelOverride } from "../runtime/board-model-pool.ts";
 import {
 	buildProgressSnapshot,
 	type DispatchMatterInput,
@@ -408,6 +409,17 @@ export async function runBoardCollaborationTurn(
 				throw new Error(`Unknown sourceMemberId: ${call.sourceMemberId}`);
 			}
 			const existing = deps.store.getBoardMember(matter.id, call.agentId);
+			// Host-side Board auto-configuration. This tool path only spawns builders/verifiers (the bridge
+			// rejects other roles), so the pool never touches the coordinator's own model.
+			const spawnModel = resolveSpawnModelOverride({
+				pool: deps.store.getPlatformSettings().boardModelPool,
+				role: call.boardRole,
+				requested: call.modelOverride ?? null,
+				existing: existing?.modelOverride ?? null,
+			});
+			if (!spawnModel.ok) {
+				throw new Error(spawnModel.error);
+			}
 			const spawned = deps.store.upsertBoardMember({
 				matterId: matter.id,
 				agentId: call.agentId,
@@ -421,7 +433,7 @@ export async function runBoardCollaborationTurn(
 				status: existing?.status === "stopped" || existing?.status === "retired" ? existing.status : "waiting",
 				lastReadPostNo: existing?.lastReadPostNo ?? 0,
 				activePostNo: existing?.activePostNo ?? null,
-				modelOverride: call.modelOverride ?? existing?.modelOverride ?? null,
+				modelOverride: spawnModel.resolution.modelOverride,
 			});
 			emitMember(spawned);
 			return { spawned: true, member: toBoardMemberDto(spawned) };

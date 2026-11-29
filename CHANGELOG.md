@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Add next-execution model/source labels and resolved default inheritance to participant cards, while ensuring only the current matter lead uses the matter model override (P-0919 S2).
+
+- Add a superadmin Board model pool with exact Builder/Verifier defaults and host-enforced spawn assignment, preserving existing agents and failing unavailable models without fallback (P-0919 S3).
+
 - Show actual provider, model and thinking level per execution turn on Lead participant and Board member cards, backed by bounded runtime-ready evidence with live SSE refresh and board-agent-specific attribution (P-0919 S1).
 
 - Accept P-0919 with fixed Builder/Verifier defaults plus in-pool Coordinator overrides, no out-of-pool exemption, explicit failure on unavailable models, and no mandatory cross-provider verification in the first stage.

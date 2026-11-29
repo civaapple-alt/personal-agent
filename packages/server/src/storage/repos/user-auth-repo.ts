@@ -1,6 +1,9 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { dedupeBoardModelEntries } from "@pa/contracts/board-model-pool";
+import { isThinkingLevel } from "@pa/contracts/model-selection";
+import type { BoardModelPoolEntry, BoardModelPoolSettings } from "@pa/contracts/organization";
 import { readStoredModelSelection } from "../../rpc/model-selection.ts";
 import type {
 	AccessTokenScope,
@@ -16,6 +19,46 @@ import type {
 import { DEFAULT_LOCAL_ADMIN_USER_ID, nowIso } from "./helpers.ts";
 
 const SETTINGS_KEY = "platform_settings";
+
+const EMPTY_BOARD_MODEL_POOL: BoardModelPoolSettings = {
+	enabled: false,
+	models: [],
+	builderDefault: null,
+	verifierDefault: null,
+};
+
+/** Exact-selection dedupe shared by storage and the admin route. */
+export function dedupeBoardModelPool(pool: BoardModelPoolSettings): BoardModelPoolSettings {
+	return { ...pool, models: dedupeBoardModelEntries(pool.models) };
+}
+
+function readBoardModelEntry(raw: unknown): BoardModelPoolEntry | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+	const record = raw as Record<string, unknown>;
+	const provider = typeof record.provider === "string" ? record.provider.trim() : "";
+	const model = typeof record.model === "string" ? record.model.trim() : "";
+	if (!provider || !model) return null;
+	const level = record.thinkingLevel;
+	return isThinkingLevel(level) ? { provider, model, thinkingLevel: level } : { provider, model };
+}
+
+/** Stored JSON is a trust boundary: unknown or malformed entries are dropped, never guessed. */
+export function readBoardModelPool(raw: unknown): BoardModelPoolSettings {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return EMPTY_BOARD_MODEL_POOL;
+	const record = raw as Record<string, unknown>;
+	const models = Array.isArray(record.models)
+		? record.models.flatMap((entry) => {
+				const parsed = readBoardModelEntry(entry);
+				return parsed ? [parsed] : [];
+			})
+		: [];
+	return {
+		enabled: record.enabled === true,
+		models: dedupeBoardModelEntries(models),
+		builderDefault: readBoardModelEntry(record.builderDefault),
+		verifierDefault: readBoardModelEntry(record.verifierDefault),
+	};
+}
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function hashOpaqueToken(raw: string): string {
@@ -526,6 +569,7 @@ export class UserAuthRepo {
 			webAccessDeniedRoles: {},
 			webSearchProvider: "auto",
 			defaultModelSelection: null,
+			boardModelPool: EMPTY_BOARD_MODEL_POOL,
 			updatedAt: row?.updated_at ? String(row.updated_at) : nowIso(),
 		};
 		if (!row || typeof row.value_json !== "string") return defaults;
@@ -583,6 +627,7 @@ export class UserAuthRepo {
 						? parsed.webSearchProvider
 						: "auto",
 				defaultModelSelection: readStoredModelSelection(parsed.defaultModelSelection),
+				boardModelPool: readBoardModelPool(parsed.boardModelPool),
 				updatedAt: String(row.updated_at ?? defaults.updatedAt),
 			};
 		} catch {
@@ -622,6 +667,8 @@ export class UserAuthRepo {
 					: current.defaultMaxPersonalRoles,
 			defaultModelSelection:
 				patch.defaultModelSelection === undefined ? current.defaultModelSelection : patch.defaultModelSelection,
+			boardModelPool:
+				patch.boardModelPool === undefined ? current.boardModelPool : dedupeBoardModelPool(patch.boardModelPool),
 			webAccessDeniedRoles: patch.webAccessDeniedRoles ?? current.webAccessDeniedRoles,
 			webSearchProvider: patch.webSearchProvider ?? current.webSearchProvider,
 		};

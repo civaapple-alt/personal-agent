@@ -4,6 +4,22 @@ import type { RpcWorkerLike } from "../types.ts";
 
 export type ReadPiModels = (selection?: ModelSelection) => Promise<PiModelCatalog>;
 
+/** Explicit organisation AI role override for one member, or `null` when the role inherits. */
+export function readOrgRoleModelOverride(
+	store: PersonalAgentStore,
+	orgId?: string | null,
+	memberId?: string,
+): ModelSelection | null {
+	if (!orgId || !memberId) return null;
+	const role = store.listOrgAiRoleConfigs(orgId).find((config) => config.enabled && config.memberId === memberId);
+	if (!role) return null;
+	return readStoredModelSelection({
+		provider: role.providerOverride,
+		model: role.modelOverride,
+		thinkingLevel: role.thinkingLevelOverride,
+	});
+}
+
 export function resolveConfiguredModel(
 	store: PersonalAgentStore,
 	orgId?: string | null,
@@ -12,16 +28,7 @@ export function resolveConfiguredModel(
 ): ModelSelection | null {
 	if (override) return override;
 	const platform = store.getPlatformSettings().defaultModelSelection;
-	if (!orgId || !memberId) return platform;
-	const role = store.listOrgAiRoleConfigs(orgId).find((config) => config.enabled && config.memberId === memberId);
-	if (!role) return platform;
-	return (
-		readStoredModelSelection({
-			provider: role.providerOverride,
-			model: role.modelOverride,
-			thinkingLevel: role.thinkingLevelOverride,
-		}) ?? platform
-	);
+	return readOrgRoleModelOverride(store, orgId, memberId) ?? platform;
 }
 
 /** Apply the selected model to the existing Pi session before sending the first prompt of a turn. */

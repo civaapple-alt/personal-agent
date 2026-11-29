@@ -35,6 +35,8 @@ export interface IsolatedPaServerOptions {
 	persistentRunDir?: string;
 	/** Optional initial default model selection saved into platform settings before server start. */
 	defaultModelSelection?: ModelSelection;
+	/** Optional matter-level model override on the seeded Lead matter (next-configuration coverage only). */
+	leadMatterModelSelection?: ModelSelection | null;
 	/** Optional workspace registered in default org before server start. */
 	registerWorkspace?: {
 		name: string;
@@ -87,6 +89,7 @@ async function prepareDatabasePreBoot(options: {
 	seedLead?: boolean;
 	seedInterruptedBoard?: boolean;
 	defaultModelSelection?: ModelSelection;
+	leadMatterModelSelection?: ModelSelection | null;
 	registerWorkspace?: { name: string; repoPath: string; defaultBranch?: string };
 }): Promise<{
 	seededBoardMatterId: string | null;
@@ -134,6 +137,7 @@ async function prepareDatabasePreBoot(options: {
 				coordinatorMemberId: "product-manager",
 				orgId: resolvedOrgId,
 				visibility: "org",
+				modelSelection: { provider: "matter-lead-only", model: "matter-lead-only", thinkingLevel: "low" },
 			});
 			seededBoardMatterId = matter.id;
 
@@ -271,6 +275,11 @@ async function prepareDatabasePreBoot(options: {
 					createdAt,
 				});
 			}
+			// A Board override is the strongest next-execution scope for that agent (members exist by now).
+			store.updateBoardMemberState(matter.id, "builder-api", {
+				modelOverride: { provider: "board-provider", model: "board-model", thinkingLevel: "high" },
+			});
+
 			// Actual-model evidence: Board agents key by their own agent id, so two agents of one source
 			// member never share a history; one record predates the agent id and must stay unattributed.
 			const modelEventBase = Date.UTC(2026, 10, 27, 9, 30, 0);
@@ -343,8 +352,21 @@ async function prepareDatabasePreBoot(options: {
 				aiMemberIds: ["product-manager", "engineering-manager", "qa-manager"],
 				consultMemberIds: ["qa-manager"],
 				collaboratorIds: [],
+				...(options.leadMatterModelSelection ? { modelSelection: options.leadMatterModelSelection } : {}),
 			});
 			seededLeadMatterId = matter.id;
+			// Organisation override for one participant: its next execution must not inherit the matter override.
+			store.setOrgAiRolesBatch(resolvedOrgId, [
+				// Keep the lead enabled so dispatch still passes the org role gate.
+				{ memberId: "product-manager", enabled: true },
+				{
+					memberId: "engineering-manager",
+					enabled: true,
+					providerOverride: "org-provider",
+					modelOverride: "org-model",
+					thinkingLevelOverride: "medium",
+				},
+			]);
 			// One user turn anchors the mirrored records to a round, so the pane's 委托 tab shows real content.
 			const turn = store.appendMessage({
 				matterId: matter.id,
@@ -559,6 +581,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 				workspacesRoot: sandboxWorkspacesRoot,
 				seedBoard: options.seedBoard,
 				seedLead: options.seedLead,
+				leadMatterModelSelection: options.leadMatterModelSelection,
 				seedInterruptedBoard: options.seedInterruptedBoard,
 				defaultModelSelection: options.defaultModelSelection,
 				registerWorkspace: options.registerWorkspace,

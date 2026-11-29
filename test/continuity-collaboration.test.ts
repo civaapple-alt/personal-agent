@@ -1570,6 +1570,174 @@ test("announces every in-scope worker startup so live model evidence is not dela
 	);
 });
 
+function picked(
+	entry: { source: string; provider: string | null; model: string | null; thinkingLevel: string | null } | undefined,
+) {
+	return entry;
+}
+
+test("resolves the next execution configuration per owner with its source", async (t) => {
+	const f = await fixture(t, async () => "ok");
+	// Platform default is the last explicit scope before Pi.
+	f.store.updatePlatformSettings(
+		{ defaultModelSelection: { provider: "platform-p", model: "platform-m", thinkingLevel: "medium" } },
+		f.root,
+	);
+	// Organisation override applies to any member without a stronger scope.
+	const orgId = f.store.ensureDefaultOrganization().id;
+	const orgWorkspace = f.store.upsertWorkspace({ name: "org-ws", repoPath: f.root, orgId });
+	f.store.setOrgAiRolesBatch(orgId, [
+		{
+			memberId: "engineering-manager",
+			enabled: true,
+			providerOverride: "org-p",
+			modelOverride: "org-m",
+			thinkingLevelOverride: "high",
+		},
+		{ memberId: "qa-manager", enabled: true },
+	]);
+
+	const matter = f.store.createMatter({
+		title: "下一配置",
+		leadMemberId: "product-manager",
+		workspaceId: orgWorkspace.id,
+		orgId,
+		aiMemberIds: ["product-manager", "engineering-manager", "qa-manager"],
+		consultMemberIds: ["qa-manager"],
+		modelSelection: { provider: "matter-p", model: "matter-m", thinkingLevel: "low" },
+	});
+	const resolved = await f.orchestrator.resolveNextModelConfigurations(matter.id);
+	const byOwner = new Map(resolved.map((entry) => [`${entry.ownerKind}:${entry.ownerId}`, entry]));
+
+	// Only the matter lead picks up the matter override.
+	assert.deepEqual(
+		[picked(byOwner.get("member:product-manager"))?.source, picked(byOwner.get("member:product-manager"))?.provider],
+		["matter", "matter-p"],
+	);
+	assert.equal(picked(byOwner.get("member:product-manager"))?.thinkingLevel, "low");
+	// A delegated member keeps its own organisation override instead of inheriting the lead's override.
+	assert.deepEqual(
+		[
+			picked(byOwner.get("member:engineering-manager"))?.source,
+			picked(byOwner.get("member:engineering-manager"))?.model,
+		],
+		["org", "org-m"],
+	);
+	// A role without an override falls back to the platform default.
+	assert.deepEqual(
+		[picked(byOwner.get("member:qa-manager"))?.source, picked(byOwner.get("member:qa-manager"))?.model],
+		["platform", "platform-m"],
+	);
+	assert.equal(picked(byOwner.get("member:qa-manager"))?.thinkingLevel, "medium");
+
+	// Board agents: own override first, then the source member's organisation override. The matter override
+	// must never reach a Board worker.
+	f.store.upsertBoardMember({
+		matterId: matter.id,
+		agentId: "builder-1",
+		sourceMemberId: "engineering-manager",
+		displayName: "Builder",
+		boardRole: "builder",
+		status: "waiting",
+		modelOverride: { provider: "board-p", model: "board-m", thinkingLevel: "high" },
+	});
+	f.store.upsertBoardMember({
+		matterId: matter.id,
+		agentId: "verifier-1",
+		sourceMemberId: "engineering-manager",
+		displayName: "Verifier",
+		boardRole: "verifier",
+		status: "waiting",
+	});
+	const boardResolved = await f.orchestrator.resolveNextModelConfigurations(matter.id);
+	const boardByOwner = new Map(boardResolved.map((entry) => [`${entry.ownerKind}:${entry.ownerId}`, entry]));
+	assert.deepEqual(
+		[picked(boardByOwner.get("board:builder-1"))?.source, picked(boardByOwner.get("board:builder-1"))?.provider],
+		["board", "board-p"],
+	);
+	assert.deepEqual(
+		[picked(boardByOwner.get("board:verifier-1"))?.source, picked(boardByOwner.get("board:verifier-1"))?.model],
+		["org", "org-m"],
+	);
+
+	// Changing the override only changes the next configuration, never a recorded run.
+	f.store.updateBoardMemberState(matter.id, "builder-1", {
+		modelOverride: { provider: "board-p2", model: "board-m2" },
+	});
+	const after = await f.orchestrator.resolveNextModelConfigurations(matter.id);
+	assert.equal(picked(after.find((entry) => entry.ownerId === "builder-1"))?.model, "board-m2");
+	assert.equal(f.store.listEvents(matter.id, { eventType: "capability_ready" }).events.length, 0);
+});
+
+test("resolves next configurations with a single Pi catalog read and template parity", async (t) => {
+	const f = await fixture(t, async () => "ok");
+	let probes = 0;
+	const counting = new TeamOrchestrator({
+		...f.options,
+		readPiModels: async () => {
+			probes += 1;
+			return { defaultModel: { provider: "pi-p", model: "pi-m", thinkingLevel: "high" }, models: [] };
+		},
+	});
+	t.after(() => counting.shutdown());
+	f.store.updatePlatformSettings(
+		{ defaultModelSelection: { provider: "platform-p", model: "platform-m", thinkingLevel: "low" } },
+		f.root,
+	);
+	const matter = f.store.createMatter({
+		title: "探测次数",
+		leadMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+		aiMemberIds: ["product-manager", "engineering-manager", "qa-manager"],
+		modelSelection: { provider: "matter-p", model: "matter-m" },
+	});
+	// Owners with and without an unspecified level, plus a Board agent whose source member can be resolved.
+	f.store.upsertBoardMember({
+		matterId: matter.id,
+		agentId: "builder-1",
+		sourceMemberId: "engineering-manager",
+		displayName: "Builder",
+		boardRole: "builder",
+		status: "waiting",
+		modelOverride: { provider: "board-p", model: "board-m" },
+	});
+	const resolved = await counting.resolveNextModelConfigurations(matter.id);
+	assert.ok(resolved.length >= 3, "several owners are resolved");
+	assert.equal(probes, 1, "one shared catalog read, not one probe per owner");
+	// No explicit level anywhere -> unspecified unless it equals the shared Pi default.
+	const board = resolved.find((entry) => entry.ownerId === "builder-1");
+	assert.equal(board?.provider, "board-p");
+	assert.equal(board?.thinkingLevel, null);
+	assert.equal(board?.thinkingLevelInherited, false);
+
+	// Template thinking fills an unspecified level but never overrides an explicit one.
+	const templates = f.templates.map((template) =>
+		template.id === "engineering-manager" || template.id === "product-manager"
+			? { ...template, thinking: "xhigh" as const }
+			: template,
+	);
+	const withTemplate = new TeamOrchestrator({ ...f.options, templates });
+	t.after(() => withTemplate.shutdown());
+	const templateResolved = await withTemplate.resolveNextModelConfigurations(matter.id);
+	const lead = templateResolved.find((entry) => entry.ownerId === "product-manager");
+	assert.equal(lead?.source, "matter");
+	// The matter override has no level, so the role template fills it.
+	assert.equal(lead?.thinkingLevel, "xhigh");
+	assert.equal(lead?.thinkingLevelInherited, false);
+	// The organisation/platform scope sets an explicit level, so the template must not override it.
+	const engineering = templateResolved.find((entry) => entry.ownerId === "engineering-manager");
+	assert.equal(engineering?.source, "platform");
+	assert.equal(engineering?.thinkingLevel, "low");
+
+	// An explicitly configured lead level also wins over the template.
+	f.store.updateMatterModelSelection(matter.id, { provider: "matter-p", model: "matter-m", thinkingLevel: "low" });
+	const explicitLead = (await withTemplate.resolveNextModelConfigurations(matter.id)).find(
+		(entry) => entry.ownerId === "product-manager",
+	);
+	assert.equal(explicitLead?.thinkingLevel, "low");
+	assert.equal(explicitLead?.thinkingLevelInherited, false);
+});
+
 test("fails clearly for missing sessions, skills or required runtime tools and cleans up startup failures", async (t) => {
 	const f = await fixture(t, async () => "ok");
 	const first = await f.orchestrator.dispatchMatter({

@@ -1,5 +1,9 @@
 import type { IncomingMessage } from "node:http";
 import { resolve } from "node:path";
+import { dedupeBoardModelEntries, findBoardModelEntry, formatBoardModelEntry } from "@pa/contracts/board-model-pool";
+import { isThinkingLevel } from "@pa/contracts/model-selection";
+import type { BoardModelPoolSettings } from "@pa/contracts/organization";
+import type { ThinkingLevel } from "@pa/contracts/thinking-levels";
 import type { Hono } from "hono";
 import { readDotEnvMap, resolveEnvFilePath } from "../../extensions/env-credentials.ts";
 import { createSystemOneClassifier } from "../../orchestrator/architect/system-one.ts";
@@ -19,6 +23,68 @@ import { HttpRequestError } from "../http.ts";
 import { type ApiRouteContext, type ApiRouterEnv, parseJsonBody, requireSuperAdminMiddleware } from "../router.ts";
 import { auditActorAction, type ServerRouteContext } from "./context.ts";
 import { validateModelSelection } from "./model-settings.ts";
+
+const BOARD_MODEL_POOL_LIMIT = 20;
+
+function readPoolEntry(raw: unknown): { provider: string; model: string; thinkingLevel?: ThinkingLevel } {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		throw new HttpRequestError(400, "Board 常用模型池的每一项都必须是 { provider, model, thinkingLevel? }");
+	}
+	const record = raw as Record<string, unknown>;
+	const provider = typeof record.provider === "string" ? record.provider.trim() : "";
+	const model = typeof record.model === "string" ? record.model.trim() : "";
+	if (!provider || !model) throw new HttpRequestError(400, "Board 常用模型池的模型必须包含供应商与模型 ID");
+	if (record.thinkingLevel != null && !isThinkingLevel(record.thinkingLevel)) {
+		throw new HttpRequestError(400, "Board 常用模型池包含不支持的思考等级");
+	}
+	return record.thinkingLevel == null ? { provider, model } : { provider, model, thinkingLevel: record.thinkingLevel };
+}
+
+/**
+ * Trust boundary for the Board model pool: new selections must exist in the current Pi catalog with a
+ * supported thinking level, while entries that are already saved stay accepted even if the catalog no longer
+ * offers them (so an unavailable entry stays visible for correction instead of being silently dropped).
+ */
+async function parseBoardModelPool(
+	ctx: ServerRouteContext,
+	raw: unknown,
+	current: BoardModelPoolSettings,
+): Promise<BoardModelPoolSettings> {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		throw new HttpRequestError(400, "boardModelPool 必须是对象");
+	}
+	const record = raw as Record<string, unknown>;
+	if (typeof record.enabled !== "boolean") throw new HttpRequestError(400, "boardModelPool.enabled 必须是布尔值");
+	if (!Array.isArray(record.models)) throw new HttpRequestError(400, "boardModelPool.models 必须是数组");
+	const submitted = record.models.map(readPoolEntry);
+	const deduped = dedupeBoardModelEntries(submitted);
+	if (deduped.length > BOARD_MODEL_POOL_LIMIT) {
+		throw new HttpRequestError(400, `Board 常用模型池最多 ${BOARD_MODEL_POOL_LIMIT} 个组合`);
+	}
+	for (const entry of deduped) {
+		if (findBoardModelEntry(current, entry)) continue;
+		const validated = await validateModelSelection(ctx, entry);
+		if (!validated) throw new HttpRequestError(400, "Board 常用模型池的模型必须包含供应商与模型 ID");
+	}
+	const readDefault = (key: "builderDefault" | "verifierDefault") => {
+		const value = record[key];
+		if (value == null) return null;
+		const entry = readPoolEntry(value);
+		if (!findBoardModelEntry({ ...current, models: deduped }, entry)) {
+			throw new HttpRequestError(
+				400,
+				`${key === "builderDefault" ? "Builder" : "Verifier"} 默认模型必须是常用模型池中的一项：${formatBoardModelEntry(entry)}`,
+			);
+		}
+		return entry;
+	};
+	return {
+		enabled: record.enabled,
+		models: deduped,
+		builderDefault: readDefault("builderDefault"),
+		verifierDefault: readDefault("verifierDefault"),
+	};
+}
 
 const authRateLimiter = new SlidingWindowRateLimiter(20, 5 * 60 * 1000);
 const SESSION_MAX_AGE_SEC = 2_592_000;
@@ -545,9 +611,13 @@ export function registerAdminRoutes(app: Hono<ApiRouterEnv>): void {
 		const defaultModelSelection = Object.hasOwn(body, "defaultModelSelection")
 			? await validateModelSelection(ctx, body.defaultModelSelection)
 			: undefined;
+		const boardModelPool = Object.hasOwn(body, "boardModelPool")
+			? await parseBoardModelPool(ctx, body.boardModelPool, store.getPlatformSettings().boardModelPool)
+			: undefined;
 		const updated = store.updatePlatformSettings(
 			{
 				defaultModelSelection,
+				...(boardModelPool ? { boardModelPool } : {}),
 				...(registrationMode ? { registrationMode } : {}),
 				...(workspacesRoot ? { workspacesRoot } : {}),
 				...(typeof body.allowLocalWorkspacePath === "boolean"

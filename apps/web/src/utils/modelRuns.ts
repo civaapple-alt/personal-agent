@@ -1,5 +1,5 @@
 /** Pure projection of actual-model evidence (`runtime_ready`) into per-card display rows (P-0919 S1). */
-import type { MatterModelRunDto } from "@pa/contracts/model-runs";
+import type { MatterModelNextConfigDto, MatterModelRunDto, ModelConfigSource } from "@pa/contracts/model-runs";
 import { formatRoundTime } from "./boardRounds.ts";
 
 /**
@@ -122,4 +122,67 @@ export function buildTurnLabelResolver(
 			.map((message) => [message.id, `${formatRoundTime(message.createdAt)} · ${describe(message)}`] as const),
 	);
 	return (turnId) => byId.get(turnId) ?? null;
+}
+
+export const MODEL_CONFIG_SOURCE_LABELS: Record<ModelConfigSource, string> = {
+	board: "Board 覆盖",
+	matter: "事项覆盖",
+	org: "组织覆盖",
+	platform: "平台默认",
+	pi: "Pi 默认",
+};
+
+export interface NextConfigurationRow {
+	source: ModelConfigSource;
+	sourceLabel: string;
+	/** `provider / model`, or a plain statement when Pi decides and no default model is known. */
+	modelLabel: string;
+	thinkingLevel: string | null;
+	thinkingLevelInherited: boolean;
+}
+
+function nextModelLabel(next: MatterModelNextConfigDto): string {
+	if (!next.provider || !next.model) return "由 Pi 当前默认模型决定";
+	return `${next.provider} / ${next.model}`;
+}
+
+/**
+ * Builds the 「下次执行」 row. It is hidden when the next selection is indistinguishable from the latest
+ * actual run, so a card never shows the same configuration twice; with no actual evidence the row is the
+ * only thing shown and the card states that nothing has run yet.
+ */
+export function buildNextConfigurationRow(
+	nextForOwner: MatterModelNextConfigDto | undefined,
+	latestActual: ModelRunLine | null,
+): NextConfigurationRow | null {
+	if (!nextForOwner) return null;
+	const provider = nextForOwner.provider;
+	const model = nextForOwner.model;
+	if (latestActual && provider && model) {
+		const sameModel = latestActual.provider === provider && latestActual.model === model;
+		const sameLevel =
+			nextForOwner.thinkingLevel === null || nextForOwner.thinkingLevel === latestActual.thinkingLevel;
+		if (sameModel && sameLevel) return null;
+	}
+	return {
+		source: nextForOwner.source,
+		sourceLabel: MODEL_CONFIG_SOURCE_LABELS[nextForOwner.source],
+		modelLabel: nextModelLabel(nextForOwner),
+		thinkingLevel: nextForOwner.thinkingLevel,
+		thinkingLevelInherited: nextForOwner.thinkingLevelInherited,
+	};
+}
+
+/** Indexes the payload's next-configuration entries by the same owner key used for runs. */
+export function indexNextConfigurations(
+	entries: readonly MatterModelNextConfigDto[],
+): Map<string, MatterModelNextConfigDto> {
+	return new Map(entries.map((entry) => [modelRunOwnerKey(entry), entry] as const));
+}
+
+export function formatNextConfigurationLine(row: NextConfigurationRow): string {
+	const level = row.thinkingLevel
+		? `${row.thinkingLevel}${row.thinkingLevelInherited ? "（Pi 默认）" : ""}`
+		: "思考等级未指定";
+	return `${row.sourceLabel} · ${row.modelLabel} · ${level}`;
 }

@@ -92,7 +92,7 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 		});
 	});
 
-	app.get("/api/matters/:matterId/model-runs", (c) => {
+	app.get("/api/matters/:matterId/model-runs", async (c) => {
 		const { store } = c.var.routeCtx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
@@ -110,11 +110,15 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 			eventType: "capability_ready",
 		});
 		const projected = projectModelRuns(page.events);
+		// Next-execution configuration is resolved by the orchestrator (same precedence as the worker) so the
+		// pane never re-derives organisation/platform rules; a catalog failure only leaves levels unresolved.
+		const next = await c.var.routeCtx.orchestrator.resolveNextModelConfigurations(matterId);
 		const payload: MatterModelRunsPayload = {
 			matterId,
 			runs: projected.runs,
 			truncated: page.hasMore || page.total > projected.scanned,
 			scanned: projected.scanned,
+			next,
 		};
 		return c.json(payload);
 	});

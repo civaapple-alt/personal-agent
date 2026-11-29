@@ -5,7 +5,14 @@ import { type IsolatedPaServer, startIsolatedPaServer } from "./fixtures/server.
 let server: IsolatedPaServer | undefined;
 
 test.beforeEach(async () => {
-	server = await startIsolatedPaServer({ authMode: "personal", seedBoard: true, seedLead: true });
+	server = await startIsolatedPaServer({
+		authMode: "personal",
+		seedBoard: true,
+		seedLead: true,
+		// Deterministic platform default so next-execution inheritance is assertable offline.
+		defaultModelSelection: { provider: "platform-provider", model: "platform-model", thinkingLevel: "low" },
+		leadMatterModelSelection: { provider: "opencode-go", model: "model-a", thinkingLevel: "high" },
+	});
 });
 
 test.afterEach(async ({ page }) => {
@@ -145,6 +152,43 @@ test("Board members show actual models per agent and never guess legacy records"
 	// The coordinator never ran with a recorded model either.
 	const coordinator = pane.locator(".board-member-card", { hasText: "@product-manager" });
 	await expect(coordinator.getByLabel("实际模型 Product Manager")).toContainText("尚未记录实际模型");
+});
+
+test("next execution configuration names its source per participant and per Board agent", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
+
+	// The lead's own override wins over its organisation role and the platform default.
+	const leadModel = pane.getByLabel("实际模型 Product Manager");
+	await expect(leadModel).toContainText("下次执行 · 事项覆盖 · opencode-go / model-a · high");
+	// A delegated member keeps its organisation override instead of inheriting the matter override.
+	await expect(pane.getByLabel("实际模型 Engineering Manager")).toContainText(
+		"下次执行 · 组织覆盖 · org-provider / org-model · medium",
+	);
+	// A member with neither override falls back to the platform default, with no actual run to fake.
+	const consultModel = pane.getByLabel("实际模型 QA Manager");
+	await expect(consultModel).toContainText("尚未记录实际模型");
+	await expect(consultModel).toContainText("下次执行 · 平台默认 · platform-provider / platform-model · low");
+
+	// Board agents resolve from their own override, then their source member, never from the matter override.
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`${server!.baseUrl}/#/chats/${encodeURIComponent(server!.seededBoardMatterId!)}`);
+	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
+	const board = page.getByRole("region", { name: "事项右侧面板" });
+	const boardOverrideCard = board.locator(".board-member-card", { hasText: "@builder-api" });
+	await expect(boardOverrideCard.getByLabel("实际模型 API Builder")).toContainText(
+		"下次执行 · Board 覆盖 · board-provider / board-model · high",
+	);
+	// No own override: it inherits its source member's organisation override.
+	await expect(
+		board.locator(".board-member-card", { hasText: "@builder-ui" }).getByLabel("实际模型 Frontend Builder"),
+	).toContainText("下次执行 · 组织覆盖 · org-provider / org-model · medium");
+	// A member whose source role has no override falls through to the platform default, never to the matter
+	// override that only the lead's own lead turn may use.
+	const verifierModel = board
+		.locator(".board-member-card", { hasText: "@verifier-qa" })
+		.getByLabel("实际模型 QA Verifier");
+	await expect(verifierModel).toContainText("下次执行 · 平台默认 · platform-provider / platform-model · low");
+	await expect(verifierModel).not.toContainText("matter-lead-only");
 });
 
 test("mixed matters keep every filter chip label identical to the cards it selects", async ({ page }) => {

@@ -222,6 +222,7 @@ test("Pi defaults, platform, organization and matter model settings resolve in o
 	const { matter: architectMatter } = (await architect.json()) as { matter: { id: string } };
 	await waitUntil(() => !orchestrator.isMatterRunning(architectMatter.id));
 	assert.equal(executions[7]?.member, ROLE_ARCHITECT_MEMBER_ID);
+	// An architect that is the matter lead still receives the matter override, exactly as before.
 	assert.deepEqual(executions[7]?.selection, matterModel);
 	const architectPath = `/api/matters/${architectMatter.id}`;
 	assert.equal((await request(architectPath, "PATCH", { modelSelection: platformModel })).status, 200);
@@ -242,6 +243,28 @@ test("Pi defaults, platform, organization and matter model settings resolve in o
 	await waitUntil(() => !orchestrator.isMatterRunning(second.id));
 	assert.equal(executions[9]?.member, ROLE_ARCHITECT_MEMBER_ID);
 	assert.deepEqual(executions[9]?.selection, piDefault);
+
+	// The composer's 「主责模型」 applies to the matter lead only: an additional @mentioned speaker keeps its
+	// own organisation configuration instead of inheriting the matter override.
+	assert.equal((await setOrg(orgModel)).status, 200);
+	assert.equal((await request(`/api/matters/${second.id}`, "PATCH", { discussionAiEnabled: true })).status, 200);
+	const beforeDiscussion = executions.length;
+	const discussionResponse = await request(`/api/matters/${second.id}/messages`, "POST", {
+		mode: "discussion",
+		prompt: "@engineering-manager @qa-manager Compare the two proposals",
+	});
+	// A discussion turn may settle inline (201) or run in the background (202).
+	assert.ok([201, 202].includes(discussionResponse.status), String(discussionResponse.status));
+	await waitUntil(() => !orchestrator.isMatterRunning(second.id));
+	const discussionExecutions = executions.slice(beforeDiscussion);
+	assert.deepEqual(discussionExecutions.map((item) => item.member).sort(), ["engineering-manager", "qa-manager"]);
+	const leadExecution = discussionExecutions.find((item) => item.member === "engineering-manager");
+	const mentionedExecution = discussionExecutions.find((item) => item.member === "qa-manager");
+	// The matter lead still uses the matter override ...
+	assert.deepEqual(leadExecution?.selection, matterModel);
+	// ... while the extra mentioned speaker uses its own organisation override, never the matter override.
+	assert.deepEqual(mentionedExecution?.selection, observerModel);
+	assert.notDeepEqual(mentionedExecution?.selection, matterModel);
 });
 
 async function waitUntil(condition: () => boolean) {

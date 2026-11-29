@@ -64,4 +64,4 @@
 从仓库根运行 `node --test test/continuity-collaboration.test.ts test/rsi-boundaries.test.ts` 验证接续、范围隔离、委托、失败、取消和阶段交付。
 精确边界见[运行说明](../../../../docs/reference/runtime-collaboration.md)。
 
-模型选择在[编排层](runtime/model-selection.ts)按事项、组织和平台配置解析，再由 Pi 决定缺省值。主负责人在同一个 Pi 会话中切换，内部委托和旁听分别读取自己的组织岗位配置。运行就绪记录包含实际供应商、模型和思考等级；[model-runs.ts](runtime/model-runs.ts) 按回合及成员/Board Agent 投影这些证据，Worker 写入后通过既有事项事件 SSE 广播一次，供侧栏在运行中刷新。
+模型选择在[编排层](runtime/model-selection.ts)按事项、组织和平台配置解析，再由 Pi 决定缺省值。主负责人在同一个 Pi 会话中切换，内部委托和旁听分别读取自己的组织岗位配置。运行就绪记录包含实际供应商、模型和思考等级；[model-runs.ts](runtime/model-runs.ts) 按回合及成员/Board Agent 投影这些证据，Worker 写入后通过既有事项事件 SSE 广播一次，供侧栏在运行中刷新。[next-model-configuration.ts](runtime/next-model-configuration.ts) 复用同一优先级为卡片解析下一次配置与来源。超管启用的 Board 模型池由 [board-model-pool.ts](runtime/board-model-pool.ts) 在 spawn 边界自动持久化 Builder/Verifier 默认并拒绝池外选择，既有 Agent 与 Coordinator 不被全局改池回写。

@@ -1,6 +1,8 @@
+import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import { useEffect, useState } from "react";
 import type { ModelSelection } from "../api/models.ts";
 import type { AdminOverviewPayload, AdminUserRowDto, PlatformRole, RegistrationMode, UserStatus } from "../api.ts";
+import { BoardModelPoolEditor, readSavedBoardModelPool } from "../components/BoardModelPoolEditor.tsx";
 import { ModelPicker, useModelCatalog } from "../components/ModelPicker.tsx";
 import {
 	Badge,
@@ -35,6 +37,7 @@ interface AdminViewProps {
 		defaultMaxActiveDispatches: number;
 		defaultMaxPersonalRoles: number;
 		defaultModelSelection?: ModelSelection | null;
+		boardModelPool?: BoardModelPoolSettings;
 	}) => Promise<void>;
 	onUpdateUser: (
 		userId: string,
@@ -100,6 +103,7 @@ export function AdminView({
 
 	const { catalog, reload: reloadModels } = useModelCatalog();
 	const [modelEdit, setModelEdit] = useState<ModelSelection | null | undefined>(undefined);
+	const [poolEdit, setPoolEdit] = useState<BoardModelPoolSettings | undefined>(undefined);
 
 	// Platform settings draft state
 	const [registrationMode, setRegistrationMode] = useState<RegistrationMode>("open_review");
@@ -157,6 +161,7 @@ export function AdminView({
 			await onSaveSettings({
 				registrationMode,
 				defaultModelSelection: modelEdit,
+				boardModelPool: poolEdit,
 				workspacesRoot: workspacesRoot.trim(),
 				allowLocalWorkspacePath,
 				localWorkspaceAllowlist: allowlistText
@@ -170,6 +175,8 @@ export function AdminView({
 				defaultMaxPersonalRoles: Math.max(0, Number(defaultMaxPersonalRoles) || 0),
 			});
 			if (modelEdit !== undefined) reloadModels();
+			if (poolEdit !== undefined) reloadModels();
+			setPoolEdit(undefined);
 			onNotice("平台配置已保存");
 		} catch (error) {
 			onError(error instanceof Error ? error.message : String(error));
@@ -497,6 +504,16 @@ export function AdminView({
 											onChange={setModelEdit}
 											inheritLabel="使用 Pi 默认"
 											inheritModel={catalog?.defaultModel}
+											disabled={savingSettings}
+										/>
+									</div>
+									<div className="flex flex-col gap-2 pt-2 border-t border-line">
+										<BoardModelPoolEditor
+											value={poolEdit ?? readSavedBoardModelPool(overview.settings)}
+											onChange={setPoolEdit}
+											catalog={catalog}
+											catalogError={null}
+											onReloadCatalog={reloadModels}
 											disabled={savingSettings}
 										/>
 									</div>

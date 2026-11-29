@@ -4,7 +4,7 @@
 
 非 Solo 事项切回 Lead 后仍保留看板入口，包括刷新和重新进入事项；打开面板时按需获取已有板帖与事件。Lead 模式的看板状态显示为协作记录，不将历史成员状态呈现为当前 Board 运行状态。可见数据及成员控制、发帖权限仍由现有接口与事项权限决定。
 
-Lead 参与者与 Board 成员卡片通过 [ModelRunCard](components/chat/ModelRunCard.tsx) 展示按回合记录的实际供应商、模型与思考等级；[useMatterModelRuns](hooks/useMatterModelRuns.ts) 读取有界模型运行证据并复用共享 SSE 在同回合刷新，[ModelRunCard](components/chat/ModelRunCard.tsx) 不从当前配置推断历史。Board 记录按 `boardAgentId` 归属，旧记录缺少身份时不猜给动态 Agent。
+Lead 参与者与 Board 成员卡片通过 [ModelRunCard](components/chat/ModelRunCard.tsx) 展示按回合记录的实际供应商、模型与思考等级，并在配置变化时显示带来源的下一次执行选择；[useMatterModelRuns](hooks/useMatterModelRuns.ts) 读取有界模型运行证据并复用共享 SSE 在同回合刷新，卡片不从当前配置推断历史。Board 记录按 `boardAgentId` 归属，旧记录缺少身份时不猜给动态 Agent。
 
 Board 关系图从当前成员和板帖投影参与者，历史板帖中不属于当前成员的对象单独标记；Lead 模式以真实主责为顶部根节点，其余参与者按最多 4 列分行，不再生成虚拟 Coordinator，Board 模式保留原有总控/Builder/Verifier 分层；节点支持鼠标、Enter 和空格跳转到相关板帖。隐藏非活跃及历史成员与成员页共用筛选状态；关系图超宽时可横向滚动。成员卡优先显示当前处理的帖子和已有最近活动，工作范围可展开；长板帖摘要可展开查看完整内容。成员状态、活动和板帖以服务端数据为准，界面不推断执行耗时。
 

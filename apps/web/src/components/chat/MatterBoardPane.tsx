@@ -34,7 +34,14 @@ import {
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
 import { type BoardRoundFilterId, buildBoardRoundOptions, describeTurn } from "../../utils/boardRounds.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
-import { buildTurnLabelResolver, type ModelRunSummary, summarizeOwnerModelRuns } from "../../utils/modelRuns.ts";
+import {
+	buildNextConfigurationRow,
+	buildTurnLabelResolver,
+	indexNextConfigurations,
+	type ModelRunSummary,
+	type NextConfigurationRow,
+	summarizeOwnerModelRuns,
+} from "../../utils/modelRuns.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
 import { BoardEventsTab } from "./BoardEventsTab.tsx";
 import { BoardMembersTab } from "./BoardMembersTab.tsx";
@@ -78,6 +85,8 @@ interface MatterBoardPaneProps {
 	focus: BoardPaneFocus | null;
 	/** Conversation turn currently running, so a matching model record can say 「本轮实际」. */
 	activeTurnId: string | null;
+	/** `matter.modelSelection` identity; a change re-resolves next execution + source. */
+	matterModelKey: string | null;
 	loading: boolean;
 	error: string | null;
 	activeTab: BoardPaneTab;
@@ -121,6 +130,7 @@ export function MatterBoardPane({
 	userMessages,
 	focus,
 	activeTurnId,
+	matterModelKey,
 	loading,
 	error,
 	activeTab,
@@ -230,6 +240,21 @@ export function MatterBoardPane({
 		lastTurnRef.current = activeTurnId;
 		modelRunsRefresh();
 	}, [activeTurnId, modelRunsRefresh]);
+	const nextByOwner = useMemo(() => indexNextConfigurations(modelRuns.next), [modelRuns.next]);
+	// Next configuration follows matter/org/platform/catalog edits; recorded history is never rewritten.
+	const lastMatterModelKey = useRef<string | null>(matterModelKey);
+	useEffect(() => {
+		if (lastMatterModelKey.current === matterModelKey) return;
+		lastMatterModelKey.current = matterModelKey;
+		modelRunsRefresh();
+	}, [matterModelKey, modelRunsRefresh]);
+	const catalogIdentity = catalog ?? null;
+	const lastCatalog = useRef(catalogIdentity);
+	useEffect(() => {
+		if (lastCatalog.current === catalogIdentity) return;
+		lastCatalog.current = catalogIdentity;
+		modelRunsRefresh();
+	}, [catalogIdentity, modelRunsRefresh]);
 	const turnLabel = useMemo(
 		() => buildTurnLabelResolver(userMessages, (message) => describeTurn(message)),
 		[userMessages],
@@ -242,6 +267,16 @@ export function MatterBoardPane({
 		kind === "human"
 			? null
 			: summarizeOwnerModelRuns({ ownerKind, ownerId, runs: modelRuns.runs, activeTurnId, turnLabel });
+	const nextRow = (
+		ownerKind: "board" | "member",
+		ownerId: string,
+		kind: MatterParticipant["kind"] | null,
+	): NextConfigurationRow | null => {
+		if (kind === "human") return null;
+		const summary = modelSummary(ownerKind, ownerId, kind);
+		const latest = summary ? summary.latest : null;
+		return buildNextConfigurationRow(nextByOwner.get(`${ownerKind}:${ownerId}`), latest);
+	};
 
 	const modelOptions = catalog?.models ?? [];
 	const selectedSwapModelOption = useMemo(() => {
@@ -445,6 +480,7 @@ export function MatterBoardPane({
 					<BoardMembersTab
 						coordinator={coordinator}
 						modelSummaryFor={(member) => modelSummary("board", member.agentId, null)}
+						nextConfigFor={(member) => nextRow("board", member.agentId, null)}
 						modelRunsLoading={modelRuns.loading}
 						modelRunsError={modelRuns.error}
 						modelRunsTruncated={modelRuns.truncated}
@@ -476,6 +512,7 @@ export function MatterBoardPane({
 					<BoardParticipantsTab
 						participants={participants}
 						modelSummaryFor={(participant) => modelSummary("member", participant.id, participant.kind)}
+						nextConfigFor={(participant) => nextRow("member", participant.id, participant.kind)}
 						modelRunsLoading={modelRuns.loading}
 						modelRunsError={modelRuns.error}
 						modelRunsTruncated={modelRuns.truncated}

@@ -25,6 +25,25 @@ export interface MatterModelRunDto {
 	createdAt: string;
 }
 
+/** Where the next execution's model selection comes from, mirroring the worker precedence order. */
+export type ModelConfigSource = "board" | "matter" | "org" | "platform" | "pi";
+
+/**
+ * The configuration an owner would use on its next execution. It is resolved by the server from the same
+ * precedence the worker applies, so the UI never re-derives org/platform rules.
+ */
+export interface MatterModelNextConfigDto {
+	ownerId: string;
+	ownerKind: ModelRunOwnerKind;
+	source: ModelConfigSource;
+	/** `null` when the selection is delegated to Pi and no default model is known yet. */
+	provider: string | null;
+	model: string | null;
+	thinkingLevel: string | null;
+	/** True when the level was not configured explicitly but comes from Pi's default for that exact model. */
+	thinkingLevelInherited: boolean;
+}
+
 export interface MatterModelRunsPayload {
 	matterId: string;
 	/** Newest first, grouped per owner by the client projection helper. */
@@ -33,4 +52,6 @@ export interface MatterModelRunsPayload {
 	truncated: boolean;
 	/** How many `capability_ready` events were inspected to build this payload. */
 	scanned: number;
+	/** Next-execution configuration per owner, with its source; empty when nothing could be resolved. */
+	next: MatterModelNextConfigDto[];
 }

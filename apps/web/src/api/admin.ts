@@ -4,6 +4,7 @@ import type {
 	AdminOverviewPayload,
 	AdminUserRowDto,
 	AuditLogEntryDto,
+	BoardModelPoolSettings,
 	PlatformRole,
 	PlatformSettingsDto,
 	RegistrationMode,
@@ -29,6 +30,7 @@ export function updateAdminSettings(
 		defaultMaxActiveDispatches: number;
 		defaultMaxPersonalRoles: number;
 		defaultModelSelection: ModelSelection | null;
+		boardModelPool: BoardModelPoolSettings;
 	}>,
 ): Promise<{ settings: PlatformSettingsDto }> {
 	return requestJson("/api/admin/settings", {
