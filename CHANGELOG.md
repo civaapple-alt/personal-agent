@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete P-0913 stage 1: split SkillsTrustPanel (950 → 354 lines) into skillsTrustUtils, SkillPreviewDialog, SkillsTrustNav, and ManagedSkillCard with no behavior change; trust-level updates stay synced between list and preview via props callbacks.
+
+- Propose P-0914 to fix test infrastructure reliability: intermittent full-suite hang in board-orchestration-m2 under parallel runs and PA_* environment variable leakage causing false failures in team-tool-bridge tests, with interim timeout-wrapped verification guidance for Board builders.
+
 - Propose P-0913 to split gate-hugging hotspot files by responsibility (26 source files over 700 lines inventoried; four near-1000 files get staged split plans into the 600–700 line range, the 800–949 tier gets pre-change seam assessments, and a recurring size audit is proposed).
 
 - Keep Solo matters on the direct Pi track by hiding Lead/Board controls, rejecting Board transitions through the API, and preventing invalid Board metadata from entering Board orchestration.
