@@ -38,6 +38,8 @@ interface ChatStageHeaderProps {
 	onToggleRoster: () => void;
 	onToggleMoreMenu: () => void;
 	onSelectMorePanel: (tab: Exclude<MatterCollabTab, "events">) => void;
+	sidePaneOpen: boolean;
+	onToggleSidePane: () => void;
 }
 
 /** Top header bar of the active chat workspace with context pills, roster trigger, and overflow actions. */
@@ -66,6 +68,8 @@ export function ChatStageHeader({
 	onToggleRoster,
 	onToggleMoreMenu,
 	onSelectMorePanel,
+	sidePaneOpen,
+	onToggleSidePane,
 }: ChatStageHeaderProps) {
 	const hasContext = Boolean(matterDetail);
 
@@ -133,6 +137,11 @@ export function ChatStageHeader({
 					hasContext ? "flex-none @[640px]:flex-initial" : "flex-none @[640px]:flex-1",
 				)}
 			>
+				{matterDetail && (
+					<Button variant="secondary" size="xs" aria-expanded={sidePaneOpen} onClick={onToggleSidePane}>
+						{sidePaneOpen ? "收起侧栏" : "打开侧栏"}
+					</Button>
+				)}
 				<Button
 					ref={headerHumansBtnRef}
 					variant="secondary"

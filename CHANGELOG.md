@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Add a resizable right-hand workspace for Board, Space and document tabs, with a searchable new-tab page and preserved document edits while switching tabs.
+
 - Keep the board entry available in Lead mode after refresh, so users can reopen collaboration history without switching modes; label historical board status as a Lead record.
 
 - Make Board relationship nodes keyboard and pointer accessible, include participants found only in historical posts, and clarify history filtering. Keep long graph labels bounded, surface active assignments and recent activity on member cards, and allow long post summaries to expand.

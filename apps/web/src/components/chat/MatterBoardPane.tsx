@@ -332,10 +332,7 @@ export function MatterBoardPane({
 	};
 
 	return (
-		<aside
-			aria-label="团队公告板面板"
-			className="flex flex-col min-w-0 min-h-0 h-full border-l border-line bg-stage overflow-hidden max-[960px]:absolute max-[960px]:inset-0 max-[960px]:z-25 max-[960px]:border-l-0 max-[960px]:shadow-lg"
-		>
+		<aside aria-label="团队公告板面板" className="flex flex-col min-w-0 min-h-0 h-full bg-stage overflow-hidden">
 			<header className="flex items-start justify-between gap-2.5 px-3.5 pt-3 pb-2.5 border-b border-line bg-stage shrink-0">
 				<div className="flex flex-col gap-0.5 min-w-0">
 					<div className="flex items-center gap-2 flex-wrap">

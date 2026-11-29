@@ -436,7 +436,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 				}
 			} finally {
 				if (!persistent) {
-					await rm(tempDir, { recursive: true, force: true });
+					await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 				}
 			}
 		};
@@ -465,7 +465,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 		};
 	} catch (error) {
 		if (!persistent) {
-			await rm(tempDir, { recursive: true, force: true });
+			await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 		}
 		throw error;
 	}

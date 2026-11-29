@@ -20,17 +20,18 @@ import type {
 import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
+import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
 import { FloatingClarificationDock } from "../components/chat/FloatingClarificationDock.tsx";
-import { type BoardPaneTab, MatterBoardPane } from "../components/chat/MatterBoardPane.tsx";
+import type { BoardPaneTab } from "../components/chat/MatterBoardPane.tsx";
 import { MatterCollabDrawer, type MatterCollabTab } from "../components/chat/MatterCollabDrawer.tsx";
 import {
 	type DelegationScope,
 	type DelegationView,
 	MatterDelegationPanel,
 } from "../components/chat/MatterDelegationPanel.tsx";
-import { MatterDocSidePane } from "../components/chat/MatterDocSidePane.tsx";
 import { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
+import { MatterPaneDivider, useMatterPaneWidth } from "../components/chat/MatterPaneDivider.tsx";
 import { MatterRosterPopover } from "../components/chat/MatterRosterPopover.tsx";
 import { MessageFeed } from "../components/chat/MessageFeed.tsx";
 import { fetchMatterDelegationMessages } from "../components/chat/matterDelegationMessages.ts";
@@ -73,7 +74,6 @@ type ComposerDraftProps = Pick<
 	| "onRemoveImage"
 	| "onRemoveFile"
 > & { onExpandPastedFile: (fileId: string) => void };
-
 type MatterInitiationProps = Pick<
 	ComponentProps<typeof MatterInitiationPanel>,
 	| "draftAiMemberIds"
@@ -212,13 +212,11 @@ export function ChatStage(props: ChatStageProps) {
 	const [rosterMode, setRosterMode] = useState<"view" | "add" | "remove">("view");
 	const [rosterSearch, setRosterSearch] = useState("");
 	const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-	const [boardPaneOpen, setBoardPaneOpen] = useState(false);
 	const [boardPaneTab, setBoardPaneTab] = useState<BoardPaneTab>("members");
 	const [boardEventAgentId, setBoardEventAgentId] = useState("");
 	const [boardEventType, setBoardEventType] = useState<MatterEventType | "all">("all");
 	const handleSideDocOpened = useCallback(() => {
 		setCollabMatterId(null);
-		setBoardPaneOpen(false);
 		collabTriggerRef.current = null;
 	}, []);
 	const sideDocs = useMatterSideDocs({
@@ -228,12 +226,13 @@ export function ChatStage(props: ChatStageProps) {
 	});
 
 	useEffect(() => {
-		setBoardPaneOpen(false);
 		setBoardPaneTab("members");
 		setBoardEventAgentId("");
 		setBoardEventType("all");
 	}, [selectedMatterId]);
-
+	const boardPaneOpen = sideDocs.visible && sideDocs.active === "board";
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	const paneWidth = useMatterPaneWidth(stageRef);
 	const matterCollaborationMode: MatterCollaborationMode = matterDetail?.matter.collaborationMode ?? "lead";
 	const board = useMatterBoard({
 		matterId: selectedMatterId,
@@ -251,26 +250,15 @@ export function ChatStage(props: ChatStageProps) {
 		matterCollaborationMode === "board" ||
 		(board.snapshot?.members.length ?? 0) > 0 ||
 		(board.snapshot?.posts.length ?? 0) > 0;
-	const showBoardPane = Boolean(boardPaneOpen && selectedMatterId && matterDetail && !sideDocs.activeDocId);
+	const showBoardPane = Boolean(boardPaneOpen && selectedMatterId && matterDetail);
 	const toggleBoardPane = useCallback(
 		(targetTab?: BoardPaneTab) => {
-			if (targetTab) {
-				sideDocs.closePane();
-				setCollabMatterId(null);
-				setBoardPaneTab(targetTab);
-				setBoardPaneOpen(true);
-				return;
-			}
-			setBoardPaneOpen((open) => {
-				const next = !open;
-				if (next) {
-					sideDocs.closePane();
-					setCollabMatterId(null);
-				}
-				return next;
-			});
+			if (targetTab) setBoardPaneTab(targetTab);
+			if (!targetTab && boardPaneOpen) sideDocs.closePane();
+			else sideDocs.openBoard();
+			setCollabMatterId(null);
 		},
-		[sideDocs],
+		[boardPaneOpen, sideDocs],
 	);
 
 	const moreMenuWrapRef = useRef<HTMLDivElement | null>(null);
@@ -471,13 +459,11 @@ export function ChatStage(props: ChatStageProps) {
 	const latestBoardPost = board.snapshot?.posts.at(-1);
 	const stageClass = cn(
 		"relative flex-1 min-h-0",
-		sideDocs.activeDocId
-			? "grid grid-cols-1 min-[960px]:grid-cols-[minmax(380px,1fr)_minmax(360px,1fr)] h-full overflow-hidden"
-			: showBoardPane
-				? "grid grid-cols-1 min-[960px]:grid-cols-[minmax(380px,1fr)_minmax(380px,460px)] h-full overflow-hidden"
-				: isNewMatter
-					? "flex flex-col overflow-y-auto pb-10"
-					: "flex flex-col",
+		sideDocs.visible && paneWidth.resizable
+			? "grid grid-cols-[minmax(380px,1fr)_8px_minmax(320px,min(var(--matter-side-width),calc(100%_-_388px)))] h-full overflow-hidden"
+			: isNewMatter
+				? "flex flex-col overflow-y-auto pb-10"
+				: "flex flex-col",
 	);
 	const boardPillToneClass = showBoardPane
 		? "border-accent bg-accent-soft text-accent"
@@ -521,7 +507,11 @@ export function ChatStage(props: ChatStageProps) {
 	];
 
 	return (
-		<div className={stageClass}>
+		<div
+			ref={stageRef}
+			className={stageClass}
+			style={{ "--matter-side-width": `${paneWidth.width}px` } as React.CSSProperties}
+		>
 			<div className={cn("flex flex-col flex-1 min-w-0 min-h-0 relative", isNewMatter ? "h-auto" : "h-full")}>
 				<ChatStageHeader
 					selectedOrganization={selectedOrganization}
@@ -562,6 +552,8 @@ export function ChatStage(props: ChatStageProps) {
 						setMoreMenuOpen((open) => !open);
 					}}
 					onSelectMorePanel={toggleMorePanel}
+					sidePaneOpen={sideDocs.visible}
+					onToggleSidePane={sideDocs.togglePane}
 				/>
 
 				{showBoardStrip && matterDetail && (
@@ -937,52 +929,28 @@ export function ChatStage(props: ChatStageProps) {
 					/>
 				</div>
 			</div>
-			{showBoardPane && activeLoadedId && matterDetail && (
-				<MatterBoardPane
-					matterId={activeLoadedId}
-					matterTitle={matterDetail.matter.title}
-					collaborationMode={matterCollaborationMode}
-					canControlMembers={Boolean(isOwner || canManageMatter)}
-					canPostToBoard={!isArchived}
-					snapshot={board.snapshot}
-					loading={board.loading}
-					error={board.error}
-					activeTab={boardPaneTab}
-					onSelectTab={setBoardPaneTab}
-					onClose={() => setBoardPaneOpen(false)}
-					onRefreshBoard={() => void board.refreshBoard()}
-					postBodiesByNo={board.postBodiesByNo}
-					loadingPostNos={board.loadingPostNos}
-					postBodyErrors={board.postBodyErrors}
-					onLoadPostBody={board.loadPostBody}
-					onSubmitPost={board.submitPost}
-					onControlMember={board.controlMember}
-					events={board.events}
-					eventsHasMore={board.eventsHasMore}
-					eventsLoading={board.eventsLoading}
-					eventsError={board.eventsError}
-					eventFilterAgentId={boardEventAgentId}
-					eventFilterType={boardEventType}
-					onChangeEventFilterAgentId={setBoardEventAgentId}
-					onChangeEventFilterType={setBoardEventType}
-					onRefreshEvents={board.refreshEvents}
-					onLoadMoreEvents={() => void board.loadMoreEvents()}
-					onNotice={props.onNotice}
-				/>
+			{sideDocs.visible && paneWidth.resizable && (
+				<MatterPaneDivider stageRef={stageRef} width={paneWidth.width} onChange={paneWidth.changeWidth} />
 			)}
-			{sideDocs.activeDocId && (
-				<MatterDocSidePane
-					openDocIds={sideDocs.openDocIds}
-					activeDocId={sideDocs.activeDocId}
-					autoExpandDiff={sideDocs.autoDiff}
-					openNonce={sideDocs.openNonce}
-					docTitlesById={sideDocs.docTitlesById}
+			{sideDocs.tabs.length > 0 && activeLoadedId && matterDetail && (
+				<ChatStageSideContent
+					side={sideDocs}
+					board={board}
+					matter={matterDetail}
+					mode={matterCollaborationMode}
+					boardTab={boardPaneTab}
+					setBoardTab={setBoardPaneTab}
+					eventAgentId={boardEventAgentId}
+					setEventAgentId={setBoardEventAgentId}
+					eventType={boardEventType}
+					setEventType={setBoardEventType}
+					canControl={Boolean(isOwner || canManageMatter)}
+					allowBoard={!isSoloMode}
+					overlay={!paneWidth.resizable}
 					workspaces={workspaces}
 					memberName={memberName}
-					onSelectDoc={sideDocs.selectDoc}
-					onCloseDoc={sideDocs.closeDoc}
-					onClosePane={sideDocs.closePane}
-					onOpenFullSpace={(docId) => onOpenDeliverables(docId)}
+					onOpenSpace={onOpenDeliverables}
+					onNotice={props.onNotice}
 				/>
 			)}
 		</div>

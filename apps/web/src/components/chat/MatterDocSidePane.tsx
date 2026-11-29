@@ -31,16 +31,13 @@ import { SpaceDocumentFeedback } from "../SpaceDocumentFeedback.tsx";
 import { SpaceFolderFilesPanel } from "../SpaceFolderFilesPanel.tsx";
 
 interface MatterDocSidePaneProps {
-	openDocIds: string[];
 	activeDocId: string;
+	isActive: boolean;
+	onEditingChange: (docId: string, editing: boolean) => void;
 	autoExpandDiff?: boolean;
 	openNonce?: number;
-	docTitlesById: Map<string, string>;
 	workspaces: WorkspaceDto[];
 	memberName: (id: string) => string;
-	onSelectDoc: (docId: string) => void;
-	onCloseDoc: (docId: string) => void;
-	onClosePane: () => void;
 	onOpenFullSpace: (docId: string) => void;
 }
 
@@ -54,16 +51,13 @@ const DOC_TYPE_TONE: Record<SpaceDocumentType, BadgeTone> = {
 
 /** Right-hand split document pane inside a matter conversation: supports multi-tab docs, live SSE refresh, inline editing, and Git diff. */
 export function MatterDocSidePane({
-	openDocIds,
 	activeDocId,
+	isActive,
+	onEditingChange,
 	autoExpandDiff = false,
 	openNonce = 0,
-	docTitlesById,
 	workspaces,
 	memberName,
-	onSelectDoc,
-	onCloseDoc,
-	onClosePane,
 	onOpenFullSpace,
 }: MatterDocSidePaneProps) {
 	const [doc, setDoc] = useState<SpaceDocumentDto | null>(null);
@@ -93,7 +87,7 @@ export function MatterDocSidePane({
 	const fileInputId = useId();
 	const commitMsgId = useId();
 
-	const loadDoc = useCallback(async (docId: string, expandLatestDiff: boolean) => {
+	const loadDoc = useCallback(async (docId: string, expandLatestDiff: boolean, preserveSelection = false) => {
 		setLoading(true);
 		setError("");
 		try {
@@ -108,7 +102,7 @@ export function MatterDocSidePane({
 				setSelectedCommitHash(latestHash);
 				const detailRes = await getSpaceDocumentCommitDetail(docId, latestHash);
 				setCommitDetail(detailRes.detail);
-			} else {
+			} else if (!preserveSelection) {
 				setSelectedCommitHash(null);
 				setCommitDetail(null);
 			}
@@ -120,11 +114,16 @@ export function MatterDocSidePane({
 	}, []);
 
 	useEffect(() => {
+		if (!isActive || editing) return;
 		void openNonce;
-		setEditing(false);
-		setViewMode(autoExpandDiff ? "diff" : "content");
-		void loadDoc(activeDocId, autoExpandDiff);
-	}, [activeDocId, autoExpandDiff, openNonce, loadDoc]);
+		if (autoExpandDiff) setViewMode("diff");
+		void loadDoc(activeDocId, autoExpandDiff, !autoExpandDiff);
+	}, [activeDocId, autoExpandDiff, openNonce, loadDoc, isActive, editing]);
+
+	useEffect(() => {
+		onEditingChange(activeDocId, editing);
+		return () => onEditingChange(activeDocId, false);
+	}, [activeDocId, editing, onEditingChange]);
 
 	const handleSwitchMode = async (mode: "content" | "diff") => {
 		setViewMode(mode);
@@ -143,10 +142,11 @@ export function MatterDocSidePane({
 
 	// Keep the side pane in sync when the AI or another collaborator updates the active document.
 	useEffect(() => {
+		if (!isActive) return;
 		const events = new EventSource(resolveApiUrl("/api/events"));
 		const sync = () => {
 			if (!editing) {
-				void loadDoc(activeDocId, false);
+				void loadDoc(activeDocId, false, true);
 			}
 		};
 		events.addEventListener("space_page_updated", sync);
@@ -154,7 +154,7 @@ export function MatterDocSidePane({
 		return () => {
 			events.close();
 		};
-	}, [activeDocId, editing, loadDoc]);
+	}, [activeDocId, editing, loadDoc, isActive]);
 
 	const handleToggleCommit = async (hash: string) => {
 		if (!doc) return;
@@ -206,79 +206,27 @@ export function MatterDocSidePane({
 	};
 
 	return (
-		<aside
-			className="flex flex-col min-w-0 min-h-0 h-full border-l border-line bg-surface overflow-hidden max-lg:absolute max-lg:inset-0 max-lg:z-20 max-lg:border-l-0 max-lg:shadow-lg"
-			aria-label="空间文档侧栏"
-		>
-			<div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-stage shrink-0">
-				<div className="flex items-center gap-1 min-w-0 overflow-x-auto" role="tablist" aria-label="已打开文档">
-					{openDocIds.map((id) => {
-						const tabTitle = (doc?.id === id ? doc.title : docTitlesById.get(id)) || `文档 ${id.slice(-6)}`;
-						const isActive = id === activeDocId;
-						return (
-							<div
-								key={id}
-								className={cn(
-									"inline-flex items-center max-w-[220px] rounded-md border text-xs transition-colors",
-									isActive
-										? "bg-surface border-line font-semibold text-ink"
-										: "bg-transparent border-transparent text-ink-secondary hover:text-ink",
-								)}
-							>
-								<button
-									type="button"
-									role="tab"
-									aria-selected={isActive}
-									className="inline-flex items-center gap-1.5 border-0 bg-transparent text-inherit py-1 pl-2 pr-1 cursor-pointer min-w-0"
-									onClick={() => onSelectDoc(id)}
-									title={tabTitle}
-								>
-									<span className="shrink-0 text-micro opacity-75" aria-hidden="true">
-										📄
-									</span>
-									<span className="truncate">{tabTitle}</span>
-								</button>
-								<button
-									type="button"
-									className="border-0 bg-transparent text-ink-muted py-1 pr-1.5 pl-0.5 cursor-pointer text-sm leading-none hover:text-ink"
-									aria-label={`关闭 ${tabTitle}`}
-									onClick={() => onCloseDoc(id)}
-								>
-									×
-								</button>
-							</div>
-						);
-					})}
-				</div>
-				<div className="inline-flex items-center gap-0.5 shrink-0">
-					<IconButton
-						variant="ghost"
-						size="sm"
-						title="刷新最新内容"
-						aria-label="刷新最新内容"
-						onClick={() => void loadDoc(activeDocId, false)}
-					>
-						↻
-					</IconButton>
-					<IconButton
-						variant="ghost"
-						size="sm"
-						title="在完整资料空间打开"
-						aria-label="在完整资料空间打开"
-						onClick={() => onOpenFullSpace(activeDocId)}
-					>
-						↗
-					</IconButton>
-					<IconButton
-						variant="ghost"
-						size="sm"
-						title="收起右侧文档面板"
-						aria-label="收起右侧文档面板"
-						onClick={onClosePane}
-					>
-						×
-					</IconButton>
-				</div>
+		<aside className="flex flex-col min-w-0 min-h-0 h-full bg-surface overflow-hidden" aria-label="空间文档侧栏">
+			<div className="flex items-center justify-end gap-0.5 px-3 py-1 border-b border-line bg-stage shrink-0">
+				<IconButton
+					variant="ghost"
+					size="sm"
+					title="刷新最新内容"
+					aria-label="刷新最新内容"
+					disabled={editing}
+					onClick={() => void loadDoc(activeDocId, false)}
+				>
+					↻
+				</IconButton>
+				<IconButton
+					variant="ghost"
+					size="sm"
+					title="在完整资料空间打开"
+					aria-label="在完整资料空间打开"
+					onClick={() => onOpenFullSpace(activeDocId)}
+				>
+					↗
+				</IconButton>
 			</div>
 
 			<div className="flex-1 overflow-y-auto px-6 pt-5 pb-8 overscroll-contain">

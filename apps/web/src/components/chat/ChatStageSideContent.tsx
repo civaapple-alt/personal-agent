@@ -1,0 +1,113 @@
+import type { Dispatch, SetStateAction } from "react";
+import type { MatterCollaborationMode, MatterDetailPayload, MatterEventType, WorkspaceDto } from "../../api.ts";
+import type { useMatterBoard } from "../../hooks/useMatterBoard.ts";
+import type { useMatterSideDocs } from "../../hooks/useMatterSideDocs.ts";
+import { type BoardPaneTab, MatterBoardPane } from "./MatterBoardPane.tsx";
+import { MatterDocSidePane } from "./MatterDocSidePane.tsx";
+import { MatterRightPane } from "./MatterRightPane.tsx";
+
+interface Props {
+	side: ReturnType<typeof useMatterSideDocs>;
+	board: ReturnType<typeof useMatterBoard>;
+	matter: MatterDetailPayload;
+	mode: MatterCollaborationMode;
+	boardTab: BoardPaneTab;
+	setBoardTab: Dispatch<SetStateAction<BoardPaneTab>>;
+	eventAgentId: string;
+	setEventAgentId: Dispatch<SetStateAction<string>>;
+	eventType: MatterEventType | "all";
+	setEventType: Dispatch<SetStateAction<MatterEventType | "all">>;
+	canControl: boolean;
+	allowBoard: boolean;
+	overlay: boolean;
+	workspaces: WorkspaceDto[];
+	memberName: (id: string) => string;
+	onOpenSpace: (id?: string) => void;
+	onNotice: (message: string) => void;
+}
+
+/** Composes the shared tab shell with the existing Board and Space views. */
+export function ChatStageSideContent({
+	side,
+	board,
+	matter,
+	mode,
+	boardTab,
+	setBoardTab,
+	eventAgentId,
+	setEventAgentId,
+	eventType,
+	setEventType,
+	canControl,
+	allowBoard,
+	overlay,
+	workspaces,
+	memberName,
+	onOpenSpace,
+	onNotice,
+}: Props) {
+	return (
+		<MatterRightPane
+			tabs={side.tabs}
+			active={side.active}
+			visible={side.visible}
+			spaceId={matter.defaultSpace?.id ?? null}
+			docTitlesById={side.docTitlesById}
+			allowBoard={allowBoard}
+			overlay={overlay}
+			onSelect={side.selectTab}
+			onCloseTab={side.closeTab}
+			onClosePane={side.closePane}
+			onOpenLauncher={side.openLauncher}
+			onOpenBoard={side.openBoard}
+			onOpenSpaceTab={side.openSpace}
+			onOpenDoc={side.openDoc}
+			onOpenSpace={onOpenSpace}
+			renderBoard={() => (
+				<MatterBoardPane
+					matterId={matter.matter.id}
+					matterTitle={matter.matter.title}
+					collaborationMode={mode}
+					canControlMembers={canControl}
+					canPostToBoard={matter.matter.status !== "archived"}
+					snapshot={board.snapshot}
+					loading={board.loading}
+					error={board.error}
+					activeTab={boardTab}
+					onSelectTab={setBoardTab}
+					onClose={() => side.closeTab("board")}
+					onRefreshBoard={() => void board.refreshBoard()}
+					postBodiesByNo={board.postBodiesByNo}
+					loadingPostNos={board.loadingPostNos}
+					postBodyErrors={board.postBodyErrors}
+					onLoadPostBody={board.loadPostBody}
+					onSubmitPost={board.submitPost}
+					onControlMember={board.controlMember}
+					events={board.events}
+					eventsHasMore={board.eventsHasMore}
+					eventsLoading={board.eventsLoading}
+					eventsError={board.eventsError}
+					eventFilterAgentId={eventAgentId}
+					eventFilterType={eventType}
+					onChangeEventFilterAgentId={setEventAgentId}
+					onChangeEventFilterType={setEventType}
+					onRefreshEvents={board.refreshEvents}
+					onLoadMoreEvents={() => void board.loadMoreEvents()}
+					onNotice={onNotice}
+				/>
+			)}
+			renderDocument={(id, active, onEditingChange, onOpenFullSpace) => (
+				<MatterDocSidePane
+					activeDocId={id}
+					isActive={active}
+					onEditingChange={onEditingChange}
+					autoExpandDiff={active && side.autoDiff}
+					openNonce={active ? side.openNonce : 0}
+					workspaces={workspaces}
+					memberName={memberName}
+					onOpenFullSpace={onOpenFullSpace}
+				/>
+			)}
+		/>
+	);
+}
