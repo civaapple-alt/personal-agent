@@ -326,6 +326,7 @@ export interface MatterRun {
 	observerPassController?: AbortController;
 	cancelled: boolean;
 	cancelReason?: "user" | "shutdown";
+	timedOut?: boolean;
 	workers: Set<RpcWorkerLike>;
 	contexts: Set<string>;
 	delegations: Map<string, Promise<DelegateResult>>;

@@ -239,6 +239,18 @@ export function formatBoardEventPayload(event: MatterEventDto): string {
 		return typeof value === "number" && Number.isFinite(value) ? value : null;
 	};
 	if (event.eventType === "monitor_alert") {
+		if (str("reason") === "host_restart_interrupted") {
+			return str("message") || "宿主中断了 Board 运行，请检查后手动恢复。";
+		}
+		if (str("reason") === "host_shutdown_interrupted" || str("reason") === "user_cancelled") {
+			return str("message") || "Board 运行已中断。";
+		}
+		if (str("reason") === "matter_turn_timeout") {
+			return `Board 执行超时：${str("message") || "本轮未完成。"}`;
+		}
+		if (str("reason") === "board_step_limit") {
+			return `Board 达到运行步数上限：${str("message") || "本轮未完成。"}`;
+		}
 		const target = str("targetAgentId") || str("agentId");
 		const reason = str("reason") || str("message") || str("summary") || "检测到协作停滞";
 		const nudgeCount = num("nudgeCount");

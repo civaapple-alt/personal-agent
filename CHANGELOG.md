@@ -4,6 +4,16 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Mark cancelled Board runs as interrupted in the final reply; shutdown interruptions ask users to inspect pending posts and external effects before deciding whether to continue.
+- On host startup, atomically mark Board members left `working` without a live matter lease as `stopped` and append a recovery alert for explicit user review.
+- Render the Board host-recovery alert as a user-facing explanation in the Events tab instead of exposing its internal reason code.
+- Persist Board cancellation and unhandled-failure markers in reply metadata so later explicit continuation can build the interruption brief.
+- Return the final Board cancellation state even when the Coordinator completed before other workers stopped.
+- Mark Board turn deadlines as failed interruptions with the timeout reason instead of allowing the normal completion fallback.
+- Append and display Board user-cancel, host-shutdown, and timeout events in the event timeline.
+- Report Board step-limit exhaustion as an incomplete run when queued or unresolved work remains.
+- Start P-0909 Board lifecycle baseline review; source inspection found different cancellation settlement paths for Lead and Board runs, plus stale Board `working` states and at-least-once post replay after forced termination. Runtime reproduction remains pending.
+
 - Extract the proposed Board lifecycle and explicit recovery work into [P-0909](docs/proposed/p-0909.md), with baseline investigation, failure scenarios, and acceptance criteria.
 - Extract proposed Board delivery verification and task slicing work into [P-0910](docs/proposed/p-0910.md) and [P-0911](docs/proposed/p-0911.md).
 

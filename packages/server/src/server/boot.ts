@@ -66,6 +66,16 @@ export interface BootedHost {
 	shutdown: () => Promise<void>;
 }
 
+/** Mark persisted Board workers interrupted when their owning host no longer holds a live lease. */
+function markInterruptedBoardRuns(store: PersonalAgentStore): number {
+	let interruptedMatterCount = 0;
+	for (const matter of store.listMatters()) {
+		if (matter.collaborationMode !== "board") continue;
+		if (store.markWorkingBoardMembersInterrupted(matter.id).length > 0) interruptedMatterCount += 1;
+	}
+	return interruptedMatterCount;
+}
+
 /** Returns true for IPv4 addresses that are realistically reachable by LAN/mesh teammates (excludes loopback, APIPA, and RFC 2544 fake-IP TUN ranges like 198.18.0.0/15). */
 export function isUsableLanIpv4(address: string): boolean {
 	const parts = address.split(".").map((segment) => Number(segment));
@@ -237,6 +247,10 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 	const store = new PersonalAgentStore(db, {
 		spacesDir: dbPath === ":memory:" ? undefined : resolve(dataDir, "spaces"),
 	});
+	const interruptedBoardMatterCount = markInterruptedBoardRuns(store);
+	if (interruptedBoardMatterCount > 0) {
+		log.warn("Marked interrupted Board runs for explicit recovery", { matterCount: interruptedBoardMatterCount });
+	}
 	const savedSettings = store.getPlatformSettings(defaultWorkspacesRoot);
 	const builtinRolesDir = resolve(rootDir, "roles");
 	const temporaryRolesDir = dbPath === ":memory:" ? await mkdtemp(join(tmpdir(), "personal-agent-roles-")) : undefined;

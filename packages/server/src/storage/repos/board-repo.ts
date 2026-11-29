@@ -696,6 +696,35 @@ export class BoardRepo {
 		return rows.map((row) => mapBoardMemberRow(row));
 	}
 
+	markWorkingMembersInterrupted(matterId: string, hasLiveLease: () => boolean): BoardMemberRecord[] {
+		return runInImmediateTransaction(this.db, () => {
+			if (hasLiveLease()) return [];
+			const workingMembers = this.listBoardMembers(matterId).filter((member) => member.status === "working");
+			if (workingMembers.length === 0) return [];
+
+			const stoppedMembers = workingMembers.flatMap((member) => {
+				const stopped = this.updateBoardMemberState(matterId, member.agentId, {
+					status: "stopped",
+					activePostNo: null,
+				});
+				return stopped ? [stopped] : [];
+			});
+			this.appendEvent({
+				matterId,
+				runId: "host-recovery",
+				agentId: "monitor",
+				eventType: "monitor_alert",
+				payload: {
+					reason: "host_restart_interrupted",
+					interruptedAgentIds: stoppedMembers.map((member) => member.agentId),
+					message:
+						"未发现活跃宿主租约，上次 Board 运行可能已中断。成员已暂停，请检查未处理帖子与外部操作后再手动恢复。",
+				},
+			});
+			return stoppedMembers;
+		});
+	}
+
 	updateBoardMemberState(
 		matterId: string,
 		agentId: string,

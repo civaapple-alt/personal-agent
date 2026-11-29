@@ -225,6 +225,9 @@ export class PersonalAgentStore {
 	listBoardMembers(matterId: string) {
 		return this.board.listBoardMembers(matterId);
 	}
+	markWorkingBoardMembersInterrupted(matterId: string) {
+		return this.board.markWorkingMembersInterrupted(matterId, () => this.sessions.hasLiveMatterLease(matterId));
+	}
 	updateBoardMemberState(
 		matterId: string,
 		agentId: string,

@@ -834,28 +834,67 @@ export async function runBoardCollaborationTurn(
 		await Promise.allSettled([...activeWorkers.values()]);
 	}
 
+	const stepLimitReached =
+		totalSteps >= maxTotalSteps && (wakeQueue.length > 0 || unresolvedTargets.size > 0) && !run.cancelled && !run.timedOut;
 	const lastSummaryPost = summaryState.post;
 	const hasUnhandledFailure =
-		coordinatorFailed || (workerFailures.length > 0 && !lastCoordinatorText && !lastSummaryPost);
-	const failureDetail = coordinatorError || workerFailures.at(-1)?.error || "未知执行异常";
+		coordinatorFailed ||
+		Boolean(run.timedOut) ||
+		stepLimitReached ||
+		(workerFailures.length > 0 && !lastCoordinatorText && !lastSummaryPost);
+	const failureDetail =
+		coordinatorError ||
+		(run.timedOut && run.controller.signal.reason instanceof Error ? run.controller.signal.reason.message : "") ||
+		(stepLimitReached ? `已达到 ${maxTotalSteps} 个执行步骤的上限` : "") ||
+		workerFailures.at(-1)?.error ||
+		"未知执行异常";
 	const summaryText = hasUnhandledFailure
-		? `看板总控执行失败，未能完成本轮协同：${failureDetail}`
+		? run.timedOut
+			? `Board 协作超过时限，本轮未完成：${failureDetail}`
+			: stepLimitReached
+				? `Board 协作达到运行步数上限，本轮未完成：${failureDetail}`
+			: `看板总控执行失败，未能完成本轮协同：${failureDetail}`
 		: lastCoordinatorText ||
 			(lastSummaryPost ? lastSummaryPost.body || lastSummaryPost.summary : "") ||
 			clarificationSummary ||
 			"已完成本轮看板协同。";
 
-	const replyText = pausedForHuman ? `需要你确认后再继续推进：${clarificationSummary}` : summaryText;
+	const abortedReply =
+		run.cancelReason === "shutdown"
+			? "[服务关闭中断]\n\n服务关闭中断了本轮 Board 协作。重启后请检查看板与未处理帖子，确认外部操作结果后再决定是否继续。系统不会自动重放操作。"
+			: "[已中断执行]\n\n已按你的要求停止本轮 Board 协作。未处理帖子保留在看板中，请检查后再决定是否继续。";
+	const replyText = run.cancelled
+		? abortedReply
+		: pausedForHuman
+			? `需要你确认后再继续推进：${clarificationSummary}`
+			: summaryText;
+	if (run.cancelled || run.timedOut || stepLimitReached) {
+		const terminationEvent = deps.store.appendEvent({
+			matterId: matter.id,
+			runId: run.userMessageId || "board",
+			agentId: "coordinator",
+			eventType: "monitor_alert",
+			payload: run.timedOut
+				? { reason: "matter_turn_timeout", message: failureDetail }
+				: stepLimitReached
+					? { reason: "board_step_limit", message: failureDetail }
+					: {
+						reason: run.cancelReason === "shutdown" ? "host_shutdown_interrupted" : "user_cancelled",
+						message: replyText,
+					},
+		});
+		emitEvent(terminationEvent);
+	}
 
 	const currentMatter = deps.store.getMatter(matter.id) ?? matter;
-	const finalStatus = pausedForHuman ? "waiting_user" : "open";
-	if (!pausedForHuman && currentMatter.status === "waiting_user") {
+	const finalStatus = pausedForHuman && !run.cancelled ? "waiting_user" : "open";
+	if (finalStatus === "open" && currentMatter.status === "waiting_user") {
 		deps.store.updateMatterStatus(matter.id, "open");
 		input.onMatterStatusUpdated?.({ matterId: matter.id, status: "open" });
 	}
 
 	const finalMatter = deps.store.updateMatterStatus(matter.id, finalStatus, replyText.slice(0, 240));
-	if (!pausedForHuman) {
+	if (!pausedForHuman || run.cancelled) {
 		deps.store.appendMessage({
 			matterId: matter.id,
 			channel: "user",
@@ -867,6 +906,8 @@ export async function runBoardCollaborationTurn(
 				repoPath,
 				orgId: effectiveOrgId,
 				sourceUserMessageId: run.userMessageId,
+				...(hasUnhandledFailure ? { failed: true, error: failureDetail } : {}),
+				...(run.cancelled ? { aborted: true, cancelReason: run.cancelReason ?? "user" } : {}),
 				...(lastSummaryPost ? { boardPostNo: lastSummaryPost.postNo } : {}),
 				...(run.effects.savedDocuments.length > 0 ? { spaceDocuments: run.effects.savedDocuments } : {}),
 				...(run.effects.skillProposals.length > 0 ? { skillProposals: run.effects.skillProposals } : {}),
@@ -885,15 +926,17 @@ export async function runBoardCollaborationTurn(
 		assignedMember: coordinatorBaseMember,
 		workspace,
 		replyText,
-		runResult: lastCoordinatorResult ?? {
-			disposition: "started",
-			aborted: Boolean(run.cancelled),
-			assistantText: replyText,
-			assistantMessages: [],
-			toolExecutions: [],
-			notices: [],
-			dialogs: [],
-			events: [],
-		},
+		runResult: lastCoordinatorResult
+			? { ...lastCoordinatorResult, aborted: Boolean(run.cancelled || run.timedOut || lastCoordinatorResult.aborted) }
+			: {
+					disposition: "started",
+					aborted: Boolean(run.cancelled || run.timedOut),
+					assistantText: replyText,
+					assistantMessages: [],
+					toolExecutions: [],
+					notices: [],
+					dialogs: [],
+					events: [],
+				},
 	};
 }

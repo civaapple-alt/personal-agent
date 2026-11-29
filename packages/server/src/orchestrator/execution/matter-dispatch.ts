@@ -260,8 +260,10 @@ export async function dispatchMatterTurn(
 	const deadline =
 		turnDeadlineMs > 0
 			? setTimeout(
-					() =>
-						run.controller.abort(new Error(`Matter turn timed out after ${Math.round(turnDeadlineMs / 1000)}s`)),
+					() => {
+						run.timedOut = true;
+						run.controller.abort(new Error(`Matter turn timed out after ${Math.round(turnDeadlineMs / 1000)}s`));
+					},
 					turnDeadlineMs,
 				)
 			: undefined;
