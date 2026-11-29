@@ -1,5 +1,7 @@
 # 前端状态与组件
 
+Board 验收帖缺少结构化验收记录时显示“验收信息不完整”；实时事件先获取对应帖子再判断，避免把尚未加载误认为记录缺失。该提示只描述帖子字段，不判断检查是否执行。验收对象展示兼容 Board 字符串 target 与 Lead 镜像派工的 `{ kind, reference, digest }`；冲突判断同时识别 Lead 的 `passed` / `changes_requested` / `inconclusive` 和 Board 的 `pass` / `rework` / `pending`，避免把合法历史结论误报为冲突。
+
 [main.tsx](main.tsx) 挂载应用、注册 `QueryClientProvider` 并排列样式加载顺序。[App.tsx](App.tsx) 专注顶层壳装配、Hash 路由分发与核心数据刷新。前端遵循 **`3 + 1` 状态分层约定**（设计决策见 [0.10.x 规模演进方案](../../../docs/proposed/p-0908/stage-a-frontend.md#221-前端-3--1-状态分层决策与选型依据)）：URL 路由由轻量 [hashRouter.ts](hashRouter.ts) 维护（暂不引入 TanStack Router）；全局 UI 交互态与高频 SSE 流式运行态由 [stores/](stores/index.ts) 中的三个分域 Zustand Store 承载；`spaces` / `workspaces` / `team` / `organizations` / `admin` / `settings` 等请求-响应型服务端缓存由 [queries/](queries/index.ts)（`@tanstack/react-query`）统一管理，认证同步、草稿与局部交互留在对应 hooks 与组件。
 
 [WorkbenchBanners](components/WorkbenchBanners.tsx) 直接订阅 Store（无 props），以悬浮层显示工作台操作错误与通知，不挤压页面内容（管理员操作反馈也使用同一入口），支持手动关闭、辅助技术播报，并在顶部轻量通知空闲 4.5 秒后自动隐藏（鼠标悬停或聚焦时暂停倒计时）；团队、资料及成果页不必跳回聊天查看结果。[TeamView](views/TeamView.tsx) 捕获主联系人设置及导出失败并上报；[MemberCard](components/team/MemberCard.tsx) 菜单打开后聚焦首项，支持方向键、Home/End、Escape 返回触发按钮及 Tab 离开。无经验时「详情与经验」先展示职责和身份，组织的编辑/设为默认入口仅供所有者显示，服务端权限校验仍是实际约束。

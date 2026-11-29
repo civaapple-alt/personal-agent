@@ -614,6 +614,18 @@ export function useMatterBoard({
 			onBoardPostCreated: (data) => {
 				if (data.matterId !== matterIdRef.current) return;
 				setSnapshot((prev) => applyBoardPostCreatedEvent(prev, data));
+				if (data.kind === "verify_pass" || data.kind === "verify_rework" || data.kind === "handoff") {
+					void fetchBoardPost(data.matterId, data.postNo)
+						.then(({ post }) => {
+							if (data.matterId !== matterIdRef.current) return;
+							setSnapshot((prev) =>
+								prev && prev.matterId === data.matterId
+									? { ...prev, posts: prev.posts.map((item) => (item.postNo === post.postNo ? post : item)) }
+									: prev,
+							);
+						})
+						.catch(() => {});
+				}
 			},
 			onBoardMemberUpdated: (data) => {
 				if (data.matterId !== matterIdRef.current) return;

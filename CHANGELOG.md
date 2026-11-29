@@ -4,6 +4,12 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Show when a Board verification post lacks a structured record, including after live updates, without treating absent data as proof that checks were not run.
+- Show declared verification targets and criteria, flag conflicting verdicts, and let users follow Board post references and Space document artifacts.
+- Preserve Lead mirrored verification posts when rendering Board evidence: format object-shaped targets and recognize existing Lead verdicts without false conflict warnings.
+- Guide Board Coordinators to choose workable slices and retain a single sequence when shared interfaces or dependencies are unsettled.
+- Begin P-0911 with a source-backed routing and task-slicing baseline and four public synthetic scenarios for later validation.
+- Begin P-0910 with a source-backed audit of delivery records, verifier independence, and missing evidence presentation.
 - Complete P-0909 under a recoverable-workflow scope: reuse Pi sessions and preserve interrupted work, while documenting unverified recovery scenarios and the absence of an exactly-once delivery guarantee.
 - Mark cancelled Board runs as interrupted in the final reply; shutdown interruptions ask users to inspect pending posts and external effects before deciding whether to continue.
 - On host startup, atomically mark Board members left `working` without a live matter lease as `stopped` and append a recovery alert for explicit user review.

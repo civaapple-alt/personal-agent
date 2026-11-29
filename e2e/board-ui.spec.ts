@@ -81,6 +81,153 @@ test.afterEach(async () => {
 	server = undefined;
 });
 
+test("verification posts without structured records do not appear as confirmed passes", async ({ page }) => {
+	const pageErrors: Error[] = [];
+	page.on("pageerror", (error) => {
+		pageErrors.push(error);
+	});
+	const activeServer = server!;
+	const matterId = activeServer.seededBoardMatterId!;
+	const db = openPersonalAgentDatabase(activeServer.dbPath);
+	let documentId = "";
+	let handoffPostNo = 0;
+	try {
+		const store = new PersonalAgentStore(db, { spacesDir: join(activeServer.tempDir, "spaces") });
+		const matter = store.getMatter(matterId)!;
+		const space = store.spaces.resolveMatterDefaultSpace(matter);
+		const document = await store.spaces.createDocument({
+			spaceId: space.id,
+			matterId,
+			title: "验收资料示例",
+			content: "# 验收资料示例\n\n资料正文。",
+			actorId: "product-manager",
+			actorName: "Product Manager",
+		});
+		documentId = document.id;
+		const handoffPost = store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "builder-ui",
+			kind: "handoff",
+			mentions: [],
+			summary: "资料空间交付示例",
+			body: "",
+			artifacts: { spaceDocumentIds: [document.id] },
+		});
+		handoffPostNo = handoffPost.postNo;
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "verifier-qa",
+			kind: "verify_pass",
+			mentions: [],
+			summary: "验收记录缺失示例",
+			body: "文字说明仍可在正文中查看。",
+		});
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "verifier-qa",
+			kind: "verify_pass",
+			mentions: [],
+			refPostNos: [handoffPostNo],
+			summary: "验收记录完整示例",
+			body: "",
+			verification: { target: "src/example.ts", criteria: "运行检查", verdict: "pass" },
+		});
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "verifier-qa",
+			kind: "verify_pass",
+			mentions: [],
+			summary: "验收结论冲突示例",
+			body: "",
+			verification: { target: "src/example.ts", verdict: "rework" },
+		});
+		store.appendMessage({
+			matterId,
+			channel: "internal_collab",
+			senderType: "member",
+			senderId: "product-manager",
+			content: "Lead 验收派工兼容示例",
+			metadata: {
+				toMemberId: "qa-manager",
+				verification: {
+					target: { kind: "file", reference: "src/legacy.ts", digest: "legacy-digest" },
+					criteria: "检查 Lead 验收对象",
+				},
+			},
+		});
+		for (const [content, verdict] of [
+			["Lead 验收通过兼容示例", "passed"],
+			["Lead 验收打回兼容示例", "changes_requested"],
+			["Lead 验收不确定兼容示例", "inconclusive"],
+		] as const) {
+			store.appendMessage({
+				matterId,
+				channel: "internal_collab",
+				senderType: "member",
+				senderId: "qa-manager",
+				content,
+				metadata: {
+					replyToMemberId: "product-manager",
+					verification: { verdict, summary: content, evidence: ["legacy evidence"] },
+				},
+			});
+		}
+	} finally {
+		db.close();
+	}
+	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+	await page.getByRole("button", { name: "打开看板" }).click();
+	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+	const missing = pane.locator(".board-post-card", { hasText: "验收记录缺失示例" });
+	await expect(missing.getByText("验收信息不完整")).toBeVisible();
+	await expect(missing.getByText("此帖未附结构化验收记录", { exact: false })).toBeVisible();
+	await expect(missing.getByText("验收通过", { exact: true })).toHaveCount(0);
+	const recorded = pane.locator(".board-post-card", { hasText: "验收记录完整示例" });
+	await expect(recorded.getByText("验收通过", { exact: true })).toBeVisible();
+	await expect(recorded.getByText("验收对象：src/example.ts")).toBeVisible();
+	await expect(recorded.getByText("验收条件：运行检查")).toBeVisible();
+	const conflict = pane.locator(".board-post-card", { hasText: "验收结论冲突示例" });
+	await expect(conflict.getByText("验收记录待核对")).toBeVisible();
+	await expect(conflict.getByText("验收通过", { exact: true })).toHaveCount(0);
+	const leadAssignment = pane.locator(".board-post-card", { hasText: "Lead 验收派工兼容示例" });
+	await expect(leadAssignment.getByText("验收对象：file:src/legacy.ts")).toBeVisible();
+	await expect(leadAssignment.getByText("验收条件：检查 Lead 验收对象")).toBeVisible();
+	for (const [summary, kindLabel] of [
+		["Lead 验收通过兼容示例", "验收通过"],
+		["Lead 验收打回兼容示例", "验收打回"],
+		["Lead 验收不确定兼容示例", "验收打回"],
+	] as const) {
+		const leadPost = pane.locator(".board-post-card", { hasText: summary });
+		await expect(leadPost.getByText(kindLabel, { exact: true })).toBeVisible();
+		await expect(leadPost.getByText("验收记录待核对")).toHaveCount(0);
+	}
+	await recorded.getByRole("button", { name: `查看引用帖子 #${handoffPostNo}` }).click();
+	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue(`#${handoffPostNo}`);
+	await pane.getByLabel("搜索公告板帖子").fill("");
+	const handoff = pane.locator(".board-post-card", { hasText: "资料空间交付示例" });
+	await handoff.getByRole("button", { name: "查看详情" }).click();
+	await expect(handoff.getByRole("link", { name: documentId })).toHaveAttribute("href", `#/space/${documentId}`);
+	const livePost = await page.request.post(`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId)}/board/posts`, {
+		data: { kind: "verify_pass", summary: "实时新增无记录帖子", mentions: [] },
+	});
+	expect(livePost.status()).toBe(201);
+	const live = pane.locator(".board-post-card", { hasText: "实时新增无记录帖子" });
+	await expect(live.getByText("验收信息不完整")).toBeVisible();
+	await page.reload();
+	await page.getByRole("button", { name: "打开看板" }).click();
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+	await expect(missing.getByText("验收信息不完整")).toBeVisible();
+	await pane.locator(".board-post-card", { hasText: "资料空间交付示例" }).getByRole("button", { name: "查看详情" }).click();
+	await pane.getByRole("link", { name: documentId }).click();
+	await expect(page.getByText("资料正文。")).toBeVisible();
+	expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.map((error) => error.message).join("; ")}`).toEqual([]);
+});
+
 test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated events, and live SSE push", async ({
 	page,
 }) => {

@@ -72,9 +72,25 @@ function postKindTone(kind: BoardPostKind): BadgeTone {
 }
 
 function verdictTone(verdict: string): BadgeTone {
-	if (verdict === "pass") return "success";
-	if (verdict === "rework") return "danger";
+	if (verdict === "pass" || verdict === "passed") return "success";
+	if (verdict === "rework" || verdict === "changes_requested" || verdict === "fail") return "danger";
 	return "warn";
+}
+
+function formatVerificationTarget(target: unknown): string {
+	if (typeof target === "string") return target;
+	// Mirrored Lead assignments store { kind, reference, digest } instead of Board's string target.
+	if (!target || typeof target !== "object" || Array.isArray(target)) return "";
+	const { kind, reference } = target as { kind?: unknown; reference?: unknown };
+	if (typeof reference !== "string" || !reference) return "";
+	return typeof kind === "string" && kind ? `${kind}:${reference}` : reference;
+}
+
+function isConflictingVerification(kind: BoardPostKind, verdict: string): boolean {
+	if (kind === "verify_pass") return verdict !== "pass" && verdict !== "passed";
+	if (kind !== "verify_rework") return false;
+	// board-repo maps these Lead outcomes to verify_rework; Board's pending verdict remains a conflict.
+	return verdict !== "rework" && verdict !== "changes_requested" && verdict !== "inconclusive" && verdict !== "fail";
 }
 
 function postCardBorderClass(kind: BoardPostKind): string {
@@ -181,25 +197,56 @@ export function BoardPostsTab({
 					<EmptyState compact title={totalPostCount === 0 ? "公告板暂无帖子。" : "没有匹配当前筛选条件的板帖。"} />
 				) : (
 					filteredPosts.map((post) => {
+						const verificationPost = post.kind === "verify_pass" || post.kind === "verify_rework";
+						const pendingDetails = verificationPost && post.id.startsWith("sse-post-");
+						const missingVerification = verificationPost && !pendingDetails && !post.verification;
+						const conflictingVerification =
+							verificationPost &&
+							post.verification?.verdict !== undefined &&
+							isConflictingVerification(post.kind, post.verification.verdict);
+						const verificationTarget = formatVerificationTarget(post.verification?.target);
 						const isExpanded = Boolean(expandedPostNos[post.postNo]);
 						const fullPost = postBodiesByNo[post.postNo];
 						const isLoadingBody = Boolean(loadingPostNos[post.postNo]);
 						const bodyError = postBodyErrors[post.postNo];
-						const canExpandBody = Boolean(post.hasBody || fullPost);
+						const canExpandBody = Boolean(post.hasBody || post.artifacts || fullPost);
 						return (
 							<Card
 								key={post.postNo}
 								padding="sm"
-								className={cn("board-post-card flex flex-col gap-1.5", postCardBorderClass(post.kind))}
+								className={cn(
+									"board-post-card flex flex-col gap-1.5",
+									missingVerification || conflictingVerification
+										? "border-warn-border"
+										: postCardBorderClass(post.kind),
+								)}
 							>
 								<header className="flex items-center justify-between gap-2">
 									<div className="flex items-center gap-1.5 flex-wrap">
 										<span className="font-mono text-xs font-semibold text-ink">#{post.postNo}</span>
-										<Badge tone={postKindTone(post.kind)} size="xs">
-											{postKindLabel(post.kind)}
+										<Badge
+											tone={
+												pendingDetails
+													? "neutral"
+													: missingVerification || conflictingVerification
+														? "warn"
+														: postKindTone(post.kind)
+											}
+											size="xs"
+										>
+											{pendingDetails
+												? "验收详情待更新"
+												: conflictingVerification
+													? "验收记录待核对"
+													: missingVerification
+														? "验收信息不完整"
+														: postKindLabel(post.kind)}
 										</Badge>
 										{post.verification && (
-											<Badge tone={verdictTone(post.verification.verdict)} size="xs">
+											<Badge
+												tone={conflictingVerification ? "warn" : verdictTone(post.verification.verdict)}
+												size="xs"
+											>
 												验收：{post.verification.verdict}
 											</Badge>
 										)}
@@ -226,12 +273,42 @@ export function BoardPostsTab({
 									)}
 									{post.refPostNos.length > 0 && (
 										<span className="text-micro text-ink-muted">
-											引用 {post.refPostNos.map((n) => `#${n}`).join(", ")}
+											引用{" "}
+											{post.refPostNos.map((n) => (
+												<button
+													key={n}
+													type="button"
+													className="text-accent cursor-pointer mr-1"
+													onClick={() => {
+														onPostKindFilterChange("all");
+														onPostQueryChange(`#${n}`);
+													}}
+													aria-label={`查看引用帖子 #${n}`}
+												>
+													#{n}
+												</button>
+											))}
 										</span>
 									)}
 								</div>
 
 								<p className="m-0 text-sm text-ink leading-normal break-words">{post.summary}</p>
+								{verificationTarget && (
+									<p className="m-0 text-xs text-ink-secondary break-words">验收对象：{verificationTarget}</p>
+								)}
+								{post.verification?.criteria && (
+									<p className="m-0 text-xs text-ink-secondary break-words">
+										验收条件：{post.verification.criteria}
+									</p>
+								)}
+								{missingVerification && (
+									<p className="m-0 text-xs text-warn-text">
+										此帖未附结构化验收记录，请查看正文或向负责人确认。
+									</p>
+								)}
+								{conflictingVerification && (
+									<p className="m-0 text-xs text-warn-text">帖子类型与验收结论不一致，请向负责人确认。</p>
+								)}
 
 								{canExpandBody && (
 									<div className="flex items-center gap-2">
@@ -241,7 +318,15 @@ export function BoardPostsTab({
 											aria-expanded={isExpanded}
 											onClick={() => onTogglePostBody(post.postNo)}
 										>
-											{isLoadingBody ? "加载正文中…" : isExpanded ? "收起正文" : "查看正文"}
+											{isLoadingBody
+												? "加载详情中…"
+												: isExpanded
+													? post.hasBody
+														? "收起正文"
+														: "收起详情"
+													: post.hasBody
+														? "查看正文"
+														: "查看详情"}
 										</Button>
 									</div>
 								)}
@@ -293,6 +378,23 @@ export function BoardPostsTab({
 														</div>
 													</div>
 												)}
+												{fullPost.artifacts.spaceDocumentIds &&
+													fullPost.artifacts.spaceDocumentIds.length > 0 && (
+														<div className="flex flex-col gap-1">
+															<span className="text-micro font-semibold text-ink-muted">
+																资料空间文档
+															</span>
+															{fullPost.artifacts.spaceDocumentIds.map((id) => (
+																<a
+																	key={id}
+																	href={`#/space/${encodeURIComponent(id)}`}
+																	className="text-xs text-accent break-all"
+																>
+																	{id}
+																</a>
+															))}
+														</div>
+													)}
 												{fullPost.artifacts.commands && fullPost.artifacts.commands.length > 0 && (
 													<div className="flex flex-col gap-1">
 														<span className="text-micro font-semibold text-ink-muted">验证命令</span>
