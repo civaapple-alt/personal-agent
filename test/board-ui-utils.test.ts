@@ -13,6 +13,11 @@ import {
 	groupBoardMembers,
 	summarizeBoardStatus,
 } from "../apps/web/src/hooks/useMatterBoard.ts";
+import {
+	boardPostSource,
+	buildBoardKindFilters,
+	projectBoardPostLabel,
+} from "../apps/web/src/utils/boardPostLabels.ts";
 
 function makeMember(overrides: Partial<BoardMemberDto> & Pick<BoardMemberDto, "agentId">): BoardMemberDto {
 	return {
@@ -174,6 +179,68 @@ describe("board UI projections & SSE reducers", () => {
 		assert.equal(
 			active.nodes.some((node) => node.agentId === "engineering-manager" || node.agentId === "retired"),
 			false,
+		);
+	});
+
+	it("omits the virtual Coordinator node in Lead mode while keeping the graph and its edges", () => {
+		const posts = [
+			makePost({ postNo: 1, authorId: "product-manager", kind: "assign", mentions: ["engineering-manager"] }),
+			makePost({ postNo: 2, authorId: "engineering-manager", kind: "handoff", mentions: ["product-manager"] }),
+		];
+
+		const boardMode = buildBoardMentionGraph([], posts, { hideInactive: false });
+		assert.ok(boardMode.nodes.some((node) => node.agentId === "coordinator"));
+
+		const leadMode = buildBoardMentionGraph([], posts, { hideInactive: false, omitVirtualCoordinator: true });
+		assert.equal(
+			leadMode.nodes.some((node) => node.agentId === "coordinator"),
+			false,
+		);
+		assert.deepEqual(leadMode.nodes.map((node) => node.agentId).sort(), ["engineering-manager", "product-manager"]);
+		assert.ok(leadMode.edges.some((edge) => edge.from === "product-manager" && edge.to === "engineering-manager"));
+
+		// Real board members keep their own coordinator node regardless of the option.
+		const withCoordinator = buildBoardMentionGraph(
+			[makeMember({ agentId: "product-manager", boardRole: "coordinator" })],
+			posts,
+			{ hideInactive: false, omitVirtualCoordinator: true },
+		);
+		assert.equal(withCoordinator.nodes.find((node) => node.agentId === "product-manager")?.role, "coordinator");
+	});
+
+	it("applyBoardPostCreatedEvent synthesizes direct Board records, which is why mirrors must never broadcast", () => {
+		// Lead mirrors are written by the storage mirror and never broadcast over SSE, so a synthesized
+		// DTO carries no `sourceMessageId` and is labelled with Board wording. If mirrors ever broadcast,
+		// the `board_post_created` payload and this DTO must include `sourceMessageId` too.
+		const base: MatterBoardSnapshotDto = {
+			matterId: "matter-1",
+			collaborationMode: "lead",
+			coordinatorMemberId: null,
+			members: [],
+			posts: [],
+			latestPostNo: 0,
+		};
+		const next = applyBoardPostCreatedEvent(base, {
+			matterId: "matter-1",
+			postNo: 1,
+			kind: "assign",
+			authorId: "product-manager",
+			mentions: ["engineering-manager"],
+			summary: "Broadcast record",
+			createdAt: "2026-11-29T09:00:00.000Z",
+		});
+		const synthesized = next!.posts[0]!;
+		assert.equal(synthesized.sourceMessageId, undefined);
+		assert.equal(boardPostSource(synthesized), "board");
+		assert.equal(projectBoardPostLabel(synthesized, "lead").kindLabel, "分派");
+		// The chip for that kind therefore exists as a Board chip, matching the card. It also proves the
+		// synthesized label agrees with the chip the pane derives from the same snapshot.
+		assert.deepEqual(
+			buildBoardKindFilters(next!.posts, "lead").map((chip) => [chip.label, chip.source]),
+			[
+				["全部", undefined],
+				["分派", "board"],
+			],
 		);
 	});
 

@@ -23,6 +23,8 @@ export interface IsolatedPaServerOptions {
 	port?: number;
 	authMode?: "personal" | "team-sandbox";
 	seedBoard?: boolean;
+	/** Seed a Lead-mode matter whose mirrored internal-collab records exercise the participant page. */
+	seedLead?: boolean;
 	/** Leave the seeded working member without a lease so boot recovery can be exercised. */
 	seedInterruptedBoard?: boolean;
 	/** Inherit host `~/.pi` login credentials & omit `PI_OFFLINE=1` for opt-in `@live` tests. */
@@ -49,6 +51,7 @@ export interface IsolatedPaServer {
 	persistent: boolean;
 	dbPath: string;
 	seededBoardMatterId: string | null;
+	seededLeadMatterId: string | null;
 	registeredWorkspaceId: string | null;
 	sandboxPassword: string;
 	sandboxAccounts: SandboxSeedAccount[];
@@ -81,10 +84,15 @@ async function prepareDatabasePreBoot(options: {
 	spacesDir: string;
 	workspacesRoot: string;
 	seedBoard?: boolean;
+	seedLead?: boolean;
 	seedInterruptedBoard?: boolean;
 	defaultModelSelection?: ModelSelection;
 	registerWorkspace?: { name: string; repoPath: string; defaultBranch?: string };
-}): Promise<{ seededBoardMatterId: string | null; registeredWorkspaceId: string | null }> {
+}): Promise<{
+	seededBoardMatterId: string | null;
+	seededLeadMatterId: string | null;
+	registeredWorkspaceId: string | null;
+}> {
 	const db = openPersonalAgentDatabase(options.dbPath);
 	try {
 		const store = new PersonalAgentStore(db, { spacesDir: options.spacesDir });
@@ -268,7 +276,64 @@ async function prepareDatabasePreBoot(options: {
 			}
 		}
 
-		return { seededBoardMatterId, registeredWorkspaceId };
+		let seededLeadMatterId: string | null = null;
+		if (options.seedLead) {
+			const matter = store.createMatter({
+				title: "E2E Lead 模式协作记录事项",
+				leadMemberId: "product-manager",
+				collaborationMode: "lead",
+				orgId: resolvedOrgId,
+				visibility: "org",
+				aiMemberIds: ["product-manager", "engineering-manager", "qa-manager"],
+				consultMemberIds: ["qa-manager"],
+				collaboratorIds: [],
+			});
+			seededLeadMatterId = matter.id;
+			// AppendMessage mirrors internal_collab rows into matter_board_posts with a source message id,
+			// which is exactly how production Lead delegations become pane records.
+			store.appendMessage({
+				matterId: matter.id,
+				channel: "internal_collab",
+				senderType: "member",
+				senderId: "product-manager",
+				content: "@Engineering Manager：请实现 Lead 参与者页并补回归用例。",
+				metadata: {
+					toMemberId: "engineering-manager",
+					delegationNumber: 1,
+					sourceUserMessageId: "umsg_e2e_lead_turn",
+					orgId: resolvedOrgId,
+				},
+			});
+			store.appendMessage({
+				matterId: matter.id,
+				channel: "internal_collab",
+				senderType: "member",
+				senderId: "engineering-manager",
+				content: "S1 已实现：参与者页与镜像记录来源标记就绪。",
+				metadata: {
+					replyToMemberId: "product-manager",
+					delegationNumber: 1,
+					sourceUserMessageId: "umsg_e2e_lead_turn",
+					orgId: resolvedOrgId,
+				},
+			});
+			store.appendMessage({
+				matterId: matter.id,
+				channel: "internal_collab",
+				senderType: "member",
+				senderId: "qa-manager",
+				content: "S1 核查通过：Lead 参与者页与关系图断言均成立。",
+				metadata: {
+					replyToMemberId: "product-manager",
+					delegationNumber: 2,
+					verification: { verdict: "passed", target: "apps/web/src/components/chat/BoardParticipantsTab.tsx" },
+					sourceUserMessageId: "umsg_e2e_lead_turn",
+					orgId: resolvedOrgId,
+				},
+			});
+		}
+
+		return { seededBoardMatterId, seededLeadMatterId, registeredWorkspaceId };
 	} finally {
 		db.close();
 	}
@@ -357,18 +422,27 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 		}
 
 		let seededBoardMatterId: string | null = null;
+		let seededLeadMatterId: string | null = null;
 		let registeredWorkspaceId: string | null = null;
-		if (options.seedBoard || options.seedInterruptedBoard || options.defaultModelSelection || options.registerWorkspace) {
+		if (
+			options.seedBoard ||
+			options.seedLead ||
+			options.seedInterruptedBoard ||
+			options.defaultModelSelection ||
+			options.registerWorkspace
+		) {
 			const prep = await prepareDatabasePreBoot({
 				dbPath,
 				spacesDir,
 				workspacesRoot: sandboxWorkspacesRoot,
 				seedBoard: options.seedBoard,
+				seedLead: options.seedLead,
 				seedInterruptedBoard: options.seedInterruptedBoard,
 				defaultModelSelection: options.defaultModelSelection,
 				registerWorkspace: options.registerWorkspace,
 			});
 			seededBoardMatterId = prep.seededBoardMatterId;
+			seededLeadMatterId = prep.seededLeadMatterId;
 			registeredWorkspaceId = prep.registeredWorkspaceId;
 		}
 
@@ -457,6 +531,7 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 			persistent,
 			dbPath,
 			seededBoardMatterId,
+			seededLeadMatterId,
 			registeredWorkspaceId,
 			sandboxPassword,
 			sandboxAccounts,

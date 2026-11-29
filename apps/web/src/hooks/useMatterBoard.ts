@@ -19,6 +19,7 @@ import {
 	type UpdateBoardMemberControlInput,
 	updateBoardMemberControl,
 } from "../api.ts";
+import { type BoardPostSource, boardPostSource } from "../utils/boardPostLabels.ts";
 import { subscribeBoardSseEvents } from "./useMatterEventSync.ts";
 
 export interface BoardMemberGroup {
@@ -135,14 +136,15 @@ export function groupBoardMembers(members: readonly BoardMemberDto[]): {
 	return { coordinator, groups };
 }
 
-/** Filters board post summaries by semantic kind and free-text query across postNo, author, mentions, and summary. */
+/** Filters board post summaries by semantic kind, record origin, and free-text query across postNo, author, mentions, and summary. */
 export function filterBoardPosts(
 	posts: readonly BoardPostSummaryDto[],
-	options: { query: string; kind: BoardPostKind | "all" },
+	options: { query: string; kind: BoardPostKind | "all"; source?: BoardPostSource },
 ): BoardPostSummaryDto[] {
 	const normalizedQuery = options.query.trim().toLowerCase();
 	return posts.filter((post) => {
 		if (options.kind !== "all" && post.kind !== options.kind) return false;
+		if (options.source && boardPostSource(post) !== options.source) return false;
 		if (!normalizedQuery) return true;
 		const haystack = [
 			`#${post.postNo}`,
@@ -176,6 +178,9 @@ export function applyBoardPostCreatedEvent(
 	if (snapshot.posts.some((post) => post.postNo === event.postNo)) {
 		return snapshot.latestPostNo >= event.postNo ? snapshot : { ...snapshot, latestPostNo: event.postNo };
 	}
+	// Lead delegation mirrors are never broadcast over SSE (they are written by the storage mirror), so a
+	// synthesized DTO always stands for a direct Board post and carries no `sourceMessageId`. If mirrors
+	// ever start broadcasting, the event payload and this DTO must carry `sourceMessageId` too.
 	const nextSummary: BoardPostSummaryDto = {
 		id: `sse-post-${event.matterId}-${event.postNo}`,
 		matterId: event.matterId,
@@ -351,7 +356,7 @@ function layoutGraphRow(count: number, width: number, y: number, idx: number): {
 export function buildBoardMentionGraph(
 	members: readonly BoardMemberDto[],
 	posts: readonly BoardPostSummaryDto[],
-	options: { hideInactive?: boolean } = {},
+	options: { hideInactive?: boolean; omitVirtualCoordinator?: boolean } = {},
 ): BoardMentionGraph {
 	const hideInactive = Boolean(options.hideInactive);
 	const visibleMembers = filterVisibleBoardMembers(members, { hideInactive });
@@ -417,17 +422,21 @@ export function buildBoardMentionGraph(
 	const width = Math.max(440, maxCols * 140);
 	const nodes: BoardMentionGraphNode[] = [];
 
+	// Lead-mode matters never spawn a Board coordinator, so the placeholder node would claim an
+	// agent that does not exist. Board mode keeps it as the "待组队" affordance.
 	const row1Nodes =
 		coordMembers.length > 0
 			? coordMembers
-			: [
-					{
-						agentId: "coordinator",
-						displayName: "Coordinator",
-						boardRole: "coordinator" as const,
-						status: "waiting" as const,
-					},
-				];
+			: options.omitVirtualCoordinator
+				? []
+				: [
+						{
+							agentId: "coordinator",
+							displayName: "Coordinator",
+							boardRole: "coordinator" as const,
+							status: "waiting" as const,
+						},
+					];
 	row1Nodes.forEach((m, idx) => {
 		const pos = layoutGraphRow(row1Nodes.length, width, 46, idx);
 		nodes.push({

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BoardPostDto, BoardPostKind, BoardPostSummaryDto } from "../../api.ts";
+import type { BoardPostDto, BoardPostKind, BoardPostSummaryDto, MatterCollaborationMode } from "../../api.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import {
 	Badge,
@@ -12,18 +12,8 @@ import {
 	Select,
 	Textarea,
 } from "../../primitives/index.ts";
+import { type BoardPostKindFilter, projectBoardPostLabel } from "../../utils/boardPostLabels.ts";
 import { cn } from "../../utils/cn.ts";
-
-const POST_KIND_FILTERS: ReadonlyArray<{ value: BoardPostKind | "all"; label: string }> = [
-	{ value: "all", label: "全部" },
-	{ value: "assign", label: "分派" },
-	{ value: "handoff", label: "交接" },
-	{ value: "verify_pass", label: "验收通过" },
-	{ value: "verify_rework", label: "验收打回" },
-	{ value: "clarification", label: "澄清" },
-	{ value: "escalate", label: "升级" },
-	{ value: "summary", label: "总结" },
-];
 
 const COMPOSER_KIND_OPTIONS: ReadonlyArray<{ value: BoardPostKind; label: string }> = [
 	{ value: "clarification", label: "澄清 / 指令" },
@@ -33,27 +23,6 @@ const COMPOSER_KIND_OPTIONS: ReadonlyArray<{ value: BoardPostKind; label: string
 	{ value: "progress", label: "进展同步" },
 	{ value: "summary", label: "阶段总结" },
 ];
-
-function postKindLabel(kind: BoardPostKind): string {
-	switch (kind) {
-		case "assign":
-			return "分派";
-		case "progress":
-			return "进展";
-		case "handoff":
-			return "交接";
-		case "verify_pass":
-			return "验收通过";
-		case "verify_rework":
-			return "验收打回";
-		case "escalate":
-			return "升级";
-		case "clarification":
-			return "澄清";
-		case "summary":
-			return "总结";
-	}
-}
 
 function postKindTone(kind: BoardPostKind): BadgeTone {
 	switch (kind) {
@@ -101,12 +70,15 @@ function postCardBorderClass(kind: BoardPostKind): string {
 }
 
 export interface BoardPostsTabProps {
+	collaborationMode: MatterCollaborationMode;
 	totalPostCount: number;
 	filteredPosts: BoardPostSummaryDto[];
 	postQuery: string;
 	onPostQueryChange: (value: string) => void;
-	postKindFilter: BoardPostKind | "all";
-	onPostKindFilterChange: (kind: BoardPostKind | "all") => void;
+	postKindFilter: string;
+	onPostKindFilterChange: (filterId: string) => void;
+	/** Chips derived from the labels the current cards show, so a mixed matter never mislabels a kind. */
+	kindFilters: readonly BoardPostKindFilter[];
 	expandedPostNos: Record<number, boolean>;
 	postBodiesByNo: Record<number, BoardPostDto>;
 	loadingPostNos: Record<number, boolean>;
@@ -131,12 +103,14 @@ export interface BoardPostsTabProps {
 }
 
 export function BoardPostsTab({
+	collaborationMode,
 	totalPostCount,
 	filteredPosts,
 	postQuery,
 	onPostQueryChange,
 	postKindFilter,
 	onPostKindFilterChange,
+	kindFilters,
 	expandedPostNos,
 	postBodiesByNo,
 	loadingPostNos,
@@ -172,14 +146,14 @@ export function BoardPostsTab({
 					onChange={(event) => onPostQueryChange(event.target.value)}
 				/>
 				<fieldset className="flex flex-wrap gap-1 m-0 p-0 border-0" aria-label="按类型筛选板帖">
-					{POST_KIND_FILTERS.map((item) => {
-						const active = postKindFilter === item.value;
+					{kindFilters.map((filter) => {
+						const active = postKindFilter === filter.id;
 						return (
 							<button
-								key={item.value}
+								key={filter.id}
 								type="button"
 								aria-pressed={active}
-								onClick={() => onPostKindFilterChange(item.value)}
+								onClick={() => onPostKindFilterChange(filter.id)}
 								className={cn(
 									"px-2.5 py-0.5 rounded-pill text-micro border transition-colors cursor-pointer",
 									active
@@ -187,7 +161,7 @@ export function BoardPostsTab({
 										: "border-line bg-stage text-ink-secondary font-medium hover:border-line-strong hover:text-ink",
 								)}
 							>
-								{item.label}
+								{filter.label}
 							</button>
 						);
 					})}
@@ -207,6 +181,7 @@ export function BoardPostsTab({
 							post.verification?.verdict !== undefined &&
 							isConflictingVerification(post.kind, post.verification.verdict);
 						const verificationTarget = formatVerificationTarget(post.verification?.target);
+						const postLabel = projectBoardPostLabel(post, collaborationMode);
 						const isExpanded = Boolean(expandedPostNos[post.postNo]);
 						const fullPost = postBodiesByNo[post.postNo];
 						const isLoadingBody = Boolean(loadingPostNos[post.postNo]);
@@ -242,8 +217,17 @@ export function BoardPostsTab({
 													? "验收记录待核对"
 													: missingVerification
 														? "验收信息不完整"
-														: postKindLabel(post.kind)}
+														: postLabel.kindLabel}
 										</Badge>
+										{postLabel.sourceLabel && (
+											<Badge
+												tone="neutral"
+												size="xs"
+												title="由 Lead 的委托与回传记录镜像而来，不是 Board 运行的板帖"
+											>
+												{postLabel.sourceLabel}
+											</Badge>
+										)}
 										{post.verification && (
 											<Badge
 												tone={conflictingVerification ? "warn" : verdictTone(post.verification.verdict)}

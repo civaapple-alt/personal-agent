@@ -31,10 +31,13 @@ import {
 	type TabItem,
 	Tabs,
 } from "../../primitives/index.ts";
+import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
 import { cn } from "../../utils/cn.ts";
+import type { MatterParticipant } from "../../utils/matterParticipants.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
 import { BoardMembersTab } from "./BoardMembersTab.tsx";
 import { BoardMentionGraph } from "./BoardMentionGraph.tsx";
+import { BoardParticipantsTab } from "./BoardParticipantsTab.tsx";
 import { BoardPostsTab } from "./BoardPostsTab.tsx";
 
 type ModelThinkingLevel = NonNullable<ModelSelection["thinkingLevel"]>;
@@ -54,6 +57,8 @@ interface MatterBoardPaneProps {
 	canControlMembers: boolean;
 	canPostToBoard: boolean;
 	snapshot: MatterBoardSnapshotDto | null;
+	/** Lead-mode participant projection; Board mode renders the live board members instead. */
+	participants: readonly MatterParticipant[];
 	loading: boolean;
 	error: string | null;
 	activeTab: BoardPaneTab;
@@ -128,6 +133,7 @@ export function MatterBoardPane({
 	canControlMembers,
 	canPostToBoard,
 	snapshot,
+	participants,
 	loading,
 	error,
 	activeTab,
@@ -154,7 +160,7 @@ export function MatterBoardPane({
 }: MatterBoardPaneProps) {
 	const { catalog, reload: reloadModels } = useModelCatalog();
 	const [postQuery, setPostQuery] = useState("");
-	const [postKindFilter, setPostKindFilter] = useState<BoardPostKind | "all">("all");
+	const [postKindFilterId, setPostKindFilterId] = useState<string>("all");
 	const [expandedPostNos, setExpandedPostNos] = useState<Record<number, boolean>>({});
 	const [hideInactive, setHideInactive] = useState(false);
 	const [showRetiredGroup, setShowRetiredGroup] = useState(false);
@@ -184,9 +190,18 @@ export function MatterBoardPane({
 	const visibleMembers = useMemo(() => filterVisibleBoardMembers(members, { hideInactive }), [members, hideInactive]);
 	const statusSummary = useMemo(() => summarizeBoardStatus(members, posts.length), [members, posts.length]);
 	const { coordinator, groups } = useMemo(() => groupBoardMembers(visibleMembers), [visibleMembers]);
+	// Chips are derived from the cards on screen; a stale selection (e.g. a chip whose records were
+	// filtered out) falls back to 「全部」 instead of keeping an invisible filter.
+	const kindFilters = useMemo(() => buildBoardKindFilters(posts, collaborationMode), [posts, collaborationMode]);
+	const activeKindFilter = kindFilters.find((filter) => filter.id === postKindFilterId) ?? kindFilters[0]!;
 	const filteredPosts = useMemo(
-		() => filterBoardPosts(posts, { query: postQuery, kind: postKindFilter }),
-		[posts, postQuery, postKindFilter],
+		() =>
+			filterBoardPosts(posts, {
+				query: postQuery,
+				kind: activeKindFilter.kind,
+				source: activeKindFilter.source,
+			}),
+		[posts, postQuery, activeKindFilter],
 	);
 
 	const mentionCandidates = useMemo(() => buildActiveMentionCandidates(members), [members]);
@@ -199,11 +214,12 @@ export function MatterBoardPane({
 		return modelOptions.find((item) => item.provider === provider && item.model === model) ?? null;
 	}, [modelOptions, swapModelKey]);
 
+	const isBoardMode = collaborationMode === "board";
 	const tabItems = useMemo<TabItem[]>(
 		() => [
 			{
 				id: "members",
-				label:
+				label: isBoardMode ? (
 					retiredCount > 0 ? (
 						<span className="inline-flex items-center gap-1.5">
 							<span>成员</span>
@@ -213,14 +229,17 @@ export function MatterBoardPane({
 						</span>
 					) : (
 						"成员"
-					),
-				count: retiredCount > 0 ? undefined : members.length,
+					)
+				) : (
+					"参与者"
+				),
+				count: isBoardMode ? (retiredCount > 0 ? undefined : members.length) : participants.length,
 			},
 			{ id: "board", label: "公告板", count: posts.length },
 			{ id: "graph", label: "关系图" },
 			{ id: "events", label: "事件轨迹" },
 		],
-		[activeMemberCount, members.length, posts.length, retiredCount],
+		[activeMemberCount, isBoardMode, members.length, participants.length, posts.length, retiredCount],
 	);
 
 	const openSwapModal = (member: BoardMemberDto) => {
@@ -385,7 +404,7 @@ export function MatterBoardPane({
 			)}
 
 			<div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-3 pb-4 flex flex-col gap-3">
-				{activeTab === "members" && (
+				{activeTab === "members" && isBoardMode && (
 					<BoardMembersTab
 						coordinator={coordinator}
 						groups={groups}
@@ -405,21 +424,36 @@ export function MatterBoardPane({
 						onRetireMember={(member) => void handleRetireMember(member)}
 						onOpenBoardTab={() => onSelectTab("board")}
 						onOpenPost={(postNo) => {
-							setPostKindFilter("all");
+							setPostKindFilterId("all");
 							setPostQuery(`#${postNo}`);
 							onSelectTab("board");
 						}}
 					/>
 				)}
 
+				{activeTab === "members" && !isBoardMode && (
+					<BoardParticipantsTab
+						participants={participants}
+						posts={posts}
+						onOpenPost={(postNo) => {
+							setPostKindFilterId("all");
+							setPostQuery(`#${postNo}`);
+							onSelectTab("board");
+						}}
+						onOpenBoardTab={() => onSelectTab("board")}
+					/>
+				)}
+
 				{activeTab === "board" && (
 					<BoardPostsTab
+						collaborationMode={collaborationMode}
 						totalPostCount={posts.length}
 						filteredPosts={filteredPosts}
 						postQuery={postQuery}
 						onPostQueryChange={setPostQuery}
-						postKindFilter={postKindFilter}
-						onPostKindFilterChange={setPostKindFilter}
+						postKindFilter={activeKindFilter.id}
+						onPostKindFilterChange={setPostKindFilterId}
+						kindFilters={kindFilters}
 						expandedPostNos={expandedPostNos}
 						postBodiesByNo={postBodiesByNo}
 						loadingPostNos={loadingPostNos}
@@ -449,9 +483,10 @@ export function MatterBoardPane({
 						members={members}
 						posts={posts}
 						hideInactive={hideInactive}
+						omitVirtualCoordinator={!isBoardMode}
 						onToggleHideInactive={() => setHideInactive((prev) => !prev)}
 						onSelectAgent={(agentId) => {
-							setPostKindFilter("all");
+							setPostKindFilterId("all");
 							setPostQuery(`@${agentId}`);
 							onSelectTab("board");
 						}}

@@ -8,6 +8,8 @@ interface BoardMentionGraphProps {
 	members: readonly BoardMemberDto[];
 	posts: readonly BoardPostSummaryDto[];
 	hideInactive: boolean;
+	/** Lead-mode matters have no Board coordinator, so the virtual placeholder node is left out. */
+	omitVirtualCoordinator: boolean;
 	onToggleHideInactive: () => void;
 	onSelectAgent: (agentId: string) => void;
 }
@@ -24,12 +26,13 @@ export function BoardMentionGraph({
 	members,
 	posts,
 	hideInactive,
+	omitVirtualCoordinator,
 	onToggleHideInactive,
 	onSelectAgent,
 }: BoardMentionGraphProps) {
 	const graph = useMemo(
-		() => buildBoardMentionGraph(members, posts, { hideInactive }),
-		[members, posts, hideInactive],
+		() => buildBoardMentionGraph(members, posts, { hideInactive, omitVirtualCoordinator }),
+		[members, posts, hideInactive, omitVirtualCoordinator],
 	);
 
 	const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.agentId, node])), [graph.nodes]);

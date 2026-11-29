@@ -1,0 +1,163 @@
+import { expect, test } from "@playwright/test";
+import { openPersonalAgentDatabase, PersonalAgentStore } from "@pa/server";
+import { type IsolatedPaServer, startIsolatedPaServer } from "./fixtures/server.ts";
+
+let server: IsolatedPaServer | undefined;
+
+test.beforeEach(async () => {
+	server = await startIsolatedPaServer({ authMode: "personal", seedBoard: true, seedLead: true });
+});
+
+test.afterEach(async ({ page }) => {
+	await page.close();
+	await server?.stop();
+	server = undefined;
+});
+
+async function openBoardPane(page: import("@playwright/test").Page, matterId: string) {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`${server!.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
+	return page.getByRole("complementary", { name: "团队公告板面板" });
+}
+
+test("Lead mode first page lists participants with live status instead of the Board build-up instruction", async ({
+	page,
+}) => {
+	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
+
+	await expect(pane.getByRole("tab", { name: "参与者" })).toHaveAttribute("aria-selected", "true");
+	await expect(pane.getByRole("tab", { name: "成员" })).toHaveCount(0);
+	await expect(pane.getByText("当前尚未组建公告板成员。")).toHaveCount(0);
+	await expect(pane.getByText(/在 Board 模式下发送目标后/)).toHaveCount(0);
+
+	const lead = pane.getByLabel("参与者 Product Manager（主责）");
+	await expect(lead).toBeVisible();
+	await expect(lead).toContainText("最近动作");
+	await expect(lead).toContainText("@product-manager");
+
+	// QA is a consultant on the roster; the participant page still lists it with its own record.
+	await expect(pane.getByLabel("参与者 QA Manager（顾问）")).toBeVisible();
+	await expect(pane.getByLabel("参与者 Engineering Manager（协作 AI）")).toContainText("S1 已实现");
+
+	// The promoted feed keeps the cross-member timeline and jumps into the matching record.
+	const recent = pane.getByRole("region", { name: "最近协作动态" });
+	await expect(recent.getByText("最近协作动态")).toBeVisible();
+	await recent.getByRole("button", { name: /查看 #3 核查通过/ }).click();
+	await expect(pane.getByRole("tab", { name: /公告板/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("Lead mode labels mirrored delegation records with delegation wording and a source marker", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+
+	const assignCard = pane.locator(".board-post-card", { hasText: "请实现 Lead 参与者页" });
+	await expect(assignCard.getByText("委托", { exact: true })).toBeVisible();
+	await expect(assignCard.getByText("Lead 委托记录", { exact: true })).toBeVisible();
+	await expect(assignCard.getByText("分派", { exact: true })).toHaveCount(0);
+
+	const handoffCard = pane.locator(".board-post-card", { hasText: "S1 已实现" });
+	await expect(handoffCard.getByText("回传", { exact: true })).toBeVisible();
+
+	const verificationCard = pane.locator(".board-post-card", { hasText: "S1 核查通过" });
+	await expect(verificationCard.getByText("核查通过", { exact: true })).toBeVisible();
+
+	// Filter chips use the same delegation wording as the records they filter.
+	await expect(pane.getByRole("button", { name: "委托", exact: true })).toHaveAttribute("aria-pressed", "false");
+	await pane.getByRole("button", { name: "核查通过", exact: true }).click();
+	await expect(pane.locator(".board-post-card")).toHaveCount(1);
+	await expect(pane.locator(".board-post-card").first()).toContainText("S1 核查通过");
+});
+
+test("Lead mode keeps the mention graph but drops the virtual Coordinator node", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
+	await pane.getByRole("tab", { name: "关系图" }).click();
+
+	const graph = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
+	await expect(graph).toBeVisible();
+	await expect(graph.getByTitle("Coordinator · @coordinator · 0帖")).toHaveCount(0);
+	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
+	await expect(pane.getByRole("button", { name: "@engineering-manager", exact: true })).toBeVisible();
+});
+
+test("mixed matters keep every filter chip label identical to the cards it selects", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	const db = openPersonalAgentDatabase(host.dbPath);
+	try {
+		const store = new PersonalAgentStore(db);
+		const matter = store.getMatter(matterId)!;
+		// A matter switched from Board to Lead keeps real Board records next to the Lead mirrors.
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "product-manager",
+			kind: "assign",
+			mentions: ["engineering-manager"],
+			summary: "Board 直写：分派契约收敛",
+			body: "",
+			orgId: matter.orgId,
+		});
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "qa-manager",
+			kind: "verify_rework",
+			mentions: ["product-manager"],
+			summary: "Board 直写：验收打回",
+			body: "",
+			verification: { target: "apps/web", verdict: "rework" },
+			orgId: matter.orgId,
+		});
+	} finally {
+		db.close();
+	}
+
+	const pane = await openBoardPane(page, matterId);
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+
+	const mirrorAssign = pane.locator(".board-post-card", { hasText: "请实现 Lead 参与者页" });
+	await expect(mirrorAssign.getByText("委托", { exact: true })).toBeVisible();
+	const boardAssign = pane.locator(".board-post-card", { hasText: "Board 直写：分派契约收敛" });
+	await expect(boardAssign.getByText("分派", { exact: true })).toBeVisible();
+	await expect(boardAssign.getByText("Lead 委托记录", { exact: true })).toHaveCount(0);
+
+	// One kind now carries both wordings, so it gets one chip per wording and each chip selects only
+	// the cards that use its own label — never a 「委托」 chip whose result reads 「分派」.
+	const assignChip = pane.getByRole("button", { name: "委托", exact: true });
+	const boardAssignChip = pane.getByRole("button", { name: "分派", exact: true });
+	await expect(assignChip).toHaveCount(1);
+	await expect(boardAssignChip).toHaveCount(1);
+
+	await boardAssignChip.click();
+	await expect(pane.locator(".board-post-card")).toHaveCount(1);
+	await expect(pane.locator(".board-post-card").first()).toContainText("Board 直写：分派契约收敛");
+	await expect(pane.locator(".board-post-card").first().getByText("分派", { exact: true })).toBeVisible();
+
+	await assignChip.click();
+	await expect(pane.locator(".board-post-card")).toHaveCount(1);
+	await expect(pane.locator(".board-post-card").first()).toContainText("请实现 Lead 参与者页");
+	await expect(pane.locator(".board-post-card").first().getByText("委托", { exact: true })).toBeVisible();
+
+	// Verification kinds split the same way: mirror wording next to Board wording.
+	await expect(pane.getByRole("button", { name: "核查通过", exact: true })).toHaveCount(1);
+	await expect(pane.getByRole("button", { name: "验收打回", exact: true })).toHaveCount(1);
+	await pane.getByRole("button", { name: "验收打回", exact: true }).click();
+	await expect(pane.locator(".board-post-card")).toHaveCount(1);
+	await expect(pane.locator(".board-post-card").first()).toContainText("Board 直写：验收打回");
+});
+
+test("Board mode keeps the members page, Board wording, and its Coordinator member node", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededBoardMatterId!);
+
+	await expect(pane.getByRole("tab", { name: "成员" })).toBeVisible();
+	await expect(pane.locator(".board-member-card", { hasText: "@verifier-qa" })).toBeVisible();
+
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+	await expect(pane.getByRole("button", { name: "验收打回", exact: true })).toBeVisible();
+	await expect(pane.getByText("Lead 委托记录", { exact: true })).toHaveCount(0);
+
+	await pane.getByRole("tab", { name: "关系图" }).click();
+	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
+	await expect(pane.getByRole("button", { name: "@product-manager", exact: true })).toBeVisible();
+});

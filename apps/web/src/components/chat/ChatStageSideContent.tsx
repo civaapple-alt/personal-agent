@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { MatterCollaborationMode, MatterDetailPayload, MatterEventType, WorkspaceDto } from "../../api.ts";
 import type { useMatterBoard } from "../../hooks/useMatterBoard.ts";
 import type { useMatterSideDocs } from "../../hooks/useMatterSideDocs.ts";
+import { buildMatterParticipants } from "../../utils/matterParticipants.ts";
 import { type BoardPaneTab, MatterBoardPane } from "./MatterBoardPane.tsx";
 import { MatterDocSidePane } from "./MatterDocSidePane.tsx";
 import { MatterRightPane } from "./MatterRightPane.tsx";
@@ -46,6 +47,15 @@ export function ChatStageSideContent({
 	onOpenSpace,
 	onNotice,
 }: Props) {
+	// Lead mode has no board members, so its participant page is projected from the matter roster,
+	// the live run snapshot, and the same mirrored posts the 「最新动态」 feed already lists.
+	const participants = buildMatterParticipants({
+		matter: matter.matter,
+		messages: matter.userMessages,
+		posts: board.snapshot?.posts ?? [],
+		activeRun: matter.activeRun ?? null,
+		memberName,
+	});
 	return (
 		<MatterRightPane
 			tabs={side.tabs}
@@ -71,6 +81,7 @@ export function ChatStageSideContent({
 					canControlMembers={canControl}
 					canPostToBoard={matter.matter.status !== "archived"}
 					snapshot={board.snapshot}
+					participants={participants}
 					loading={board.loading}
 					error={board.error}
 					activeTab={boardTab}

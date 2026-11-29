@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Show Lead collaboration records on their own terms in the right-hand pane: the first page lists active participants with their latest activity instead of the Board roster empty state, mirrored Lead delegation posts carry 委托/回传/核查 wording plus a source marker, filter chips follow the labels the cards actually show, and the mention graph no longer draws a placeholder Coordinator node in Lead mode (P-0916 S1).
+
 - Accept P-0916 direction A1 + B1: adapt the board pane to Lead collaboration records (participants with per-member activity instead of the Board roster empty state) and collapse the duplicated top-right entries into one side-pane path.
 
 - Propose P-0916 for adapting the board pane to Lead collaboration records and collapsing the duplicated top-right entries (side pane toggle, more menu, board strip) into one panel-driven path.
