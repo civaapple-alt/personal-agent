@@ -591,6 +591,9 @@ export async function runBoardCollaborationTurn(
 							...p,
 							speakerMemberId: baseMember.id,
 						}),
+					// The worker-startup notice is written by worker-runner, so it needs this callback to reach
+					// the shared channel. Board-owned events keep using `boardContext.onEventAppended` above.
+					onMatterEventAppended: input.onMatterEventAppended,
 				});
 				if (agentId === "coordinator") {
 					coordinatorResultState.current = result;

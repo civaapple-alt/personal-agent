@@ -1,5 +1,7 @@
 import type { BoardMemberStatus, BoardPostKind } from "@pa/contracts/board";
+import type { MatterModelRunsPayload } from "@pa/contracts/model-runs";
 import type { Hono } from "hono";
+import { projectModelRuns } from "../../orchestrator/runtime/model-runs.ts";
 import type { BoardMemberRecord } from "../../storage/repos/board-repo.ts";
 import { InvalidEventsCursorError } from "../../storage/repos/board-repo.ts";
 import {
@@ -15,6 +17,9 @@ import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { checkUserDispatchQuota } from "./matter-messages.ts";
 import { validateModelSelection } from "./model-settings.ts";
+
+/** How many `capability_ready` events one model-run projection inspects when the caller sets no limit. */
+const MODEL_RUN_EVENT_SCAN = 120;
 
 const VALID_BOARD_POST_KINDS = new Set<BoardPostKind>([
 	"assign",
@@ -85,6 +90,33 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 			posts,
 			latestPostNo,
 		});
+	});
+
+	app.get("/api/matters/:matterId/model-runs", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const res = c.var.nodeRes!;
+		const matterId = c.req.param("matterId");
+		const matter = store.getMatter(matterId);
+		if (!matter) {
+			throw new HttpRequestError(404, `Matter not found: ${matterId}`);
+		}
+		if (!requireMatterReadAccess(res, store, actor, matter)) return c.body(null);
+
+		const limit = Math.min(parseOptionalPositiveInt(c.req.query("limit"), "limit") ?? MODEL_RUN_EVENT_SCAN, 200);
+		const page = store.listEvents(matterId, {
+			limit,
+			order: "desc",
+			eventType: "capability_ready",
+		});
+		const projected = projectModelRuns(page.events);
+		const payload: MatterModelRunsPayload = {
+			matterId,
+			runs: projected.runs,
+			truncated: page.hasMore || page.total > projected.scanned,
+			scanned: projected.scanned,
+		};
+		return c.json(payload);
 	});
 
 	app.post("/api/matters/:matterId/board/posts", async (c) => {

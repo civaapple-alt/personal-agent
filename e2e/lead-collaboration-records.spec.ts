@@ -104,6 +104,49 @@ test("Lead mode roots the mention graph at the real lead and drops the virtual C
 	expect(new Set(otherBoxes.map((box) => Math.round(box.x))).size).toBe(2);
 });
 
+test("Lead participants show their own actual model with a per-turn history", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
+
+	// The lead's card shows the newest actually-applied model, not the current configuration.
+	const leadModel = pane.getByLabel("实际模型 Product Manager");
+	await expect(leadModel).toBeVisible();
+	await expect(leadModel).toContainText("opencode-go / model-b · low");
+	await expect(leadModel).toContainText("最近实际");
+
+	// A delegated member keeps its own model; the lead's value is never painted onto it.
+	const delegatedModel = pane.getByLabel("实际模型 Engineering Manager");
+	await expect(delegatedModel).toContainText("anthropic / claude-delegate · medium");
+	await expect(delegatedModel).not.toContainText("model-b");
+
+	// The earlier run of the same owner stays in the history instead of being rewritten.
+	await leadModel.getByText(/按回合查看实际模型/).click();
+	await expect(leadModel.getByText("该轮实际").first()).toBeVisible();
+	await expect(leadModel).toContainText("opencode-go / model-a · high");
+
+	// A member without runtime evidence says so instead of borrowing a neighbour's value.
+	await expect(pane.getByLabel("实际模型 QA Manager")).toContainText("尚未记录实际模型");
+});
+
+test("Board members show actual models per agent and never guess legacy records", async ({ page }) => {
+	const pane = await openBoardPane(page, server!.seededBoardMatterId!);
+
+	// Each Board agent reads its own `boardAgentId` record even though both share a source member.
+	const builder = pane.locator(".board-member-card", { hasText: "@builder-ui" });
+	await expect(builder.getByLabel("实际模型 Frontend Builder")).toContainText("opencode-go / model-b · high");
+	const verifier = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
+	await expect(verifier.getByLabel("实际模型 QA Verifier")).toContainText("anthropic / claude-verifier · low");
+
+	// The other agent of the same source member has no record of its own: the legacy member record must not
+	// be attributed to it.
+	const otherBuilder = pane.locator(".board-member-card", { hasText: "@builder-api" });
+	await expect(otherBuilder.getByLabel("实际模型 API Builder")).toContainText("尚未记录实际模型");
+	await expect(otherBuilder.getByLabel("实际模型 API Builder")).not.toContainText("legacy-model");
+
+	// The coordinator never ran with a recorded model either.
+	const coordinator = pane.locator(".board-member-card", { hasText: "@product-manager" });
+	await expect(coordinator.getByLabel("实际模型 Product Manager")).toContainText("尚未记录实际模型");
+});
+
 test("mixed matters keep every filter chip label identical to the cards it selects", async ({ page }) => {
 	const host = server!;
 	const matterId = host.seededLeadMatterId!;

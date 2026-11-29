@@ -88,6 +88,7 @@ export function ChatStageSideContent({
 					participants={participants}
 					userMessages={matter.userMessages}
 					focus={boardFocus}
+					activeTurnId={matter.activeRun?.sourceUserMessageId ?? null}
 					loading={board.loading}
 					error={board.error}
 					activeTab={boardTab}

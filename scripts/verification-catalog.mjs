@@ -7,6 +7,7 @@ export const groups = {
 			"board-governance-hardening",
 			"board-mode-handoff-m5",
 			"board-orchestration-m2",
+			"board-rounds",
 			"board-ui-utils",
 			"pi-extension-board",
 			"storage-board-m1",
@@ -20,6 +21,7 @@ export const groups = {
 			"continuity-collaboration",
 			"human-decisions",
 			"matter-initiation-and-architect",
+			"model-runs",
 			"model-selection",
 			"organization-context",
 			"phase2-orchestrator",
@@ -30,7 +32,7 @@ export const groups = {
 			"team-tool-bridge",
 			"turn-monitor",
 		],
-		e2e: ["streaming-segments.spec.ts"],
+		e2e: ["model-runs-live.spec.ts", "streaming-segments.spec.ts"],
 	},
 	storage: {
 		label: "存储、迁移、空间与工作区",
@@ -58,8 +60,17 @@ export const groups = {
 	},
 	web: {
 		label: "工作台与浏览器交互",
-		tests: ["board-ui-utils", "web-queries", "web-stores", "web-utils"],
-		e2e: ["workbench-personal.spec.ts", "board-ui.spec.ts", "streaming-segments.spec.ts"],
+		tests: [
+			"board-rounds",
+			"board-ui-utils",
+			"matter-participants",
+			"model-runs",
+			"web-pane-consolidation",
+			"web-queries",
+			"web-stores",
+			"web-utils",
+		],
+		e2e: ["workbench-personal.spec.ts", "board-ui.spec.ts", "model-runs-live.spec.ts", "streaming-segments.spec.ts"],
 	},
 	roles: {
 		label: "角色、Skill、扩展与 RSI",
@@ -102,6 +113,7 @@ export const groups = {
 			"subprocess-and-log",
 			"test-runner",
 			"verification-recommend",
+			"web-pane-consolidation",
 		],
 	},
 };

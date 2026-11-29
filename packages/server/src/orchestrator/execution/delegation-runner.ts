@@ -214,6 +214,7 @@ export async function delegateBetweenMembers(
 				...(subject ? { sessionMode: "verifier" as const } : {}),
 				delegationRequestId: delegationKey,
 				discussionMode: options?.discussionMode,
+				onMatterEventAppended: options?.onMatterEventAppended,
 				run,
 				chain: [...chain, toMember.id],
 				signal,

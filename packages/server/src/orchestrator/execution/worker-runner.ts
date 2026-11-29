@@ -36,6 +36,7 @@ import {
 	type DispatchProgressEvent,
 	type ExecutionEffects,
 	emptyEffects,
+	type MatterEventAppender,
 	type MatterRun,
 	mergeEffects,
 	type OrchestratorDialogHandler,
@@ -120,6 +121,8 @@ export interface ExecuteWorkerInput {
 	onTextDelta?: (delta: string) => void;
 	onTextSegmentStart?: () => void;
 	onProgress?: (progress: DispatchProgressEvent) => void;
+	/** Announces the worker-startup notice so clients can refresh live evidence before the turn settles. */
+	onMatterEventAppended?: MatterEventAppender;
 }
 
 /** Run an isolated Pi RPC worker turn with scoped session reuse, bridge tools, and progress notices. */
@@ -292,6 +295,7 @@ export async function executeWithWorkerPass(
 				run: input.run,
 				chain: input.chain,
 				onProgress: input.onProgress,
+				onMatterEventAppended: input.onMatterEventAppended,
 				matter,
 				matterAiMembers,
 				activeOrgId,
@@ -509,7 +513,24 @@ export async function executeWithWorkerPass(
 		observedTools = tools;
 		const missing = requiredTools.filter((name) => !tools.includes(name));
 		if (missing.length) throw new Error(`Required capabilities unavailable: ${missing.join(", ")}`);
-		deps.store.appendMessage({
+		const runtimeReadyPayload: Record<string, unknown> = {
+			method: "runtime_ready",
+			tools,
+			sessionMode,
+			// Board agents share their source member id, so the spawned agent identity is recorded here;
+			// the model history of one agent must never be attributed to another.
+			...(boardCtx ? { boardAgentId: boardCtx.agentId, boardRole: boardCtx.boardRole } : {}),
+			discussionMode: isDiscussionMode,
+			skills: skillPaths,
+			resourcePolicy: inheritsLocalResources ? "local-pi" : "explicit",
+			skillDiscovery: "pi-packages-and-explicit",
+			model: state.model
+				? { provider: state.model.provider, model: state.model.id, thinkingLevel: state.thinkingLevel }
+				: selection,
+			resumed: Boolean(sessionFile),
+			piSessionId: state.sessionId,
+		};
+		const runtimeReadyNotice = deps.store.appendMessage({
 			matterId: input.matterId,
 			channel: "notice",
 			senderType: "system",
@@ -520,20 +541,22 @@ export async function executeWithWorkerPass(
 				orgId: activeOrgId,
 				sourceUserMessageId: input.run.userMessageId,
 			},
-			content: JSON.stringify({
-				method: "runtime_ready",
-				tools,
-				sessionMode,
-				discussionMode: isDiscussionMode,
-				skills: skillPaths,
-				resourcePolicy: inheritsLocalResources ? "local-pi" : "explicit",
-				skillDiscovery: "pi-packages-and-explicit",
-				model: state.model
-					? { provider: state.model.provider, model: state.model.id, thinkingLevel: state.thinkingLevel }
-					: selection,
-				resumed: Boolean(sessionFile),
-				piSessionId: state.sessionId,
-			}),
+			content: JSON.stringify(runtimeReadyPayload),
+		});
+		// The notice is mirrored to `matter_events` as `capability_ready`; announce it so an open pane can show
+		// the model this turn actually applied while the turn is still running.
+		input.onMatterEventAppended?.({
+			matterId: input.matterId,
+			event: {
+				id: `mevt_${runtimeReadyNotice.id}`,
+				matterId: input.matterId,
+				runId: input.run.userMessageId,
+				agentId: input.member.id,
+				boardPostNo: null,
+				eventType: "capability_ready",
+				payload: runtimeReadyPayload,
+				createdAt: runtimeReadyNotice.createdAt,
+			},
 		});
 		const messages = deps.store.listMessages(input.matterId, "user");
 		const excludeIds = new Set(input.excludeMessageIds ?? [input.run.userMessageId]);

@@ -351,8 +351,13 @@ export interface MatterRun {
 	deadlineAt: number | null;
 }
 
+/** Announces a mirrored matter event (e.g. a worker's `runtime_ready`) to live subscribers. */
+export type MatterEventAppender = (payload: { matterId: string; event: MatterEventDto }) => void;
+
 export interface DelegationContext {
 	discussionMode?: boolean;
+	/** Propagated so a delegated worker's startup notice is broadcast when it is written. */
+	onMatterEventAppended?: MatterEventAppender;
 	parentRequestMessageId?: string;
 	handoffDocumentIds?: string[];
 	verification?: VerificationRequest;

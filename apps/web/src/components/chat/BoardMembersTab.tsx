@@ -4,7 +4,9 @@ import type { BoardMemberGroup } from "../../hooks/useMatterBoard.ts";
 import { canSwapBoardMemberModel } from "../../hooks/useMatterBoard.ts";
 import { Badge, type BadgeTone, Banner, BotFaceIcon, Button, Card, EmptyState } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
+import type { ModelRunSummary } from "../../utils/modelRuns.ts";
 import { getBotTheme, type RoleMood } from "../../utils.ts";
+import { ModelRunCard } from "./ModelRunCard.tsx";
 
 function boardRoleLabel(role: BoardRole): string {
 	if (role === "coordinator") return "Coordinator";
@@ -60,6 +62,11 @@ function formatModelBadge(model: ModelSelection | null): string | null {
 
 export interface BoardMembersTabProps {
 	coordinator: BoardMemberDto | null;
+	/** Actual-model evidence keyed by Board agent id; `null` means "nothing recorded yet". */
+	modelSummaryFor: (member: BoardMemberDto) => ModelRunSummary | null;
+	modelRunsLoading: boolean;
+	modelRunsError: string | null;
+	modelRunsTruncated: boolean;
 	groups: BoardMemberGroup[];
 	posts: BoardPostSummaryDto[];
 	activeMemberCount: number;
@@ -81,6 +88,10 @@ export interface BoardMembersTabProps {
 
 export function BoardMembersTab({
 	coordinator,
+	modelSummaryFor,
+	modelRunsLoading,
+	modelRunsError,
+	modelRunsTruncated,
 	groups,
 	posts,
 	activeMemberCount,
@@ -159,6 +170,13 @@ export function BoardMembersTab({
 				{metrics?.lastAction && (
 					<p className="m-0 text-xs text-ink-secondary leading-normal">最近活动：{metrics.lastAction}</p>
 				)}
+				<ModelRunCard
+					summary={modelSummaryFor(member)}
+					loading={modelRunsLoading}
+					error={modelRunsError}
+					truncated={modelRunsTruncated}
+					ariaLabel={`实际模型 ${member.displayName}`}
+				/>
 				{member.ownedScope.length > 0 && (
 					<details className="text-xs text-ink-secondary">
 						<summary className="cursor-pointer">工作范围（{member.ownedScope.length}）</summary>

@@ -80,3 +80,4 @@
 更多执行约束在 [orchestrator](../orchestrator/README.md)，整体服务关系见[当前架构](../../../../docs/concepts/architecture.md)。
 
 - `GET /api/models` 返回服务账号下 Pi 的可用模型、支持的思考等级和启动默认值。平台、组织和事项设置从同一目录校验显式选择。
+- `GET /api/matters/:matterId/model-runs` 按事项读取 ACL 返回有界的实际模型运行证据，来源是 Worker 启动后镜像到 `matter_events` 的 `runtime_ready`，不包含供应商订阅或额度结论。

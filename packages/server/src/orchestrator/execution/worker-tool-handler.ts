@@ -22,6 +22,7 @@ import type {
 	DelegationContext,
 	DispatchProgressEvent,
 	ExecutionEffects,
+	MatterEventAppender,
 	MatterRun,
 	RpcWorkerLike,
 	WorkerSessionMode,
@@ -56,6 +57,8 @@ export interface WorkerToolHandlerContext {
 	run: MatterRun;
 	chain: string[];
 	onProgress?: (progress: DispatchProgressEvent) => void;
+	/** Propagated into the delegation context so delegated workers announce their startup notices. */
+	onMatterEventAppended?: MatterEventAppender;
 	matter: Matter | null;
 	matterAiMembers: TeamMember[];
 	activeOrgId: string | null;
@@ -89,6 +92,7 @@ export function createWorkerToolHandler(ctx: WorkerToolHandlerContext) {
 		run,
 		chain,
 		onProgress,
+		onMatterEventAppended,
 		matter,
 		matterAiMembers,
 		activeOrgId,
@@ -463,6 +467,7 @@ export function createWorkerToolHandler(ctx: WorkerToolHandlerContext) {
 						parentRequestMessageId: delegationRequestId,
 						handoffDocumentIds: call.handoffDocumentIds,
 						verification: call.verification,
+						onMatterEventAppended,
 					},
 				);
 				return {

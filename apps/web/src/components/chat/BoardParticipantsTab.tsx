@@ -3,10 +3,17 @@ import type { BoardPostSummaryDto } from "../../api.ts";
 import { Badge, BotFaceIcon, Button, Card, EmptyState } from "../../primitives/index.ts";
 import { projectBoardPostLabel } from "../../utils/boardPostLabels.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
+import type { ModelRunSummary } from "../../utils/modelRuns.ts";
 import { getBotTheme } from "../../utils.ts";
+import { ModelRunCard } from "./ModelRunCard.tsx";
 
 export interface BoardParticipantsTabProps {
 	participants: readonly MatterParticipant[];
+	/** Actual-model evidence per participant id; humans are skipped by the caller. */
+	modelSummaryFor: (participant: MatterParticipant) => ModelRunSummary | null;
+	modelRunsLoading: boolean;
+	modelRunsError: string | null;
+	modelRunsTruncated: boolean;
 	posts: readonly BoardPostSummaryDto[];
 	onOpenPost: (postNo: number) => void;
 	onOpenBoardTab: () => void;
@@ -22,7 +29,16 @@ function leadRecordLabel(post: BoardPostSummaryDto): string {
 }
 
 /** Renders the Lead-mode participant roster with each member's live turn status and last recorded action. */
-export function BoardParticipantsTab({ participants, posts, onOpenPost, onOpenBoardTab }: BoardParticipantsTabProps) {
+export function BoardParticipantsTab({
+	participants,
+	modelSummaryFor,
+	modelRunsLoading,
+	modelRunsError,
+	modelRunsTruncated,
+	posts,
+	onOpenPost,
+	onOpenBoardTab,
+}: BoardParticipantsTabProps) {
 	const recentPosts = posts.slice(-3).reverse();
 	return (
 		<div className="flex flex-col gap-3.5">
@@ -74,6 +90,16 @@ export function BoardParticipantsTab({ participants, posts, onOpenPost, onOpenBo
 											{isRunning ? "本轮状态：" : "当前状态："}
 											{participant.turn.label}
 										</p>
+
+										{participant.kind !== "human" && (
+											<ModelRunCard
+												summary={modelSummaryFor(participant)}
+												loading={modelRunsLoading}
+												error={modelRunsError}
+												truncated={modelRunsTruncated}
+												ariaLabel={`实际模型 ${participant.name}`}
+											/>
+										)}
 
 										{participant.lastPostNo !== null ? (
 											<div className="flex flex-col gap-1">

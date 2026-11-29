@@ -271,6 +271,62 @@ async function prepareDatabasePreBoot(options: {
 					createdAt,
 				});
 			}
+			// Actual-model evidence: Board agents key by their own agent id, so two agents of one source
+			// member never share a history; one record predates the agent id and must stay unattributed.
+			const modelEventBase = Date.UTC(2026, 10, 27, 9, 30, 0);
+			const appendRuntimeReady = (input: {
+				index: number;
+				agentId: string;
+				provider: string;
+				model: string;
+				thinkingLevel?: string;
+				boardAgentId?: string;
+				boardRole?: string;
+				sessionMode?: string;
+			}) => {
+				store.appendEvent({
+					matterId: matter.id,
+					runId: "run_e2e_models",
+					agentId: input.agentId,
+					boardPostNo: null,
+					eventType: "capability_ready",
+					payload: {
+						method: "runtime_ready",
+						sessionMode: input.sessionMode ?? "internal",
+						resumed: false,
+						sourceUserMessageId: null,
+						...(input.boardAgentId ? { boardAgentId: input.boardAgentId } : {}),
+						...(input.boardRole ? { boardRole: input.boardRole } : {}),
+						model: {
+							provider: input.provider,
+							model: input.model,
+							...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
+						},
+					},
+					createdAt: new Date(modelEventBase + input.index * 1000).toISOString(),
+				});
+			};
+			appendRuntimeReady({
+				index: 0,
+				agentId: "engineering-manager",
+				boardAgentId: "builder-ui",
+				boardRole: "builder",
+				provider: "opencode-go",
+				model: "model-b",
+				thinkingLevel: "high",
+			});
+			appendRuntimeReady({
+				index: 1,
+				agentId: "qa-manager",
+				boardAgentId: "verifier-qa",
+				boardRole: "verifier",
+				provider: "anthropic",
+				model: "claude-verifier",
+				thinkingLevel: "low",
+			});
+			// Legacy record without `boardAgentId`: it belongs to the member, never to a spawned agent.
+			appendRuntimeReady({ index: 2, agentId: "engineering-manager", provider: "legacy", model: "legacy-model" });
+
 			if (!options.seedInterruptedBoard) {
 				store.acquireMatterLease(matter.id, "e2e-seeded-board-live");
 			}
@@ -326,6 +382,63 @@ async function prepareDatabasePreBoot(options: {
 					orgId: resolvedOrgId,
 				},
 			});
+			const leadModelBase = Date.UTC(2026, 10, 29, 9, 30, 0);
+			const appendLeadRuntimeReady = (input: {
+				index: number;
+				agentId: string;
+				sessionMode: string;
+				provider: string;
+				model: string;
+				thinkingLevel?: string;
+			}) => {
+				store.appendEvent({
+					matterId: matter.id,
+					runId: sourceUserMessageId,
+					agentId: input.agentId,
+					boardPostNo: null,
+					eventType: "capability_ready",
+					payload: {
+						method: "runtime_ready",
+						sessionMode: input.sessionMode,
+						resumed: false,
+						sourceUserMessageId,
+						model: {
+							provider: input.provider,
+							model: input.model,
+							...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
+						},
+					},
+					createdAt: new Date(leadModelBase + input.index * 1000).toISOString(),
+				});
+			};
+			// The lead ran twice on this turn: the newest record wins the headline and the older one stays
+			// in the per-turn history, so a later switch never rewrites the earlier evidence.
+			appendLeadRuntimeReady({
+				index: 0,
+				agentId: "product-manager",
+				sessionMode: "lead",
+				provider: "opencode-go",
+				model: "model-a",
+				thinkingLevel: "high",
+			});
+			appendLeadRuntimeReady({
+				index: 1,
+				agentId: "product-manager",
+				sessionMode: "lead",
+				provider: "opencode-go",
+				model: "model-b",
+				thinkingLevel: "low",
+			});
+			// A delegated member keeps its own model instead of inheriting the lead's card.
+			appendLeadRuntimeReady({
+				index: 2,
+				agentId: "engineering-manager",
+				sessionMode: "internal",
+				provider: "anthropic",
+				model: "claude-delegate",
+				thinkingLevel: "medium",
+			});
+
 			store.appendMessage({
 				matterId: matter.id,
 				channel: "internal_collab",

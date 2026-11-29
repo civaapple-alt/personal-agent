@@ -514,6 +514,7 @@ export async function dispatchMatterTurn(
 				onTextDelta: assignedIsArchitect ? undefined : input.onTextDelta,
 				onTextSegmentStart: assignedIsArchitect ? undefined : input.onTextSegmentStart,
 				onProgress: emitDispatchProgress,
+				onMatterEventAppended: input.onMatterEventAppended,
 			});
 		} catch (error) {
 			if (!run.cancelled) throw error;
@@ -689,6 +690,7 @@ export async function dispatchMatterTurn(
 						signal: run.controller.signal,
 						effectsTarget: emptyEffects(),
 						onProgress: emitDispatchProgress,
+						onMatterEventAppended: input.onMatterEventAppended,
 					});
 				} catch (error) {
 					if (run.cancelled) break;
@@ -749,7 +751,11 @@ export async function dispatchMatterTurn(
 					{
 						store: deps.store,
 						defaultCwd: deps.defaultCwd,
-						executeWithWorker: (workerInput) => deps.executeWithWorker(workerInput),
+						executeWithWorker: (workerInput) =>
+							deps.executeWithWorker({
+								...workerInput,
+								onMatterEventAppended: input.onMatterEventAppended,
+							}),
 					},
 					{
 						matter: observerMatter,

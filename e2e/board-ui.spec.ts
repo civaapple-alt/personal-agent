@@ -420,8 +420,13 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 	await pane.getByRole("button", { name: "全部事件" }).click();
 	await expect(pane.locator(".board-event-row")).toHaveCount(30);
 
+	const eventsTotal = (
+		(await (
+			await page.request.get(`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId!)}/events?limit=1`)
+		).json()) as { total: number }
+	).total;
 	await pane.getByRole("button", { name: "加载更多" }).click();
-	await expect(pane.locator(".board-event-row")).toHaveCount(55);
+	await expect(pane.locator(".board-event-row")).toHaveCount(eventsTotal);
 	await expect(pane.getByRole("button", { name: "加载更多" })).toHaveCount(0);
 
 	// 5. Shared /api/events SSE push updates Board UI live without page reload.
@@ -706,6 +711,21 @@ test("Coordinator retry exhaustion reaches the chat and Board event history thro
 		expect(failureState.coordinator?.status).toBe("stopped");
 		expect(failureState.failureEvents.filter((event) => event.payload.reason === "coordinator_retry")).toHaveLength(1);
 		expect(failureState.failureEvents.filter((event) => event.payload.reason === "worker_execution_failed")).toHaveLength(2);
+
+		// The real worker startup records the applied model together with the Board agent identity, so a
+		// Board run is keyed by its own agent id instead of the source member that spawned it.
+		const modelRunsResponse = await page.request.get(`${matterUrl}/model-runs`);
+		expect(modelRunsResponse.status(), await modelRunsResponse.text()).toBe(200);
+		const modelRuns = (await modelRunsResponse.json()) as {
+			runs: Array<{ ownerKind: string; ownerId: string; boardRole: string | null; provider: string; model: string }>;
+		};
+		const coordinatorRun = modelRuns.runs.find((run) => run.ownerId === "coordinator");
+		expect(coordinatorRun).toMatchObject({
+			ownerKind: "board",
+			boardRole: "coordinator",
+			provider: "localtest",
+			model: "fake-chat",
+		});
 
 		await page.reload();
 		await expect(page.getByText(/看板总控执行失败，未能完成本轮协同：/)).toBeVisible();

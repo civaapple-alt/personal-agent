@@ -18,6 +18,7 @@ import type {
 	MatterEventType,
 	UpdateBoardMemberControlInput,
 } from "@pa/contracts/board";
+import type { MatterModelRunsPayload } from "@pa/contracts/model-runs";
 import { requestJson } from "./client.ts";
 
 export type {
@@ -113,4 +114,14 @@ export function fetchMatterEvents(
 	if (options?.order) params.set("order", options.order);
 	const qs = params.toString();
 	return requestJson<MatterEventsPageDto>(`/api/matters/${encodeURIComponent(matterId)}/events${qs ? `?${qs}` : ""}`);
+}
+
+/** Bounded actual-model evidence for this matter, projected from worker `runtime_ready` records. */
+export function fetchMatterModelRuns(matterId: string, options?: { limit?: number }): Promise<MatterModelRunsPayload> {
+	const params = new URLSearchParams();
+	if (options?.limit !== undefined) params.set("limit", String(options.limit));
+	const qs = params.toString();
+	return requestJson<MatterModelRunsPayload>(
+		`/api/matters/${encodeURIComponent(matterId)}/model-runs${qs ? `?${qs}` : ""}`,
+	);
 }

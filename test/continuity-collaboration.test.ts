@@ -1447,6 +1447,129 @@ test("cancellation propagates into delegated worker, rejects concurrent turns, c
 	assert.doesNotMatch(f.workers[3]?.prompt ?? "", /## Previous interruption and resume brief/);
 });
 
+test("announces every in-scope worker startup so live model evidence is not delayed to turn end", async (t) => {
+	const f = await fixture(t, async (worker, prompt, options) => {
+		const memberId = worker.options.env?.PA_MEMBER_ID;
+		if (memberId === "product-manager" && prompt.includes("@engineering-manager")) {
+			await worker.call(
+				"delegate_to_member",
+				{ memberId: "engineering-manager", task: "写一段说明" },
+				"delegation-1",
+				options.signal,
+			);
+			return "已委派";
+		}
+		return `来自 ${memberId} 的回报`;
+	});
+	const announced: Array<{ agentId: string | null; boardPostNo: number | null }> = [];
+	const collect = (payload: { event: { eventType: string; agentId: string | null; boardPostNo: number | null } }) => {
+		if (payload.event.eventType === "capability_ready") {
+			announced.push({ agentId: payload.event.agentId, boardPostNo: payload.event.boardPostNo });
+		}
+	};
+
+	// Lead turn: the lead and the delegated member each announce their own startup.
+	const lead = await f.orchestrator.dispatchMatter({
+		prompt: "@engineering-manager 请写一段说明",
+		preferredMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+		onMatterEventAppended: collect,
+	});
+	assert.deepEqual(announced.map((entry) => entry.agentId).sort(), ["engineering-manager", "product-manager"]);
+	// Exactly one announcement per persisted record: no duplicated broadcasts.
+	const persistedLead = f.store.listEvents(lead.matter.id, { eventType: "capability_ready" }).events;
+	assert.equal(announced.length, persistedLead.length);
+	assert.equal(new Set(announced.map((entry) => entry.agentId)).size, announced.length);
+	announced.length = 0;
+
+	// Observer pass: the observer's startup is announced too, not only after the turn settles.
+	const observed = f.store.createMatter({
+		title: "含旁听",
+		leadMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+		observersEnabled: true,
+		observerMemberIds: ["qa-manager"],
+	});
+	await f.orchestrator.dispatchMatter({
+		matterId: observed.id,
+		prompt: "给出结论",
+		onMatterEventAppended: collect,
+	});
+	assert.deepEqual(announced.map((entry) => entry.agentId).sort(), ["product-manager", "qa-manager"]);
+	announced.length = 0;
+
+	// Extra @mention speakers in a discussion turn announce independently as well.
+	const discussion = f.store.createMatter({
+		title: "多人讨论",
+		workspaceId: f.workspace.id,
+		discussionAiEnabled: true,
+	});
+	await f.orchestrator.dispatchMatter({
+		matterId: discussion.id,
+		prompt: "@qa-manager @engineering-manager 你们各自回复",
+		interactionMode: "discussion",
+		onMatterEventAppended: collect,
+	});
+	const discussionAgents = announced.map((entry) => entry.agentId).sort();
+	assert.deepEqual(discussionAgents, ["engineering-manager", "qa-manager"]);
+	assert.equal(new Set(discussionAgents).size, discussionAgents.length);
+	announced.length = 0;
+
+	// Board keeps its own notification path: its persisted startup records are not announced twice.
+	const board = f.store.createMatter({
+		title: "Board 路径",
+		leadMemberId: "product-manager",
+		collaborationMode: "board",
+		coordinatorMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+	});
+	const boardEvents: Array<{ id: string; eventType: string; agentId: string | null; boardPostNo: number | null }> = [];
+	const collectBoard = (payload: {
+		event: { id: string; eventType: string; agentId: string | null; boardPostNo: number | null };
+	}) => {
+		boardEvents.push({
+			id: payload.event.id,
+			eventType: payload.event.eventType,
+			agentId: payload.event.agentId,
+			boardPostNo: payload.event.boardPostNo,
+		});
+	};
+	await f.orchestrator.dispatchMatter({ matterId: board.id, prompt: "协调推进", onMatterEventAppended: collectBoard });
+
+	// Board member cards obey the same 「本轮实际」 rule, so its worker startup must be announced once,
+	// with the spawned agent identity that separates agents sharing one source member.
+	const persistedBoard = f.store.listEvents(board.id, { eventType: "capability_ready" }).events;
+	assert.ok(persistedBoard.length > 0, "Board workers still record their startup");
+	const boardReady = boardEvents.filter((event) => event.eventType === "capability_ready");
+	assert.equal(boardReady.length, persistedBoard.length, "exactly one announcement per persisted startup record");
+	const coordinatorMember = f.store.getBoardMember(board.id, "coordinator");
+	assert.ok(coordinatorMember, "the coordinator member exists");
+	const coordinatorReady = boardReady.filter((event) => event.agentId === coordinatorMember.sourceMemberId);
+	assert.equal(coordinatorReady.length, 1, "the coordinator startup is announced exactly once");
+	assert.equal(new Set(boardEvents.map((event) => event.id)).size, boardEvents.length, "no event is announced twice");
+	// The announced record carries the spawned agent identity, so the model-run projection keys it to the
+	// coordinator agent instead of the source member that spawned it.
+	// The announced record carries the spawned agent identity, so the projection keys it to the coordinator
+	// agent rather than to the source member that spawned it.
+	const coordinatorRecords = persistedBoard.filter(
+		(event) => event.payload.boardAgentId === "coordinator" && event.payload.boardRole === "coordinator",
+	);
+	assert.equal(coordinatorRecords.length, 1, "one persisted startup is attributed to the coordinator agent");
+	assert.equal(coordinatorRecords[0]?.agentId, coordinatorMember.sourceMemberId);
+	assert.equal(coordinatorReady.length, 1);
+
+	// Board-owned events (turn summaries, alerts) keep using their own path and are not doubled by the
+	// worker-startup callback above.
+	const boardOwnedTypes = new Set(["turn_summary", "monitor_alert", "tool_start", "tool_end"]);
+	const boardOwned = boardEvents.filter((event) => boardOwnedTypes.has(event.eventType));
+	assert.equal(
+		boardOwned.length,
+		f.store.listEvents(board.id, { order: "asc" }).events.filter((event) => boardOwnedTypes.has(event.eventType))
+			.length,
+		"Board-owned events keep their existing single notification path",
+	);
+});
+
 test("fails clearly for missing sessions, skills or required runtime tools and cleans up startup failures", async (t) => {
 	const f = await fixture(t, async () => "ok");
 	const first = await f.orchestrator.dispatchMatter({

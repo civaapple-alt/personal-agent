@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelSelection } from "../../api/models.ts";
 import type {
 	BoardMemberDto,
@@ -19,6 +19,7 @@ import {
 	groupBoardMembers,
 	summarizeBoardStatus,
 } from "../../hooks/useMatterBoard.ts";
+import { useMatterModelRuns } from "../../hooks/useMatterModelRuns.ts";
 import {
 	Badge,
 	type BadgeTone,
@@ -31,8 +32,9 @@ import {
 	Tabs,
 } from "../../primitives/index.ts";
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
-import { type BoardRoundFilterId, buildBoardRoundOptions } from "../../utils/boardRounds.ts";
+import { type BoardRoundFilterId, buildBoardRoundOptions, describeTurn } from "../../utils/boardRounds.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
+import { buildTurnLabelResolver, type ModelRunSummary, summarizeOwnerModelRuns } from "../../utils/modelRuns.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
 import { BoardEventsTab } from "./BoardEventsTab.tsx";
 import { BoardMembersTab } from "./BoardMembersTab.tsx";
@@ -74,6 +76,8 @@ interface MatterBoardPaneProps {
 	 * leaves it untouched, so the board tab keeps the round the user arrived from until the next jump.
 	 */
 	focus: BoardPaneFocus | null;
+	/** Conversation turn currently running, so a matching model record can say 「本轮实际」. */
+	activeTurnId: string | null;
 	loading: boolean;
 	error: string | null;
 	activeTab: BoardPaneTab;
@@ -107,6 +111,7 @@ function summaryBadgeTone(tone: "working" | "blocked" | "idle"): BadgeTone {
 
 /** Right-side split pane for matter collaboration: participants, board posts, graph, and events. */
 export function MatterBoardPane({
+	matterId,
 	matterTitle,
 	collaborationMode,
 	canControlMembers,
@@ -115,6 +120,7 @@ export function MatterBoardPane({
 	participants,
 	userMessages,
 	focus,
+	activeTurnId,
 	loading,
 	error,
 	activeTab,
@@ -205,6 +211,7 @@ export function MatterBoardPane({
 	}, [focus]);
 
 	const mentionCandidates = useMemo(() => buildActiveMentionCandidates(members), [members]);
+	// The graph root is the matter's real lead in Lead mode; Board mode keeps its own coordinator rows.
 	const leadParticipant = participants.find((participant) => participant.kind === "lead") ?? null;
 	const graphLead = leadParticipant
 		? {
@@ -213,6 +220,28 @@ export function MatterBoardPane({
 				status: leadParticipant.turn.status === "running" ? ("active" as const) : ("waiting" as const),
 			}
 		: null;
+	const modelRuns = useMatterModelRuns(matterId, { enabled: true });
+	// A finished turn leaves a new `runtime_ready` record behind; refresh when the running turn changes and
+	// skip the mount so the hook's own initial load is not duplicated.
+	const modelRunsRefresh = modelRuns.refresh;
+	const lastTurnRef = useRef<string | null>(activeTurnId);
+	useEffect(() => {
+		if (lastTurnRef.current === activeTurnId) return;
+		lastTurnRef.current = activeTurnId;
+		modelRunsRefresh();
+	}, [activeTurnId, modelRunsRefresh]);
+	const turnLabel = useMemo(
+		() => buildTurnLabelResolver(userMessages, (message) => describeTurn(message)),
+		[userMessages],
+	);
+	const modelSummary = (
+		ownerKind: "board" | "member",
+		ownerId: string,
+		kind: MatterParticipant["kind"] | null,
+	): ModelRunSummary | null =>
+		kind === "human"
+			? null
+			: summarizeOwnerModelRuns({ ownerKind, ownerId, runs: modelRuns.runs, activeTurnId, turnLabel });
 
 	const modelOptions = catalog?.models ?? [];
 	const selectedSwapModelOption = useMemo(() => {
@@ -415,6 +444,10 @@ export function MatterBoardPane({
 				{activeTab === "members" && isBoardMode && (
 					<BoardMembersTab
 						coordinator={coordinator}
+						modelSummaryFor={(member) => modelSummary("board", member.agentId, null)}
+						modelRunsLoading={modelRuns.loading}
+						modelRunsError={modelRuns.error}
+						modelRunsTruncated={modelRuns.truncated}
 						groups={groups}
 						posts={posts}
 						activeMemberCount={activeMemberCount}
@@ -442,6 +475,10 @@ export function MatterBoardPane({
 				{activeTab === "members" && !isBoardMode && (
 					<BoardParticipantsTab
 						participants={participants}
+						modelSummaryFor={(participant) => modelSummary("member", participant.id, participant.kind)}
+						modelRunsLoading={modelRuns.loading}
+						modelRunsError={modelRuns.error}
+						modelRunsTruncated={modelRuns.truncated}
 						posts={posts}
 						onOpenPost={(postNo) => {
 							setPostKindFilterId("all");

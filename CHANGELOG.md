@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Show actual provider, model and thinking level per execution turn on Lead participant and Board member cards, backed by bounded runtime-ready evidence with live SSE refresh and board-agent-specific attribution (P-0919 S1).
+
 - Accept P-0919 with fixed Builder/Verifier defaults plus in-pool Coordinator overrides, no out-of-pool exemption, explicit failure on unavailable models, and no mandatory cross-provider verification in the first stage.
 
 - Propose P-0919 for per-turn actual model visibility and a superadmin-managed Board model pool with host-enforced Builder/Verifier assignment, explicitly distinguishing Pi's available catalog from provider subscription or quota evidence.

@@ -108,6 +108,23 @@ describe("collaboration entry consolidation", () => {
 		assert.ok(exploring.includes("查看关系图"));
 	});
 
+	it("refreshes actual-model evidence from the shared SSE channel during a run, not only when it ends", async () => {
+		const hook = await readFile(join(WEB_SRC, "hooks/useMatterModelRuns.ts"), "utf8");
+		assert.ok(
+			hook.includes("subscribeBoardSseEvents("),
+			"the model-run hook must reuse the shared SSE subscription instead of polling",
+		);
+		assert.ok(
+			hook.includes("onMatterEventAppended"),
+			"it must react to appended matter events (the same-run trigger)",
+		);
+		assert.ok(
+			hook.includes("shouldRefreshModelRunsForEvent"),
+			"event relevance and matter filtering must stay in the shared decision helper",
+		);
+		assert.equal(/activeTurnId/.test(hook), false, "the same-run trigger must not depend on the turn finishing");
+	});
+
 	it("keeps the stage header down to the side-pane toggle and the roster trigger", async () => {
 		const header = await readFile(join(WEB_SRC, "components/chat/ChatStageHeader.tsx"), "utf8");
 		assert.equal(header.includes("···"), false);

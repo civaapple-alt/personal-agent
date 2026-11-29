@@ -2,6 +2,7 @@ export * from "./board.ts";
 export * from "./extensions.ts";
 export * from "./human-decision.ts";
 export * from "./matter.ts";
+export * from "./model-runs.ts";
 export * from "./model-selection.ts";
 export * from "./organization.ts";
 export * from "./role-proposal-state.ts";
