@@ -210,6 +210,21 @@ async function fixture(t: test.TestContext, respond: Responder, classifier?: Dec
 	return { root, db, store, templates, workers, options, orchestrator, workspace };
 }
 
+test("keeps a Solo matter on the direct execution path even with invalid persisted Board metadata", async (t) => {
+	const f = await fixture(t, async () => "Solo direct response");
+	const matter = f.store.createMatter({
+		title: "Invalid Solo Board metadata",
+		leadMemberId: "pi-default",
+		collaborationMode: "board",
+		coordinatorMemberId: "pi-default",
+		workspaceId: f.workspace.id,
+		orgId: f.workspace.orgId,
+	});
+	const result = await f.orchestrator.dispatchMatter({ matterId: matter.id, prompt: "Run without a Board" });
+	assert.equal(result.replyText, "Solo direct response");
+	assert.equal(f.store.listBoardMembers(matter.id).length, 0);
+});
+
 test("persists intermediate Lead replies as ordered stage messages before the final reply", async (t) => {
 	const f = await fixture(t, async (worker) => {
 		worker.assistantMessages = [

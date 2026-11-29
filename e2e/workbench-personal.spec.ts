@@ -123,3 +123,39 @@ test("composer scope controls stay left-aligned on one desktop row and fit narro
 	await expect(newMatter).toBeVisible();
 	expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(true);
 });
+
+test("solo matters hide Lead/Board controls and reject Board transitions through the API", async ({ page }) => {
+	const activeServer = server!;
+	const created = await page.request.post(`${activeServer.baseUrl}/api/matters`, {
+		data: {
+			mode: "discussion",
+			title: "Solo 单兵边界验证",
+			prompt: "仅用于 Solo 展示与模式边界验证",
+			preferredMemberId: "pi-default",
+			collaborationMode: "lead",
+		},
+	});
+	expect(created.status()).toBe(201);
+	const { matter } = (await created.json()) as { matter: { id: string } };
+	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matter.id)}`);
+	await expect(page.getByRole("button", { name: "Pi Default", exact: true }).first()).toBeVisible();
+	await expect(page.getByRole("region", { name: "公告板协作状态" })).toHaveCount(0);
+	await expect(page.getByText("当前为轻量主责模式（Lead）")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "升级为 Board 团队交付" })).toHaveCount(0);
+
+	const patched = await page.request.patch(`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matter.id)}`, {
+		data: { collaborationMode: "board", coordinatorMemberId: "pi-default" },
+	});
+	expect(patched.status()).toBe(409);
+	const rejectedCreate = await page.request.post(`${activeServer.baseUrl}/api/matters`, {
+		data: {
+			mode: "discussion",
+			title: "非法 Solo Board 事项",
+			prompt: "不应创建",
+			preferredMemberId: "pi-default",
+			collaborationMode: "board",
+			coordinatorMemberId: "pi-default",
+		},
+	});
+	expect(rejectedCreate.status()).toBe(409);
+});

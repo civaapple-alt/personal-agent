@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { isSoloRoleTemplate } from "../../roles/role-architect.ts";
 import type { MatterVisibility } from "../../storage/types.ts";
 import {
 	canAccessMatter,
@@ -162,6 +163,17 @@ export function registerMatterSettingsRoutes(app: Hono<ApiRouterEnv>): void {
 			if (!canDispatchAiInOrg(store, actor, existing.orgId) || !current || !canAccessMatter(store, actor, current)) {
 				throw new HttpRequestError(403, "无权为此事项配置模型");
 			}
+		}
+		const effectiveLeadId = nextLeadId ?? existing.leadMemberId;
+		const effectiveLead = effectiveLeadId ? store.getMember(effectiveLeadId) : null;
+		const effectiveLeadIsSolo = effectiveLead
+			? isSoloRoleTemplate(orchestrator.getTemplateForMember(effectiveLead) ?? { id: effectiveLead.id })
+			: false;
+		const entersBoard =
+			nextCollaborationMode === "board" ||
+			(hasLeadUpdate && (nextCollaborationMode ?? existing.collaborationMode) === "board");
+		if (effectiveLeadIsSolo && (entersBoard || nextCoordinatorMemberId)) {
+			throw new HttpRequestError(409, "Solo 单兵事项不支持 Lead ↔ Board 模式切换，请新建团队事项");
 		}
 		if (
 			(hasModelSelectionUpdate ||

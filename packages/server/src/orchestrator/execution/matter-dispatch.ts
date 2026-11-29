@@ -265,7 +265,9 @@ export async function dispatchMatterTurn(
 				}, turnDeadlineMs)
 			: undefined;
 	let assignedIsArchitect = deps.isArchitectMember(assignedMember);
-	const isBoardTurn = matter.collaborationMode === "board" && !isDiscussionTurn && !assignedIsArchitect;
+	const assignedIsSolo = isSoloRoleTemplate(deps.templatesById.get(assignedMember.id) ?? { id: assignedMember.id });
+	const isBoardTurn =
+		matter.collaborationMode === "board" && !isDiscussionTurn && !assignedIsArchitect && !assignedIsSolo;
 	const discussionMentionPool =
 		usesExistingRoster && !assignedIsArchitect
 			? (existingDiscussionRoster ?? deps.resolveMatterAiMembers(matter, effectiveUserId)).filter(
@@ -283,7 +285,6 @@ export async function dispatchMatterTurn(
 					)
 				: resolveDiscussionMentionTargets(input.prompt, discussionMentionPool)
 			: [];
-	const assignedIsSolo = isSoloRoleTemplate(deps.templatesById.get(assignedMember.id) ?? { id: assignedMember.id });
 	const routeMentionsThroughLead =
 		isConversation &&
 		Boolean(matter.leadMemberId) &&

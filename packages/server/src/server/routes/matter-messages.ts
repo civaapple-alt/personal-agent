@@ -5,7 +5,7 @@ import { PiDecisionError } from "../../orchestrator/architect/pi-decision.ts";
 import { resolveDiscussionMentionTargets } from "../../orchestrator/execution/prompts.ts";
 import { messageMatchesContext } from "../../orchestrator/runtime/matter-context.ts";
 import type { PromptFileAttachment, PromptImageAttachment } from "../../orchestrator/team-orchestrator.ts";
-import { ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
+import { isSoloRoleTemplate, ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
 import { isExplicitRoleSetupRequest } from "../../roles/role-setup-intent.ts";
 import type { Collaborator, Matter, MatterMessage, MatterVisibility } from "../../storage/types.ts";
 import {
@@ -465,6 +465,10 @@ export function registerMatterMessageRoutes(app: Hono<ApiRouterEnv>): void {
 				actorUserId: actor.user?.id ?? null,
 			},
 		);
+		const leadIsSolo = isSoloRoleTemplate(orchestrator.getTemplateForMember(leadMember) ?? { id: leadMember.id });
+		if (leadIsSolo && (requestedCollaborationMode === "board" || requestedCoordinatorMemberId)) {
+			throw new HttpRequestError(409, "Solo 单兵事项不支持 Lead ↔ Board 模式切换，请新建团队事项");
+		}
 		const fallbackTitle = prompt
 			? prompt.slice(0, 60)
 			: files.length > 0

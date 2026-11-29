@@ -17,7 +17,7 @@ import type {
 	TeamMemberDto,
 	WorkspaceDto,
 } from "../api.ts";
-import { filterBusinessMembers } from "../architectApi.ts";
+import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
@@ -488,16 +488,21 @@ export function ChatStage(props: ChatStageProps) {
 		!activeFloatingClarification && !isTurnRunning && matterDetail?.userMessages.at(-1)?.senderType === "member"
 			? readNextStepsFromMetadata(matterDetail.userMessages.at(-1)!.metadata)
 			: [];
+	const isSoloMode = isSoloMemberId(matterDetail?.matter.leadMemberId, members, templateByRoleId);
 	const canSwitchBoardMode = Boolean(
 		canManageMatter &&
 			!isTurnRunning &&
 			!isArchitectMode &&
+			!isSoloMode &&
 			matterDetail &&
 			!isArchived &&
 			props.onUpdateCollaborationMode,
 	);
 	const showBoardStrip = Boolean(
-		activeLoadedId && matterDetail && (hasBoardActivity || (canManageMatter && !isArchitectMode && !isArchived)),
+		activeLoadedId &&
+			matterDetail &&
+			!isSoloMode &&
+			(hasBoardActivity || (canManageMatter && !isArchitectMode && !isArchived)),
 	);
 	const mentionMembers = [
 		...filterBusinessMembers(inGroupAiMembers, templateByRoleId).map(({ id, displayName, roleTitle }) => ({

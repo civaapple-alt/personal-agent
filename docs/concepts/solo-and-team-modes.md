@@ -23,6 +23,7 @@ Personal Agent（PA）开箱即用的核心目标是**跨项目的 AI 岗位协�
 
 - **不截胡自动分派**：自动路由（`routeMemberForRequest`）仅在 `business` 岗位池中匹配关键词，不会把普通业务请求意外分派给 `pi-default`；仅在用户显式点选 `Pi Default` 时激活。
 - **不挂载多余委托与旁听**：`pi-default` 运行时关闭 `delegate_to_member`，建单与前端选人时自动收敛为单人阵型（`aiMemberIds = ["pi-default"]`、`observersEnabled = false`），不显示多角色请教/旁听配置栏，也不会混入其他业务事项的「可请教/旁听」候选列表。
+- **不提供 Lead ↔ Board 切换**：Solo 事项页面不渲染 Lead/Board 状态栏或升级按钮；创建 Solo Board 事项、通过设置将 Solo 主责切入 Board 或指定 Board Coordinator 均由服务端返回 `409`。即使历史异常数据把 Solo 标为 Board，执行层也保持单兵直跑，不进入 Board 编排。需要团队交付时应新建业务主责事项，而不是切换 Solo 事项模式。
 - **不污染 RSI 与团队体检**：`Role Architect` 与团队健康体检（`team-health.ts`）仅审视 `business` 岗位，不会误报 `Pi Default`「职责过宽」或「违反 One Job」。
 - **保留自然升级通道**：在单兵事项里仍可直接用 `propose_skill` 沉淀 SOP/脚本，用 `propose_role` 拆出专职角色；当任务需要多岗分工时，新建团队事项或切换至对应业务主责即可。
 
