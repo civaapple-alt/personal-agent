@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Propose P-0913 to split gate-hugging hotspot files by responsibility (26 source files over 700 lines inventoried; four near-1000 files get staged split plans into the 600–700 line range, the 800–949 tier gets pre-change seam assessments, and a recurring size audit is proposed).
+
 - Keep Solo matters on the direct Pi track by hiding Lead/Board controls, rejecting Board transitions through the API, and preventing invalid Board metadata from entering Board orchestration.
 - Keep composer organization and workspace selectors on one left-aligned desktop row, with the new-matter action on the right and natural wrapping on narrow screens.
 - Record P-0912 rejecting coordinated hot reload for PA self-development, retaining explicit builds and restarts rather than adding frontend/backend watcher and restart orchestration.
