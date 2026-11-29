@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import type { BoardMemberDto, BoardPostKind, BoardPostSummaryDto, MatterEventDto } from "@pa/contracts/board";
+import type { BoardPostKind } from "@pa/contracts/board";
 import type { PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
 import type { BoardMemberRecord, BoardPostRecord, MatterEventRecord } from "../../storage/repos/board-repo.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
@@ -12,7 +12,9 @@ import {
 	type MatterRun,
 	truncateInline,
 } from "../types.ts";
+import { toBoardMemberDto, toBoardPostSummaryDto, toMatterEventDto } from "./board-mappers.ts";
 import { buildLeadToBoardHandoffBlock } from "./mode-handoff.ts";
+import { buildBoardInterruptionResumeBrief } from "./prompts.ts";
 import type { BoardWorkerToolCall, ExecuteWorkerInput } from "./worker-runner.ts";
 
 export interface BoardRunnerDeps {
@@ -35,60 +37,6 @@ export interface RunBoardCollaborationContext {
 		name: string;
 		roleTitle: string;
 		permissionRole: CollaboratorRole;
-	};
-}
-
-function toBoardPostSummaryDto(post: BoardPostRecord): BoardPostSummaryDto {
-	return {
-		id: post.id,
-		matterId: post.matterId,
-		postNo: post.postNo,
-		authorType: post.authorType,
-		authorId: post.authorId,
-		kind: post.kind,
-		mentions: post.mentions,
-		refPostNos: post.refPostNos,
-		summary: post.summary,
-		hasBody: Boolean(post.body && post.body.length > 0),
-		artifacts: post.artifacts,
-		verification: post.verification,
-		orgId: post.orgId,
-		workspaceId: post.workspaceId,
-		createdAt: post.createdAt,
-	};
-}
-
-function toBoardMemberDto(member: BoardMemberRecord): BoardMemberDto {
-	return {
-		matterId: member.matterId,
-		agentId: member.agentId,
-		sourceMemberId: member.sourceMemberId,
-		displayName: member.displayName,
-		boardRole: member.boardRole,
-		brief: member.brief,
-		skills: member.skills,
-		status: member.status,
-		ownedScope: member.ownedScope,
-		acceptanceCriteria: member.acceptanceCriteria,
-		lastReadPostNo: member.lastReadPostNo,
-		activePostNo: member.activePostNo,
-		modelOverride: member.modelOverride,
-		worktreePath: member.worktreePath,
-		metrics: member.metrics,
-		updatedAt: member.updatedAt,
-	};
-}
-
-function toMatterEventDto(event: MatterEventRecord): MatterEventDto {
-	return {
-		id: event.id,
-		matterId: event.matterId,
-		runId: event.runId,
-		agentId: event.agentId,
-		boardPostNo: event.boardPostNo,
-		eventType: event.eventType as MatterEventDto["eventType"],
-		payload: event.payload,
-		createdAt: event.createdAt,
 	};
 }
 
@@ -211,18 +159,20 @@ export async function runBoardCollaborationTurn(
 	const activeWorkers = new Map<string, Promise<void>>();
 	const activeBuilderRepoPaths = new Map<string, string>();
 	const unresolvedTargets = new Set<string>();
+	let acceptingExternalPosts = true;
 	const nudgeCounts = new Map<string, number>();
 	const reworkCounts = new Map<string, number>();
 
 	let pausedForHuman = false;
 	let clarificationSummary = "";
+	const blockedHumanTargets = new Set<string>();
 	let coordinatorSummarized = false;
 	let needsCoordinatorSummary = false;
 	let coordinatorRetries = 0;
 	let coordinatorFailed = false;
 	let coordinatorError = "";
 	const workerFailures: Array<{ agentId: string; boardRole: string; error: string }> = [];
-	let lastCoordinatorResult: PromptRunResult | null = null;
+	const coordinatorResultState: { current: PromptRunResult | null } = { current: null };
 	let lastCoordinatorText = "";
 	const summaryState: { post: BoardPostRecord | null } = { post: null };
 	let lastActivityAt = Date.now();
@@ -279,7 +229,7 @@ export async function runBoardCollaborationTurn(
 		return null;
 	};
 
-	const routePostCreated = (post: BoardPostRecord) => {
+	const routePostCreated = (post: BoardPostRecord, persistedClarification?: { member: BoardMemberRecord }) => {
 		lastActivityAt = Date.now();
 		emitPost(post);
 
@@ -351,43 +301,56 @@ export async function runBoardCollaborationTurn(
 			pausedForHuman = true;
 			clarificationSummary = post.summary;
 			if (post.authorType === "agent") {
-				const blocked = deps.store.updateBoardMemberState(matter.id, post.authorId, { status: "blocked_human" });
+				blockedHumanTargets.add(post.authorId);
+				const blocked =
+					persistedClarification?.member ??
+					deps.store.updateBoardMemberState(matter.id, post.authorId, { status: "blocked_human" });
 				if (blocked) emitMember(blocked);
 			}
-			deps.store.updateMatterStatus(matter.id, "waiting_user");
+			if (!persistedClarification) deps.store.updateMatterStatus(matter.id, "waiting_user");
 			input.onMatterStatusUpdated?.({ matterId: matter.id, status: "waiting_user" });
-			deps.store.appendMessage({
-				matterId: matter.id,
-				channel: "user",
-				senderType: "member",
-				senderId: coordinatorBaseMember.id,
-				content: post.body ? `${post.summary}\n\n${post.body}` : post.summary,
-				metadata: {
-					workspaceId: workspace?.id ?? null,
-					repoPath,
-					orgId: effectiveOrgId,
-					sourceUserMessageId: run.userMessageId,
-					boardPostNo: post.postNo,
-					humanDecision: {
-						version: 1,
-						status: "pending",
-						revision: 1,
-						requests: [
-							{
-								id: `bclar_${post.postNo}`,
-								kind: "clarification",
-								question: post.summary,
-								context: post.body || undefined,
-							},
-						],
+			if (!persistedClarification) {
+				deps.store.appendMessage({
+					matterId: matter.id,
+					channel: "user",
+					senderType: "member",
+					senderId: coordinatorBaseMember.id,
+					content: post.body ? `${post.summary}\n\n${post.body}` : post.summary,
+					metadata: {
+						workspaceId: workspace?.id ?? null,
+						repoPath,
+						orgId: effectiveOrgId,
+						sourceUserMessageId: run.userMessageId,
+						boardPostNo: post.postNo,
+						humanDecision: {
+							version: 1,
+							status: "pending",
+							revision: 1,
+							requests: [
+								{
+									id: `bclar_${post.postNo}`,
+									kind: "clarification",
+									question: post.summary,
+									context: post.body || undefined,
+								},
+							],
+						},
 					},
-				},
-			});
+				});
+			}
 			emitDispatchProgress({
 				stage: "waiting_user",
 				label: `等待人工确认：${truncateInline(post.summary, 48)}`,
 			});
 			return;
+		}
+		if (post.authorType === "user" && post.kind === "clarification" && !post.mentions.includes("user")) {
+			const answeredTargets = post.mentions.length > 0 ? post.mentions : [...blockedHumanTargets];
+			for (const target of answeredTargets) blockedHumanTargets.delete(target);
+			if (blockedHumanTargets.size === 0) {
+				pausedForHuman = false;
+				clarificationSummary = "";
+			}
 		}
 
 		if (post.kind === "assign" || post.kind === "handoff" || post.kind === "verify_rework") {
@@ -415,6 +378,13 @@ export async function runBoardCollaborationTurn(
 		for (const targetId of targetsToWake) {
 			enqueueAgent(targetId);
 		}
+	};
+	run.notifyBoardPost = (postNo) => {
+		if (!acceptingExternalPosts || run.cancelled || run.timedOut || run.controller.signal.aborted) return false;
+		const post = deps.store.getBoardPost(matter.id, postNo);
+		if (!post) return false;
+		routePostCreated(post);
+		return true;
 	};
 
 	const validateAndExecuteToolCall = async (callerAgentId: string, call: BoardWorkerToolCall): Promise<unknown> => {
@@ -492,7 +462,7 @@ export async function runBoardCollaborationTurn(
 			}
 		}
 
-		const created = deps.store.createBoardPost({
+		const postInput: Parameters<PersonalAgentStore["createBoardPost"]>[0] = {
 			matterId: matter.id,
 			authorType: "agent",
 			authorId: callerAgentId,
@@ -505,7 +475,18 @@ export async function runBoardCollaborationTurn(
 			verification: call.verification ?? null,
 			orgId: effectiveOrgId,
 			workspaceId: workspace?.id ?? null,
-		});
+		};
+		if (call.kind === "clarification" && normalizedMentions.includes("user")) {
+			const persistedClarification = deps.store.createAgentBoardClarificationAndApplyWaitState({
+				post: postInput,
+				coordinatorMemberId: coordinatorBaseMember.id,
+				repoPath,
+				sourceUserMessageId: run.userMessageId,
+			});
+			routePostCreated(persistedClarification.post, { member: persistedClarification.member });
+			return { posted: true, post: toBoardPostSummaryDto(persistedClarification.post) };
+		}
+		const created = deps.store.createBoardPost(postInput);
 		routePostCreated(created);
 		return { posted: true, post: toBoardPostSummaryDto(created) };
 	};
@@ -528,6 +509,16 @@ export async function runBoardCollaborationTurn(
 		if (workingRecord) emitMember(workingRecord);
 
 		const allMembers = deps.store.listBoardMembers(matter.id);
+		const interruptionResumeBrief =
+			agentId === "coordinator"
+				? buildBoardInterruptionResumeBrief({
+						messages: deps.store.listMessages(matter.id, "user"),
+						currentUserMessageId: run.userMessageId,
+						workspaceId: workspace?.id ?? null,
+						orgId: effectiveOrgId,
+						repoPath,
+					})
+				: "";
 		const turnPromptContext = [
 			"## Current Board Roster",
 			formatBoardRoster(allMembers),
@@ -536,6 +527,7 @@ export async function runBoardCollaborationTurn(
 			formatUnreadPostSummaries(unreadSummaries),
 			"",
 			"Use `read_board_post` to inspect full post details when `hasBody` is indicated, and `post_to_board` to communicate asynchronously via `@mention`.",
+			...(interruptionResumeBrief ? ["", interruptionResumeBrief] : []),
 		].join("\n");
 
 		const leadHandoffContext =
@@ -557,6 +549,7 @@ export async function runBoardCollaborationTurn(
 		const runPromise = (async () => {
 			const finalizedPostNo = maxSeenPostNo;
 			let shouldRetryCoordinator = false;
+			let coordinatorToolActivity = false;
 			let workerErrored = false;
 			try {
 				const result = await deps.executeWithWorker({
@@ -579,8 +572,16 @@ export async function runBoardCollaborationTurn(
 						acceptanceCriteria: memberRow.acceptanceCriteria,
 						modelOverride: memberRow.modelOverride,
 						turnPromptContext,
-						onToolCall: (call) => validateAndExecuteToolCall(memberRow.agentId, call),
-						onEventAppended: (ev) => emitEvent(ev),
+						onToolCall: (call) => {
+							if (agentId === "coordinator") coordinatorToolActivity = true;
+							return validateAndExecuteToolCall(memberRow.agentId, call);
+						},
+						onToolActivityStarted: () => {
+							if (agentId === "coordinator") coordinatorToolActivity = true;
+						},
+						onEventAppended: (ev) => {
+							emitEvent(ev);
+						},
 					},
 					onTextDelta: agentId === "coordinator" ? input.onTextDelta : undefined,
 					onProgress: (p) =>
@@ -590,7 +591,7 @@ export async function runBoardCollaborationTurn(
 						}),
 				});
 				if (agentId === "coordinator") {
-					lastCoordinatorResult = result;
+					coordinatorResultState.current = result;
 					if (result.assistantText.trim()) {
 						lastCoordinatorText = result.assistantText.trim();
 					}
@@ -614,7 +615,7 @@ export async function runBoardCollaborationTurn(
 					});
 					emitEvent(failEvent);
 					if (agentId === "coordinator") {
-						if (coordinatorRetries < 1) {
+						if (coordinatorRetries < 1 && !coordinatorToolActivity) {
 							coordinatorRetries += 1;
 							shouldRetryCoordinator = true;
 							const retryEvent = deps.store.appendEvent({
@@ -647,8 +648,8 @@ export async function runBoardCollaborationTurn(
 							authorId: "monitor",
 							kind: "escalate",
 							mentions: ["coordinator"],
-							summary: `@monitor 故障告警：@${agentId} (${memberRow.boardRole}) 执行异常已暂停，请 @coordinator 接管或重新分工。`,
-							body: `Error: ${errMsg}`,
+							summary: `@monitor 故障告警：@${agentId} (${memberRow.boardRole}) 执行异常已暂停；可能已产生未记录副作用，请核实后再恢复。`,
+							body: `Error: ${errMsg}\n\n本次执行可能已经产生未完整记录的文件或外部副作用。请先核实操作结果，再决定是否由 @coordinator 接管或重新分工；不要盲目重放。`,
 							orgId: effectiveOrgId,
 							workspaceId: workspace?.id ?? null,
 						});
@@ -659,9 +660,11 @@ export async function runBoardCollaborationTurn(
 				lastActivityAt = Date.now();
 				const latestMember = deps.store.getBoardMember(matter.id, agentId);
 				if (latestMember) {
-					const nextLastRead = workerErrored
-						? latestMember.lastReadPostNo
-						: Math.max(latestMember.lastReadPostNo, finalizedPostNo);
+					const interrupted = run.cancelled || run.timedOut || run.controller.signal.aborted;
+					const nextLastRead =
+						workerErrored || interrupted
+							? latestMember.lastReadPostNo
+							: Math.max(latestMember.lastReadPostNo, finalizedPostNo);
 					const preserveStatus =
 						latestMember.status === "blocked_human" ||
 						latestMember.status === "stopped" ||
@@ -833,9 +836,14 @@ export async function runBoardCollaborationTurn(
 	if (activeWorkers.size > 0) {
 		await Promise.allSettled([...activeWorkers.values()]);
 	}
+	acceptingExternalPosts = false;
+	run.notifyBoardPost = undefined;
 
 	const stepLimitReached =
-		totalSteps >= maxTotalSteps && (wakeQueue.length > 0 || unresolvedTargets.size > 0) && !run.cancelled && !run.timedOut;
+		totalSteps >= maxTotalSteps &&
+		(wakeQueue.length > 0 || unresolvedTargets.size > 0) &&
+		!run.cancelled &&
+		!run.timedOut;
 	const lastSummaryPost = summaryState.post;
 	const hasUnhandledFailure =
 		coordinatorFailed ||
@@ -853,7 +861,7 @@ export async function runBoardCollaborationTurn(
 			? `Board 协作超过时限，本轮未完成：${failureDetail}`
 			: stepLimitReached
 				? `Board 协作达到运行步数上限，本轮未完成：${failureDetail}`
-			: `看板总控执行失败，未能完成本轮协同：${failureDetail}`
+				: `看板总控执行失败，未能完成本轮协同：${failureDetail}。本轮可能已产生未完整记录的文件或外部副作用，请先核实后再决定是否重试。`
 		: lastCoordinatorText ||
 			(lastSummaryPost ? lastSummaryPost.body || lastSummaryPost.summary : "") ||
 			clarificationSummary ||
@@ -868,66 +876,77 @@ export async function runBoardCollaborationTurn(
 		: pausedForHuman
 			? `需要你确认后再继续推进：${clarificationSummary}`
 			: summaryText;
-	if (run.cancelled || run.timedOut || stepLimitReached) {
-		const terminationEvent = deps.store.appendEvent({
-			matterId: matter.id,
-			runId: run.userMessageId || "board",
-			agentId: "coordinator",
-			eventType: "monitor_alert",
-			payload: run.timedOut
-				? { reason: "matter_turn_timeout", message: failureDetail }
-				: stepLimitReached
-					? { reason: "board_step_limit", message: failureDetail }
-					: {
-						reason: run.cancelReason === "shutdown" ? "host_shutdown_interrupted" : "user_cancelled",
-						message: replyText,
-					},
-		});
-		emitEvent(terminationEvent);
-	}
+	const terminationEventInput =
+		run.cancelled || run.timedOut || stepLimitReached
+			? {
+					matterId: matter.id,
+					runId: run.userMessageId || "board",
+					agentId: "coordinator",
+					eventType: "monitor_alert",
+					payload: run.timedOut
+						? { reason: "matter_turn_timeout", message: failureDetail }
+						: stepLimitReached
+							? { reason: "board_step_limit", message: failureDetail }
+							: {
+									reason: run.cancelReason === "shutdown" ? "host_shutdown_interrupted" : "user_cancelled",
+									message: replyText,
+								},
+				}
+			: undefined;
 
 	const currentMatter = deps.store.getMatter(matter.id) ?? matter;
 	const finalStatus = pausedForHuman && !run.cancelled ? "waiting_user" : "open";
+	const persistedOutcome = deps.store.persistBoardRunOutcome({
+		matterId: matter.id,
+		status: finalStatus,
+		summary: replyText.slice(0, 240),
+		...(terminationEventInput ? { terminationEvent: terminationEventInput } : {}),
+		...(!pausedForHuman || run.cancelled
+			? {
+					finalMessage: {
+						matterId: matter.id,
+						channel: "user",
+						senderType: "member",
+						senderId: coordinatorBaseMember.id,
+						content: replyText,
+						metadata: {
+							workspaceId: workspace?.id ?? null,
+							repoPath,
+							orgId: effectiveOrgId,
+							sourceUserMessageId: run.userMessageId,
+							...(hasUnhandledFailure ? { failed: true, error: failureDetail } : {}),
+							...(run.cancelled ? { aborted: true, cancelReason: run.cancelReason ?? "user" } : {}),
+							...(lastSummaryPost ? { boardPostNo: lastSummaryPost.postNo } : {}),
+							...(run.effects.savedDocuments.length > 0 ? { spaceDocuments: run.effects.savedDocuments } : {}),
+							...(run.effects.skillProposals.length > 0 ? { skillProposals: run.effects.skillProposals } : {}),
+							progressSnapshot: buildProgressSnapshot({
+								outcome: hasUnhandledFailure ? "failed" : run.cancelled ? "aborted" : "completed",
+								progress: run.lastProgress,
+								startedAtMs: run.startedAt,
+								leadMember: coordinatorBaseMember,
+							}),
+						},
+					},
+				}
+			: {}),
+	});
+	const finalMatter = persistedOutcome.matter;
 	if (finalStatus === "open" && currentMatter.status === "waiting_user") {
-		deps.store.updateMatterStatus(matter.id, "open");
 		input.onMatterStatusUpdated?.({ matterId: matter.id, status: "open" });
 	}
-
-	const finalMatter = deps.store.updateMatterStatus(matter.id, finalStatus, replyText.slice(0, 240));
-	if (!pausedForHuman || run.cancelled) {
-		deps.store.appendMessage({
-			matterId: matter.id,
-			channel: "user",
-			senderType: "member",
-			senderId: coordinatorBaseMember.id,
-			content: replyText,
-			metadata: {
-				workspaceId: workspace?.id ?? null,
-				repoPath,
-				orgId: effectiveOrgId,
-				sourceUserMessageId: run.userMessageId,
-				...(hasUnhandledFailure ? { failed: true, error: failureDetail } : {}),
-				...(run.cancelled ? { aborted: true, cancelReason: run.cancelReason ?? "user" } : {}),
-				...(lastSummaryPost ? { boardPostNo: lastSummaryPost.postNo } : {}),
-				...(run.effects.savedDocuments.length > 0 ? { spaceDocuments: run.effects.savedDocuments } : {}),
-				...(run.effects.skillProposals.length > 0 ? { skillProposals: run.effects.skillProposals } : {}),
-				progressSnapshot: buildProgressSnapshot({
-					outcome: hasUnhandledFailure ? "failed" : run.cancelled ? "aborted" : "completed",
-					progress: run.lastProgress,
-					startedAtMs: run.startedAt,
-					leadMember: coordinatorBaseMember,
-				}),
-			},
-		});
-	}
+	if (persistedOutcome.terminationEvent) emitEvent(persistedOutcome.terminationEvent);
+	const coordinatorResult = coordinatorResultState.current;
 
 	return {
 		matter: finalMatter,
 		assignedMember: coordinatorBaseMember,
 		workspace,
 		replyText,
-		runResult: lastCoordinatorResult
-			? { ...lastCoordinatorResult, aborted: Boolean(run.cancelled || run.timedOut || lastCoordinatorResult.aborted) }
+		runResult: coordinatorResult
+			? {
+					...coordinatorResult,
+					aborted: Boolean(run.cancelled || run.timedOut || coordinatorResult.aborted),
+				}
 			: {
 					disposition: "started",
 					aborted: Boolean(run.cancelled || run.timedOut),

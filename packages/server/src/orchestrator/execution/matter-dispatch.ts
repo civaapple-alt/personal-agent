@@ -259,13 +259,10 @@ export async function dispatchMatterTurn(
 	deps.runs.set(matter.id, run);
 	const deadline =
 		turnDeadlineMs > 0
-			? setTimeout(
-					() => {
-						run.timedOut = true;
-						run.controller.abort(new Error(`Matter turn timed out after ${Math.round(turnDeadlineMs / 1000)}s`));
-					},
-					turnDeadlineMs,
-				)
+			? setTimeout(() => {
+					run.timedOut = true;
+					run.controller.abort(new Error(`Matter turn timed out after ${Math.round(turnDeadlineMs / 1000)}s`));
+				}, turnDeadlineMs)
 			: undefined;
 	let assignedIsArchitect = deps.isArchitectMember(assignedMember);
 	const isBoardTurn = matter.collaborationMode === "board" && !isDiscussionTurn && !assignedIsArchitect;

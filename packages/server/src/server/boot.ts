@@ -21,6 +21,7 @@ import { openPersonalAgentDatabase } from "../storage/database.ts";
 import { PersonalAgentStore } from "../storage/repositories.ts";
 import { createPersonalAgentServer } from "./app.ts";
 import { DialogBroker } from "./dialog-broker.ts";
+import { closeHttpServer } from "./http-lifecycle.ts";
 import { PreviewManager } from "./preview-manager.ts";
 
 export interface BootHostOptions {
@@ -406,8 +407,7 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 	const shutdown = async () => {
 		if (stopping) return;
 		stopping = true;
-		const closed = new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-		server.closeAllConnections();
+		const closed = closeHttpServer(server);
 		for (const pending of dialogBroker.listPending()) dialogBroker.cancelForMatter(pending.matterId);
 		await orchestrator.shutdown();
 		await previewManager.stopAll();

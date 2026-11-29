@@ -80,7 +80,8 @@ CREATE TABLE audit_logs (
 CREATE TABLE matter_execution_leases (
 	matter_id TEXT PRIMARY KEY REFERENCES matters(id) ON DELETE CASCADE,
 	owner_id TEXT NOT NULL,
-	owner_pid INTEGER NOT NULL
+	owner_pid INTEGER NOT NULL,
+	owner_process_start_token TEXT
 );
 
 CREATE TABLE matter_messages (

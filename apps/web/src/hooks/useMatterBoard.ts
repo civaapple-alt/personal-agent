@@ -239,6 +239,25 @@ export function formatBoardEventPayload(event: MatterEventDto): string {
 		return typeof value === "number" && Number.isFinite(value) ? value : null;
 	};
 	if (event.eventType === "monitor_alert") {
+		if (str("reason") === "worker_execution_failed") {
+			const target = str("agentId") || event.agentId || "未知成员";
+			let roleLabel = "Board 成员";
+			switch (str("boardRole")) {
+				case "coordinator":
+					roleLabel = "总控";
+					break;
+				case "builder":
+					roleLabel = "构建成员";
+					break;
+				case "verifier":
+					roleLabel = "验收成员";
+					break;
+			}
+			return `@${target}（${roleLabel}）执行失败，可能已产生未完整记录的外部操作；请先核实后再恢复：${str("error") || "本轮未完成。"}`;
+		}
+		if (str("reason") === "coordinator_retry") {
+			return `总控首次尝试失败，正在自动重试：${str("error") || "原因未提供。"}`;
+		}
 		if (str("reason") === "host_restart_interrupted") {
 			return str("message") || "宿主中断了 Board 运行，请检查后手动恢复。";
 		}

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { BoardRepo } from "./repos/board-repo.ts";
+import { runInImmediateTransaction } from "./repos/board-types.ts";
 import { MatterRepo } from "./repos/matter-repo.ts";
 import { MemberRepo } from "./repos/member-repo.ts";
 import { OrgRbacRepo } from "./repos/org-rbac-repo.ts";
@@ -25,6 +26,7 @@ export { WorkspaceMutationError } from "./repos/workspace-repo.ts";
 
 /** Unified SQLite store facade delegating to domain-focused repositories. */
 export class PersonalAgentStore {
+	private readonly db: DatabaseSync;
 	private readonly members: MemberRepo;
 	private readonly orgs: OrganizationRepo;
 	private readonly workspaces: WorkspaceRepo;
@@ -38,6 +40,7 @@ export class PersonalAgentStore {
 	readonly board: BoardRepo;
 
 	constructor(db: DatabaseSync, options?: { spacesDir?: string }) {
+		this.db = db;
 		this.spaces = new SpaceRepo(db, new SpaceGitStore(options?.spacesDir));
 		this.workspaceFolders = new WorkspaceFolderRepo(db);
 		this.skillTrust = new SkillTrustRepo(db);
@@ -135,6 +138,26 @@ export class PersonalAgentStore {
 	updateMatterStatus(matterId: string, status: Parameters<MatterRepo["updateMatterStatus"]>[1], summary?: string) {
 		return this.matters.updateMatterStatus(matterId, status, summary);
 	}
+	persistBoardRunOutcome(input: {
+		matterId: string;
+		status: Parameters<MatterRepo["updateMatterStatus"]>[1];
+		summary: string;
+		terminationEvent?: Parameters<BoardRepo["appendEvent"]>[0];
+		finalMessage?: Parameters<MatterRepo["appendMessage"]>[0];
+	}) {
+		if (input.terminationEvent && input.terminationEvent.matterId !== input.matterId) {
+			throw new Error("Board run termination event must belong to the finalized matter");
+		}
+		if (input.finalMessage && input.finalMessage.matterId !== input.matterId) {
+			throw new Error("Board run final message must belong to the finalized matter");
+		}
+		return runInImmediateTransaction(this.db, () => {
+			const terminationEvent = input.terminationEvent ? this.board.appendEvent(input.terminationEvent) : null;
+			const matter = this.matters.updateMatterStatus(input.matterId, input.status, input.summary);
+			const finalMessage = input.finalMessage ? this.matters.appendMessage(input.finalMessage) : null;
+			return { matter, terminationEvent, finalMessage };
+		});
+	}
 	updateMatterWorkspace(matterId: string, workspaceId: string | null) {
 		return this.matters.updateMatterWorkspace(matterId, workspaceId);
 	}
@@ -201,6 +224,76 @@ export class PersonalAgentStore {
 	createBoardPost(input: Parameters<BoardRepo["createBoardPost"]>[0]) {
 		return this.board.createBoardPost(input);
 	}
+	createUserBoardPostAndApplyWaitState(input: Parameters<BoardRepo["createBoardPost"]>[0]) {
+		if (input.authorType !== "user") throw new Error("User Board posts must have authorType 'user'");
+		return runInImmediateTransaction(this.db, () => {
+			const post = this.board.createBoardPost(input);
+			const matter = this.matters.getMatter(input.matterId);
+			const matterStatusChanged = matter?.status === "waiting_user";
+			if (matterStatusChanged) this.matters.updateMatterStatus(input.matterId, "open");
+
+			const members = this.board.listBoardMembers(input.matterId);
+			const resumedMembers = members.flatMap((member) => {
+				if (
+					member.status !== "blocked_human" ||
+					(post.mentions.length > 0 && !post.mentions.includes(member.agentId))
+				) {
+					return [];
+				}
+				const resumed = this.board.updateBoardMemberState(input.matterId, member.agentId, { status: "waiting" });
+				return resumed ? [resumed] : [];
+			});
+			return { post, matterStatusChanged, members, resumedMembers };
+		});
+	}
+	createAgentBoardClarificationAndApplyWaitState(input: {
+		post: Parameters<BoardRepo["createBoardPost"]>[0];
+		coordinatorMemberId: string;
+		repoPath: string;
+		sourceUserMessageId: string;
+	}) {
+		if (
+			input.post.authorType !== "agent" ||
+			input.post.kind !== "clarification" ||
+			!(input.post.mentions ?? []).includes("user")
+		) {
+			throw new Error("Atomic human clarification must be an agent Board post that mentions the user");
+		}
+		return runInImmediateTransaction(this.db, () => {
+			const post = this.board.createBoardPost(input.post);
+			const member = this.board.updateBoardMemberState(post.matterId, post.authorId, { status: "blocked_human" });
+			if (!member) throw new Error(`Board clarification author is not a member: ${post.authorId}`);
+			const matter = this.matters.updateMatterStatus(post.matterId, "waiting_user");
+			const message = this.matters.appendMessage({
+				matterId: post.matterId,
+				channel: "user",
+				senderType: "member",
+				senderId: input.coordinatorMemberId,
+				content: post.body ? `${post.summary}\n\n${post.body}` : post.summary,
+				metadata: {
+					workspaceId: post.workspaceId,
+					repoPath: input.repoPath,
+					orgId: post.orgId,
+					sourceUserMessageId: input.sourceUserMessageId,
+					boardPostNo: post.postNo,
+					humanDecision: {
+						version: 1,
+						status: "pending",
+						revision: 1,
+						requests: [
+							{
+								id: `bclar_${post.postNo}`,
+								kind: "clarification",
+								question: post.summary,
+								context: post.body || undefined,
+							},
+						],
+					},
+				},
+			});
+			return { post, member, matter, message };
+		});
+	}
 	listBoardPostSummaries(matterId: string, options?: Parameters<BoardRepo["listBoardPostSummaries"]>[1]) {
 		return this.board.listBoardPostSummaries(matterId, options);
 	}
@@ -226,7 +319,28 @@ export class PersonalAgentStore {
 		return this.board.listBoardMembers(matterId);
 	}
 	markWorkingBoardMembersInterrupted(matterId: string) {
-		return this.board.markWorkingMembersInterrupted(matterId, () => this.sessions.hasLiveMatterLease(matterId));
+		return runInImmediateTransaction(this.db, () => {
+			const interrupted = this.board.markWorkingMembersInterrupted(matterId, () =>
+				this.sessions.hasLiveMatterLease(matterId),
+			);
+			if (interrupted.length === 0) return interrupted;
+
+			const interruptedAgentIds = interrupted.map((member) => member.agentId);
+			this.matters.appendMessage({
+				matterId,
+				channel: "user",
+				senderType: "system",
+				senderId: "orchestrator",
+				content: `宿主在上次运行期间意外停止，Board 协作已中断。已暂停成员：${interruptedAgentIds.map((id) => `@${id}`).join(", ")}。请检查未处理帖子和外部操作结果，再手动恢复；系统不会自动重放操作。`,
+				metadata: {
+					boardRecovery: {
+						reason: "host_restart_interrupted",
+						interruptedAgentIds,
+					},
+				},
+			});
+			return interrupted;
+		});
 	}
 	updateBoardMemberState(
 		matterId: string,

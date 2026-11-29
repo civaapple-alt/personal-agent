@@ -4,9 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 import { backfillLegacyMessagesToBoardAndEvents, runInImmediateTransaction } from "./repos/board-repo.ts";
 import { MATTER_BOARD_SCHEMA_SQL, SCHEMA_SQL } from "./schema.ts";
 
-// Preserves the PA70 application_id while advancing user_version for 0.9.0 schema additions.
+// Preserves the PA70 application_id while advancing user_version for additive schema changes.
 const DATABASE_APPLICATION_ID = 0x50413730;
-const DATABASE_USER_VERSION_090 = 900;
+const DATABASE_USER_VERSION = 901;
 
 function listTableColumns(db: DatabaseSync, tableName: string): Set<string> {
 	const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name?: string }>;
@@ -63,6 +63,12 @@ function migrateExistingDatabase(db: DatabaseSync): void {
 	if (!matterCols.has("coordinator_member_id")) {
 		db.exec("ALTER TABLE matters ADD COLUMN coordinator_member_id TEXT REFERENCES team_members(id)");
 	}
+	const leaseTable = db
+		.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'matter_execution_leases'")
+		.get();
+	if (leaseTable && !listTableColumns(db, "matter_execution_leases").has("owner_process_start_token")) {
+		db.exec("ALTER TABLE matter_execution_leases ADD COLUMN owner_process_start_token TEXT");
+	}
 
 	const messageCols = listTableColumns(db, "matter_messages");
 	if (!messageCols.has("kind")) {
@@ -91,12 +97,12 @@ function migrateExistingDatabase(db: DatabaseSync): void {
 
 	backfillLegacyMessagesToBoardAndEvents(db);
 	const currentVersion = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-	if (currentVersion < DATABASE_USER_VERSION_090) {
-		db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION_090}`);
+	if (currentVersion < DATABASE_USER_VERSION) {
+		db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION}`);
 	}
 }
 
-/** Open a Personal Agent database, creating the 0.9.0 schema when empty or idempotently migrating existing 0.8.x (PA70) DBs. */
+/** Open a Personal Agent database, creating the current schema when empty or idempotently migrating existing PA70 DBs. */
 export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 	if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
 	const db = new DatabaseSync(dbPath);
@@ -112,7 +118,7 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 				}
 				db.exec(SCHEMA_SQL);
 				db.exec(`PRAGMA application_id = ${DATABASE_APPLICATION_ID}`);
-				db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION_090}`);
+				db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION}`);
 			} else {
 				migrateExistingDatabase(db);
 			}

@@ -344,6 +344,7 @@ export interface MatterRun {
 	explicitlyMentionedMemberIds?: string[];
 	startedAt: number;
 	lastProgress?: DispatchProgressEvent;
+	notifyBoardPost?: (postNo: number) => boolean;
 	timeoutMs: number;
 	deadlineAt: number | null;
 }

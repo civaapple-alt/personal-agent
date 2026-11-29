@@ -27,6 +27,7 @@ export interface BoardWorkerContext {
 	modelOverride?: ModelSelection | null;
 	turnPromptContext?: string;
 	onToolCall: (call: BoardWorkerToolCall, signal: AbortSignal) => Promise<unknown>;
+	onToolActivityStarted?: () => void;
 	onEventAppended?: (event: MatterEventRecord) => void;
 }
 

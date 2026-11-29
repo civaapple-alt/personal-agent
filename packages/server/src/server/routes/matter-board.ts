@@ -132,7 +132,12 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 					(item): item is number => typeof item === "number" && Number.isInteger(item) && item > 0,
 				)
 			: [];
-		const post = store.createBoardPost({
+		const {
+			post,
+			matterStatusChanged,
+			members: existingMembers,
+			resumedMembers,
+		} = store.createUserBoardPostAndApplyWaitState({
 			matterId,
 			authorType: "user",
 			authorId: actor.collaborator.id,
@@ -144,46 +149,43 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 			orgId: matter.orgId,
 			workspaceId: matter.workspaceId,
 		});
-		broadcast(
-			"board_post_created",
-			{
-				matterId,
-				postNo: post.postNo,
-				kind: post.kind,
-				authorType: post.authorType,
-				authorId: post.authorId,
-				mentions: post.mentions,
-				summary: post.summary,
-				hasBody: Boolean(post.body && post.body.length > 0),
-				createdAt: post.createdAt,
-			},
-			{ matterId },
-		);
-		if (matter.status === "waiting_user") {
-			store.updateMatterStatus(matterId, "open");
+		if (matterStatusChanged) {
 			broadcast("matter_updated", { matterId, status: "open" }, { matterId });
 		}
-		const existingMembers = store.listBoardMembers(matterId);
-		for (const member of existingMembers) {
-			if (member.status === "blocked_human" && (mentions.length === 0 || mentions.includes(member.agentId))) {
-				const resumed = store.updateBoardMemberState(matterId, member.agentId, { status: "waiting" });
-				if (resumed) {
-					broadcast(
-						"board_member_updated",
-						{
-							matterId,
-							agentId: resumed.agentId,
-							status: resumed.status,
-							activePostNo: resumed.activePostNo,
-							metrics: resumed.metrics,
-							updatedAt: resumed.updatedAt,
-						},
-						{ matterId },
-					);
-				}
-			}
+		for (const resumed of resumedMembers) {
+			broadcast(
+				"board_member_updated",
+				{
+					matterId,
+					agentId: resumed.agentId,
+					status: resumed.status,
+					activePostNo: resumed.activePostNo,
+					metrics: resumed.metrics,
+					updatedAt: resumed.updatedAt,
+				},
+				{ matterId },
+			);
 		}
-		if (!orchestrator.isMatterRunning(matterId)) {
+		const notifiedActiveBoardRun =
+			matter.collaborationMode === "board" && orchestrator.notifyBoardPostCreated(matterId, post.postNo);
+		if (!notifiedActiveBoardRun) {
+			broadcast(
+				"board_post_created",
+				{
+					matterId,
+					postNo: post.postNo,
+					kind: post.kind,
+					authorType: post.authorType,
+					authorId: post.authorId,
+					mentions: post.mentions,
+					summary: post.summary,
+					hasBody: Boolean(post.body && post.body.length > 0),
+					createdAt: post.createdAt,
+				},
+				{ matterId },
+			);
+		}
+		if (!notifiedActiveBoardRun && matter.collaborationMode === "board") {
 			const settlingRun = ctx.activeRuns.get(matterId);
 			if (settlingRun) {
 				await settlingRun.settled.catch(() => {});
@@ -192,6 +194,7 @@ export function registerMatterBoardRoutes(app: Hono<ApiRouterEnv>): void {
 		const shouldAutoResume =
 			body.autoResume !== false &&
 			matter.collaborationMode === "board" &&
+			!orchestrator.isShuttingDown() &&
 			!orchestrator.isMatterRunning(matterId) &&
 			!ctx.activeRuns.has(matterId) &&
 			existingMembers.some((m) => mentions.includes(m.agentId)) &&

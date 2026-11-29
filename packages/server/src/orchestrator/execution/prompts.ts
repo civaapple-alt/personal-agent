@@ -124,6 +124,79 @@ export function buildInterruptionResumeBrief(input: {
 	return lines.join("\n");
 }
 
+export function buildBoardInterruptionResumeBrief(input: {
+	messages: MatterMessage[];
+	currentUserMessageId: string;
+	workspaceId: string | null;
+	orgId?: string | null;
+	repoPath: string;
+}): string {
+	const currentIndex = input.messages.findIndex((message) => message.id === input.currentUserMessageId);
+	if (currentIndex < 0) return "";
+	const previousOutcome = input.messages
+		.slice(0, currentIndex)
+		.filter((message) => {
+			if (message.channel !== "user") return false;
+			const recoveryValue = message.metadata?.boardRecovery;
+			const recovery =
+				recoveryValue && typeof recoveryValue === "object" && !Array.isArray(recoveryValue) ? recoveryValue : null;
+			return (
+				messageMatchesContext(message, input) ||
+				(recovery !== null &&
+					"reason" in recovery &&
+					recovery.reason === "host_restart_interrupted" &&
+					message.senderType === "system")
+			);
+		})
+		.toReversed()
+		.find((message) => message.senderType !== "user");
+	if (!previousOutcome) return "";
+
+	const metadata = previousOutcome.metadata;
+	const recoveryValue = metadata?.boardRecovery;
+	const recovery =
+		recoveryValue && typeof recoveryValue === "object" && !Array.isArray(recoveryValue) ? recoveryValue : null;
+	const recoveryReason =
+		recovery && "reason" in recovery && typeof recovery.reason === "string" ? recovery.reason : "";
+	const isHostRecovery = recoveryReason === "host_restart_interrupted";
+	const isFailed = metadata?.failed === true;
+	const isAborted = metadata?.aborted === true;
+	if (!isHostRecovery && !isFailed && !isAborted) return "";
+
+	const snapshot = parseSnapshotFromMetadata(metadata);
+	const lines = ["## Previous Board run interruption and resume brief"];
+	if (isHostRecovery) {
+		const interruptedAgents = recovery && "interruptedAgentIds" in recovery ? recovery.interruptedAgentIds : null;
+		const agentNames = Array.isArray(interruptedAgents)
+			? interruptedAgents.filter((agent): agent is string => typeof agent === "string")
+			: [];
+		lines.push(
+			`- Interruption reason: The PA host stopped unexpectedly${agentNames.length > 0 ? ` while ${agentNames.join(", ")} were active` : ""}.`,
+		);
+	} else if (isFailed) {
+		const errorDetail = typeof metadata?.error === "string" ? truncateInline(metadata.error, 120) : "";
+		lines.push(`- Interruption reason: The previous Board run failed${errorDetail ? ` (${errorDetail})` : ""}.`);
+	} else {
+		const cancelReason = metadata?.cancelReason;
+		const reasonText = cancelReason === "shutdown" ? "The PA host shut down" : "The user stopped the run";
+		lines.push(`- Interruption reason: ${reasonText}.`);
+	}
+	if (snapshot) {
+		lines.push(`- Stage at interruption: ${snapshot.stage} (${truncateInline(snapshot.label, 96)})`);
+		const recentLogs = snapshot.recentLogs ?? [];
+		if (recentLogs.length > 0) {
+			lines.push("- Recent activity before interruption:");
+			for (const entry of recentLogs) {
+				lines.push(`  - ${entry.memberName}: ${truncateInline(entry.summary, 96)}`);
+			}
+		}
+	}
+	lines.push(
+		"- Inspect unread Board posts and current repository/process state before continuing. Confirm any external side effects and reuse completed work; do not blindly replay the interrupted operation.",
+	);
+	return lines.join("\n");
+}
+
 export function formatMessageHistorySpeaker(message: MatterMessage): string {
 	if (message.senderType === "user") {
 		const authorName =

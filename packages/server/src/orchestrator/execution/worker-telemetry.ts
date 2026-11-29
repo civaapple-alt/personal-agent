@@ -98,6 +98,7 @@ export function attachWorkerTelemetry(ctx: WorkerTelemetryContext, cleanups: Arr
 
 	const offEvent = worker.onEvent?.((event) => {
 		if (event.type === "tool_execution_start" || event.type === "tool_execution_end") {
+			if (event.type === "tool_execution_start") boardCtx?.onToolActivityStarted?.();
 			const toolName = String(event.toolName ?? "tool");
 			const toolCallId = String(event.toolCallId);
 			if (toolName === "fetch_content" && event.type === "tool_execution_start") {

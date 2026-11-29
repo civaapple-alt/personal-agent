@@ -1,14 +1,30 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { readProcessStartToken } from "../process-identity.ts";
 import type { WorkerSessionRecord } from "../types.ts";
 import { nowIso } from "./helpers.ts";
+
+const processLocalMatterLeases = new Set<string>();
+
+function matterLeaseKey(matterId: string, ownerId: string): string {
+	return `${matterId}\u0000${ownerId}`;
+}
 
 /** Manages persisted Pi worker sessions and process-scoped matter execution leases. */
 export class SessionRepo {
 	private readonly db: DatabaseSync;
+	private readonly readStartToken: (pid: number) => string | null;
+	private ownStartToken: string | null | undefined;
 
-	constructor(db: DatabaseSync) {
+	constructor(db: DatabaseSync, readStartToken = readProcessStartToken) {
 		this.db = db;
+		this.readStartToken = readStartToken;
+	}
+
+	private processStartToken(pid: number): string | null {
+		if (pid !== process.pid) return this.readStartToken(pid);
+		if (this.ownStartToken === undefined) this.ownStartToken = this.readStartToken(pid);
+		return this.ownStartToken;
 	}
 
 	recordWorkerSession(input: {
@@ -117,34 +133,54 @@ export class SessionRepo {
 	}
 
 	hasLiveMatterLease(matterId: string): boolean {
-		const lease = this.db.prepare("SELECT owner_pid FROM matter_execution_leases WHERE matter_id = ?").get(matterId);
+		const lease = this.db
+			.prepare(
+				"SELECT owner_id, owner_pid, owner_process_start_token FROM matter_execution_leases WHERE matter_id = ?",
+			)
+			.get(matterId);
 		if (!lease) return false;
+		const ownerPid = Number(lease.owner_pid);
 		try {
-			process.kill(Number(lease.owner_pid), 0);
-			return true;
+			process.kill(ownerPid, 0);
 		} catch (error) {
-			return !(error instanceof Error && "code" in error && error.code === "ESRCH");
+			if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
+			return true;
 		}
+		const storedToken = typeof lease.owner_process_start_token === "string" ? lease.owner_process_start_token : null;
+		if (!storedToken) return true;
+		const currentToken = this.processStartToken(ownerPid);
+		if (currentToken === null) return true;
+		if (ownerPid === process.pid) {
+			return processLocalMatterLeases.has(matterLeaseKey(matterId, String(lease.owner_id)));
+		}
+		return currentToken === storedToken;
 	}
 
 	acquireMatterLease(matterId: string, ownerId: string): boolean {
 		const prior = this.db.prepare("SELECT owner_id FROM matter_execution_leases WHERE matter_id = ?").get(matterId);
 		if (prior) {
 			if (this.hasLiveMatterLease(matterId)) return false;
-			this.db
+			const removed = this.db
 				.prepare("DELETE FROM matter_execution_leases WHERE matter_id = ? AND owner_id = ?")
 				.run(matterId, String(prior.owner_id));
+			if (removed.changes > 0) {
+				processLocalMatterLeases.delete(matterLeaseKey(matterId, String(prior.owner_id)));
+			}
 		}
-		return (
+		const inserted =
 			this.db
-				.prepare("INSERT OR IGNORE INTO matter_execution_leases (matter_id, owner_id, owner_pid) VALUES (?, ?, ?)")
-				.run(matterId, ownerId, process.pid).changes > 0
-		);
+				.prepare(
+					"INSERT OR IGNORE INTO matter_execution_leases (matter_id, owner_id, owner_pid, owner_process_start_token) VALUES (?, ?, ?, ?)",
+				)
+				.run(matterId, ownerId, process.pid, this.processStartToken(process.pid)).changes > 0;
+		if (inserted) processLocalMatterLeases.add(matterLeaseKey(matterId, ownerId));
+		return inserted;
 	}
 
 	releaseMatterLease(matterId: string, ownerId: string): void {
-		this.db
+		const released = this.db
 			.prepare("DELETE FROM matter_execution_leases WHERE matter_id = ? AND owner_id = ?")
 			.run(matterId, ownerId);
+		if (released.changes > 0) processLocalMatterLeases.delete(matterLeaseKey(matterId, ownerId));
 	}
 }

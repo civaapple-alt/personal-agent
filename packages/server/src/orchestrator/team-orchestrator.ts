@@ -441,6 +441,14 @@ export class TeamOrchestrator {
 		return this.runs.has(matterId) || this.store.hasLiveMatterLease(matterId);
 	}
 
+	isShuttingDown(): boolean {
+		return this.shuttingDown;
+	}
+
+	notifyBoardPostCreated(matterId: string, postNo: number): boolean {
+		return this.runs.get(matterId)?.notifyBoardPost?.(postNo) ?? false;
+	}
+
 	/** Stop optional follow-up after the primary reply has been committed. */
 	stopObserverPass(matterId: string): Promise<void> | undefined {
 		const run = this.runs.get(matterId);
