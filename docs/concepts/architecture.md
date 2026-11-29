@@ -13,11 +13,12 @@
 - 初始四个岗位（`roles/`）是示例，团队可通过新增、导入不同角色定义组合。
 - 系统不要求用户维护 Jira 式流程、为每件事建群或定期手工整理周报。
 
-当前已实现范围与边界（`0.8.x` 已收敛为 **LTS 候选基线**，详见[0.8.x LTS 候选基线说明](../releases/v0.8-lts-baseline.md)）：
+当前实现边界：
 
-- 已实现「**顺着 Pi 纹理生长**」三层闭环：**Roles 身份能力配置**（内置 4 个业务岗位 + `Pi Default` 独立单兵轨道 + `Role Architect`）、**双协作模式并行主链路**（`Lead` 轻量主责同步委托 + `0.9.0 Board` 公告板总控动态组队异步协同，支持同事项 `Lead ↔ Board` 切换与上下文无缝交接）、**Skills & 脚本能力沉淀**（`propose_skill` 落盘标准 `SKILL.md` + `scripts/*`、紧凑分页 `skill-catalog` 按需读取、Git 资料空间承接正式成果与 `handoffDocumentIds` 委托预检）与 **RSI 自我改进**（零模型成本确定性 `session-insights` + CoE Board 摩擦信号闭环 + `Role Architect` 团队体检 + `tool_call` 信任四步脚本门禁）。详情见 [P-0906 事项存储拆分与 Board 协作](../proposed/p-0906/README.md)。
+- 岗位由 Roles 定义；`Pi Default` 提供单兵运行方式，业务角色可通过 `Lead` 同步委托，或通过 `Board` 公告板进行动态组队和异步协作。
+- 可复用方法通过标准 `SKILL.md` 和脚本沉淀；Git 资料空间保存正式成果。确定性会话洞察、团队体检和信任四步用于提出并审阅改进建议。
 - 这里的“自主”指成员在一轮任务内自行使用工具、委托同事并整合结果，并在中断后可按快照简报续接；不代表已有跨重启自动运行的定时后台任务系统，也不代表操作系统级执行沙箱或无人值守长期演进已验证。
-- 产品依据见[产品方向确认稿](product-direction.md)与[产品讨论记录](../history/product-discussion.md)。本轮实现不涉及先前试用的业务项目，该项目只作为网页体验背景。
+- 产品目标与设计取舍见[产品方向确认稿](product-direction.md)和[设计思路](design-principles.md)。运行行为见[会话与协作参考](../reference/runtime-collaboration.md)。
 
 
 角色与可分发能力包的设计边界见[设计思路](design-principles.md)。当前可显式装载角色声明的 Skill，并通过配置的 pstack 方法源按需读取模式与原则；尚未实现完整第三方插件导入、版本依赖解析或跨宿主子代理/hooks 适配。
@@ -139,36 +140,7 @@ flowchart TB
 | [`storage/`](../../packages/server/src/storage) | `PersonalAgentStore` 门面委托各域 [repos](../../packages/server/src/storage/repos/matter-repo.ts) 与 [board-repo](../../packages/server/src/storage/repos/board-repo.ts)，拥有记录、四表拆表存储（`matter_messages` / `matter_events` / `matter_board_posts` / `matter_board_members`）、提请原子状态转换与单机执行占用 |
 | [`dialog-broker.ts`](../../packages/server/src/server/dialog-broker.ts)、[`preview-manager.ts`](../../packages/server/src/server/preview-manager.ts) | 分别管理内存中的待答对话和预览服务，不是持久后台调度器 |
 
-### 目录组织与源文件行数
-
-后端沿 HTTP、编排、数据与 Pi RPC 分层。HTTP 层校验请求和访问范围，编排层负责一次执行及协作，存储层维护事务和记录，RPC 层处理 Pi 进程和协议。网页保留页面入口和共用组件，按业务拆分 HTTP 请求与 DTO，按交互范围维护会话、草稿和页面数据。具体入口见[后端源码地图](../../packages/server/src/README.md)和[前端状态与组件](../../apps/web/src/README.md)。
-
-统计范围为历史拆分重构（`ab40a07` → `1a0c04d`）时的 `src/` 和 `web/` 源文件（计入注释与空行，排除文档、依赖和构建产物），作为演进基线留存：
-
-| 目录（历史重构快照） | 文件数（调整前 → 调整后） | 总行数 | ≥500 行 | ≥1,000 行 |
-| --- | ---: | ---: | ---: | ---: |
-| `src/` | 86 → 93 | 24,942 → 25,073 | 16 → 16 | 3 → 0 |
-| `web/` | 59 → 79 | 26,293 → 26,618 | 22 → 21 | 4 → 0 |
-| 合计 | 145 → 172 | 51,235 → 51,691 | 38 → 37 | 7 → 0 |
-
-**0.9.x 热点拆分与 0 豁免门禁（`P-0902`）**：已将仓库内全部 ≥1,000 行的代码与样式文件拆分为职责清晰的模块，并将 `npm run check:sizes` 纳入 `npm run check`，全仓源码与样式文件均保持 `<1,000` 行（0 豁免）：
-
-- [worker-runner.ts](../../packages/server/src/orchestrator/execution/worker-runner.ts)（拆出 `worker-setup.ts`、`worker-tool-handler.ts`、`worker-telemetry.ts`）
-- [space-repo.ts](../../packages/server/src/storage/repos/space-repo.ts)（拆出 `space-types.ts`）与 [board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)（拆出 `board-types.ts`）
-- [App.tsx](../../apps/web/src/App.tsx)（拆出 `AppStageRouter.tsx`）、[SpacePages.tsx](../../apps/web/src/views/SpacePages.tsx)（拆出 `SpaceDocumentEditorForm.tsx`、`SpaceDocumentDetailPane.tsx`）与 [MatterBoardPane.tsx](../../apps/web/src/components/chat/MatterBoardPane.tsx)（拆出 `BoardMembersTab.tsx`、`BoardPostsTab.tsx`）
-- 样式表（早期拆出，后续已统一迁移至 Tailwind v4 + `apps/web/src/primitives/`）：`deliverables.css`（拆出 `spaces.css`、`workspaces.css`）、`board.css`（拆出 `board-feed.css`）、`chat-cards.css`（拆出 `chat-docks.css`）、`shell.css`（拆出 `shell-nav.css`）
-
-| 原入口 | 调整前 | 调整后 |
-| --- | ---: | --- |
-| 网页根组件 | 1,659 | [App.tsx](../../apps/web/src/App.tsx) 966 行，移出认证、邀请、事项范围、草稿及面板数据 |
-| 网页 API | 1,570 | [api.ts](../../apps/web/src/api.ts) 11 行，业务模块最大 402 行 |
-| 视图样式 | 1,455 | 团队、角色架构师、设置、账号与管理样式，最大为 `role-architect.css` 551 行（现已收口为 Tailwind v4） |
-| 团队与记忆路由 | 1,417 | 团队成员、角色包、角色设计与经验路由，最大为 [role-packages.ts](../../packages/server/src/server/routes/role-packages.ts) 442 行 |
-| 团队编排 | 1,205 | [team-orchestrator.ts](../../packages/server/src/orchestrator/team-orchestrator.ts) 705 行，[matter-dispatch.ts](../../packages/server/src/orchestrator/execution/matter-dispatch.ts) 542 行 |
-| 事项路由 | 1,133 | [matters.ts](../../packages/server/src/server/routes/matters.ts) 112 行，消息与设置单独维护，最大为 [matter-messages.ts](../../packages/server/src/server/routes/matter-messages.ts) 743 行 |
-| 对话流样式 | 1,014 | `chat-stream.css` 745 行，`chat-cards.css` 269 行（现已收口为 Tailwind v4） |
-
-行数用于定位阅读和修改成本。[ChatStage.tsx](../../apps/web/src/views/ChatStage.tsx) 已将滚动记忆、参与者/名册投影与附件预览弹窗拆至 [useChatScroll.ts](../../apps/web/src/hooks/useChatScroll.ts)、[useChatStageParticipants.ts](../../apps/web/src/hooks/useChatStageParticipants.ts) 和 [AttachmentPreviewModals.tsx](../../apps/web/src/components/chat/AttachmentPreviewModals.tsx)；[utils.ts](../../apps/web/src/utils.ts)（5 行）已收口为按域拆分的聚合出口（[formatters.ts](../../apps/web/src/utils/formatters.ts)、[matterStream.ts](../../apps/web/src/utils/matterStream.ts)、[orgRoster.ts](../../apps/web/src/utils/orgRoster.ts)），后续新增逻辑直接放到对应域或调用页附近。前端样式已统一收敛为 [app.css](../../apps/web/src/styles/app.css)（Tailwind v4）+[tokens.css](../../apps/web/src/styles/tokens.css) 与 [primitives](../../apps/web/src/primitives/index.ts)。后端的 [pi-rpc-worker.ts](../../packages/server/src/rpc/pi-rpc-worker.ts)（796 行）集中维护同一进程和请求生命周期，已补齐单实例重叠 `runPromptAndWait` 保护与非覆盖式对话拦截器。
+历史文件拆分与源码规模门禁的完成记录保留在[已完成的 P-0902](../proposed/p-0902.md)。当前模块职责见下表和[后端源码地图](../../packages/server/src/README.md)、[前端源码说明](../../apps/web/src/README.md)。
 
 ### 领域模型与当前范围
 
