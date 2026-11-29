@@ -24,7 +24,7 @@ npm run start:web
 | 在自己的电脑上试用 | 按[首次运行教程](docs/tutorials/getting-started.md)源码启动，或从 [GitHub Releases](https://github.com/civaapple-alt/personal-agent/releases/tag/v0.9.1) 下载 `personal-agent-0.9.1-prebuilt.tar.gz` |
 | 在服务器上为团队部署 | 按[团队部署指南](docs/guides/team-administration.md)启动带账号认证的服务，配置 HTTPS、工作区和成员权限 |
 | 已收到团队邀请 | 按[使用指南](docs/guides/user-guide.md#加入组织)加入组织，学习安排事项和审阅成果 |
-| 修改源码或贡献文档 | 按[开发指南](docs/guides/development.md)从源码启动，再查[贡献指南](CONTRIBUTING.md)了解如何提交 Pull Request |
+| 修改源码或贡献文档 | 按[开发指南](docs/guides/development.md)从源码启动和选择验证，再查[贡献指南](CONTRIBUTING.md)了解如何提交 Pull Request |
 
 启动工作台需要 Node.js 22.19.0 或更新版本。要运行 AI 任务，请在工作台所在的机器上安装 Pi CLI，并用启动服务的系统账号配置模型。默认的本机地址是 `http://127.0.0.1:4310`。
 

@@ -26,6 +26,8 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 
 若在无系统 Chrome 的纯容器环境下运行，请先执行 `npx playwright install chromium`。
 
+日常修改相关交互时可按文件选择，例如 `npm run e2e -- e2e/workbench-personal.spec.ts`。发布前运行不带文件筛选的 `npm run e2e`；本地 CI 工作流目前不运行该浏览器套件。验证层级见[开发指南](../docs/guides/development.md#选择验证范围)。
+
 ## 真实浏览器测试用例（`e2e/*.spec.ts`）
 
 Board 验收帖测试还覆盖缺少结构化记录时的提示、有记录的展示、实时新增及刷新后的状态，并通过真实 `internal_collab` 镜像路径验证 Lead 对象型验收对象及 `passed` / `changes_requested` / `inconclusive` 结论不会被误报为冲突。

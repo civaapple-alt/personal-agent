@@ -3,6 +3,21 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+function parseArgs(args, available) {
+	const selected = [];
+	const nodeArgs = [];
+	for (let i = 0; i < args.length; i += 1) {
+		if (args[i] === "--file") {
+			const file = args[++i]?.replaceAll("\\", "/");
+			if (!file || !available.includes(file)) throw new Error(`Unknown test file: ${file ?? "(missing)"}`);
+			selected.push(file);
+		} else {
+			nodeArgs.push(args[i]);
+		}
+	}
+	return { tests: selected.length ? [...new Set(selected)] : available, nodeArgs };
+}
+
 async function collectTests(directory) {
 	const entries = await readdir(directory, { withFileTypes: true });
 	const groups = await Promise.all(
@@ -17,10 +32,11 @@ async function collectTests(directory) {
 
 const piDir = await mkdtemp(join(tmpdir(), "personal-agent-test-pi-"));
 try {
-	const tests = (await collectTests("test")).sort();
+	const available = (await collectTests("test")).map((path) => path.replaceAll("\\", "/")).sort();
+	const { tests, nodeArgs } = parseArgs(process.argv.slice(2), available);
 	const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("PA_")));
 	env.PI_CODING_AGENT_DIR = piDir;
-	const child = spawn(process.execPath, ["--test", ...process.argv.slice(2), ...tests], {
+	const child = spawn(process.execPath, ["--test", ...nodeArgs, ...tests], {
 		stdio: "inherit",
 		env,
 	});

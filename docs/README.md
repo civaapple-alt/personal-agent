@@ -40,6 +40,7 @@
 
 | 要核对的行为 | 阅读入口 |
 | --- | --- |
+| 测试层级、重叠与裁剪审计 | [测试套件审计](validation/test-suite-audit.md) |
 | 会话接续、真实委托与经验 | [协作链路验证](validation/runtime-checks.md) |
 | 旁听何时补充、保持静默或停止 | [旁听验证](validation/observer-demo.md) |
 | Board 双切片异构验收与同仓写串行实机记录 | [Board 复杂实机验证](validation/board-complex-verification.md) |

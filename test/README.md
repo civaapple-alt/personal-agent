@@ -2,6 +2,20 @@
 
 本目录使用 `node:test`。受控 Worker、模型回复 fixture、本地子进程与 HTTP 都是离线验证；它们不调用真实模型，也不能证明岗位长期能力。所有命令在仓库根运行。
 
+推荐器的分组与文件清单以 [verification-catalog.mjs](../scripts/verification-catalog.mjs) 为准；下表列出当前分组。一个测试可以属于多个分组。每次新增测试时更新清单，自动测试会检查遗漏。路径映射不能代替调用链分析。重叠覆盖及保留决定见[测试套件审计](../docs/validation/test-suite-audit.md)。
+
+| 模块或行为 | 离线测试文件（省略 .test.ts） |
+| --- | --- |
+| Board 协作、恢复与交接 | [board-coe-rsi-m3](board-coe-rsi-m3.test.ts)、[board-governance-hardening](board-governance-hardening.test.ts)、[board-mode-handoff-m5](board-mode-handoff-m5.test.ts)、[board-orchestration-m2](board-orchestration-m2.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[pi-extension-board](pi-extension-board.test.ts)、[storage-board-m1](storage-board-m1.test.ts) |
+| 执行、会话、委托与 Pi RPC | [compaction-carryover](compaction-carryover.test.ts)、[continuity-collaboration](continuity-collaboration.test.ts)、[human-decisions](human-decisions.test.ts)、[matter-initiation-and-architect](matter-initiation-and-architect.test.ts)、[model-selection](model-selection.test.ts)、[organization-context](organization-context.test.ts)、[phase2-orchestrator](phase2-orchestrator.test.ts)、[pi-decision](pi-decision.test.ts)、[pi-extension-delegation-and-roles](pi-extension-delegation-and-roles.test.ts)、[pi-rpc-worker](pi-rpc-worker.test.ts)、[prompt-usage](prompt-usage.test.ts)、[team-tool-bridge](team-tool-bridge.test.ts)、[turn-monitor](turn-monitor.test.ts) |
+| 存储、迁移、空间与工作区 | [database-baseline](database-baseline.test.ts)、[document-publication](document-publication.test.ts)、[space-folder-import](space-folder-import.test.ts)、[space-git-store](space-git-store.test.ts)、[storage-board-m1](storage-board-m1.test.ts)、[workspace-folders](workspace-folders.test.ts) |
+| HTTP、鉴权与多租户 | [ai-request-lifecycle](ai-request-lifecycle.test.ts)、[human-decisions](human-decisions.test.ts)、[multi-tenant-auth-admin](multi-tenant-auth-admin.test.ts)、[phase3-server](phase3-server.test.ts)、[server-collaboration](server-collaboration.test.ts)、[server-router-schemas](server-router-schemas.test.ts)、[server-rsi-and-uploads](server-rsi-and-uploads.test.ts) |
+| 工作台与浏览器交互 | [board-ui-utils](board-ui-utils.test.ts)、[web-queries](web-queries.test.ts)、[web-stores](web-stores.test.ts)、[web-utils](web-utils.test.ts) |
+| 角色、Skill、扩展与 RSI | [decision-contracts](decision-contracts.test.ts)、[extension-registries](extension-registries.test.ts)、[extension-sdk](extension-sdk.test.ts)、[human-question-extension](human-question-extension.test.ts)、[member-management](member-management.test.ts)、[next-steps-extension](next-steps-extension.test.ts)、[observer-demo](observer-demo.test.ts)、[pi-extension-delegation-and-roles](pi-extension-delegation-and-roles.test.ts)、[pstack-runtime](pstack-runtime.test.ts)、[pstack-selection](pstack-selection.test.ts)、[publication-review](publication-review.test.ts)、[publication-review-evaluation](publication-review-evaluation.test.ts)、[role-capabilities](role-capabilities.test.ts)、[role-design-demo](role-design-demo.test.ts)、[role-management-tools](role-management-tools.test.ts)、[rsi-boundaries](rsi-boundaries.test.ts)、[rsi-lifecycle](rsi-lifecycle.test.ts)、[rsi-team-health-insights](rsi-team-health-insights.test.ts)、[runtime-settings](runtime-settings.test.ts)、[scoped-roles-and-skills](scoped-roles-and-skills.test.ts)、[session-insights](session-insights.test.ts)、[skill-catalog](skill-catalog.test.ts)、[skill-proposal](skill-proposal.test.ts)、[skill-trust](skill-trust.test.ts)、[visualize-extension](visualize-extension.test.ts)、[web-fetch-evidence](web-fetch-evidence.test.ts) |
+| 测试、构建、启动与项目门禁 | [boot-banner](boot-banner.test.ts)、[e2e-live-config](e2e-live-config.test.ts)、[module-boundaries](module-boundaries.test.ts)、[open-source](open-source.test.ts)、[subprocess-and-log](subprocess-and-log.test.ts)、[test-runner](test-runner.test.ts)、[verification-recommend](verification-recommend.test.ts) |
+
+## 按具体行为查找
+
 | 你改了什么 | 主要覆盖 |
 | --- | --- |
 | Pi RPC、JSONL、超时或退出 | [pi-rpc-worker.test.ts](pi-rpc-worker.test.ts) |
@@ -45,10 +59,11 @@
 | 前端纯函数（委托气泡、进度、摘要与附件） | [web-utils.test.ts](web-utils.test.ts) |
 | 测试 Worker 的能力握手/工具请求 | [worker-helpers.ts](worker-helpers.ts)，供上述测试复用 |
 
+
 例如只验证连续上下文：
 
 ```bash
-node --test test/continuity-collaboration.test.ts
+npm test -- --file test/continuity-collaboration.test.ts
 ```
 
 - 完整离线验证先运行 `npm run build:web` 生成服务测试所需静态资源，再运行 `npm test`。测试脚本使用临时 Pi 配置目录，并从子进程移除继承的 `PA_*` 变量；需要配置的测试应自行设置。直接运行 `node --test` 不经过此隔离。

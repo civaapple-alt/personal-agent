@@ -57,23 +57,27 @@ npm run start:team:sandbox
 
 ## 选择验证范围
 
-先用[相关测试](../../test/README.md)或本地页面复现问题。按改动选择检查。
+先复现改动涉及的行为。以下分层是本项目的验证策略；测试文件及浏览器场景见[离线测试](../../test/README.md)和[E2E 说明](../../e2e/README.md)。
 
-| 改动 | 运行或核对 |
+| 时机 | 验证范围 |
 | --- | --- |
-| 仅修改文档 | `npm run check:docs`，核对本地链接、章节锚点、命令名和导航可达性 |
-| 修改代码 | 依次运行 `npm run check`（含 `lint`、`typecheck`、`check:boundaries`、`check:css` 与 `check:sizes`）、`npm run build` 和 `npm test`。先构建网页资源，再运行依赖网页资源的测试 |
-| 修改服务入口或打包 | 构建后运行 `npm run check:startup`，用临时数据检查源码和编译后的入口 |
-| 修改工作台交互 | 先运行 `npm run e2e` 完成[无模型真实浏览器端到端检查](../../e2e/README.md)；如需人工逐页排查，启动上面的团队沙盒实际走一遍受影响的页面和角色权限 |
-| 修改 Pi、工具调用或协作行为 | 先运行相关离线测试。需要验证真实模型调用时，再按下一节选择演示 |
+| 日常开发 | 运行受影响的离线测试。用 `npm run verify:recommend` 查看当前改动的建议；涉及网页、权限、迁移或 Pi 时，按实际调用链补充对应检查。需要网页资源的测试先运行 `npm run build:web`。纯文档改动运行 `npm run check:docs`。 |
+| 提交代码前 | 运行 `npm run check`、`npm run build` 和 `npm test`。涉及工作台交互时，另运行相关无外部模型浏览器用例。纯文档提交运行 `npm run check:docs`。 |
+| CI | 保留现有[工作流](../../.github/workflows/ci.yml)：Unix 矩阵运行完整离线测试及构建、启动、文档、开源与打包预览检查；Windows 运行构建和启动等 smoke，当前不运行全量离线测试或浏览器 E2E。 |
+| 发布版本 | 基于最终提交运行 `npm run check`、`npm run build`、`npm test`、`npm run e2e`、`npm run check:startup`、`npm run check:docs`、`npm run check:opensource -- --history` 和 `npm run package:release`。按发布内容确认实际 Pi 集成需求并记录证据与未验证项。 |
+| 专项 | 复现特定故障、性能问题或涉及 Skill 发现、工具拦截、会话续接与扩展装配的真实 Pi 行为时，按[演示清单](../../packages/server/src/demo/README.md)选择。模型调用有成本，隔离环境和结果边界见各场景说明。 |
 
-例如，要复跑会话接续与委托的离线测试，请在仓库根运行以下命令。
+推荐命令只读取 Git 变更，不执行测试：
 
 ```bash
-node --test test/continuity-collaboration.test.ts
+npm run verify:recommend
+npm run verify:recommend -- --base HEAD~1
+npm test -- --file test/continuity-collaboration.test.ts
 ```
 
-离线测试使用受控模型响应。CI 的触发条件、平台和命令见[工作流](../../.github/workflows/ci.yml)，各次执行结果见 [GitHub Actions](https://github.com/civaapple-alt/personal-agent/actions/workflows/ci.yml)。
+默认汇总相对 HEAD 的工作区、暂存区和未跟踪文件；`--base` 另包含相对指定提交的变化。推荐器按路径给出测试和原因，不追踪全部依赖。共享契约或未知路径建议全量验证；评审调用方、间接影响和实际证据后再决定最终范围。直接 `node --test` 不享有 `npm test` 的环境隔离。
+
+验证服务入口或打包时，构建后运行 `npm run check:startup`；工作台交互可用 `npm run e2e -- e2e/workbench-personal.spec.ts` 等命令按文件选择。提交或发布前按上表补齐，不以局部测试代替完整门禁。
 
 ## 按需运行真实模型验证
 

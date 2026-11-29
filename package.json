@@ -54,7 +54,8 @@
     "demo:decision": "node packages/server/src/demo/decision-smoke.ts",
     "demo:board:session-recovery": "node packages/server/src/demo/board-pi-session-recovery-smoke.ts",
     "demo:pstack": "node packages/server/src/demo/pstack-smoke.ts",
-    "demo:pstack:selection": "node packages/server/src/demo/pstack-selection-smoke.ts"
+    "demo:pstack:selection": "node packages/server/src/demo/pstack-selection-smoke.ts",
+    "verify:recommend": "node scripts/recommend-verification.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.5",
