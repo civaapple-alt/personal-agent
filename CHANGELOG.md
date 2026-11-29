@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Accept P-0916 direction A1 + B1: adapt the board pane to Lead collaboration records (participants with per-member activity instead of the Board roster empty state) and collapse the duplicated top-right entries into one side-pane path.
+
+- Propose P-0916 for adapting the board pane to Lead collaboration records and collapsing the duplicated top-right entries (side pane toggle, more menu, board strip) into one panel-driven path.
+
 - Keep the assistant text produced before a manual stop: an interrupted turn now persists the completed stage replies and the partial reply instead of discarding them, waiting for Pi's native abort flush within a bounded window (P-0915).
 
 - Add a resizable right-hand workspace for Board, Space and document tabs, with a searchable new-tab page and preserved document edits while switching tabs.
