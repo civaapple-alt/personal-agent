@@ -149,6 +149,8 @@ export function filterBoardPosts(
 			String(post.postNo),
 			post.kind,
 			post.authorId,
+			`@${post.authorId}`,
+			post.authorType === "user" ? "@user" : post.authorType === "monitor" ? "@monitor" : "",
 			post.mentions.map((m) => `@${m}`).join(" "),
 			post.summary,
 			post.verification?.target ?? "",
@@ -315,8 +317,8 @@ export function buildActiveMentionCandidates(members: readonly BoardMemberDto[])
 export interface BoardMentionGraphNode {
 	agentId: string;
 	displayName: string;
-	role: BoardRole | "monitor" | "user";
-	status: BoardMemberStatus | "active";
+	role: BoardRole | "monitor" | "user" | "participant";
+	status: BoardMemberStatus | "active" | "historical";
 	x: number;
 	y: number;
 	postCount: number;
@@ -358,7 +360,8 @@ export function buildBoardMentionGraph(
 	let hasMonitorPost = false;
 	let hasUserInteraction = false;
 	for (const post of posts) {
-		postCounts.set(post.authorId, (postCounts.get(post.authorId) ?? 0) + 1);
+		const author = post.authorType === "user" ? "user" : post.authorType === "monitor" ? "monitor" : post.authorId;
+		postCounts.set(author, (postCounts.get(author) ?? 0) + 1);
 		if (post.authorType === "monitor" || post.authorId === "monitor") hasMonitorPost = true;
 		if (post.authorType === "user" || post.mentions.includes("user")) hasUserInteraction = true;
 	}
@@ -391,6 +394,18 @@ export function buildBoardMentionGraph(
 		role: m.boardRole,
 		status: m.status,
 	}));
+	if (!hideInactive) {
+		const knownIds = new Set([...members.map((member) => member.agentId), "coordinator", "monitor", "user", "all"]);
+		for (const post of posts) {
+			const authors = post.authorType === "agent" ? [post.authorId] : [];
+			for (const rawId of [...authors, ...post.mentions]) {
+				const id = rawId.replace(/^@+/, "");
+				if (!id || knownIds.has(id)) continue;
+				knownIds.add(id);
+				rawRow3.push({ agentId: id, displayName: id, role: "participant", status: "historical" });
+			}
+		}
+	}
 	if (hasMonitorPost) {
 		rawRow3.push({ agentId: "monitor", displayName: "@monitor", role: "monitor", status: "active" });
 	}

@@ -1,5 +1,9 @@
 # 前端状态与组件
 
+非 Solo 事项切回 Lead 后仍保留看板入口，包括刷新和重新进入事项；打开面板时按需获取已有板帖与事件。Lead 模式的看板状态显示为协作记录，不将历史成员状态呈现为当前 Board 运行状态。可见数据及成员控制、发帖权限仍由现有接口与事项权限决定。
+
+Board 关系图从当前成员和板帖投影参与者，历史板帖中不属于当前成员的对象单独标记；节点支持鼠标、Enter 和空格跳转到相关板帖。隐藏非活跃及历史成员与成员页共用筛选状态；关系图超宽时可横向滚动。成员卡优先显示当前处理的帖子和已有最近活动，工作范围可展开；长板帖摘要可展开查看完整内容。成员状态、活动和板帖以服务端数据为准，界面不推断执行耗时。
+
 Board 验收帖缺少结构化验收记录时显示“验收信息不完整”；实时事件先获取对应帖子再判断，避免把尚未加载误认为记录缺失。该提示只描述帖子字段，不判断检查是否执行。验收对象展示兼容 Board 字符串 target 与 Lead 镜像派工的 `{ kind, reference, digest }`；冲突判断同时识别 Lead 的 `passed` / `changes_requested` / `inconclusive` 和 Board 的 `pass` / `rework` / `pending`，避免把合法历史结论误报为冲突。
 
 同一回合的流式正文按 Pi assistant `message_start` 分段。[useMatterEventSync](hooks/useMatterEventSync.ts) 接收 `text_segment_start` 后由 [matterRuntimeStore](stores/matterRuntimeStore.ts) 将当前 `streamingDelta` 归入 `streamingSegments`，下一段继续单独流式追加；[MessageFeed](components/chat/MessageFeed.tsx) 分别渲染已完成阶段和当前回复。事项详情的 `activeRun.streamingSegments` 支持刷新恢复，回合结束后阶段消息以 `turnSegment=intermediate` / `segmentIndex` 标记继续显示，最终回复仍承接成果与进度元数据。

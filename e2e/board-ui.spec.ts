@@ -81,6 +81,82 @@ test.afterEach(async () => {
 	server = undefined;
 });
 
+test("Board history stays accessible after switching to Lead and reloading", async ({ page }) => {
+	const activeServer = server!;
+	const matterId = activeServer.seededBoardMatterId!;
+	const db = openPersonalAgentDatabase(activeServer.dbPath);
+	try {
+		new PersonalAgentStore(db).releaseMatterLease(matterId, "e2e-seeded-board-live");
+	} finally {
+		db.close();
+	}
+	const paused = await page.request.patch(
+		`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId)}/board/members/verifier-qa`,
+		{ data: { action: "pause" } },
+	);
+	expect(paused.status()).toBe(200);
+	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+	const strip = page.getByRole("region", { name: "公告板协作状态" });
+	await strip.getByRole("button", { name: "切回轻量主责" }).click();
+	await expect(strip.getByRole("button", { name: "升级为 Board 团队交付" })).toBeVisible();
+	await strip.getByRole("button", { name: "打开看板" }).click();
+	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
+	await expect(pane.getByText("Lead · 协作记录", { exact: true })).toBeVisible();
+	await pane.getByRole("button", { name: "关闭" }).click();
+	await page.reload();
+	await expect(strip.getByRole("button", { name: "打开看板" })).toBeVisible();
+	await strip.getByRole("button", { name: "打开看板" }).click();
+	await expect(pane.getByText(/Lead 模式/)).toBeVisible();
+	await pane.getByRole("tab", { name: /公告板/ }).click();
+	await expect(pane.getByText("Round 1：分派契约收敛与看板 UI 实现任务")).toBeVisible();
+	await pane.getByRole("tab", { name: "事件轨迹" }).click();
+	await expect(pane.locator(".board-event-row").first()).toBeVisible();
+	await pane.getByRole("button", { name: "关闭" }).click();
+	await strip.getByRole("button", { name: "打开看板" }).click();
+	await expect(pane).toBeVisible();
+});
+
+test("Board shows historical participants, bounded text and the active assignment", async ({ page }) => {
+	const activeServer = server!;
+	const matterId = activeServer.seededBoardMatterId!;
+	const db = openPersonalAgentDatabase(activeServer.dbPath);
+	const summary = `历史任务 ${"较长的交接摘要和工作路径 ".repeat(18)}结尾标记`;
+	try {
+		const store = new PersonalAgentStore(db);
+		store.appendMessage({
+			matterId,
+			channel: "internal_collab",
+			senderType: "member",
+			senderId: "historical-product-manager-with-a-very-long-identifier",
+			content: summary,
+			metadata: { toMemberId: "historical-engineering-manager-with-a-very-long-identifier" },
+		});
+	} finally {
+		db.close();
+	}
+	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
+	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
+	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
+	await expect(workingCard.getByText("最近活动：正在运行端到端回归测试")).toBeVisible();
+	await expect(workingCard.getByText("工作范围（1）")).toBeVisible();
+	await workingCard.getByRole("button", { name: "正在处理 #4" }).click();
+	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("#4");
+	await pane.getByLabel("搜索公告板帖子").fill("");
+	const historical = pane.locator(".board-post-card", { hasText: "历史任务" });
+	await expect(historical.getByRole("button", { name: "查看完整摘要" })).toBeVisible();
+	await historical.getByRole("button", { name: "查看完整摘要" }).click();
+	await expect(historical.getByRole("button", { name: "收起摘要" })).toBeVisible();
+	await pane.getByRole("tab", { name: "关系图" }).click();
+	const graph = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
+	const historicalNode = graph.getByRole("button", { name: /查看 @historical-product-manager-with-a-very-long-identifier/ });
+	await expect(historicalNode).toBeVisible();
+	await expect(historicalNode.locator("foreignObject")).toHaveCount(1);
+	await historicalNode.click();
+	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("@historical-product-manager-with-a-very-long-identifier");
+	await expect(pane.locator(".board-post-card", { hasText: "历史任务" })).toBeVisible();
+});
+
 test("verification posts without structured records do not appear as confirmed passes", async ({ page }) => {
 	const pageErrors: Error[] = [];
 	page.on("pageerror", (error) => {
@@ -318,18 +394,19 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 	await pane.getByRole("button", { name: "发布板帖" }).click();
 	await expect(pane.getByText("来自 Playwright 浏览器的直接板帖")).toBeVisible();
 
-	// 3. Graph tab: SVG @mention graph renders and clicking @agentId chip jumps to filtered Board tab.
+	// 3. Graph tab: filtering and direct node keyboard interaction.
 	await pane.getByRole("tab", { name: "关系图" }).click();
-	const svg = pane.getByRole("img", { name: "团队 @mention 协作关系图" });
+	const svg = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
 	await expect(svg).toBeVisible();
 	await expect(svg.locator("g.board-graph-node")).toHaveCount(6);
 
-	await pane.getByRole("button", { name: "显示全部历史" }).click();
-	await expect(pane.getByRole("button", { name: "仅看活跃成员" })).toHaveAttribute("aria-pressed", "true");
+	await pane.getByRole("button", { name: "隐藏非活跃及历史成员" }).click();
+	await expect(pane.getByRole("button", { name: "隐藏非活跃及历史成员" })).toHaveAttribute("aria-pressed", "true");
 	await expect(svg.locator("g.board-graph-node")).toHaveCount(3);
-	await pane.getByRole("button", { name: "仅看活跃成员" }).click();
+	await pane.getByRole("button", { name: "隐藏非活跃及历史成员" }).click();
 
-	await pane.locator(".board-graph-node-filters").getByRole("button", { name: "@verifier-qa" }).click();
+	await svg.getByRole("button", { name: "查看 @verifier-qa 的板帖" }).focus();
+	await page.keyboard.press("Enter");
 	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("@verifier-qa");
 	await pane.getByLabel("搜索公告板帖子").fill("");
 

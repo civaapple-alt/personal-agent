@@ -75,6 +75,10 @@ test("personal workbench renders SPA views, creates discussion matter, and switc
 	const strip = page.getByRole("region", { name: "公告板协作状态" });
 	await expect(strip).toBeVisible();
 	await expect(strip.getByText("当前为轻量主责模式（Lead）")).toBeVisible();
+	await strip.getByRole("button", { name: "打开看板" }).click();
+	const emptyBoard = page.getByRole("complementary", { name: "团队公告板面板" });
+	await expect(emptyBoard.getByText("当前尚未组建公告板成员。")).toBeVisible();
+	await emptyBoard.getByRole("button", { name: "关闭" }).click();
 
 	await strip.getByRole("button", { name: "升级为 Board 团队交付" }).click();
 	await expect(strip.getByRole("button", { name: "切回轻量主责" })).toBeVisible();

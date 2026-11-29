@@ -9,7 +9,7 @@ interface BoardMentionGraphProps {
 	posts: readonly BoardPostSummaryDto[];
 	hideInactive: boolean;
 	onToggleHideInactive: () => void;
-	onSelectAgent?: (agentId: string) => void;
+	onSelectAgent: (agentId: string) => void;
 }
 
 const EDGE_COLOR_VAR: Record<"normal" | "rework" | "pass" | "escalate", string> = {
@@ -38,7 +38,7 @@ export function BoardMentionGraph({
 		<div className="flex flex-col gap-2.5">
 			<div className="flex items-center justify-between gap-2 flex-wrap">
 				<span className="text-micro text-ink-muted">
-					点击节点可筛选该成员板帖；默认过滤静默的后台巡检与历史退场节点。
+					选择节点可查看相关板帖。历史参与者来自板帖，未必属于当前成员；图较宽时可左右滚动。
 				</span>
 				<button
 					type="button"
@@ -51,20 +51,24 @@ export function BoardMentionGraph({
 					aria-pressed={hideInactive}
 					onClick={onToggleHideInactive}
 				>
-					{hideInactive ? "仅看活跃成员" : "显示全部历史"}
+					隐藏非活跃及历史成员
 				</button>
 			</div>
 
 			{graph.nodes.length === 0 ? (
 				<EmptyState compact title="暂无看板关系数据。" />
 			) : (
-				<div className="border border-line rounded-md bg-subtle p-2 overflow-x-auto">
+				<section
+					aria-label="团队 @mention 协作关系图"
+					className="border border-line rounded-md bg-subtle p-2 overflow-x-auto"
+				>
 					<svg
-						className="w-full h-auto block"
+						className="block max-w-none"
+						width={graph.width}
+						height={graph.height}
 						viewBox={`0 0 ${graph.width} ${graph.height}`}
-						role="img"
-						aria-label="团队 @mention 协作关系图"
 					>
+						<title>团队 @mention 协作关系图</title>
 						<defs>
 							<marker
 								id="board-arrow-normal"
@@ -127,10 +131,11 @@ export function BoardMentionGraph({
 							const offset = reverseExists ? 12 : 0;
 							const nx = -uy * offset;
 							const ny = ux * offset;
-							const x1 = src.x + ux * 26 + nx;
-							const y1 = src.y + uy * 22 + ny;
-							const x2 = dst.x - ux * 28 + nx;
-							const y2 = dst.y - uy * 24 + ny;
+							const edgeDistance = Math.min(56 / Math.abs(ux), 20 / Math.abs(uy)) + 3;
+							const x1 = src.x + ux * edgeDistance + nx;
+							const y1 = src.y + uy * edgeDistance + ny;
+							const x2 = dst.x - ux * edgeDistance + nx;
+							const y2 = dst.y - uy * edgeDistance + ny;
 							const cx = (x1 + x2) / 2 + nx * 1.4;
 							const cy = (y1 + y2) / 2 + ny * 1.4;
 							const strokeWidth = Math.min(4, 1.4 + edge.count * 0.5);
@@ -159,8 +164,7 @@ export function BoardMentionGraph({
 
 						{graph.nodes.map((node) => {
 							const isRetired = node.status === "retired" || node.status === "stopped";
-							const label =
-								node.displayName.length > 14 ? `${node.displayName.slice(0, 13)}…` : node.displayName;
+							const isHistorical = node.status === "historical";
 							const boxStroke =
 								node.status === "working"
 									? "var(--accent)"
@@ -169,11 +173,26 @@ export function BoardMentionGraph({
 										: "var(--border-strong)";
 							const boxStrokeWidth = node.status === "working" || node.status === "blocked_human" ? 2 : 1.5;
 							return (
+								// biome-ignore lint/a11y/useSemanticElements: SVG graph nodes require an interactive g element.
 								<g
 									key={node.agentId}
 									transform={`translate(${node.x}, ${node.y})`}
-									className={cn("board-graph-node cursor-pointer", isRetired && "opacity-50")}
+									className={cn(
+										"board-graph-node cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+										isRetired && "opacity-50",
+									)}
+									role="button"
+									tabIndex={0}
+									aria-label={`查看 @${node.agentId} 的板帖${node.status === "historical" ? "（历史参与者）" : ""}`}
+									onClick={() => onSelectAgent(node.agentId)}
+									onKeyDown={(event) => {
+										if (event.key === "Enter" || event.key === " ") {
+											event.preventDefault();
+											onSelectAgent(node.agentId);
+										}
+									}}
 								>
+									<title>{`${node.displayName} · @${node.agentId}${node.status === "historical" ? " · 历史参与者" : ""}`}</title>
 									<rect
 										x={-56}
 										y={-20}
@@ -183,43 +202,34 @@ export function BoardMentionGraph({
 										fill="var(--bg-card)"
 										stroke={boxStroke}
 										strokeWidth={boxStrokeWidth}
-										strokeDasharray={isRetired ? "4 3" : undefined}
+										strokeDasharray={isRetired || isHistorical ? "4 3" : undefined}
 									/>
-									<text
-										x={0}
-										y={-2}
-										textAnchor="middle"
-										fontSize={11}
-										fontWeight={600}
-										fill="var(--text-primary)"
-									>
-										{label}
-									</text>
-									<text
-										x={0}
-										y={12}
-										textAnchor="middle"
-										fontSize={9.5}
-										className="font-mono"
-										fill="var(--text-muted)"
-									>
-										@{node.agentId} · {node.postCount}帖
-									</text>
+									<foreignObject x={-52} y={-17} width={104} height={34} pointerEvents="none">
+										<div className="flex flex-col items-center text-center">
+											<span className="block w-full truncate text-micro font-semibold text-ink">
+												{node.displayName}
+											</span>
+											<span className="block w-full truncate text-micro font-mono text-ink-muted">
+												{isHistorical ? "历史 · " : ""}@{node.agentId} · {node.postCount}帖
+											</span>
+										</div>
+									</foreignObject>
 								</g>
 							);
 						})}
 					</svg>
-				</div>
+				</section>
 			)}
 
-			{graph.nodes.length > 0 && onSelectAgent && (
+			{graph.nodes.length > 0 && (
 				<div className="board-graph-node-filters flex items-center flex-wrap gap-1.5">
 					<span className="text-micro text-ink-muted">直达板帖：</span>
 					{graph.nodes.map((node) => (
 						<button
 							key={node.agentId}
 							type="button"
-							className="border border-line bg-stage text-ink-secondary rounded-pill px-2.5 py-0.5 text-micro font-medium cursor-pointer transition-colors hover:border-line-strong hover:text-ink"
+							className="max-w-full truncate border border-line bg-stage text-ink-secondary rounded-pill px-2.5 py-0.5 text-micro font-medium cursor-pointer transition-colors hover:border-line-strong hover:text-ink"
+							title={`@${node.agentId}`}
 							onClick={() => onSelectAgent(node.agentId)}
 						>
 							@{node.agentId}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { BoardPostDto, BoardPostKind, BoardPostSummaryDto } from "../../api.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import {
@@ -158,6 +159,7 @@ export function BoardPostsTab({
 	onSubmitBoardPost,
 	formatTime,
 }: BoardPostsTabProps) {
+	const [expandedSummaries, setExpandedSummaries] = useState<Record<number, boolean>>({});
 	return (
 		<div className="flex flex-col gap-2.5 flex-1 min-h-0">
 			<div className="flex flex-col gap-2">
@@ -292,7 +294,29 @@ export function BoardPostsTab({
 									)}
 								</div>
 
-								<p className="m-0 text-sm text-ink leading-normal break-words">{post.summary}</p>
+								<p
+									className={cn(
+										"m-0 text-sm text-ink leading-normal break-words",
+										post.summary.length > 100 && !expandedSummaries[post.postNo] && "line-clamp-3",
+									)}
+								>
+									{post.summary}
+								</p>
+								{post.summary.length > 100 && (
+									<button
+										type="button"
+										className="self-start text-xs text-accent cursor-pointer"
+										aria-expanded={Boolean(expandedSummaries[post.postNo])}
+										onClick={() =>
+											setExpandedSummaries((previous) => ({
+												...previous,
+												[post.postNo]: !previous[post.postNo],
+											}))
+										}
+									>
+										{expandedSummaries[post.postNo] ? "收起摘要" : "查看完整摘要"}
+									</button>
+								)}
 								{verificationTarget && (
 									<p className="m-0 text-xs text-ink-secondary break-words">验收对象：{verificationTarget}</p>
 								)}

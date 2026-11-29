@@ -481,8 +481,8 @@ export function ChatStage(props: ChatStageProps) {
 	);
 	const boardPillToneClass = showBoardPane
 		? "border-accent bg-accent-soft text-accent"
-		: BOARD_PILL_TONES[boardStatus.tone];
-	const boardDotToneClass = BOARD_DOT_TONES[boardStatus.tone];
+		: BOARD_PILL_TONES[matterCollaborationMode === "board" ? boardStatus.tone : "idle"];
+	const boardDotToneClass = BOARD_DOT_TONES[matterCollaborationMode === "board" ? boardStatus.tone : "idle"];
 	const isArchived = matterDetail?.matter.status === "archived";
 	const nextSteps =
 		!activeFloatingClarification && !isTurnRunning && matterDetail?.userMessages.at(-1)?.senderType === "member"
@@ -499,10 +499,7 @@ export function ChatStage(props: ChatStageProps) {
 			props.onUpdateCollaborationMode,
 	);
 	const showBoardStrip = Boolean(
-		activeLoadedId &&
-			matterDetail &&
-			!isSoloMode &&
-			(hasBoardActivity || (canManageMatter && !isArchitectMode && !isArchived)),
+		activeLoadedId && matterDetail && !isSoloMode && (hasBoardActivity || !isArchitectMode),
 	);
 	const mentionMembers = [
 		...filterBusinessMembers(inGroupAiMembers, templateByRoleId).map(({ id, displayName, roleTitle }) => ({
@@ -585,7 +582,7 @@ export function ChatStage(props: ChatStageProps) {
 											className={cn("size-2 rounded-full shrink-0", boardDotToneClass)}
 											aria-hidden="true"
 										/>
-										<span>{boardStatus.label}</span>
+										<span>{matterCollaborationMode === "board" ? boardStatus.label : "Lead · 协作记录"}</span>
 									</button>
 									{latestBoardPost && (
 										<button
@@ -626,7 +623,7 @@ export function ChatStage(props: ChatStageProps) {
 									{matterCollaborationMode === "board" ? "切回轻量主责" : "升级为 Board 团队交付"}
 								</Button>
 							)}
-							{hasBoardActivity && (
+							{(hasBoardActivity || matterCollaborationMode === "lead") && (
 								<Button
 									variant="secondary"
 									size="xs"

@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Keep the board entry available in Lead mode after refresh, so users can reopen collaboration history without switching modes; label historical board status as a Lead record.
+
+- Make Board relationship nodes keyboard and pointer accessible, include participants found only in historical posts, and clarify history filtering. Keep long graph labels bounded, surface active assignments and recent activity on member cards, and allow long post summaries to expand.
+
 - Add change-based verification recommendations and isolated test-file selection; document development, CI, release and targeted verification tiers.
 
 - Isolate inherited `PA_*` runtime variables from offline test processes and make the Board timeout test advance its deadline only after its builder starts, preventing load-dependent indefinite waits (P-0914).

@@ -146,11 +146,34 @@ describe("board UI projections & SSE reducers", () => {
 		);
 		assert.deepEqual(
 			filterBoardPosts(posts, { query: "@verifier", kind: "all" }).map((p) => p.postNo),
-			[2],
+			[2, 3],
 		);
 		assert.deepEqual(
 			filterBoardPosts(posts, { query: "keyboard", kind: "all" }).map((p) => p.postNo),
 			[3],
+		);
+	});
+
+	it("includes historical Lead participants and their edges only when history is shown", () => {
+		const members = [
+			makeMember({ agentId: "coordinator", boardRole: "coordinator" }),
+			makeMember({ agentId: "retired", status: "retired" }),
+		];
+		const posts = [
+			makePost({ postNo: 1, authorId: "product-manager", mentions: ["engineering-manager"] }),
+			makePost({ postNo: 2, authorId: "engineering-manager", mentions: ["product-manager", "retired"] }),
+		];
+		const all = buildBoardMentionGraph(members, posts, { hideInactive: false });
+		assert.equal(all.nodes.find((node) => node.agentId === "engineering-manager")?.status, "historical");
+		assert.ok(all.edges.some((edge) => edge.from === "product-manager" && edge.to === "engineering-manager"));
+		assert.deepEqual(
+			filterBoardPosts(posts, { query: "@engineering-manager", kind: "all" }).map((post) => post.postNo),
+			[1, 2],
+		);
+		const active = buildBoardMentionGraph(members, posts, { hideInactive: true });
+		assert.equal(
+			active.nodes.some((node) => node.agentId === "engineering-manager" || node.agentId === "retired"),
+			false,
 		);
 	});
 

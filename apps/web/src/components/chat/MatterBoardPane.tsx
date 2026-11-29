@@ -340,12 +340,16 @@ export function MatterBoardPane({
 				<div className="flex flex-col gap-0.5 min-w-0">
 					<div className="flex items-center gap-2 flex-wrap">
 						<h2 className="m-0 text-md font-semibold text-ink leading-snug">团队公告板</h2>
-						<Badge tone={summaryBadgeTone(statusSummary.tone)} dot size="xs">
-							{statusSummary.label}
+						<Badge
+							tone={collaborationMode === "board" ? summaryBadgeTone(statusSummary.tone) : "neutral"}
+							dot
+							size="xs"
+						>
+							{collaborationMode === "board" ? statusSummary.label : "Lead · 协作记录"}
 						</Badge>
 					</div>
 					<span className="text-xs text-ink-muted truncate" title={matterTitle}>
-						{collaborationMode === "board" ? "Board 异步协作" : "Lead 模式（只读看板）"} · {matterTitle}
+						{collaborationMode === "board" ? "Board 异步协作" : "Lead 模式 · 协作记录"} · {matterTitle}
 					</span>
 				</div>
 				<div className="flex items-center gap-1.5 shrink-0">
@@ -403,6 +407,11 @@ export function MatterBoardPane({
 						onOpenSwapModal={openSwapModal}
 						onRetireMember={(member) => void handleRetireMember(member)}
 						onOpenBoardTab={() => onSelectTab("board")}
+						onOpenPost={(postNo) => {
+							setPostKindFilter("all");
+							setPostQuery(`#${postNo}`);
+							onSelectTab("board");
+						}}
 					/>
 				)}
 

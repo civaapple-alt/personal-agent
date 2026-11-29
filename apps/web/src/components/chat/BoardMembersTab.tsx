@@ -76,6 +76,7 @@ export interface BoardMembersTabProps {
 	onOpenSwapModal: (member: BoardMemberDto) => void;
 	onRetireMember: (member: BoardMemberDto) => void;
 	onOpenBoardTab: () => void;
+	onOpenPost: (postNo: number) => void;
 }
 
 export function BoardMembersTab({
@@ -96,6 +97,7 @@ export function BoardMembersTab({
 	onOpenSwapModal,
 	onRetireMember,
 	onOpenBoardTab,
+	onOpenPost,
 }: BoardMembersTabProps) {
 	const renderMemberCard = (member: BoardMemberDto, index: number) => {
 		const theme = getBotTheme(index);
@@ -103,6 +105,8 @@ export function BoardMembersTab({
 		const isBusy = busyAgentId === member.agentId;
 		const modelLabel = formatModelBadge(member.modelOverride);
 		const metrics = member.metrics;
+		const activePostNo = member.activePostNo;
+		const activePost = activePostNo === null ? null : posts.find((post) => post.postNo === activePostNo);
 		const cardSurfaceClass =
 			member.status === "blocked_human"
 				? "border-warn-border bg-warn-bg"
@@ -140,29 +144,42 @@ export function BoardMembersTab({
 					</Badge>
 				</div>
 
-				{member.ownedScope.length > 0 && (
-					<div className="flex flex-wrap gap-1">
-						{member.ownedScope.map((scope) => (
-							<span
-								key={scope}
-								title={scope}
-								className="inline-flex items-center max-w-full px-1.5 py-0.5 rounded-xs border border-line bg-surface text-ink-secondary font-mono text-micro truncate"
-							>
-								{scope}
-							</span>
-						))}
+				{activePostNo !== null && (
+					<div className="rounded-sm bg-surface px-2.5 py-2 text-xs text-ink-secondary">
+						<button
+							type="button"
+							className="text-accent font-semibold cursor-pointer"
+							onClick={() => onOpenPost(activePostNo)}
+						>
+							正在处理 #{activePostNo}
+						</button>
+						{activePost && <p className="m-0 mt-1 line-clamp-2 break-words">{activePost.summary}</p>}
 					</div>
+				)}
+				{metrics?.lastAction && (
+					<p className="m-0 text-xs text-ink-secondary leading-normal">最近活动：{metrics.lastAction}</p>
+				)}
+				{member.ownedScope.length > 0 && (
+					<details className="text-xs text-ink-secondary">
+						<summary className="cursor-pointer">工作范围（{member.ownedScope.length}）</summary>
+						<div className="flex flex-wrap gap-1 mt-1.5">
+							{member.ownedScope.map((scope) => (
+								<span
+									key={scope}
+									title={scope}
+									className="inline-flex items-center max-w-full px-1.5 py-0.5 rounded-xs border border-line bg-surface text-ink-secondary font-mono text-micro truncate"
+								>
+									{scope}
+								</span>
+							))}
+						</div>
+					</details>
 				)}
 
 				<div className="flex flex-wrap gap-1">
-					<Badge tone="neutral" size="xs">
-						已读 #{member.lastReadPostNo}
+					<Badge tone="neutral" size="xs" title="已完成读取的板帖游标；正在处理的帖子单独显示">
+						已读至 #{member.lastReadPostNo}
 					</Badge>
-					{member.activePostNo !== null && (
-						<Badge tone="info" size="xs">
-							处理中 #{member.activePostNo}
-						</Badge>
-					)}
 					{metrics?.linesAdded !== undefined && (
 						<Badge tone="success" size="xs">
 							+{metrics.linesAdded} 行
@@ -185,10 +202,6 @@ export function BoardMembersTab({
 						</Badge>
 					)}
 				</div>
-
-				{metrics?.lastAction && (
-					<p className="m-0 text-xs text-ink-secondary leading-normal">{metrics.lastAction}</p>
-				)}
 
 				{canControlMembers && member.status !== "retired" && (
 					<div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-dashed border-line">
