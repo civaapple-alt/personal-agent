@@ -2,7 +2,7 @@
 
 模块文件分工：
 
-- [database.ts](database.ts) 在空数据库中创建 [schema.ts](schema.ts) 的完整表结构，并拒绝打开其他格式的数据库；它不会迁移或清空已有文件。[types.ts](types.ts) 定义领域记录。[workspace-folder-repo.ts](repos/workspace-folder-repo.ts) 维护工作区的主目录与附加目录。完整 26 张表结构、索引与约束见[SQLite 库表设计参考](../../../../docs/reference/database-schema.md)。
+- [database.ts](database.ts) 在空数据库中创建 [schema.ts](schema.ts) 的完整表结构，对已有 PA70 数据库执行事务内幂等迁移，并拒绝打开其他格式的数据库；不会清空已有文件。[types.ts](types.ts) 定义领域记录。[workspace-folder-repo.ts](repos/workspace-folder-repo.ts) 维护工作区的主目录与附加目录。完整 26 张表结构、索引与约束见[SQLite 库表设计参考](../../../../docs/reference/database-schema.md)。
 - [space-git-store.ts](space-git-store.ts) 与 [space-repo.ts](repos/space-repo.ts) 维护基于独立 Git 仓库（`<dataDir>/spaces/{orgs,workspaces,users,members,custom}/<id>/`）的五类资料空间（`org`、`workspace`、`user`、`member` 和 `custom`）：
   - `spaces` 与 `space_documents` 保存空间元数据与文档索引；新建单文件落入 `plans/`、`specs/`、`decisions/`、`rules/`、`notes/`，目录条目支持子文件与静态预览。正文和修订历史保存在各自 Git 仓库中。每个空间的 Git 写操作按 `spaceId` 串行排队，更新时校验修订号或基线提交。
   - 私密事项默认路由到发起人的 `user` 个人空间（`spc_usr_<userId>`），从物理仓库层面隔离私密正文；非私密事项按仓库优先、其次组织默认空间路由。
@@ -14,7 +14,7 @@
 
 - `worker_sessions` 保存确切 Pi 文件、范围键及消息游标，模型历史本身保存在 Pi JSONL 文件。`active` 行不等于进程存活。
   会话范围键包含组织、工作区、事项、角色和触发用户。
-- `matter_execution_leases` 保存单机宿主 PID 与占用者；不是分布式租约，也不是外部动作 exactly-once 保证。
+- `matter_execution_leases` 保存单机宿主 PID、进程启动标记与占用者；重启后用 PID 加启动标记识别陈旧租约。若租约 PID 等于当前进程，仓储还会核对当前进程生命周期内登记的租约，避免秒级启动标记把上一实例误判为存活。旧租约没有标记或当前进程身份读取失败时仍保守视为存活。它不是分布式租约，也不保证外部动作 exactly-once。
 - `removed_role_templates` 在成员删除事务中记录模板 ID，启动同步跳过已移除模板，显式重新创建或导入时清除标记。该表属于当前数据库结构。
 - 组织与成员私有身份：
   - `organizations`、`team_members` 与 `workspace_links` 维护组织名、`git_email_domain`、`use_role_git_identity`（默认 `0`，即默认使用目标仓库目录自身的 Git `user.name` / `user.email`，显式开启后才注入角色 Git Author 署名）、简介、`is_default` 与 `workspace_links.org_id`。
@@ -29,6 +29,9 @@
 - 人类成员由 `users` 和 `organization_members` 维护；`matters.collaborator_ids_json` 保存事项指定参与人的用户 ID。
 - `appendMessage` 写入用户消息时固化当时有效组织的 `metadata.orgId`；`notice` 和 `internal_collab` 兼容调用直接写入事件表与 Board 帖子，不再新增 `matter_messages` 行。`transitionAiRequest` 以结构化 `kind` / `decision_status` 作条件更新；`transitionHumanDecision` 还校验 `decision_revision`。JSON 元数据保留给历史读取和 UI 展示。
 - `matter_board_posts` 保存 Lead 委托来源消息 ID 与完整元数据；独立验收、续跑摘要和人类决策交接通过 Board 帖子仓储定位任务及回报。摘要查询不返回正文或完整来源元数据，二者仅在按需读取的完整帖子中返回。
+- 人类通过 Board 发帖答复或解除等待时，`createUserBoardPostAndApplyWaitState` 在一个 SQLite 写事务内保存新帖、将事项从 `waiting_user` 转为 `open`，并按点名恢复 `blocked_human` 成员；事务失败时上述状态一起回滚。
+- `persistBoardRunOutcome` 在一个 SQLite 写事务内保存 Board 终态告警、事项状态/摘要和最终主对话回复；终答或事务提交失败时这些终态记录一起回滚。工具活动和运行中故障诊断按发生时独立落库，不与最终回复组成整轮事务。
+- `createAgentBoardClarificationAndApplyWaitState` 在一个 SQLite 写事务内保存 Agent 的人工澄清帖、发帖成员 `blocked_human`、事项 `waiting_user` 和主对话决策请求；任一写入失败时整组回滚。
 - 中断续跑摘要与人类决策续跑的委托补充正文通过来源消息 ID 从 Board 帖子读取，继续迁移旧 Lead 读路径时应以 `source_message_id` 作为历史兼容锚点。
 - 角色 Markdown 与私有运行数据分离；不要把数据库内容导进 [可分享角色](../../../../roles/README.md)。预览索引和待答对话属于服务内存，未在此持久化。
 

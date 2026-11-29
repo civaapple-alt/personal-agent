@@ -1,6 +1,6 @@
 # SQLite 库表设计参考
 
-本文档以 [schema.ts](../../packages/server/src/storage/schema.ts)、[database.ts](../../packages/server/src/storage/database.ts)、[types.ts](../../packages/server/src/storage/types.ts) 与各域仓储实现（`packages/server/src/storage/repos/*.ts`）为唯一真相源，描述 Personal Agent 当前（`0.9.0-m1` 存储拆表基线）SQLite 数据库的 26 张表结构、索引、约束及事务一致性约定。
+本文档以 [schema.ts](../../packages/server/src/storage/schema.ts)、[database.ts](../../packages/server/src/storage/database.ts)、[types.ts](../../packages/server/src/storage/types.ts) 与各域仓储实现（`packages/server/src/storage/repos/*.ts`）为唯一真相源，描述 Personal Agent 当前 SQLite 数据库的 26 张表结构、索引、约束及事务一致性约定。
 
 ## 1. 引擎配置与存储边界
 
@@ -9,11 +9,11 @@
 由 [openPersonalAgentDatabase](../../packages/server/src/storage/database.ts) 统一打开与初始化：
 
 - **驱动与模式**：使用 Node.js 内置 `node:sqlite`（`DatabaseSync`），打开即执行 `PRAGMA foreign_keys = ON`；非 `:memory:` 文件数据库在事务提交后启用 `PRAGMA journal_mode = WAL`。
-- **格式标识与无损迁移**：沿用 `PRAGMA application_id = 0x50413730`（ASCII `PA70`），并推进 `PRAGMA user_version = 900`（`0.9.0` 基线）。
-  - 打开**空库**（`application_id = 0`、`user_version = 0` 且无用户表）时，在 `BEGIN IMMEDIATE` 事务内一次性执行 `SCHEMA_SQL` 建全表并写入 `application_id` 与 `user_version = 900`。
+- **格式标识与无损迁移**：沿用 `PRAGMA application_id = 0x50413730`（ASCII `PA70`），当前 `PRAGMA user_version = 901`。
+  - 打开**空库**（`application_id = 0`、`user_version = 0` 且无用户表）时，在 `BEGIN IMMEDIATE` 事务内一次性执行 `SCHEMA_SQL` 建全表并写入 `application_id` 与 `user_version = 901`。
   - 打开**已有库**且 `application_id === 0x50413730` 时，在 `BEGIN IMMEDIATE` 事务内幂等执行升级：
     - 通过 `CREATE TABLE IF NOT EXISTS` 补建 `user_access_tokens`、`skill_trust_policies`、`matter_events`、`matter_board_posts`、`matter_board_members`（含索引）；
-    - 检查 `PRAGMA table_info(...)` 为 `matters` 补建 `collaboration_mode`、`coordinator_member_id`，为 `matter_messages` 补建 `kind`、`decision_status`、`decision_revision`、`board_post_no` 与部分索引 `idx_matter_messages_decision_status`；
+    - 检查 `PRAGMA table_info(...)` 为 `matters` 补建 `collaboration_mode`、`coordinator_member_id`，为 `matter_messages` 补建 `kind`、`decision_status`、`decision_revision`、`board_post_no`，为 `matter_execution_leases` 补建 `owner_process_start_token`，并创建部分索引 `idx_matter_messages_decision_status`；
     - 幂等无损回填历史 `matter_messages`：将 `channel = 'notice'` 映射回填至 `matter_events`（主键 `mevt_<msgId>`），将 `channel = 'internal_collab'` 按事项创建时间顺序生成连续 `post_no` 回填至 `matter_board_posts`（主键 `bpost_<msgId>`）并同步写入 `matter_messages.board_post_no`，同时保留原 `matter_messages` 行以保证 `lead` 模式向后兼容。
   - 打开其他非 `0x50413730` 非空数据库时直接抛错拒绝，不迁移也不覆盖旧数据。
 
@@ -473,6 +473,7 @@ Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageI
 | `matter_id` | `TEXT PRIMARY KEY` | 被占用的事项 ID |
 | `owner_id` | `TEXT NOT NULL` | 本轮执行占有者 ID |
 | `owner_pid` | `INTEGER NOT NULL` | 持有占用的宿主操作系统进程 PID |
+| `owner_process_start_token` | `TEXT` | 宿主进程启动标记；为空时按旧租约规则保守视为存活 |
 
 #### `worker_sessions`
 - **仓储**：[session-repo.ts](../../packages/server/src/storage/repos/session-repo.ts)
@@ -607,7 +608,7 @@ Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageI
 ## 5. 关键事务、并发与一致性约定
 
 1. **单机事项执行占用（`matter_execution_leases`）**：
-   - `SessionRepo.acquireMatterLease` 先检查现有租约对应的 `owner_pid` 是否存活（`process.kill(pid, 0)` 排除 `ESRCH`），若已失活则清理僵尸租约，再以 `INSERT OR IGNORE` 抢占。
+   - `SessionRepo.acquireMatterLease` 先检查 `owner_pid` 是否存活，再比较当前 PID 对应的 `owner_process_start_token`。标记不一致时，仓储会清理僵尸租约并以 `INSERT OR IGNORE` 抢占。旧库中没有启动标记的租约按存活处理；若 PID 仍被其他进程占用，仓储无法安全判断原进程是否已退出。
    - 仅用于单机多进程/重叠派发互斥，不构成分布式锁，也不提供外部副作用的跨崩溃 `exactly-once`。
 2. **消息状态机原子流转与冷热分离（`matter_messages` / `matter_events` / `matter_board_posts`）**：
    - `MatterRepo.transitionAiRequest` 以 `kind = 'ai_request' AND decision_status = 'pending'` 作原子条件，并同步更新 JSON 展示载荷与结构化状态。
@@ -644,6 +645,7 @@ Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageI
 
 | 版本 | 日期 | 变更类型 | 涉及表 / 索引 | 兼容性说明 | 变更摘要 |
 | --- | --- | --- | --- | --- | --- |
+| `0.9.2`（未发布） | `2026-11-29` | Board 租约进程身份扩列（P-0909） | `matter_execution_leases.owner_process_start_token` | 沿用 `0x50413730`（`PA70`），幂等增加可空列并将 `user_version` 推进至 `901`；旧租约标记为空时继续保守视为存活 | 对比进程启动标记与 PID，避免把已复用 PID 对应的新进程当成旧事项租约持有者 |
 | `0.9.0-m1` | `2026-11-27` | 拆表与迁移（`P-0906` M1，后续幂等扩列） | 新增 `matter_events`、`matter_board_posts`、`matter_board_members`；扩展 `matters`（`collaboration_mode`, `coordinator_member_id`）、`matter_messages`（`kind`, `decision_status`, `decision_revision`, `board_post_no`）；新增 4 个显式索引 | 沿用 `0x50413730`（`PA70`）并保持 `user_version = 900`；打开旧库时事务内幂等补表/加列并无损回填 `notice`/`internal_collab`，保留原消息行供历史兼容 | 完成事件日志与公告板拆分、Board 懒加载端点、新写入直达分表、决策结构化原子条件与历史 Lead 读路径迁移 |
 | `0.8.3` | `2026-11-27` | 基线建档 | 全部 23 张表、16 个显式索引（另含 `database.ts` 补建的 2 个 `user_access_tokens` 索引） | `0x50413730`（`PA70`）兼容基线；含 0.7.0 之后增补的 `user_access_tokens` 与 `skill_trust_policies` | 首次系统化梳理并落盘完整 SQLite 库表设计参考，与当前 `schema.ts`、`database.ts` 及 `repos/*.ts` 实现对齐 |
 

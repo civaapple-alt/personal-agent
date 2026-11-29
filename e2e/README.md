@@ -5,12 +5,12 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 | 层级 | 命令 | 运行方式与成本 | 覆盖范围 |
 | --- | --- | --- | --- |
 | 1. 离线单测与 HTTP 测试 | `npm test` | `node:test` + 桩 Worker，零模型消耗 | 存储拆表、ACL 权限、Board 编排闭环、CoE 信号与前端纯函数（[test](../test/README.md)） |
-| 2. 无模型真实浏览器 E2E | `npm run e2e` | 构建 `apps/web/dist` + 隔离临时服务 + 本机 Chrome 实测，零模型消耗 | 真实 SPA 渲染与导航、`0.9.0` 看板 UI 与 SSE 实时推送、团队版沙盒 RBAC |
+| 2. 无外部模型真实浏览器 E2E | `npm run e2e` | 构建 `apps/web/dist` + 隔离临时服务 + 本机 Chrome 实测；默认零模型消耗，恢复用例通过本地假端点驱动真实 Pi | 真实 SPA 渲染与导航、`0.9.0` 看板 UI 与 SSE 实时推送、PA 宿主强杀后的 Board Pi 会话显式续接、团队版沙盒 RBAC |
 | 3. 按需真实 Pi E2E | `npm run e2e:live` / `npm run e2e:browser:live` | 启动真实 Pi CLI（`packages/server/src/demo/*`）或真实浏览器全栈联调（`@live`），除 `--dry-run` 外均消耗模型额度 | 真实模型工具调用、动态组队、跨模型验收、`0.9.0` 看板全栈闭环与角色决策（[demo](../packages/server/src/demo/README.md)） |
 
 ## 隔离保证与 `.data-e2e/` 测试台账
 
-- **无模型测试（`npm run e2e`）**：每次都会通过 [server.ts](fixtures/server.ts) 分配空闲 `127.0.0.1` 临时端口与一次性 `mkdtemp` 目录（`PI_OFFLINE=1`、`PA_LOCAL_PI_RESOURCES=0`），测试完毕立即删除，**绝不触碰 `.data/`**。
+- **无外部模型测试（`npm run e2e`）**：每次都会通过 [server.ts](fixtures/server.ts) 分配空闲 `127.0.0.1` 临时端口与一次性 `mkdtemp` 目录（默认 `PI_OFFLINE=1`、`PA_LOCAL_PI_RESOURCES=0`），测试完毕立即删除，**绝不触碰 `.data/`**。Board 宿主恢复用例显式关闭 Pi 离线标志，但仅连接测试创建的 `127.0.0.1` 假 OpenAI 端点，不继承 `~/.pi` 资源、不访问外部模型。
 - **实机有模型留痕测试（`npm run e2e:live` / `npm run e2e:browser:live`）**：通过 [run-dir.ts](fixtures/run-dir.ts) 在受 `.gitignore` 忽略的 `.data-e2e/` 下建立带自增序号的独立沙盒目录，绝不污染 `.data/`，方便跨测试用例对比核查：
   - 总索引日志：`.data-e2e/runs.jsonl`（每条含 `seq`、`runId`、`profile`、`provider`、`model`、`verdict`、`durationMs`、`artifacts`）；
   - 单次运行目录：`.data-e2e/runs/<NNN>-<scenario>-<时间戳>/`，集中保存该轮的 `db/`、`spaces/`、`sessions/`、`workspace/`、`logs/`（服务/脚本日志与浏览器截图）及 `run-meta.json`。
@@ -29,7 +29,7 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 ## 真实浏览器测试用例（`e2e/*.spec.ts`）
 
 - [workbench-personal.spec.ts](workbench-personal.spec.ts)：个人版冷启动、侧栏导航（资料空间 / AI 团队 / 设置）、新事项 `Lead ↔ Board` 切换及已有事项 L1 状态条模式切换。
-- [board-ui.spec.ts](board-ui.spec.ts)：预置多轮 `0.9.0` Board 夹具，真实点击验证 `MatterBoardPane` 全部交互——Coordinator 置顶且无退场按钮、`隐藏非活跃` 切换、默认折叠 `已退场` 展开、`working` 禁用换模型、暂停/恢复、`waiting` 原地换模型弹窗、非 Coordinator 一键 `退场`、公告板筛选/搜索/Markdown 正文懒加载/发帖、SVG `@mention` 关系图与点击节点跳回过滤、游标分页事件与 `monitor_alert` 高亮，以及共享 `/api/events` SSE 不刷新实时推送。
+- [board-ui.spec.ts](board-ui.spec.ts)：预置多轮 `0.9.0` Board 夹具，真实点击验证 `MatterBoardPane` 全部交互——Coordinator 置顶且无退场按钮、`隐藏非活跃` 切换、默认折叠 `已退场` 展开、`working` 禁用换模型、暂停/恢复、`waiting` 原地换模型弹窗、非 Coordinator 一键 `退场`、公告板筛选/搜索/Markdown 正文懒加载/发帖、SVG `@mention` 关系图与点击节点跳回过滤、游标分页事件与 `monitor_alert` 高亮、真实 Pi RPC Coordinator 重试耗尽及失败刷新展示、真实 Pi 通过 Bash 或 PowerShell 写入临时文件并调用本地 HTTP 接收器后遇模型错误且不自动重放、共享 `/api/events` SSE 增量、真实 PA 服务重启后的 EventSource 重连、隔离反向代理切断已建立 SSE 流后的重连与 Board 事件接收、待决人工澄清在宿主强杀重启后保持可见并可答复，以及真实 Pi RPC 请求期间 SIGKILL PA 宿主后，通过本地假模型端点显式续接同一 Board Coordinator 会话。Pi 故障与恢复用例都连接本地假模型端点。另有受控 SSE 流测试用于验证重连事件处理。
 - [team-sandbox-rbac.spec.ts](team-sandbox-rbac.spec.ts)：在 `PA_REQUIRE_AUTH=1`（复用 [start-team-sandbox.mjs](../scripts/start-team-sandbox.mjs) `--seed-only`）下验证 `AuthGateView` 登录、多组织资料空间隔离（`org_viewer` 不可见其他组织文档）及看板只读权限边界（直接发帖返回 `403`）。
 
 可视调试可运行 `npm run e2e:headed`；带 `@live` 标签的真实模型 + 真实浏览器全栈测试位于 [board.live.spec.ts](board.live.spec.ts)，通过 `npm run e2e:browser:live`（或 `npm run e2e:browser:live:headed`）运行，测试结果、页面截图与工作区变更均留存在 `.data-e2e/runs/`。失败用例的 Playwright 报告与 Trace 可通过 `npx playwright show-report playwright-report` 查看。

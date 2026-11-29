@@ -6,13 +6,38 @@ All notable changes to Personal Agent are documented in this file.
 
 - Mark cancelled Board runs as interrupted in the final reply; shutdown interruptions ask users to inspect pending posts and external effects before deciding whether to continue.
 - On host startup, atomically mark Board members left `working` without a live matter lease as `stopped` and append a recovery alert for explicit user review.
+- Persist the Board startup recovery notice in the main conversation in the same transaction as member and event recovery.
 - Render the Board host-recovery alert as a user-facing explanation in the Events tab instead of exposing its internal reason code.
 - Persist Board cancellation and unhandled-failure markers in reply metadata so later explicit continuation can build the interruption brief.
+- Add a Board Coordinator resume brief with the latest cancellation, host-restart, or failure context and instructions to verify pending posts and side effects before continuing.
+- Persist Board terminal alerts, matter status/summary, and the final conversation reply in one SQLite transaction, rolling them back together on write failure.
+- Persist an Agent's Board clarification post, blocked member, waiting matter, and human decision request in one SQLite transaction.
 - Return the final Board cancellation state even when the Coordinator completed before other workers stopped.
 - Mark Board turn deadlines as failed interruptions with the timeout reason instead of allowing the normal completion fallback.
 - Append and display Board user-cancel, host-shutdown, and timeout events in the event timeline.
 - Report Board step-limit exhaustion as an incomplete run when queued or unresolved work remains.
-- Start P-0909 Board lifecycle baseline review; source inspection found different cancellation settlement paths for Lead and Board runs, plus stale Board `working` states and at-least-once post replay after forced termination. Runtime reproduction remains pending.
+- Preserve a Board member's unread post cursor when its worker is cancelled or times out, so explicit continuation can inspect the interrupted work.
+- Route user Board posts into an active Board run's wake queue; repeated clarification answers remain visible as separate posts while coalescing into one pending worker wake.
+- If cancellation starts before a clarification answer arrives, wait for the interrupted run to settle, then resume from the persisted answer post.
+- If a clarification answer reaches an active Board run before cancellation, preserve its unread cursor and post so the next explicit run can read it.
+- If a clarification answer is already in flight when host shutdown begins, persist it without starting a new run or recording shutdown as a failed dispatch.
+- Persist concurrent Board clarification answers accepted during shutdown draining, keeping both unread without triggering an automatic resume.
+- Verify explicit Board Coordinator recovery after SIGKILL of the PA host during a real Pi RPC request; restart reuses the same Pi session against a local fake model endpoint.
+- Verify persisted Board cancellation, host-shutdown, and timeout alerts remain readable after initial page load and refresh.
+- Verify Board interruption alerts reach the event list after the browser's shared EventSource reconnects, using an isolated controlled SSE stream.
+- Verify the browser's native EventSource reconnects to the real isolated PA server after shutdown and restart on the same port, then receives a Board post broadcast over production HTTP/SSE.
+- Render Coordinator worker-failure and retry alerts with their error details instead of exposing internal event reason codes; verify persisted failed replies and progress snapshots survive browser refresh.
+- Exercise Coordinator retry exhaustion through real Pi RPC against a local failing model endpoint, then verify the persisted failure reply, progress snapshot, retry events, stopped member, and refreshed Board UI.
+- Record an OS process start token with each new matter lease and compare it alongside the PID during stale-lease checks; migrate PA70 databases idempotently to schema version 901 and preserve tokenless legacy leases conservatively.
+- Verify Host shutdown's listener-close order with an active Board run: reject new HTTP connections, discard an accepted but incomplete clarification request, and persist the run's shutdown interruption without advancing its unread cursor.
+- Verify a pending Board clarification remains visible and answerable after a forced host restart, preserving `waiting_user`, `blocked_human`, the unread cursor, and the clarification post without creating a false interruption alert.
+- Verify the browser reconnects after an isolated reverse proxy drops an established SSE stream, then receives a Board event from the production PA service.
+- Persist a user's Board post, clear `waiting_user`, and restore mentioned `blocked_human` members in one SQLite transaction, so a failed state update cannot leave a saved answer with stale wait state.
+- Verify lease checks keep a stored lease active when the current process start token cannot be read, preventing an unsafe takeover.
+- Suppress automatic Coordinator retry after any tool activity has started; an isolated real Pi RPC browser test writes a temporary file and posts to a local HTTP receiver before a model error, then verifies each side effect occurs once and the user sees a warning before manual continuation.
+- Mark Coordinator tool activity before storing its `tool_start` event, so an event write failure cannot re-enable automatic retry after a side effect has begun.
+- Add an isolated Pi RPC session recovery smoke that kills and reopens the same session against a local fake model endpoint without external requests.
+- Continue P-0909 Board lifecycle verification; isolated tests cover both cancellation and answer orderings, concurrent answers during shutdown draining, Host listener-close request handling, normal shutdown, startup recovery, pending human decisions after restart, real Coordinator retry exhaustion and persisted failure/interruption display after refresh, controlled, production-server and proxy-disconnect SSE reconnection, stale-lease PID identity comparison including same-PID token collisions, saved worker-session reuse across orchestrator reconstruction, and Board Coordinator continuation after PA host SIGKILL with a real Pi process. The full offline suite passed serially with 304 tests, and all 14 no-agent browser E2E tests passed. Pi recovery and failure E2E use local fake model endpoints. Unreadable process identities and external-system side-effect review remain open.
 
 - Extract the proposed Board lifecycle and explicit recovery work into [P-0909](docs/proposed/p-0909.md), with baseline investigation, failure scenarios, and acceptance criteria.
 - Extract proposed Board delivery verification and task slicing work into [P-0910](docs/proposed/p-0910.md) and [P-0911](docs/proposed/p-0911.md).

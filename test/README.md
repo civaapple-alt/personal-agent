@@ -5,8 +5,8 @@
 | 你改了什么 | 主要覆盖 |
 | --- | --- |
 | Pi RPC、JSONL、超时或退出 | [pi-rpc-worker.test.ts](pi-rpc-worker.test.ts) |
-| 存储拆表（`matter_events` / `matter_board_*`）、`0.8.x` 迁移与看板懒加载 ACL 接口 | [storage-board-m1.test.ts](storage-board-m1.test.ts) |
-| `0.9.0` Board 动态组队、`@mention` 异步闭环、安全边界、`@monitor`、`waiting` 热切模型与 HITL 恢复 | [board-orchestration-m2.test.ts](board-orchestration-m2.test.ts) |
+| 存储拆表（`matter_events` / `matter_board_*`）、`0.8.x` 迁移、租约进程身份、Board 澄清答复事务原子性和看板懒加载 ACL 接口 | [storage-board-m1.test.ts](storage-board-m1.test.ts) |
+| `0.9.0` Board 动态组队、`@mention` 异步闭环、安全边界、`@monitor`、`waiting` 热切模型、HITL 恢复、Host 关闭 HTTP 监听器边界、工具事件落库失败时的 Coordinator 重试抑制 | [board-orchestration-m2.test.ts](board-orchestration-m2.test.ts) |
 | `0.9.0` 前端看板投影、状态分组、`waiting` 热切守卫、SSE 增量归并（含真实 `authorType`/`hasBody`）、多轮隐藏非活跃筛选与 `@mention` 关系图 | [board-ui-utils.test.ts](board-ui-utils.test.ts) |
 | `0.9.0` CoE Board 摩擦信号收集（ACL 隔离、`verify_rework`/`escalate`/`monitor_alert`）与 `demo:board` 离线参数/dry-run 验证 | [board-coe-rsi-m3.test.ts](board-coe-rsi-m3.test.ts) |
 | `0.9.0` M5 单事项 `Lead ↔ Board` 双向交接、`spawn_board_agent` 模型覆盖透传与看板收口文档/Skill 提案收敛 | [board-mode-handoff-m5.test.ts](board-mode-handoff-m5.test.ts) |
