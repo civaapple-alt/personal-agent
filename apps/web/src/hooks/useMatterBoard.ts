@@ -70,12 +70,26 @@ export function useMatterBoard({
 	const [eventsLoading, setEventsLoading] = useState(false);
 	const [eventsError, setEventsError] = useState<string | null>(null);
 
+	const snapshotRef = useRef(snapshot);
+	snapshotRef.current = snapshot;
 	const matterIdRef = useRef<string | null>(matterId);
 	matterIdRef.current = matterId;
 	const eventsTabActiveRef = useRef(eventsTabActive);
 	eventsTabActiveRef.current = eventsTabActive;
 	const eventFilterRef = useRef({ agentId: eventFilterAgentId, eventType: eventFilterType });
 	eventFilterRef.current = { agentId: eventFilterAgentId, eventType: eventFilterType };
+
+	const updateSnapshot = useCallback(
+		(update: (current: MatterBoardSnapshotDto | null) => MatterBoardSnapshotDto | null) => {
+			const current = snapshotRef.current;
+			const next = update(current);
+			if (next === current) return next;
+			snapshotRef.current = next;
+			setSnapshot(next);
+			return next;
+		},
+		[],
+	);
 
 	const shouldLoadBoard = Boolean(matterId && (collaborationMode === "board" || paneOpen));
 
@@ -87,18 +101,18 @@ export function useMatterBoard({
 		try {
 			const data = await fetchMatterBoard(targetId, { order: "asc" });
 			if (matterIdRef.current !== targetId) return;
-			setSnapshot(data);
+			updateSnapshot(() => data);
 		} catch (err: unknown) {
 			if (matterIdRef.current !== targetId) return;
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			if (matterIdRef.current === targetId) setLoading(false);
 		}
-	}, []);
+	}, [updateSnapshot]);
 
 	// Reset state whenever the active matter changes.
 	useEffect(() => {
-		setSnapshot(null);
+		updateSnapshot(() => null);
 		setError(null);
 		setPostBodiesByNo({});
 		setLoadingPostNos({});
@@ -107,7 +121,7 @@ export function useMatterBoard({
 		setEventsCursor(null);
 		setEventsHasMore(false);
 		setEventsError(null);
-	}, [matterId]);
+	}, [matterId, updateSnapshot]);
 
 	// Fetch board snapshot when matter is in board mode or user opens the board pane.
 	useEffect(() => {
@@ -161,12 +175,12 @@ export function useMatterBoard({
 			},
 			onBoardPostCreated: (data) => {
 				if (data.matterId !== matterIdRef.current) return;
-				setSnapshot((prev) => applyBoardPostCreatedEvent(prev, data));
+				updateSnapshot((prev) => applyBoardPostCreatedEvent(prev, data));
 				if (data.kind === "verify_pass" || data.kind === "verify_rework" || data.kind === "handoff") {
 					void fetchBoardPost(data.matterId, data.postNo)
 						.then(({ post }) => {
 							if (data.matterId !== matterIdRef.current) return;
-							setSnapshot((prev) =>
+							updateSnapshot((prev) =>
 								prev && prev.matterId === data.matterId
 									? { ...prev, posts: prev.posts.map((item) => (item.postNo === post.postNo ? post : item)) }
 									: prev,
@@ -177,13 +191,9 @@ export function useMatterBoard({
 			},
 			onBoardMemberUpdated: (data) => {
 				if (data.matterId !== matterIdRef.current) return;
-				let needsRefresh = false;
-				setSnapshot((prev) => {
-					const result = applyBoardMemberUpdatedEvent(prev, data);
-					needsRefresh = result.needsRefresh;
-					return result.snapshot;
-				});
-				if (needsRefresh) {
+				const result = applyBoardMemberUpdatedEvent(snapshotRef.current, data);
+				updateSnapshot(() => result.snapshot);
+				if (result.needsRefresh) {
 					void refreshBoard();
 				}
 			},
@@ -194,7 +204,7 @@ export function useMatterBoard({
 				}
 			},
 		});
-	}, [shouldLoadBoard, matterId, refreshBoard, loadEventsPage]);
+	}, [shouldLoadBoard, matterId, refreshBoard, loadEventsPage, updateSnapshot]);
 
 	const loadPostBody = useCallback(
 		async (postNo: number): Promise<BoardPostDto | null> => {
@@ -234,44 +244,50 @@ export function useMatterBoard({
 		[postBodiesByNo],
 	);
 
-	const submitPost = useCallback(async (input: CreateBoardPostInput & { autoResume?: boolean }) => {
-		const targetId = matterIdRef.current;
-		if (!targetId) throw new Error("未选择事项");
-		const { post } = await createBoardPost(targetId, input);
-		if (matterIdRef.current === targetId) {
-			setPostBodiesByNo((prev) => ({ ...prev, [post.postNo]: post }));
-			setSnapshot((prev) => {
-				if (!prev || prev.matterId !== targetId) return prev;
-				if (prev.posts.some((item) => item.postNo === post.postNo)) return prev;
-				const { body, ...summary } = post;
-				return {
-					...prev,
-					posts: [...prev.posts, { ...summary, hasBody: Boolean(body.trim()) }].sort(
-						(a, b) => a.postNo - b.postNo,
-					),
-					latestPostNo: Math.max(prev.latestPostNo, post.postNo),
-				};
-			});
-		}
-		return post;
-	}, []);
+	const submitPost = useCallback(
+		async (input: CreateBoardPostInput & { autoResume?: boolean }) => {
+			const targetId = matterIdRef.current;
+			if (!targetId) throw new Error("未选择事项");
+			const { post } = await createBoardPost(targetId, input);
+			if (matterIdRef.current === targetId) {
+				setPostBodiesByNo((prev) => ({ ...prev, [post.postNo]: post }));
+				updateSnapshot((prev) => {
+					if (!prev || prev.matterId !== targetId) return prev;
+					if (prev.posts.some((item) => item.postNo === post.postNo)) return prev;
+					const { body, ...summary } = post;
+					return {
+						...prev,
+						posts: [...prev.posts, { ...summary, hasBody: Boolean(body.trim()) }].sort(
+							(a, b) => a.postNo - b.postNo,
+						),
+						latestPostNo: Math.max(prev.latestPostNo, post.postNo),
+					};
+				});
+			}
+			return post;
+		},
+		[updateSnapshot],
+	);
 
-	const controlMember = useCallback(async (agentId: string, input: UpdateBoardMemberControlInput) => {
-		const targetId = matterIdRef.current;
-		if (!targetId) throw new Error("未选择事项");
-		const { member } = await updateBoardMemberControl(targetId, agentId, input);
-		if (matterIdRef.current === targetId) {
-			setSnapshot((prev) => {
-				if (!prev || prev.matterId !== targetId) return prev;
-				const idx = prev.members.findIndex((item) => item.agentId === member.agentId);
-				if (idx === -1) return { ...prev, members: [...prev.members, member] };
-				const members = prev.members.slice();
-				members[idx] = member;
-				return { ...prev, members };
-			});
-		}
-		return member;
-	}, []);
+	const controlMember = useCallback(
+		async (agentId: string, input: UpdateBoardMemberControlInput) => {
+			const targetId = matterIdRef.current;
+			if (!targetId) throw new Error("未选择事项");
+			const { member } = await updateBoardMemberControl(targetId, agentId, input);
+			if (matterIdRef.current === targetId) {
+				updateSnapshot((prev) => {
+					if (!prev || prev.matterId !== targetId) return prev;
+					const idx = prev.members.findIndex((item) => item.agentId === member.agentId);
+					if (idx === -1) return { ...prev, members: [...prev.members, member] };
+					const members = prev.members.slice();
+					members[idx] = member;
+					return { ...prev, members };
+				});
+			}
+			return member;
+		},
+		[updateSnapshot],
+	);
 
 	return {
 		snapshot,

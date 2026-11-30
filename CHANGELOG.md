@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Finish P-0920 stage 1 by closing out `useMatterBoard` as a lifecycle-only Hook and making SSE snapshot updates ref-synchronous so newly discovered Board members always trigger refresh.
+
 - Extract P-0920 stage 1/Q3 pure Board mention-graph types and layout/edge aggregation into `board-mention-graph.ts`, preserving compatibility exports from `useMatterBoard.ts` and keeping the Hook lifecycle unchanged.
 
 - Reorganize P-0920 documentation around stage-scoped Q items, and extract Board SSE snapshot reducers and event-payload formatters into `board-event-projection.ts` with compatibility exports.
