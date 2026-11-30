@@ -123,6 +123,15 @@ test("Board shows historical participants, bounded text and the active assignmen
 	const summary = `历史任务 ${"较长的交接摘要和工作路径 ".repeat(18)}结尾标记`;
 	try {
 		const store = new PersonalAgentStore(db);
+		store.createBoardPost({
+			matterId,
+			authorType: "agent",
+			authorId: "coordinator",
+			kind: "progress",
+			mentions: [],
+			summary: `无正文摘要 ${"较长的状态信息 ".repeat(20)}摘要结尾`,
+			body: "",
+		});
 		store.appendMessage({
 			matterId,
 			channel: "internal_collab",
@@ -143,10 +152,17 @@ test("Board shows historical participants, bounded text and the active assignmen
 	await workingCard.getByRole("button", { name: "正在处理 #4" }).click();
 	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("#4");
 	await pane.getByLabel("搜索公告板帖子").fill("");
+	const summaryOnly = pane.locator(".board-post-card", { hasText: "无正文摘要" });
+	await summaryOnly.getByRole("button", { name: "展开摘要" }).click();
+	await expect(summaryOnly.getByRole("button", { name: "收起摘要" })).toBeVisible();
 	const historical = pane.locator(".board-post-card", { hasText: "历史任务" });
-	await expect(historical.getByRole("button", { name: "查看完整摘要" })).toBeVisible();
-	await historical.getByRole("button", { name: "查看完整摘要" }).click();
-	await expect(historical.getByRole("button", { name: "收起摘要" })).toBeVisible();
+	await expect(historical.getByRole("button", { name: "展开摘要" })).toHaveCount(0);
+	await historical.getByRole("button", { name: "查看正文" }).click();
+	await expect(historical.getByText("结尾标记")).toBeVisible();
+	await expect(historical.getByRole("button", { name: "收起正文" })).toBeVisible();
+	await expect(historical.locator("p.line-clamp-3")).toHaveCount(0);
+	await historical.getByRole("button", { name: "收起正文" }).click();
+	await expect(historical.locator("p.line-clamp-3")).toHaveCount(1);
 	await pane.getByRole("tab", { name: "关系图" }).click();
 	const graph = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
 	const historicalNode = graph.getByRole("button", { name: /查看 @historical-product-manager-with-a-very-long-identifier/ });

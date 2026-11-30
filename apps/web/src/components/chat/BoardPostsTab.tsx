@@ -310,15 +310,17 @@ export function BoardPostsTab({
 									)}
 								</div>
 
-								<p
-									className={cn(
-										"m-0 text-sm text-ink leading-normal break-words",
-										post.summary.length > 100 && !expandedSummaries[post.postNo] && "line-clamp-3",
-									)}
-								>
-									{post.summary}
-								</p>
-								{post.summary.length > 100 && (
+								{!(post.sourceMessageId && isExpanded && fullPost?.body) && (
+									<p
+										className={cn(
+											"m-0 text-sm text-ink leading-normal break-words",
+											post.summary.length > 100 && !expandedSummaries[post.postNo] && "line-clamp-3",
+										)}
+									>
+										{post.summary}
+									</p>
+								)}
+								{!post.hasBody && post.summary.length > 100 && (
 									<button
 										type="button"
 										className="self-start text-xs text-accent cursor-pointer"
@@ -330,7 +332,7 @@ export function BoardPostsTab({
 											}))
 										}
 									>
-										{expandedSummaries[post.postNo] ? "收起摘要" : "查看完整摘要"}
+										{expandedSummaries[post.postNo] ? "收起摘要" : "展开摘要"}
 									</button>
 								)}
 								{verificationTarget && (

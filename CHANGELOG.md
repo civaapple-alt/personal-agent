@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Simplify Board post previews by opening the full body directly and hiding duplicate Lead delegation summaries when expanded.
+
 - Refresh Lead delegation records during a running turn and group the current-round board and graph shortcuts in the live collaboration card.
 
 - Document scoped Git commit subjects and informative commit bodies in the contribution guide.
