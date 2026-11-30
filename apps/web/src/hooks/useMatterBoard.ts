@@ -395,7 +395,8 @@ export interface BoardMentionGraphEdge {
 	from: string;
 	to: string;
 	count: number;
-	tone: "normal" | "rework" | "pass" | "escalate";
+	tone: "normal" | "rework" | "pass" | "escalate" | "inconclusive" | "mixed";
+	toneCounts: Partial<Record<Exclude<BoardMentionGraphEdge["tone"], "mixed">, number>>;
 	latestPostNo: number;
 }
 
@@ -622,26 +623,31 @@ export function buildBoardMentionGraph(
 			if (!visibleIds.has(to) || to === from) continue;
 			const key = `${from}->${to}`;
 			const existing = edgeMap.get(key);
-			const nextTone: BoardMentionGraphEdge["tone"] =
+			const verdict: string | undefined = post.verification?.verdict;
+			const nextTone: Exclude<BoardMentionGraphEdge["tone"], "mixed"> =
 				post.kind === "escalate" || post.authorType === "monitor"
 					? "escalate"
-					: post.kind === "verify_rework"
-						? "rework"
-						: post.kind === "verify_pass"
-							? "pass"
-							: "normal";
+					: verdict === "inconclusive" || verdict === "pending"
+						? "inconclusive"
+						: post.kind === "verify_rework"
+							? "rework"
+							: post.kind === "verify_pass"
+								? "pass"
+								: "normal";
 			if (!existing) {
-				edgeMap.set(key, { from, to, count: 1, tone: nextTone, latestPostNo: post.postNo });
+				edgeMap.set(key, {
+					from,
+					to,
+					count: 1,
+					tone: nextTone,
+					toneCounts: { [nextTone]: 1 },
+					latestPostNo: post.postNo,
+				});
 			} else {
 				existing.count += 1;
 				existing.latestPostNo = Math.max(existing.latestPostNo, post.postNo);
-				if (
-					nextTone === "escalate" ||
-					nextTone === "rework" ||
-					(nextTone === "pass" && existing.tone === "normal")
-				) {
-					existing.tone = nextTone;
-				}
+				existing.toneCounts[nextTone] = (existing.toneCounts[nextTone] ?? 0) + 1;
+				if (existing.tone !== nextTone) existing.tone = "mixed";
 			}
 		}
 	}

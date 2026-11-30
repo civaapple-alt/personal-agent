@@ -204,6 +204,31 @@ describe("board UI projections & SSE reducers", () => {
 		assert.ok(!filtered.nodes.some((node) => node.agentId === "old-agent"));
 	});
 
+	it("distinguishes inconclusive and mixed relationship edges from rework", () => {
+		const members = [
+			makeMember({ agentId: "reviewer", status: "working" }),
+			makeMember({ agentId: "author", status: "working" }),
+		];
+		const unknown = makePost({
+			postNo: 1,
+			authorId: "reviewer",
+			mentions: ["author"],
+			kind: "verify_rework",
+			verification: JSON.parse('{"target":"x","verdict":"inconclusive"}'),
+		});
+		const graph = buildBoardMentionGraph(members, [unknown]);
+		const edge = graph.edges.find((item) => item.from === "reviewer" && item.to === "author");
+		assert.equal(edge?.tone, "inconclusive");
+		const mixed = buildBoardMentionGraph(members, [
+			unknown,
+			makePost({ postNo: 2, authorId: "reviewer", mentions: ["author"], kind: "handoff" }),
+		]);
+		const combined = mixed.edges.find((item) => item.from === "reviewer" && item.to === "author");
+		assert.equal(combined?.tone, "mixed");
+		assert.deepEqual(combined?.toneCounts, { inconclusive: 1, normal: 1 });
+		assert.equal(combined?.count, 2);
+	});
+
 	it("omits the virtual Coordinator node in Lead mode while keeping the graph and its edges", () => {
 		const posts = [
 			makePost({ postNo: 1, authorId: "product-manager", kind: "assign", mentions: ["engineering-manager"] }),

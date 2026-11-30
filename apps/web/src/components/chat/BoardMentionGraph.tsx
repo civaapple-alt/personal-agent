@@ -21,12 +21,22 @@ interface BoardMentionGraphProps {
 	onSelectAgent: (agentId: string) => void;
 }
 
-const EDGE_COLOR_VAR: Record<"normal" | "rework" | "pass" | "escalate", string> = {
+const EDGE_COLOR_VAR: Record<"normal" | "rework" | "pass" | "escalate" | "inconclusive" | "mixed", string> = {
 	normal: "var(--border-strong)",
 	rework: "var(--warn-border)",
 	pass: "var(--accent)",
 	escalate: "var(--danger-text)",
+	inconclusive: "var(--text-secondary)",
+	mixed: "var(--text-secondary)",
 };
+
+const EDGE_TONE_LABEL = {
+	normal: "普通",
+	rework: "打回",
+	pass: "通过",
+	escalate: "升级",
+	inconclusive: "无结论",
+} as const;
 
 /** Renders a lightweight interactive SVG `@mention` interaction graph for the active matter board. */
 export function BoardMentionGraph({
@@ -168,12 +178,20 @@ export function BoardMentionGraph({
 							const strokeWidth = Math.min(4, 1.4 + edge.count * 0.5);
 							return (
 								<g key={`${edge.from}->${edge.to}`}>
+									<title>{`${edge.from} → ${edge.to}：${edge.count} 条（${Object.entries(edge.toneCounts)
+										.map(
+											([tone, count]) => `${EDGE_TONE_LABEL[tone as keyof typeof EDGE_TONE_LABEL]} ${count}`,
+										)
+										.join("、")}）`}</title>
 									<path
 										d={`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`}
 										stroke={EDGE_COLOR_VAR[edge.tone]}
 										strokeWidth={strokeWidth}
+										strokeDasharray={
+											edge.tone === "mixed" ? "6 3" : edge.tone === "inconclusive" ? "2 3" : undefined
+										}
 										fill="none"
-										markerEnd={`url(#board-arrow-${edge.tone})`}
+										markerEnd={`url(#board-arrow-${edge.tone === "mixed" || edge.tone === "inconclusive" ? "normal" : edge.tone})`}
 									/>
 									<text
 										x={cx}
@@ -282,6 +300,7 @@ export function BoardMentionGraph({
 					<span className="inline-block w-3 h-0.5 bg-danger-text" aria-hidden="true" />
 					升级 / @monitor
 				</span>
+				<span>点线：无结论 · 虚线：多种结果（悬停连线查看数量）</span>
 			</div>
 		</div>
 	);

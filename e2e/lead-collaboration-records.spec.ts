@@ -112,6 +112,32 @@ test("Lead mode roots the mention graph at the real lead and drops the virtual C
 	expect(new Set(otherBoxes.map((box) => Math.round(box.x))).size).toBe(2);
 });
 
+test("graph distinguishes inconclusive verification in a mixed edge", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	const db = openPersonalAgentDatabase(host.dbPath);
+	try {
+		const store = new PersonalAgentStore(db);
+		store.appendMessage({
+			matterId,
+			channel: "internal_collab",
+			senderType: "member",
+			senderId: "qa-manager",
+			content: "核验结果不完整",
+			metadata: { replyToMemberId: "product-manager", verification: { verdict: "inconclusive", target: "fixture" } },
+		});
+	} finally {
+		db.close();
+	}
+	const pane = await openBoardPane(page, matterId);
+	await pane.getByRole("tab", { name: "关系图" }).click();
+	const graph = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
+	const edge = graph.locator("g", { has: page.locator('title:text-matches("qa-manager → product-manager")') });
+	await expect(edge.locator("title")).toContainText("无结论 1");
+	await expect(edge.locator("title")).toContainText("通过 1");
+	await expect(edge.locator("path")).toHaveAttribute("stroke-dasharray", "6 3");
+});
+
 test("Lead participants show their own actual model with a per-turn history", async ({ page }) => {
 	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
 
