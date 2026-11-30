@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Extract P-0920 Board pure view-model helpers into `apps/web/src/hooks/board-view-model.ts` while re-exporting them from `useMatterBoard.ts` for compatibility.
+
 - Advance P-0920 with a model-routed execution queue and the completed `useMatterBoard` seam assessment, while keeping implementation gated by per-slice validation.
 
 - Complete the P-0913 stage 4 Board runner split: consolidate state and extract setup, prompt utilities, the Board tool gateway, monitor, event routing and outcome persistence, reducing `board-runner.ts` to about 444 lines without changing execution behavior.
