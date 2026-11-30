@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Propose P-0920 for evidence-based splitting of the next high-line-count source cohort, starting with the 927-line Board hook and the 800+ line runtime core.
+
 - Complete the P-0913 stage 4 Board runner split: consolidate state and extract setup, prompt utilities, the Board tool gateway, monitor, event routing and outcome persistence, reducing `board-runner.ts` to about 444 lines without changing execution behavior.
 
 - Continue P-0913 stage 3 by extracting the ChatStage prop surface, Board/Lead status strip, archived/next-step footer and overlay state machine without runtime behavior changes.
