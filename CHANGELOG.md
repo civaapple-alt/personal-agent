@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Reassess P-0918 after P-0917: update the Lead and Board baseline, separate roster identity, stall handling and verification audits, and keep later slices pending independent decisions.
+
 - Update the PA matter retrospective skill and inspector for mixed Lead/Board histories: collect paginated Board and model evidence, preserve unattributed records, and require explicit local database access.
 
 - Generalize the model pool into an optional global filter for global, organisation, matter and Board model choices, with full-catalog fallback when empty, add-only admin editing, and legacy out-of-pool configurations preserved (P-0919 S3R).

@@ -216,9 +216,9 @@ flowchart TB
 | 机制 | 两种模式下的表现 |
 | --- | --- |
 | 事项与权限 | 同一 `matters`、同一 ACL、同一租约与生命周期 |
-| 协作身份 | 都是持久岗位成员；升级到 Board 时 `coordinatorMemberId` 直接写当前主责，总控权限还要求 `isMatterLead`（[runtime.ts](../../packages/server/src/extensions/team-extension/runtime.ts)）——同一个人，两个名字 |
-| 委托消息 | `internal_collab` 消息是唯一事实来源，两种模式都写这张表 |
-| 板帖视图 | 委托记录镜像写入 `matter_board_posts`，所以 Lead 也能在公告板里看到「委托 / 回传 / 核查」 |
+| 协作身份 | 都关联岗位成员；升级到 Board 时 `coordinatorMemberId` 写当前主责，总控权限还要求 `isMatterLead`（[runtime.ts](../../packages/server/src/extensions/team-extension/runtime.ts)）。Board 动态 Agent 有独立的执行身份，一个来源岗位可派生多个 Agent |
+| 协作记录 | Lead 的 `internal_collab` 委托消息可镜像为板帖；Board 也产生原生板帖与事件，需保留各自来源 |
+| 板帖视图 | Lead 的镜像记录和 Board 帖子可在公告板中查看；板帖号是展示和引用的主编号 |
 | 停滞监测 | 都由 `createTurnMonitor` 检测静默并写 `turn_stalled`（[turn-monitor.ts](../../packages/server/src/orchestrator/execution/turn-monitor.ts)） |
 | Pi 会话 | 会话复用、压缩与恢复对两种模式一致 |
 
@@ -229,9 +229,9 @@ flowchart TB
 | 成员表 | 不写 `matter_board_members`，只用事项名册，所以没有 Builder/Verifier 行 | 写入总控/Builder/Verifier 名册与游标 |
 | 工具面 | `delegate_to_member`（目标限定在当前协作成员/顾问） | `spawn_board_agent` + `post_to_board` / `read_board_post` |
 | 时序 | 一轮内同步等回报 | 异步 `@mention` + 游标增量唤醒，可跨轮次恢复 |
-| 验收约束 | 核验成员用普通工具，约束靠角色边界与提示词 | Verifier 装配为只读/只测，发帖路径拒绝产出者自判 |
+| 验收约束 | 显式 `verification` 进入独立核验路径；关联本轮已完成委托时检查作者身份。PA 运行中的写工具边界仍待核查 | Verifier 有专用角色与验收发帖约束；工具限制仍须按实际运行环境核实 |
 
-由此得到三条产品结论：同一批协作记录只应有一个主视图（板帖号）而非两套编号；参与者与成员不应是两套名册；Lead 也应获得与 Board 同级的停滞催促与升级能力，而不只是被动提示。具体推进见[P-0917](../proposed/p-0917.md)与[Board 后续路线图](../proposed/board-follow-up-roadmap.md)。
+协作记录以板帖号作为主编号；参与者入口、停滞处理和核验边界仍需基于实际场景分别评估。当前进度与待决问题见[P-0918](../proposed/p-0918.md)。
 
 ### 4.2 `Lead` 模式同步委托与成果数据流
 
