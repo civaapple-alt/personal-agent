@@ -30,6 +30,7 @@ import {
 	recordStoredUploadsAcl,
 } from "../uploads.ts";
 import { auditActorAction, parseCollaboratorIds, parseObserverMemberIds, type ServerRouteContext } from "./context.ts";
+import { registerMatterMessageDismissRoute } from "./matter-message-dismiss.ts";
 import { ensureActorAllowedMembers, ensureOrgEnabledAiRequest, replyWithCurrentMatterRoster } from "./matter-roster.ts";
 import { validateModelSelection } from "./model-settings.ts";
 
@@ -234,6 +235,7 @@ async function startAiForMessage(
 
 /** Register matter assessment, creation, messaging, and AI approval routes. */
 export function registerMatterMessageRoutes(app: Hono<ApiRouterEnv>): void {
+	registerMatterMessageDismissRoute(app);
 	app.post("/api/matters/assess", async (c) => {
 		const ctx = c.var.routeCtx;
 		const { store, orchestrator } = ctx;
@@ -681,42 +683,6 @@ export function registerMatterMessageRoutes(app: Hono<ApiRouterEnv>): void {
 		);
 
 		return c.json({ accepted: true, matterId: matter.id, approvedMessageId: messageId }, 202);
-	});
-
-	app.post("/api/matters/:matterId/messages/:messageId/dismiss-ai", (c) => {
-		const { store, broadcast } = c.var.routeCtx;
-		const res = c.var.nodeRes!;
-		const actor = c.var.actor;
-		if (!requireActiveActor(res, actor)) return c.body(null);
-		const matterId = c.req.param("matterId");
-		const messageId = c.req.param("messageId");
-		const matter = store.getMatter(matterId);
-		if (!matter) {
-			throw new HttpRequestError(404, `Matter not found: ${matterId}`);
-		}
-		if (!canAccessMatter(store, actor, matter)) {
-			throw new HttpRequestError(403, "无权访问该事项");
-		}
-		if (
-			!isSuperAdminActor(actor) &&
-			!(actor.authKind === "session" && canManageOrganization(store, actor, matter.orgId))
-		) {
-			throw new HttpRequestError(403, "仅所有者或组织管理员可忽略 AI 提请");
-		}
-		const targetMsg = store.getMessage(messageId);
-		if (!targetMsg || targetMsg.matterId !== matterId) {
-			throw new HttpRequestError(404, `Message not found: ${messageId}`);
-		}
-		const updatedMsg = store.transitionAiRequest(messageId, "dismissed", {
-			dismissedById: actor.collaborator.id,
-			dismissedByName: actor.collaborator.name,
-			dismissedAt: new Date().toISOString(),
-		});
-		if (!updatedMsg) {
-			throw new HttpRequestError(409, "Only a pending AI request can be dismissed");
-		}
-		broadcast("matter_message", { matterId, message: updatedMsg, matter }, { matterId });
-		return c.json({ ok: true, message: updatedMsg });
 	});
 
 	const handlePostMatterMessage = async (c: ApiRouteContext, matterId: string, forceConversation: boolean) => {

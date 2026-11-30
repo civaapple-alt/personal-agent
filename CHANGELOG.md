@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Extract the P-0920 stage 2 `dismiss-ai` matter-message route into a standalone registrar module while preserving its authorization, pending transition, SSE broadcast and response behavior.
+
 - Record P-0920 stage 2/Q1 seam assessments for matter dispatch, the orchestrator facade, Pi RPC worker and matter message routes, including safe first slices and protected lifecycle boundaries.
 
 - Finish P-0920 stage 1 by closing out `useMatterBoard` as a lifecycle-only Hook and making SSE snapshot updates ref-synchronous so newly discovered Board members always trigger refresh.

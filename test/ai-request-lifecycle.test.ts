@@ -151,6 +151,23 @@ test("only pending AI requests may be approved or dismissed; other messages neve
 	assert.equal(f.runs(), 0);
 });
 
+test("pending AI requests may be dismissed once and return the updated message", async (t) => {
+	const f = await fixture(t);
+	const msg = f.message();
+	const response = await f.post(f.endpoint(msg.id, "dismiss-ai"));
+	assert.equal(response.status, 200);
+	const body = (await response.json()) as {
+		ok: boolean;
+		message: { id: string; metadata: { aiRequestStatus: string } };
+	};
+	assert.equal(body.ok, true);
+	assert.equal(body.message.id, msg.id);
+	assert.equal(body.message.metadata.aiRequestStatus, "dismissed");
+	assert.equal(f.store.getMessage(msg.id)?.metadata?.aiRequestStatus, "dismissed");
+	assert.equal((await f.post(f.endpoint(msg.id, "dismiss-ai"))).status, 409);
+	assert.equal(f.runs(), 0);
+});
+
 test("concurrent approval claims one request once and validates execution settings before changing its status", async (t) => {
 	const f = await fixture(t);
 	const msg = f.message();
