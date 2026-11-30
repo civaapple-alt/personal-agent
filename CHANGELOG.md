@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Complete the first verified P-0920 stage 2 pass across matter routes, Pi RPC contracts, dispatch input preparation and orchestrator model-owner projection; 423 offline tests pass, with coupled lifecycle splits deferred to new contract reviews.
+- Define P-0920's stage 2 stop point and design-freeze gate for coupled lifecycle, RPC settlement, transaction and permission seams; defer further line-count work until those ownership and failure contracts are answered.
 
 - Extract P-0920 stage 2 TeamOrchestrator next-model owner projection into `orchestrator-model-owners.ts`, preserving member/Board order, template fallbacks and matter/Board overrides while keeping model resolution and orchestrator lifecycle in `team-orchestrator.ts`.
 
