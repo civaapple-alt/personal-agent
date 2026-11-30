@@ -543,6 +543,7 @@ export function MatterBoardPane({
 
 				{activeTab === "members" && !isBoardMode && (
 					<BoardParticipantsTab
+						matterId={matterId}
 						participants={participants}
 						modelSummaryFor={(participant) => modelSummary("member", participant.id, participant.kind)}
 						nextConfigFor={(participant) => nextRow("member", participant.id, participant.kind)}

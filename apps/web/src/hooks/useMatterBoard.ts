@@ -338,6 +338,10 @@ export function formatBoardEventPayload(event: MatterEventDto): string {
 		const status = str("status");
 		return [toolName, detail, status ? `[${status}]` : ""].filter(Boolean).join(" · ") || event.eventType;
 	}
+	if (event.eventType === "member_output") {
+		const stage = num("stageIndex");
+		return stage === null ? "成员阶段回复已保存" : `成员阶段回复 ${stage + 1} 已保存`;
+	}
 	if (event.eventType === "turn_summary") {
 		// Usage notices are also turn summaries: keep their token line instead of the generic label.
 		const firstRequest = formatModelUsageTokens(payload.firstRequest);

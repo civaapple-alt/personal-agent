@@ -26,6 +26,8 @@ function eventTypeLabel(eventType: MatterEventType): string {
 			return "停滞告警";
 		case "turn_summary":
 			return "轮次摘要";
+		case "member_output":
+			return "成员阶段回复";
 	}
 }
 
@@ -38,6 +40,7 @@ function eventTypeTone(eventType: MatterEventType): BadgeTone {
 			return "info";
 		case "capability_ready":
 		case "turn_summary":
+		case "member_output":
 			return "success";
 	}
 }

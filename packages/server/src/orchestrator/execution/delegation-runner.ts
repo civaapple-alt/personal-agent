@@ -189,6 +189,32 @@ export async function delegateBetweenMembers(
 			collabUpdated: true,
 		});
 		let childTextBuf = "";
+		let stageText = "";
+		let stageIndex = 0;
+		let stageTruncated = false;
+		const flushStage = (incomplete = false) => {
+			if (!stageText.trim()) return;
+			const event = deps.store.appendEvent({
+				matterId: input.matterId,
+				runId: run.userMessageId,
+				agentId: toMember.id,
+				eventType: "member_output",
+				payload: {
+					requestMessageId: delegationKey,
+					stageIndex,
+					text: stageText,
+					truncated: stageTruncated,
+					incomplete,
+				},
+			});
+			options?.onMatterEventAppended?.({
+				matterId: input.matterId,
+				event: { ...event, eventType: "member_output" },
+			});
+			stageText = "";
+			stageTruncated = false;
+			stageIndex += 1;
+		};
 		let lastStreamBroadcastAt = 0;
 		try {
 			const effects = emptyEffects();
@@ -218,7 +244,11 @@ export async function delegateBetweenMembers(
 				run,
 				chain: [...chain, toMember.id],
 				signal,
+				onTextSegmentStart: () => flushStage(),
 				onTextDelta: (delta) => {
+					const remaining = Math.max(0, 4000 - stageText.length);
+					stageText += delta.slice(0, remaining);
+					if (delta.length > remaining) stageTruncated = true;
 					childTextBuf += delta;
 					const now = Date.now();
 					if (now - lastStreamBroadcastAt < 1200) return;
@@ -260,6 +290,7 @@ export async function delegateBetweenMembers(
 			});
 			signal.throwIfAborted();
 			if (result.aborted) throw new Error("Colleague execution was aborted");
+			flushStage();
 			let outcome: VerificationOutcome | undefined;
 			if (subject) {
 				outcome = readVerificationOutcome(result, subject.requiresWorkspaceEvidence);
@@ -337,6 +368,7 @@ export async function delegateBetweenMembers(
 				verification: outcome,
 			};
 		} catch (error) {
+			flushStage(true);
 			run.delegations.delete(key);
 			deps.store.appendMessage({
 				matterId: input.matterId,

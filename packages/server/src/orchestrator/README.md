@@ -49,6 +49,7 @@
   - 工具事件（`tool_execution_start` / `tool_execution_end`）以精简合法 JSON（工具名、截断后关键参数、`isError`）直接写入 `matter_events`。执行进度快照保留最近活动的工具状态，页面按来源轮次和范围分页读取事件并重建实际工具调用及 Skill 读取；已注册不等于已调用，读取不等于应用。
   - 成果草稿、`propose_skill` 与 `propose_role` 提案先暂存，主执行成功后再提交（`propose_role` 挂载至消息 `metadata.roleProposals` 复用确认卡），失败或取消分支不保留候选。
 - 持久化澄清由 [human-decision.ts](human-decision.ts) 定义。主责在正式执行中提请人类决定，协作者将问题回交委托者。具体状态和分工见[运行说明](../../../../docs/reference/runtime-collaboration.md#等待人类决定)。
+- Lead 受托成员的可见文本按分段保存为 `member_output` 事项事件，带来源轮次与委托请求 ID；段长超过 4000 字符标记截断，强制终止前未结束的段可能丢失。Board 成员尚未接入。
 - `delegate`：由真实 `delegate_to_member` 工具触发，校验目标、调用链、重复执行和数量边界，将内部答案/错误返回调用者。
   - 桥接等待期间暂停父 worker 空闲看门狗，并向 `onProgress` 转发同事工具阶段与 `collabUpdated`。
   - [独立验收](execution/independent-verification.ts) 解析具体提交、文件或文档草稿，绑定版本和来源委托。验收专用会话使用共享运行工具。送审文档在 [单轮派发](execution/matter-dispatch.ts) 中按最终摘要重验归档条件。

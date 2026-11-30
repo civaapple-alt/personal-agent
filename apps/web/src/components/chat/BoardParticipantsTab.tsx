@@ -5,9 +5,11 @@ import { projectBoardPostLabel } from "../../utils/boardPostLabels.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
 import type { ModelRunSummary, NextConfigurationRow } from "../../utils/modelRuns.ts";
 import { getBotTheme } from "../../utils.ts";
+import { MemberStageReplies } from "./MemberStageReplies.tsx";
 import { ModelRunCard } from "./ModelRunCard.tsx";
 
 export interface BoardParticipantsTabProps {
+	matterId: string;
 	participants: readonly MatterParticipant[];
 	/** Actual-model evidence per participant id; humans are skipped by the caller. */
 	modelSummaryFor: (participant: MatterParticipant) => ModelRunSummary | null;
@@ -31,6 +33,7 @@ function leadRecordLabel(post: BoardPostSummaryDto): string {
 
 /** Renders the Lead-mode participant roster with each member's live turn status and last recorded action. */
 export function BoardParticipantsTab({
+	matterId,
 	participants,
 	modelSummaryFor,
 	nextConfigFor,
@@ -111,6 +114,14 @@ export function BoardParticipantsTab({
 											</div>
 										) : null}
 
+										{participant.kind !== "human" && participant.kind !== "lead" && (
+											<MemberStageReplies
+												key={`${matterId}:${participant.id}`}
+												matterId={matterId}
+												memberId={participant.id}
+												posts={posts}
+											/>
+										)}
 										{participant.kind !== "human" && (
 											<details className="text-xs text-ink-secondary">
 												<summary className="cursor-pointer text-ink-muted">模型与配置</summary>

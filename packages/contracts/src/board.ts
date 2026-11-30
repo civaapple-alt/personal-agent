@@ -1,6 +1,12 @@
 import type { ModelSelection } from "./model-selection.ts";
 
-export type MatterEventType = "tool_start" | "tool_end" | "capability_ready" | "monitor_alert" | "turn_summary";
+export type MatterEventType =
+	| "tool_start"
+	| "tool_end"
+	| "capability_ready"
+	| "monitor_alert"
+	| "turn_summary"
+	| "member_output";
 
 export type BoardPostAuthorType = "agent" | "user" | "monitor";
 

@@ -1268,6 +1268,69 @@ test("resumed workers keep personal role snapshots scoped to the triggering user
 	assert.match(f.workers[2]?.options.env?.PA_TURN_CONTEXT ?? "", /owner-private-specialist/);
 });
 
+test("Lead delegation persists visible member segments under the originating request", async (t) => {
+	const f = await fixture(t, async (worker, _prompt, options) => {
+		if (worker.options.env?.PA_MEMBER_ID === "engineering-manager") {
+			options.onTextSegmentStart?.();
+			options.onTextDelta?.("先检查接口");
+			options.onTextSegmentStart?.();
+			options.onTextDelta?.("已经完成实现".repeat(1000));
+			return "已经完成实现";
+		}
+		await worker.call("delegate_to_member", { memberId: "engineering-manager", task: "完成任务" });
+		return "已收到";
+	});
+	const emitted: string[] = [];
+	const result = await f.orchestrator.dispatchMatter({
+		prompt: "请工程处理",
+		workspaceId: f.workspace.id,
+		preferredMemberId: "product-manager",
+		onMatterEventAppended: ({ event }) => {
+			if (event.eventType === "member_output") emitted.push(event.id);
+		},
+	});
+	const events = f.store.listEvents(result.matter.id, {
+		eventType: "member_output",
+		agentId: "engineering-manager",
+		order: "asc",
+	}).events;
+	assert.equal(events[0]?.payload.text, "先检查接口");
+	assert.equal((events[1]?.payload.text as string).length, 4000);
+	assert.equal(events[1]?.payload.truncated, true);
+	assert.deepEqual(
+		events.map((event) => event.payload.stageIndex),
+		[0, 1],
+	);
+	assert.equal(events[0]?.payload.requestMessageId, events[1]?.payload.requestMessageId);
+	assert.equal(emitted.length, 2);
+});
+
+test("failed Lead delegation keeps its partial member output", async (t) => {
+	const f = await fixture(t, async (worker, _prompt, options) => {
+		if (worker.options.env?.PA_MEMBER_ID === "engineering-manager") {
+			options.onTextSegmentStart?.();
+			options.onTextDelta?.("尚未完成的进展");
+			throw new Error("worker failed");
+		}
+		await assert.rejects(
+			worker.call("delegate_to_member", { memberId: "engineering-manager", task: "处理任务" }),
+			/worker failed/,
+		);
+		return "委托失败";
+	});
+	const result = await f.orchestrator.dispatchMatter({
+		prompt: "请工程处理",
+		workspaceId: f.workspace.id,
+		preferredMemberId: "product-manager",
+	});
+	const events = f.store.listEvents(result.matter.id, {
+		eventType: "member_output",
+		agentId: "engineering-manager",
+	}).events;
+	assert.equal(events[0]?.payload.text, "尚未完成的进展");
+	assert.equal(events[0]?.payload.incomplete, true);
+});
+
 test("shipped tool delegates to a real colleague execution and returns internal results, with idempotency and cycle boundaries", async (t) => {
 	let engineerCalls = 0;
 	const f = await fixture(t, async (worker) => {

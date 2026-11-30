@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Save completed visible text segments from Lead delegated members and show them on demand in participant cards, with attribution and explicit truncation (P-0918 B).
+
 - Make Lead and Board member cards easier to scan by folding model configuration and limiting long recent activity previews (P-0918 B).
 
 - Limit Board round selectors to turns with attributed collaboration posts while retaining pending jumps and unconfirmed history.

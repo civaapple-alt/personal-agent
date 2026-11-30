@@ -30,6 +30,7 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 
 ## 真实浏览器测试用例（`e2e/*.spec.ts`）
 
+- [lead-collaboration-records.spec.ts](lead-collaboration-records.spec.ts)：覆盖 Lead 参与者、Board 成员和模型证据展示；成员阶段回复以隔离数据和受控事件验证归属、更新与刷新回看。
 - [matter-side-pane.spec.ts](matter-side-pane.spec.ts)：验证右侧新标签页、空间选择和搜索、Board 与多个文档的标签切换、编辑保留与关闭确认、鼠标及键盘调整宽度、刷新恢复宽度、窄屏布局，以及公告板轮次筛选、「查看交接」保留整轮记录并高亮目标板帖；受控进度事件验证 Lead 运行中无需刷新即可定位当前轮次并打开关系图。
 
 Board 验收帖测试还覆盖缺少结构化记录时的提示、有记录的展示、实时新增及刷新后的状态，并通过真实 `internal_collab` 镜像路径验证 Lead 对象型验收对象及 `passed` / `changes_requested` / `inconclusive` 结论不会被误报为冲突。

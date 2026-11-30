@@ -317,3 +317,44 @@ test("Board mode keeps the members page, Board wording, and its Coordinator memb
 	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
 	await expect(pane.getByRole("button", { name: "@product-manager", exact: true })).toBeVisible();
 });
+
+test("Lead member stage replies stay attributed after refresh", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	await page.addInitScript(() => {
+		const Native = globalThis.EventSource;
+		globalThis.EventSource = class extends Native {
+			constructor(url: string | URL, options?: EventSourceInit) {
+				super(url, options);
+				Object.assign(globalThis, { testMemberEventSource: this });
+			}
+		};
+	});
+	const db = openPersonalAgentDatabase(host.dbPath);
+	try {
+		const store = new PersonalAgentStore(db);
+		store.appendEvent({ matterId, runId: "turn-test", agentId: "engineering-manager", eventType: "member_output", payload: { requestMessageId: "request-test", stageIndex: 0, text: "已检查接口与调用方", truncated: false } });
+	} finally { db.close(); }
+	const pane = await openBoardPane(page, matterId);
+	const engineer = pane.getByLabel("参与者 Engineering Manager（协作 AI）");
+	await engineer.getByText("成员阶段回复", { exact: true }).click();
+	await expect(engineer.getByText("已检查接口与调用方")).toBeVisible();
+	await expect(engineer.getByText(/委托 #未知 · 阶段 1/)).toBeVisible();
+	const liveDb = openPersonalAgentDatabase(host.dbPath);
+	try {
+		new PersonalAgentStore(liveDb).appendEvent({ matterId, runId: "turn-test", agentId: "engineering-manager", eventType: "member_output", payload: { requestMessageId: "request-test", stageIndex: 1, text: "已完成第二阶段", truncated: false } });
+	} finally { liveDb.close(); }
+	await page.evaluate((id) => {
+		const source = (globalThis as unknown as { testMemberEventSource: EventSource }).testMemberEventSource;
+		source.dispatchEvent(new MessageEvent("matter_event_appended", { data: JSON.stringify({ matterId: id, agentId: "engineering-manager", eventType: "member_output", runId: "turn-test", createdAt: new Date().toISOString() }) }));
+	}, matterId);
+	await expect(engineer.getByText("已完成第二阶段")).toBeVisible();
+	await page.reload();
+	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
+	const reloaded = page.getByLabel("参与者 Engineering Manager（协作 AI）");
+	await reloaded.getByText("成员阶段回复", { exact: true }).click();
+	await expect(reloaded.getByText("已检查接口与调用方")).toBeVisible();
+	const qa = page.getByLabel("参与者 QA Manager（顾问）");
+	await qa.getByText("成员阶段回复", { exact: true }).click();
+	await expect(qa.getByText("暂无已保存的阶段回复；旧记录可能没有保存。")).toBeVisible();
+});
