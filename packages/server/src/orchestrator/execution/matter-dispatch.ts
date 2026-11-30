@@ -247,7 +247,7 @@ export async function dispatchMatterTurn(
 				senderId: alert.memberId,
 				content: JSON.stringify({
 					method: "turn_stalled",
-					message: `${alert.assignmentNumber ? `#${alert.assignmentNumber} · ` : ""}长时间无进展 · ${alert.lastAction} · ${alert.lastActivityAt}`,
+					message: `${alert.assignmentNumber ? `#${alert.assignmentNumber} · ` : ""}长时间未收到活动 · ${alert.lastAction} · ${alert.lastActivityAt}`,
 				}),
 				metadata: { sourceUserMessageId: run.userMessageId },
 			});

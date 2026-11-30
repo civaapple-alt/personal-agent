@@ -317,7 +317,7 @@ export function ExploringStatus({
 							<li key={`${memberId}:${assignmentNumber ?? "turn"}`} className="flex flex-wrap gap-x-2.5 gap-y-1">
 								<strong>
 									{assignmentNumber ? `#${assignmentNumber} · ` : ""}
-									{memberName}长时间无进展
+									{memberName}长时间未收到活动
 								</strong>
 								<span>
 									最后活动 {formatClockTime(lastActivityAt)} · {lastAction}

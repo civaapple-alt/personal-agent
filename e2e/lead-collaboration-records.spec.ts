@@ -42,6 +42,8 @@ test("Lead mode first page lists participants with live status instead of the Bo
 	await expect(lead).toBeVisible();
 	await expect(lead).toContainText("最近动作");
 	await expect(lead).toContainText("@product-manager");
+	await expect(lead).toContainText("当前没有活动回合");
+	await expect(lead).toContainText("未显示活动");
 
 	// QA is a consultant on the roster; the participant page still lists it with its own record.
 	await expect(pane.getByLabel("参与者 QA Manager（顾问）")).toBeVisible();

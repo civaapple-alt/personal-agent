@@ -55,13 +55,13 @@ function participantKindOf(id: string, matter: MatterDto): MatterParticipantKind
 }
 
 function turnOf(id: string, activeRun: MatterProgressDto | null): MatterParticipantTurn {
-	if (!activeRun) return { status: "idle", label: "本轮未执行" };
+	if (!activeRun) return { status: "idle", label: "当前没有活动回合" };
 	const delegation = activeRun.activeDelegations?.find((entry) => entry.memberId === id);
 	if (delegation) return { status: "running", label: `本轮执行中 · ${delegation.stageLabel}` };
 	if (activeRun.speakerMemberId === id) return { status: "running", label: activeRun.label };
 	const log = [...(activeRun.recentLogs ?? [])].reverse().find((entry) => entry.memberId === id);
-	if (log) return { status: "running", label: log.summary };
-	return { status: "idle", label: "本轮未执行" };
+	if (log) return { status: "idle", label: `最近活动 · ${log.summary}` };
+	return { status: "idle", label: "本轮暂无活动记录" };
 }
 
 /**

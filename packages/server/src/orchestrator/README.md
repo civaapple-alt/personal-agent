@@ -52,7 +52,7 @@
 - `delegate`：由真实 `delegate_to_member` 工具触发，校验目标、调用链、重复执行和数量边界，将内部答案/错误返回调用者。
   - 桥接等待期间暂停父 worker 空闲看门狗，并向 `onProgress` 转发同事工具阶段与 `collabUpdated`。
   - [独立验收](execution/independent-verification.ts) 解析具体提交、文件或文档草稿，绑定版本和来源委托。验收专用会话使用共享运行工具。送审文档在 [单轮派发](execution/matter-dispatch.ts) 中按最终摘要重验归档条件。
-- [运行巡检](execution/turn-monitor.ts) 追踪当轮 Worker 的活动、工具和等待状态。计时器由单轮派发清理，停滞提醒通过现有进度流和事项事件传播。
+- [运行巡检](execution/turn-monitor.ts) 追踪当轮 Worker 的活动、工具和等待状态。计时器由单轮派发清理，巡检提示表示长时间未收到活动，不证明 Worker 卡死；提示通过现有进度流和事项事件传播。
 - `abortMatter`、`shutdown`：传播取消并等待执行树清理后返回。
   - 正常完成、中止与失败路径均通过 `buildProgressSnapshot` 写入 `metadata.progressSnapshot`（`outcome`: `"completed" | "aborted" | "failed"`），保留阶段、耗时、`activeDelegations` 与最多 60 条 `recentLogs` 活动轨迹。`persistBoardRunOutcome` 原子写入 Board 终态告警、事项状态/摘要和最终回复；运行中工具和故障事件保留各自的发生时点。Lead 在同事项工作区续跑时读取中断快照生成简报；Board Coordinator 使用 `internal` 会话，由 `board-runner.ts` 将最近中断结果、强杀恢复标记和核实副作用的要求加入显式续接上下文。讨论中点名多位成员时，失败快照记录报错时正在执行的角色。
 

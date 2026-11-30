@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Distinguish Lead participant recent activity from active work, and describe turn-monitor silence as missing activity rather than confirmed lack of progress (P-0918 B/C).
+
 - Move completed and rejected proposals into `docs/proposed/archived/`, keeping all proposal states in the main index.
 
 ## [0.9.2] - 2026-11-30

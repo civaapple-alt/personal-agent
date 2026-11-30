@@ -218,11 +218,11 @@ describe("Lead-mode participant projection", () => {
 		assert.equal(participants[0]?.lastPostNo, 3);
 		assert.equal(participants[0]?.lastPostSummary, "已整合验证结果");
 		assert.equal(participants[3]?.lastPostNo, 2);
-		assert.equal(participants[0]?.turn.label, "本轮未执行");
+		assert.equal(participants[0]?.turn.label, "当前没有活动回合");
 		assert.equal(participants[0]?.turn.status, "idle");
 	});
 
-	it("reports live turn status from active delegations, the current speaker, and recent logs", () => {
+	it("reports live status from active delegations and the current speaker without treating recent logs as active", () => {
 		const activeRun: MatterProgressDto = {
 			matterId: "matter-1",
 			stage: "tool",
@@ -254,7 +254,7 @@ describe("Lead-mode participant projection", () => {
 			status: "running",
 			label: "本轮执行中 · 撰写结论",
 		});
-		assert.deepEqual(byId.get("qa-manager")?.turn, { status: "running", label: "已回报验收结论" });
+		assert.deepEqual(byId.get("qa-manager")?.turn, { status: "idle", label: "最近活动 · 已回报验收结论" });
 		assert.equal(byId.get("engineering-manager")?.lastPostNo, null);
 	});
 

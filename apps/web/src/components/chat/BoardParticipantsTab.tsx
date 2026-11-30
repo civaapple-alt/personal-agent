@@ -84,7 +84,7 @@ export function BoardParticipantsTab({
 												</div>
 											</div>
 											<Badge tone={turnBadgeTone(isRunning)} dot size="xs" className="shrink-0">
-												{isRunning ? "执行中" : "待命"}
+												{isRunning ? "执行中" : "未显示活动"}
 											</Badge>
 										</div>
 
