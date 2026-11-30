@@ -84,12 +84,12 @@ describe("collaboration entry consolidation", () => {
 	});
 
 	it("keeps a whole conversation round visible when the chat stream jumps to a handoff", async () => {
-		const stage = await readFile(join(WEB_SRC, "views/ChatStage.tsx"), "utf8");
+		const overlays = await readFile(join(WEB_SRC, "hooks/useChatStageOverlays.ts"), "utf8");
 		assert.ok(
-			stage.includes('{ kind: "round", turnId: target.turnId, postNo, nonce }'),
+			overlays.includes('{ kind: "round", turnId: target.turnId, postNo, nonce }'),
 			"the turn card must select its conversation round",
 		);
-		assert.equal(stage.includes('{ kind: "post", postNo'), false, "no single-post focus mode may remain");
+		assert.equal(overlays.includes('{ kind: "post", postNo'), false, "no single-post focus mode may remain");
 
 		const pane = await readFile(join(WEB_SRC, "components/chat/MatterBoardPane.tsx"), "utf8");
 		const focusAt = pane.indexOf("if (!focus) return;");

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
-import type { BoardMemberRecord, BoardPostRecord, MatterEventRecord } from "../../storage/repos/board-repo.ts";
+import type { BoardMemberRecord } from "../../storage/repos/board-repo.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { CollaboratorRole, Matter, TeamMember, WorkspaceLink } from "../../storage/types.ts";
 import {
@@ -11,10 +11,10 @@ import {
 	truncateInline,
 } from "../types.ts";
 import { createBoardEventRouter } from "./board-event-router.ts";
-import { toBoardMemberDto, toBoardPostSummaryDto, toMatterEventDto } from "./board-mappers.ts";
 import { createBoardMonitor } from "./board-monitor.ts";
 import { persistBoardOutcome } from "./board-outcome.ts";
 import { createBoardRunState } from "./board-run-state.ts";
+import { createBoardEmitters, createBoardEnqueueAgent, ensureBoardCoordinator } from "./board-runner-setup.ts";
 import {
 	abortableDelay,
 	formatBoardRoster,
@@ -67,56 +67,14 @@ export async function runBoardCollaborationTurn(
 	const silenceThresholdMs = normalizeMonitorSilenceMs(input.boardMonitorSilenceMs);
 	const maxReworkRounds = normalizeMaxReworkRounds(input.boardMaxReworkRounds);
 	const maxTotalSteps = 48;
-
-	const emitMember = (member: BoardMemberRecord) => {
-		input.onBoardMemberUpdated?.({ matterId: matter.id, member: toBoardMemberDto(member) });
-	};
-	const emitPost = (post: BoardPostRecord) => {
-		input.onBoardPostCreated?.({ matterId: matter.id, post: toBoardPostSummaryDto(post) });
-	};
-	const emitEvent = (event: MatterEventRecord) => {
-		input.onMatterEventAppended?.({ matterId: matter.id, event: toMatterEventDto(event) });
-	};
-
-	let coordinatorRecord = deps.store.getBoardMember(matter.id, "coordinator");
-	if (!coordinatorRecord) {
-		coordinatorRecord = deps.store.upsertBoardMember({
-			matterId: matter.id,
-			agentId: "coordinator",
-			sourceMemberId: coordinatorBaseMember.id,
-			displayName: coordinatorBaseMember.displayName,
-			boardRole: "coordinator",
-			brief: "Matter Coordinator: decompose tasks, dynamically spawn builders/verifiers with ownedScope and acceptanceCriteria, observe by default, intervene on exceptions, and deliver final verified summary.",
-			status: "waiting",
-			lastReadPostNo: 0,
-		});
-		emitMember(coordinatorRecord);
-	} else if (coordinatorRecord.status === "stopped") {
-		coordinatorRecord =
-			deps.store.updateBoardMemberState(matter.id, "coordinator", { status: "waiting" }) ?? coordinatorRecord;
-		emitMember(coordinatorRecord);
-	}
-
+	const { emitMember, emitPost, emitEvent } = createBoardEmitters(input, matter.id);
+	ensureBoardCoordinator(deps.store, matter.id, coordinatorBaseMember, emitMember);
 	const state = createBoardRunState();
 
 	const resolveMemberRepoKey = (member: BoardMemberRecord): string =>
 		member.worktreePath?.trim() ? resolve(member.worktreePath) : repoPath;
 
-	const enqueueAgent = (agentId: string) => {
-		const normalized = agentId.trim().replace(/^@+/, "");
-		if (!normalized) return;
-		if (state.activeWorkers.has(normalized)) {
-			state.pendingRewake.add(normalized);
-			return;
-		}
-		if (state.queuedSet.has(normalized)) return;
-		const member = deps.store.getBoardMember(matter.id, normalized);
-		if (!member || member.status === "stopped" || member.status === "retired" || member.status === "blocked_human") {
-			return;
-		}
-		state.queuedSet.add(normalized);
-		state.wakeQueue.push(normalized);
-	};
+	const enqueueAgent = createBoardEnqueueAgent(deps.store, matter.id, state);
 
 	const routePostCreated = createBoardEventRouter({
 		store: deps.store,

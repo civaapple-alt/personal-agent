@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Advance P-0913 stage 4 by consolidating Board runner state and extracting prompt formatting, threshold normalization, the Board tool gateway, monitor, event routing and outcome persistence into dedicated modules without changing execution behavior.
+- Complete the P-0913 stage 4 Board runner split: consolidate state and extract setup, prompt utilities, the Board tool gateway, monitor, event routing and outcome persistence, reducing `board-runner.ts` to about 444 lines without changing execution behavior.
 
 - Continue P-0913 stage 3 by extracting the ChatStage prop surface, Board/Lead status strip, archived/next-step footer and overlay state machine without runtime behavior changes.
 
