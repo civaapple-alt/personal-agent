@@ -4,6 +4,12 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-11-30
+
+See the [0.9.2 release guide](docs/releases/v0.9.2.md) for downloads and upgrade instructions.
+
+- Update the personal workbench browser regression to verify the current Lead participant view and the empty Board view after switching modes; retry transient errors when removing the model-pool test directory and exclude generated Playwright reports from documentation checks.
+
 - Allow an authorized Lead delegate to request independent verification from another member and return nested review outcomes to the lead (P-0918 F).
 
 - Guide Lead delegation and independent review choices by task risk, user requirements and project gates instead of automatically assigning every suitable task to a specialist (P-0918 F).

@@ -140,6 +140,6 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 		await server?.stop();
 		server = undefined;
 		if (localEndpoint.listening) await new Promise<void>((resolveClose) => localEndpoint.close(() => resolveClose()));
-		await rm(persistentDir, { recursive: true, force: true });
+		await rm(persistentDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	}
 });
