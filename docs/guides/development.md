@@ -74,7 +74,7 @@ npm run start:team:sandbox
 ```bash
 npm run verify:recommend
 npm run verify:recommend -- --base HEAD~1
-npm test -- --file test/continuity-collaboration.test.ts
+npm test -- --file test/runtime/continuity-delegation.test.ts
 ```
 
 默认汇总相对 HEAD 的工作区、暂存区和未跟踪文件；`--base` 另包含相对指定提交的变化。推荐器按路径给出测试和原因，不追踪全部依赖。共享契约或未知路径建议全量验证；评审调用方、间接影响和实际证据后再决定最终范围。直接 `node --test` 不享有 `npm test` 的环境隔离。

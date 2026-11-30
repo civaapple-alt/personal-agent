@@ -18,5 +18,5 @@ PA 启动岗位时加载 `team-extension`。[runtime.ts](runtime.ts) 根据岗�
 在仓库根运行下列离线测试，核对握手、调用取消与多岗位协作。
 
 ```sh
-node --test test/team-tool-bridge.test.ts test/continuity-collaboration.test.ts
+node --test test/team-tool-bridge.test.ts test/runtime/continuity-collaboration.test.ts test/runtime/continuity-routing.test.ts test/runtime/continuity-delegation.test.ts test/runtime/continuity-review.test.ts test/runtime/continuity-observers.test.ts
 ```

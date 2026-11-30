@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Split session and collaboration tests by behavior under the runtime test directory while preserving their existing coverage and isolated worker fixture.
+
 - Organize Board orchestration tests under their module directory and make verification catalog coverage checks discover nested tests.
 
 - Split the Board orchestration tests by collaboration, interruption, delivery and recovery, preserving their assertions and updating verification recommendations.

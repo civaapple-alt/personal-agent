@@ -68,3 +68,9 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 原 2430 行文件拆为 `board-orchestration-m2.test.ts`（820 行，组队、权限、巡检、热切模型和人工澄清）、`board-orchestration-interruptions.test.ts`（619 行，运行入口、中断及失败）、`board-orchestration-delivery.test.ts`（458 行，答复与取消顺序）和 `board-orchestration-recovery.test.ts`（387 行，会话及关闭恢复）；受控 Worker 构造迁入 `board-orchestration-fixture.ts`。对比拆分前后的 18 个测试正文，忽略格式空白后相同。历史文件大小为基线，不含新共享夹具，不表示总行数下降。
 
 执行各拆分文件及治理、存储、推荐器测试共 36 项通过；`npm run check`、`npm run build`、完整 `npm test`（423 项）和 `npm run check:docs` 均通过。推荐目录同步包含全部拆分文件。离线受控 Worker 不证明真实 Pi、模型或外部副作用恢复。
+
+## Q1.2 会话与协作审查
+
+2026-12-01 对照 `continuity-collaboration` 的会话续接、委托、取消、独立验收与空间文档场景，以及 `phase2-orchestrator` 的基本角色与组织编排。前者使用受控 Worker、已装配扩展、认证桥和会话文件验证具体执行路径；后者覆盖基础组织、角色和派发语义。名称相近不证明事务、权限或失败分支可以替代，现阶段保留全部用例。
+
+原 2696 行文件迁入 `test/runtime/` 并拆为 `continuity-collaboration`（241 行）、`continuity-routing`（732 行）、`continuity-delegation`（691 行）、`continuity-review`（545 行）及 `continuity-observers`（329 行）；Worker 与临时环境构造归入同目录夹具。原 44 个测试正文忽略格式空白后完全一致；未删除或合并用例，拆分和新增夹具不代表总行数下降。拆分文件与推荐器专项共 46 项通过；`npm run check`、`npm run build`、完整 `npm test`（423 项）和 `npm run check:docs` 通过。不将受控 Worker 结果表述为真实模型能力。

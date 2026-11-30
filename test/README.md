@@ -2,14 +2,14 @@
 
 本目录使用 `node:test`。受控 Worker、模型回复 fixture、本地子进程与 HTTP 都是离线验证；它们不调用真实模型，也不能证明岗位长期能力。所有命令在仓库根运行。
 
-测试先按验证方式区分：本目录为离线测试，浏览器与真实模型场景分别见 [E2E 说明](../e2e/README.md)和 [demo 说明](../packages/server/src/demo/README.md)。离线测试再按主要模块逐步归目录；`board/` 收纳 Board 编排测试及其专用夹具，其他根目录文件按 P-0921 分阶段整理。一个测试涉及多个模块时仍在推荐目录中关联多个分组，不复制文件。运行器递归发现全部 `.test.ts` 文件，显式选择使用完整路径，例如 `npm test -- --file test/board/board-orchestration-m2.test.ts`。
+测试先按验证方式区分：本目录为离线测试，浏览器与真实模型场景分别见 [E2E 说明](../e2e/README.md)和 [demo 说明](../packages/server/src/demo/README.md)。离线测试再按主要模块逐步归目录；`board/` 收纳 Board 编排测试，`runtime/` 收纳会话与协作测试及其专用夹具，其他根目录文件按 P-0921 分阶段整理。一个测试涉及多个模块时仍在推荐目录中关联多个分组，不复制文件。运行器递归发现全部 `.test.ts` 文件，显式选择使用完整路径，例如 `npm test -- --file test/board/board-orchestration-m2.test.ts`。
 
 推荐器的分组与文件清单以 [verification-catalog.mjs](../scripts/verification-catalog.mjs) 为准；下表列出当前分组。一个测试可以属于多个分组。每次新增测试时更新清单，自动测试会检查遗漏。路径映射不能代替调用链分析。重叠覆盖及保留决定见[测试套件审计](../docs/validation/test-suite-audit.md)。
 
 | 模块或行为 | 离线测试文件（省略 .test.ts） |
 | --- | --- |
 | Board 协作、恢复与交接 | [board-coe-rsi-m3](board-coe-rsi-m3.test.ts)、[board-governance-hardening](board-governance-hardening.test.ts)、[board-mode-handoff-m5](board-mode-handoff-m5.test.ts)、[board-model-pool](board-model-pool.test.ts)、[board-orchestration-m2](board/board-orchestration-m2.test.ts)、[board-orchestration-interruptions](board/board-orchestration-interruptions.test.ts)、[board-orchestration-delivery](board/board-orchestration-delivery.test.ts)、[board-orchestration-recovery](board/board-orchestration-recovery.test.ts)、[board-rounds](board-rounds.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[pi-extension-board](pi-extension-board.test.ts)、[storage-board-m1](storage-board-m1.test.ts) |
-| 执行、会话、委托与 Pi RPC | [compaction-carryover](compaction-carryover.test.ts)、[continuity-collaboration](continuity-collaboration.test.ts)、[human-decisions](human-decisions.test.ts)、[matter-initiation-and-architect](matter-initiation-and-architect.test.ts)、[board-model-pool](board-model-pool.test.ts)、[model-next-config](model-next-config.test.ts)、[model-runs](model-runs.test.ts)、[model-selection](model-selection.test.ts)、[organization-context](organization-context.test.ts)、[phase2-orchestrator](phase2-orchestrator.test.ts)、[pi-decision](pi-decision.test.ts)、[pi-extension-delegation-and-roles](pi-extension-delegation-and-roles.test.ts)、[pi-rpc-worker](pi-rpc-worker.test.ts)、[prompt-usage](prompt-usage.test.ts)、[team-tool-bridge](team-tool-bridge.test.ts)、[turn-monitor](turn-monitor.test.ts) |
+| 执行、会话、委托与 Pi RPC | [compaction-carryover](compaction-carryover.test.ts)、[continuity-collaboration](runtime/continuity-collaboration.test.ts)、[continuity-routing](runtime/continuity-routing.test.ts)、[continuity-delegation](runtime/continuity-delegation.test.ts)、[continuity-review](runtime/continuity-review.test.ts)、[continuity-observers](runtime/continuity-observers.test.ts)、[human-decisions](human-decisions.test.ts)、[matter-initiation-and-architect](matter-initiation-and-architect.test.ts)、[board-model-pool](board-model-pool.test.ts)、[model-next-config](model-next-config.test.ts)、[model-runs](model-runs.test.ts)、[model-selection](model-selection.test.ts)、[organization-context](organization-context.test.ts)、[phase2-orchestrator](phase2-orchestrator.test.ts)、[pi-decision](pi-decision.test.ts)、[pi-extension-delegation-and-roles](pi-extension-delegation-and-roles.test.ts)、[pi-rpc-worker](pi-rpc-worker.test.ts)、[prompt-usage](prompt-usage.test.ts)、[team-tool-bridge](team-tool-bridge.test.ts)、[turn-monitor](turn-monitor.test.ts) |
 | 存储、迁移、空间与工作区 | [database-baseline](database-baseline.test.ts)、[document-publication](document-publication.test.ts)、[space-folder-import](space-folder-import.test.ts)、[space-git-store](space-git-store.test.ts)、[storage-board-m1](storage-board-m1.test.ts)、[workspace-folders](workspace-folders.test.ts) |
 | HTTP、鉴权与多租户 | [ai-request-lifecycle](ai-request-lifecycle.test.ts)、[human-decisions](human-decisions.test.ts)、[multi-tenant-auth-admin](multi-tenant-auth-admin.test.ts)、[phase3-server](phase3-server.test.ts)、[server-collaboration](server-collaboration.test.ts)、[server-router-schemas](server-router-schemas.test.ts)、[server-rsi-and-uploads](server-rsi-and-uploads.test.ts) |
 | 工作台与浏览器交互 | [board-rounds](board-rounds.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[matter-participants](matter-participants.test.ts)、[model-next-config](model-next-config.test.ts)、[model-runs](model-runs.test.ts)、[web-pane-consolidation](web-pane-consolidation.test.ts)、[web-queries](web-queries.test.ts)、[web-stores](web-stores.test.ts)、[web-utils](web-utils.test.ts) |
@@ -35,9 +35,9 @@
 | `0.9.x` 便携 `pi-extensions/board` 双后端路由（PA Bridge 与独立本地 Pi RPC 异步闭环、只读 Verifier、防自验证、`@user` HITL 与 `/board`） | [pi-extension-board.test.ts](pi-extension-board.test.ts) |
 | `0.9.x` 便携 `pi-extensions/delegation` 与 `pi-extensions/roles`（4 岗位一致性、自动喂养、Lead 只读验收与双后端路由） | [pi-extension-delegation-and-roles.test.ts](pi-extension-delegation-and-roles.test.ts) |
 | Live E2E 成本防线白名单（`allowedProviders`）、`live.config.json` 配置优先级与成对模型/Verifier 参数校验 | [e2e-live-config.test.ts](e2e-live-config.test.ts) |
-| GitHub 抓取来源、临时克隆失效、事件脱敏与展示 | [web-fetch-evidence.test.ts](web-fetch-evidence.test.ts) 和 [continuity-collaboration.test.ts](continuity-collaboration.test.ts) |
+| GitHub 抓取来源、临时克隆失效、事件脱敏与展示 | [web-fetch-evidence.test.ts](web-fetch-evidence.test.ts) 和 [continuity-observers.test.ts](runtime/continuity-observers.test.ts) |
 | 扩展/bridge 鉴权、重试与能力清单 | [team-tool-bridge.test.ts](team-tool-bridge.test.ts) |
-| 会话接续、委托、取消与成果语义 | [continuity-collaboration.test.ts](continuity-collaboration.test.ts) |
+| 会话接续、委托、取消与成果语义 | [continuity-delegation.test.ts](runtime/continuity-delegation.test.ts)、[continuity-review.test.ts](runtime/continuity-review.test.ts) |
 | 运行巡检、等待豁免与恢复 | [turn-monitor.test.ts](turn-monitor.test.ts) |
 | 文档文件来源、精确正文、越界/编码/大小、变更拒绝及重复登记 | [document-publication.test.ts](document-publication.test.ts) |
 | 角色 Markdown、私有记忆与基本编排 | [phase2-orchestrator.test.ts](phase2-orchestrator.test.ts) |
@@ -71,7 +71,7 @@
 例如只验证连续上下文：
 
 ```bash
-npm test -- --file test/continuity-collaboration.test.ts
+npm test -- --file test/runtime/continuity-delegation.test.ts
 ```
 
 - 完整离线验证先运行 `npm run build:web` 生成服务测试所需静态资源，再运行 `npm test`。测试脚本使用临时 Pi 配置目录，并从子进程移除继承的 `PA_*` 变量；需要配置的测试应自行设置。直接运行 `node --test` 不经过此隔离。

@@ -48,4 +48,4 @@ pi -e ./pi-extensions/role-skills \
 
 - **装配入口**：PA 启动岗位与架构师子进程时由 `worker-runner.ts` 自动附加 `--extension pi-extensions/role-skills`（对应 [pa-extensions/skill-catalog](../../pa-extensions/README.md) 组合装配）。
 - **多租户叠加原则**：运行期自定义与组织隔离的 Skill（`.data/skills/{global,orgs/<orgId>,users/<userId>}/` 及工作区 `.agents/skills`）由 [capabilities.ts](../../packages/server/src/roles/capabilities.ts) 与 [execution-context.ts](../../packages/server/src/orchestrator/execution/execution-context.ts) 按 ACL 校验后经 `--skill` 额外注入，不会污染本通用基线包。
-- **验证**：`npm run check:docs` 检查文档链接；`node --test test/continuity-collaboration.test.ts` 与 `node --test test/role-capabilities.test.ts` 验证方法装载。
+- **验证**：`npm run check:docs` 检查文档链接；`node --test test/runtime/continuity-collaboration.test.ts test/runtime/continuity-routing.test.ts test/runtime/continuity-delegation.test.ts test/runtime/continuity-review.test.ts test/runtime/continuity-observers.test.ts` 与 `node --test test/role-capabilities.test.ts` 验证方法装载。

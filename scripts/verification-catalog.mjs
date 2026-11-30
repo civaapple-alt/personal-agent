@@ -22,7 +22,11 @@ export const groups = {
 		label: "执行、会话、委托与 Pi RPC",
 		tests: [
 			"compaction-carryover",
-			"continuity-collaboration",
+			"runtime/continuity-collaboration",
+			"runtime/continuity-delegation",
+			"runtime/continuity-observers",
+			"runtime/continuity-review",
+			"runtime/continuity-routing",
 			"human-decisions",
 			"matter-initiation-and-architect",
 			"board-model-pool",
