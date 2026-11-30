@@ -785,6 +785,9 @@ export function useMatterBoard({
 	useEffect(() => {
 		if (!shouldLoadBoard || !matterId) return;
 		return subscribeBoardSseEvents({
+			onCollaborationUpdated: (updatedMatterId) => {
+				if (updatedMatterId === matterIdRef.current) void refreshBoard();
+			},
 			onBoardPostCreated: (data) => {
 				if (data.matterId !== matterIdRef.current) return;
 				setSnapshot((prev) => applyBoardPostCreatedEvent(prev, data));

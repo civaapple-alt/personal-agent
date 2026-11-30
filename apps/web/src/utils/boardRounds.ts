@@ -37,9 +37,15 @@ export function boardPostTurnId(post: Pick<BoardPostSummaryDto, "sourceMetadata"
 	return typeof raw === "string" && raw.trim() ? raw.trim() : null;
 }
 
-/** `全部轮次` first, newest user turn after that (oldest→newest reversed), and the unconfirmed bucket last. */
-export function buildBoardRoundOptions(userMessages: readonly MatterMessageDto[]): BoardRoundOption[] {
-	const turns = userMessages.filter((message) => message.senderType === "user");
+/** Only show turns with attributed posts, retaining an explicitly selected pending turn. */
+export function buildBoardRoundOptions(
+	userMessages: readonly MatterMessageDto[],
+	posts: readonly Pick<BoardPostSummaryDto, "sourceMetadata">[],
+	selected: BoardRoundFilterId = "all",
+): BoardRoundOption[] {
+	const turnIds = new Set(posts.map(boardPostTurnId).filter((id): id is string => id !== null));
+	if (selected.startsWith("turn:")) turnIds.add(selected.slice("turn:".length));
+	const turns = userMessages.filter((message) => message.senderType === "user" && turnIds.has(message.id));
 	const options: BoardRoundOption[] = [{ id: "all", label: "全部轮次" }];
 	for (const turn of [...turns].reverse()) {
 		options.push({ id: `turn:${turn.id}`, label: `${formatRoundTime(turn.createdAt)} · ${describeTurn(turn)}` });

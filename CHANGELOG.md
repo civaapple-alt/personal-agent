@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Limit Board round selectors to turns with attributed collaboration posts while retaining pending jumps and unconfirmed history.
+
 - Simplify Board post previews by opening the full body directly and hiding duplicate Lead delegation summaries when expanded.
 
 - Refresh Lead delegation records during a running turn and group the current-round board and graph shortcuts in the live collaboration card.

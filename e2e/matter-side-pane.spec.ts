@@ -102,6 +102,7 @@ test("narrow overlay reaches the board round filter, events, and documents from 
 	try {
 		const store = new PersonalAgentStore(db, { spacesDir: `${host.tempDir}/spaces` });
 		const matter = store.getMatter(matterId)!;
+		store.appendMessage({ matterId, channel: "user", senderType: "user", senderId: "user", content: "没有委托的聊天轮次" });
 		const space = store.spaces.resolveMatterDefaultSpace(matter);
 		await store.spaces.createDocument({
 			spaceId: space.id,
@@ -133,10 +134,11 @@ test("narrow overlay reaches the board round filter, events, and documents from 
 	await expect(board.getByRole("tab", { name: "委托", exact: true })).toHaveCount(0);
 	await board.getByRole("tab", { name: /公告板/ }).click();
 
-	// The round filter defaults to 全部轮次 and offers each user turn plus the unconfirmed bucket.
+	// The round filter excludes conversation turns without attributed board posts.
 	const roundSelect = board.getByLabel("按对话轮次筛选板帖");
 	await expect(roundSelect).toHaveValue("all");
 	await expect(roundSelect.locator("option")).toHaveCount(3);
+	await expect(roundSelect.locator("option", { hasText: "没有委托的聊天轮次" })).toHaveCount(0);
 	await expect(roundSelect.locator("option", { hasText: "轮次未确认" })).toHaveCount(1);
 	// Options inside a closed select are not "visible" to Playwright; read the value instead.
 	const turnValue = await roundSelect.locator('option[value^="turn:"]').first().getAttribute("value");
@@ -273,4 +275,18 @@ test("live Lead delegation opens the current round without a page refresh", asyn
 	await expect(board.locator('.board-post-card[data-located="true"]')).toContainText("实时任务");
 	await live.getByRole("button", { name: "查看关系图" }).click();
 	await expect(board.getByLabel("按对话轮次筛选关系图")).toHaveValue(`turn:${turnId}`);
+	const nextDb = openPersonalAgentDatabase(host.dbPath);
+	let nextTurnId: string;
+	try {
+		const store = new PersonalAgentStore(nextDb, { spacesDir: `${host.tempDir}/spaces` });
+		const turn = store.appendMessage({ matterId, channel: "user", senderType: "user", senderId: "user", content: "面板打开时的新委托" });
+		nextTurnId = turn.id;
+		store.appendMessage({ matterId, channel: "internal_collab", senderType: "member", senderId: "product-manager", content: "@Engineering Manager：新任务", metadata: { toMemberId: "engineering-manager", delegationNumber: 1, sourceUserMessageId: turn.id } });
+	} finally { nextDb.close(); }
+	await page.evaluate(({ matterId, nextTurnId }) => {
+		const source = (globalThis as unknown as { testEventSource: EventSource }).testEventSource;
+		source.dispatchEvent(new MessageEvent("matter_progress", { data: JSON.stringify({ matterId, stage: "tool", label: "新委托", sourceUserMessageId: nextTurnId, collabUpdated: true }) }));
+	}, { matterId, nextTurnId });
+	await expect(board.getByLabel("按对话轮次筛选关系图").locator(`option[value="turn:${nextTurnId}"]`)).toHaveCount(1);
+
 });

@@ -204,7 +204,10 @@ export function MatterBoardPane({
 	// filtered out) falls back to 「全部」 instead of keeping an invisible filter.
 	const kindFilters = useMemo(() => buildBoardKindFilters(posts, collaborationMode), [posts, collaborationMode]);
 	const activeKindFilter = kindFilters.find((filter) => filter.id === postKindFilterId) ?? kindFilters[0]!;
-	const roundOptions = useMemo(() => buildBoardRoundOptions(userMessages), [userMessages]);
+	const roundOptions = useMemo(
+		() => buildBoardRoundOptions(userMessages, posts, boardRoundFilter),
+		[userMessages, posts, boardRoundFilter],
+	);
 	const roundPosts = useMemo(
 		() => posts.filter((post) => matchesBoardRound(post, boardRoundFilter)),
 		[posts, boardRoundFilter],

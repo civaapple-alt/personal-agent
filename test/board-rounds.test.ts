@@ -71,12 +71,16 @@ const fixtures = {
 };
 
 describe("board conversation-round filter", () => {
-	it("defaults to 全部轮次 and offers each user turn plus the unconfirmed bucket", () => {
-		const options = buildBoardRoundOptions([
-			makeMessage({ id: "u1", content: "实现切片 A", createdAt: "2026-11-29T09:00:00.000Z" }),
-			makeMessage({ id: "m1", senderType: "member", content: "收到" }),
-			makeMessage({ id: "u2", content: "补一轮回归", createdAt: "2026-11-29T10:00:00.000Z" }),
-		]);
+	it("offers only turns with attributed posts and preserves the unconfirmed bucket", () => {
+		const options = buildBoardRoundOptions(
+			[
+				makeMessage({ id: "u1", content: "实现切片 A", createdAt: "2026-11-29T09:00:00.000Z" }),
+				makeMessage({ id: "m1", senderType: "member", content: "收到" }),
+				makeMessage({ id: "u2", content: "补一轮回归", createdAt: "2026-11-29T10:00:00.000Z" }),
+				makeMessage({ id: "u3", content: "没有协作记录" }),
+			],
+			[fixtures.roundOne, fixtures.roundTwo, fixtures.unconfirmed],
+		);
 		assert.deepEqual(
 			options.map((option) => option.id),
 			["all", "turn:u2", "turn:u1", "unconfirmed"],
@@ -84,6 +88,14 @@ describe("board conversation-round filter", () => {
 		assert.equal(options[0]?.label, "全部轮次");
 		assert.match(options[1]?.label ?? "", /补一轮回归/);
 		assert.equal(options.at(-1)?.label, "轮次未确认");
+	});
+
+	it("retains a selected round while its first post is loading", () => {
+		const options = buildBoardRoundOptions([makeMessage({ id: "pending" })], [], "turn:pending");
+		assert.deepEqual(
+			options.map((option) => option.id),
+			["all", "turn:pending", "unconfirmed"],
+		);
 	});
 
 	it("keeps posts without a round in the explicit unconfirmed bucket instead of hiding them", () => {
