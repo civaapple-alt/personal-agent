@@ -1,7 +1,7 @@
 import { readNextStepsFromMetadata } from "@pa/contracts/next-steps";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchBoardPost } from "../api/board.ts";
-import type { MatterCollaborationMode, MatterEventType, MatterMessageDto } from "../api.ts";
+import type { MatterCollaborationMode, MatterMessageDto } from "../api.ts";
 import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { ChatBoardStrip } from "../components/chat/ChatBoardStrip.tsx";
@@ -10,19 +10,18 @@ import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
 import { FloatingClarificationDock } from "../components/chat/FloatingClarificationDock.tsx";
-import type { BoardPaneFocus, BoardPaneTab } from "../components/chat/MatterBoardPane.tsx";
 import { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
 import { MatterPaneDivider, useMatterPaneWidth } from "../components/chat/MatterPaneDivider.tsx";
 import { MatterRosterPopover } from "../components/chat/MatterRosterPopover.tsx";
 import { MessageFeed } from "../components/chat/MessageFeed.tsx";
 import {
 	fetchMatterDelegationMessages,
-	locateDelegationBoardPost,
 	mergeDelegationMessages,
 	mirroredPostToMessage,
 } from "../components/chat/matterDelegationMessages.ts";
 import { useActiveClarification } from "../hooks/useActiveClarification.ts";
 import { useChatScroll } from "../hooks/useChatScroll.ts";
+import { useChatStageOverlays } from "../hooks/useChatStageOverlays.ts";
 import { useChatStageParticipants } from "../hooks/useChatStageParticipants.ts";
 import { summarizeBoardStatus, useMatterBoard } from "../hooks/useMatterBoard.ts";
 import { subscribeBoardSseEvents } from "../hooks/useMatterEventSync.ts";
@@ -31,7 +30,7 @@ import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { Button } from "../primitives/index.ts";
 import { ViewFade } from "../primitives/ViewTransitions.tsx";
 import { cn } from "../utils/cn.ts";
-import { buildMatterDelegations, type DelegationOpenTarget } from "../utils/matterDelegations.ts";
+import { buildMatterDelegations } from "../utils/matterDelegations.ts";
 import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
 import type { ChatStageProps } from "./chatStageTypes.ts";
@@ -76,114 +75,16 @@ export function ChatStage(props: ChatStageProps) {
 	// The fetch below must survive parent rerenders: an inline notice prop changes identity on every render,
 	// so the effect depends on this stable wrapper instead of on the prop itself.
 	const notify = useStableCallback(props.onNotice);
-	const [boardFocus, setBoardFocus] = useState<BoardPaneFocus | null>(null);
-	const boardFocusNonce = useRef(0);
-	const [rosterOpen, setRosterOpen] = useState(false);
-	const [rosterMode, setRosterMode] = useState<"view" | "add" | "remove">("view");
-	const [rosterSearch, setRosterSearch] = useState("");
-	const [boardPaneTab, setBoardPaneTab] = useState<BoardPaneTab>("members");
-	const [boardEventAgentId, setBoardEventAgentId] = useState("");
-	const [boardEventType, setBoardEventType] = useState<MatterEventType | "all">("all");
 	const sideDocs = useMatterSideDocs({ selectedMatterId, matterDetail });
-
-	useEffect(() => {
-		setBoardPaneTab("members");
-		setBoardEventAgentId("");
-		setBoardEventType("all");
-	}, [selectedMatterId]);
 	const boardPaneOpen = sideDocs.visible && sideDocs.active === "board";
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	const paneWidth = useMatterPaneWidth(stageRef);
 	const matterCollaborationMode: MatterCollaborationMode = matterDetail?.matter.collaborationMode ?? "lead";
-	const board = useMatterBoard({
-		matterId: selectedMatterId,
-		collaborationMode: matterCollaborationMode,
-		paneOpen: boardPaneOpen,
-		eventsTabActive: boardPaneOpen && boardPaneTab === "events",
-		eventFilterAgentId: boardEventAgentId,
-		eventFilterType: boardEventType,
-	});
-	const boardStatus = useMemo(
-		() => summarizeBoardStatus(board.snapshot?.members ?? [], board.snapshot?.posts.length ?? 0),
-		[board.snapshot],
-	);
-	const hasBoardActivity =
-		matterCollaborationMode === "board" ||
-		(board.snapshot?.members.length ?? 0) > 0 ||
-		(board.snapshot?.posts.length ?? 0) > 0;
-	const showBoardPane = Boolean(boardPaneOpen && selectedMatterId && matterDetail);
-	const toggleBoardPane = useCallback(
-		(targetTab?: BoardPaneTab) => {
-			if (targetTab) setBoardPaneTab(targetTab);
-			if (!targetTab && boardPaneOpen) sideDocs.closePane();
-			else sideDocs.openBoard();
-		},
-		[boardPaneOpen, sideDocs],
-	);
 
 	const composerDockRef = useRef<HTMLDivElement | null>(null);
-	const rosterPanelRef = useRef<HTMLDivElement | null>(null);
-	const headerHumansBtnRef = useRef<HTMLButtonElement | null>(null);
 
 	const { lightboxImage, setLightboxImage, previewFile, openFilePreview, closeFilePreview } = useAttachmentPreview();
 	const isOwner = canDispatchAi ?? currentUser?.permissionRole !== "collaborator";
-
-	const resetRoster = useCallback((open: boolean) => {
-		setRosterOpen(open);
-		setRosterMode("view");
-		setRosterSearch("");
-	}, []);
-	const closeRoster = () => transitionView("panel", () => resetRoster(false));
-	/**
-	 * Chat-stream collaboration entries all land on the single pane: 「查看交接」 selects that conversation
-	 * round and highlights its first mirrored post (the whole round stays visible), the history card selects
-	 * the unconfirmed-round bucket, 「查看关系图」 opens the graph tab.
-	 */
-	const openDelegationTarget = (target: DelegationOpenTarget) => {
-		if (target.kind === "graph") {
-			boardFocusNonce.current += 1;
-			setBoardFocus({ kind: "round", turnId: target.turnId, postNo: null, nonce: boardFocusNonce.current });
-			toggleBoardPane("graph");
-			return;
-		}
-		boardFocusNonce.current += 1;
-		const nonce = boardFocusNonce.current;
-		if (target.kind === "unconfirmed") {
-			setBoardFocus({ kind: "unconfirmed", nonce });
-			toggleBoardPane("board");
-			return;
-		}
-		const postNo = locateDelegationBoardPost({
-			turnId: target.turnId,
-			delegations,
-			messages: delegationMessages,
-		});
-		setBoardFocus({ kind: "round", turnId: target.turnId, postNo, nonce });
-		toggleBoardPane("board");
-		if (postNo === null) {
-			notify("该记录尚未生成板帖，无法定位到具体板帖；已为你选中该轮次。");
-		}
-	};
-
-	useEffect(() => {
-		if (!rosterOpen) return;
-		const onMouseDown = (event: MouseEvent) => {
-			const target = event.target as Node | null;
-			if (!target) return;
-			if (!rosterPanelRef.current?.contains(target) && !headerHumansBtnRef.current?.contains(target)) {
-				transitionView("panel", () => resetRoster(false));
-			}
-		};
-		const onKeyDown = (event: globalThis.KeyboardEvent) => {
-			if (event.key === "Escape") transitionView("panel", () => resetRoster(false));
-		};
-		document.addEventListener("mousedown", onMouseDown);
-		document.addEventListener("keydown", onKeyDown);
-		return () => {
-			document.removeEventListener("mousedown", onMouseDown);
-			document.removeEventListener("keydown", onKeyDown);
-		};
-	}, [rosterOpen, resetRoster]);
 
 	const isTurnRunning = Boolean(selectedMatterId && activeMatterProgress);
 	const loadedMatterId = matterDetail?.matter.id ?? null;
@@ -253,6 +154,51 @@ export function ChatStage(props: ChatStageProps) {
 		() => buildMatterDelegations(conversationMessages ?? [], delegationMessages, activeTurnId),
 		[conversationMessages, delegationMessages, activeTurnId],
 	);
+	const {
+		boardFocus,
+		toggleBoardPane,
+		boardPaneTab,
+		setBoardPaneTab,
+		boardEventAgentId,
+		setBoardEventAgentId,
+		boardEventType,
+		setBoardEventType,
+		rosterOpen,
+		rosterMode,
+		setRosterMode,
+		rosterSearch,
+		setRosterSearch,
+		rosterPanelRef,
+		headerHumansBtnRef,
+		resetRoster,
+		closeRoster,
+		openDelegationTarget,
+	} = useChatStageOverlays({
+		selectedMatterId,
+		delegations,
+		delegationMessages,
+		notify,
+		boardPaneOpen,
+		openBoardPane: sideDocs.openBoard,
+		closeBoardPane: sideDocs.closePane,
+	});
+	const board = useMatterBoard({
+		matterId: selectedMatterId,
+		collaborationMode: matterCollaborationMode,
+		paneOpen: boardPaneOpen,
+		eventsTabActive: boardPaneOpen && boardPaneTab === "events",
+		eventFilterAgentId: boardEventAgentId,
+		eventFilterType: boardEventType,
+	});
+	const boardStatus = useMemo(
+		() => summarizeBoardStatus(board.snapshot?.members ?? [], board.snapshot?.posts.length ?? 0),
+		[board.snapshot],
+	);
+	const hasBoardActivity =
+		matterCollaborationMode === "board" ||
+		(board.snapshot?.members.length ?? 0) > 0 ||
+		(board.snapshot?.posts.length ?? 0) > 0;
+	const showBoardPane = Boolean(boardPaneOpen && selectedMatterId && matterDetail);
 
 	const {
 		effectiveOrgId,
