@@ -6,6 +6,8 @@
 
 推荐器的分组与文件清单以 [verification-catalog.mjs](../scripts/verification-catalog.mjs) 为准；下表列出当前分组。一个测试可以属于多个分组。每次新增测试时更新清单，自动测试会检查遗漏。路径映射不能代替调用链分析。重叠覆盖及保留决定见[测试套件审计](../docs/validation/test-suite-audit.md)。
 
+Board、运行时、多租户及 Board 存储的专用夹具发生改动时，推荐器提示运行相应模块的测试；测试文件移动或删除后，旧路径不可执行，推荐器会建议核对覆盖并运行完整测试。
+
 | 模块或行为 | 离线测试文件（省略 .test.ts） |
 | --- | --- |
 | Board 协作、恢复与交接 | [board-coe-rsi-m3](board-coe-rsi-m3.test.ts)、[board-governance-hardening](board-governance-hardening.test.ts)、[board-mode-handoff-m5](board-mode-handoff-m5.test.ts)、[board-model-pool](board-model-pool.test.ts)、[board-orchestration-m2](board/board-orchestration-m2.test.ts)、[board-orchestration-interruptions](board/board-orchestration-interruptions.test.ts)、[board-orchestration-delivery](board/board-orchestration-delivery.test.ts)、[board-orchestration-recovery](board/board-orchestration-recovery.test.ts)、[board-rounds](board-rounds.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[pi-extension-board](pi-extension-board.test.ts)、[storage-board-m1](storage/storage-board-m1.test.ts)、[storage-board-transactions](storage/storage-board-transactions.test.ts)、[storage-board-recovery](storage/storage-board-recovery.test.ts) |

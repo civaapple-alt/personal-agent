@@ -81,3 +81,50 @@ const readme = readFileSync('test/README.md', 'utf8').split('## 按具体行为�
 for (const file of files) if (!readme.includes('](' + file + ')')) { console.error('Missing README link:', file); process.exit(1); }`;
 	run(process.cwd(), process.execPath, ["--input-type=module", "-e", source]);
 });
+
+test("nested test moves and deletions retain conservative recommendations", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pa-recommend-nested-"));
+	try {
+		run(dir, "git", ["init", "-q"]);
+		put(dir, "test/board/old.test.ts", "// test");
+		run(dir, "git", ["add", "."]);
+		run(dir, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "baseline"]);
+		run(dir, "git", ["mv", "test/board/old.test.ts", "test/board/new.test.ts"]);
+		const moved = run(dir, process.execPath, [script]);
+		assert.ok(moved.includes("test/board/old.test.ts: 测试文件无法直接选择"));
+		assert.ok(moved.includes("test/board/new.test.ts: 测试文件（直接运行）"));
+		assert.ok(moved.includes("npm run build && npm test"));
+		run(dir, "git", ["add", "."]);
+		run(dir, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "move"]);
+		run(dir, "git", ["rm", "-q", "test/board/new.test.ts"]);
+		const deleted = run(dir, process.execPath, [script]);
+		assert.ok(deleted.includes("test/board/new.test.ts: 测试文件无法直接选择"));
+		assert.ok(deleted.includes("npm run build && npm test"));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("module fixtures recommend their affected test groups", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pa-recommend-fixtures-"));
+	try {
+		run(dir, "git", ["init", "-q"]);
+		put(dir, "README.md", "baseline");
+		run(dir, "git", ["add", "."]);
+		run(dir, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "baseline"]);
+		for (const [fixture, expected] of [
+			["test/board/board-orchestration-fixture.ts", "test/board/board-orchestration-m2.test.ts"],
+			["test/runtime/continuity-fixture.ts", "test/runtime/continuity-delegation.test.ts"],
+			["test/security/multi-tenant-fixture.ts", "test/security/multi-tenant-access.test.ts"],
+			["test/storage/storage-board-fixture.ts", "test/storage/storage-board-transactions.test.ts"],
+		] as const) {
+			put(dir, fixture, "// fixture");
+			const output = run(dir, process.execPath, [script]);
+			assert.ok(output.includes(expected), fixture);
+			assert.ok(!output.includes(`${fixture}: 未识别`), fixture);
+			rmSync(join(dir, fixture));
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -16,6 +16,7 @@ test("test runner isolates PA runtime variables and keeps unrelated environment"
 			join(dir, "test", "board", "environment.test.ts"),
 			`
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import test from "node:test";
 test("isolated environment", () => {
   assert.equal(process.env.PA_WEB_SEARCH_PROVIDER, undefined);
@@ -24,8 +25,13 @@ test("isolated environment", () => {
   assert.equal(process.env.RUNNER_TEST_SENTINEL, "preserved");
   assert.ok(process.env.PI_CODING_AGENT_DIR);
   assert.notEqual(process.env.PI_CODING_AGENT_DIR, "original-pi-dir");
+  writeFileSync("pi-dir", process.env.PI_CODING_AGENT_DIR);
 });
 `,
+		);
+		writeFileSync(
+			join(dir, "test", "root.test.ts"),
+			'import { writeFileSync } from "node:fs"; import test from "node:test"; test("root", () => writeFileSync("root-ran", "yes"));',
 		);
 		const result = spawnSync(process.execPath, [resolve("scripts/run-tests.mjs")], {
 			cwd: dir,
@@ -41,6 +47,8 @@ test("isolated environment", () => {
 			},
 		});
 		assert.equal(result.status, 0, result.stderr || result.stdout);
+		assert.ok(existsSync(join(dir, "root-ran")));
+		assert.equal(existsSync(readFileSync(join(dir, "pi-dir"), "utf8")), false);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

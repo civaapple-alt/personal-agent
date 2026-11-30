@@ -150,6 +150,30 @@ export const groups = {
 };
 
 export const rules = [
+	{
+		exact: ["test/board/board-orchestration-fixture.ts"],
+		label: "Board 编排测试夹具",
+		groups: ["board"],
+		caution: true,
+	},
+	{
+		exact: ["test/runtime/continuity-fixture.ts"],
+		label: "会话与协作测试夹具",
+		groups: ["runtime"],
+		caution: true,
+	},
+	{
+		exact: ["test/security/multi-tenant-fixture.ts"],
+		label: "多租户测试夹具",
+		groups: ["server"],
+		caution: true,
+	},
+	{
+		exact: ["test/storage/storage-board-fixture.ts"],
+		label: "Board 存储测试夹具",
+		groups: ["storage", "board"],
+		caution: true,
+	},
 	{ prefix: "docs/", label: "文档", docs: true },
 	{
 		exact: ["README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"],

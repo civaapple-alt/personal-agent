@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Recommend affected test groups for module-specific fixtures and verify nested test discovery, moves, deletions and isolated runner cleanup.
+
 - Organize multi-tenant security and Board storage tests by behavior while preserving migration, permission and transaction coverage.
 
 - Split session and collaboration tests by behavior under the runtime test directory while preserving their existing coverage and isolated worker fixture.
