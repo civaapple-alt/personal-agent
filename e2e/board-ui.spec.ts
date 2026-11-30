@@ -1480,6 +1480,13 @@ test("pending Board clarification survives host restart and remains answerable",
 				status: "working",
 				activePostNo: 1,
 			});
+			store.upsertBoardMember({
+				matterId,
+				agentId: "builder-unlinked",
+				displayName: "Builder with missing decision link",
+				boardRole: "builder",
+				status: "blocked_human",
+			});
 			store.createBoardPost({
 				matterId,
 				authorType: "agent",
@@ -1525,6 +1532,15 @@ test("pending Board clarification survives host restart and remains answerable",
 					},
 				},
 			});
+			// A later post by the same member has no saved decision link and must not be selected.
+			store.createBoardPost({
+				matterId,
+				authorType: "agent",
+				authorId: "builder-clarification",
+				kind: "clarification",
+				mentions: ["user"],
+				summary: "Unlinked clarification must not replace the pending decision",
+			});
 		} finally {
 			db.close();
 		}
@@ -1547,7 +1563,7 @@ test("pending Board clarification survives host restart and remains answerable",
 			status: "blocked_human",
 			lastReadPostNo: 1,
 		});
-		expect(snapshot.latestPostNo).toBe(2);
+		expect(snapshot.latestPostNo).toBe(3);
 
 		const recoveredDb = openPersonalAgentDatabase(restartedServer.dbPath);
 		try {
@@ -1568,7 +1584,9 @@ test("pending Board clarification survives host restart and remains answerable",
 		await strip.getByRole("button", { name: "打开看板" }).click();
 		const pane = page.getByRole("complementary", { name: "团队公告板面板" });
 		const overview = pane.getByRole("region", { name: "协作概览" });
-		await expect(overview).toContainText("需要你处理 · 1");
+		await expect(overview).toContainText("需要你处理 · 2");
+		await expect(overview).toContainText("Builder with missing decision link 等待人工确认，无法确定关联澄清帖");
+		await expect(overview).not.toContainText("Unlinked clarification");
 		await overview.getByRole("button", { name: /Should the existing config remain compatible\?/ }).click();
 		await expect(pane.getByRole("tab", { name: /公告板/ })).toHaveAttribute("aria-selected", "true");
 		await expect(pane.getByText("Should the existing config remain compatible?")).toBeVisible();
@@ -1589,14 +1607,18 @@ test("pending Board clarification survives host restart and remains answerable",
 			},
 		});
 		expect(answerResponse.status()).toBe(201);
+		await pane.getByPlaceholder("搜索 #帖号、作者、@提及或摘要…").fill("");
 		await expect(pane.getByText("Keep the existing config compatible")).toBeVisible();
+		await pane.getByRole("tab", { name: "成员" }).click();
+		await expect(overview).toContainText("需要你处理 · 1");
+		await expect(overview).not.toContainText("Should the existing config remain compatible?");
 		const afterAnswerResponse = await page.request.get(boardUrl);
 		const afterAnswer = (await afterAnswerResponse.json()) as {
 			members: Array<{ agentId: string; status: string }>;
 			latestPostNo: number;
 		};
 		expect(afterAnswer.members.find((member) => member.agentId === "builder-clarification")?.status).toBe("waiting");
-		expect(afterAnswer.latestPostNo).toBe(3);
+		expect(afterAnswer.latestPostNo).toBe(4);
 		const finalDb = openPersonalAgentDatabase(restartedServer.dbPath);
 		try {
 			expect(new PersonalAgentStore(finalDb).getMatter(matterId)?.status).toBe("open");

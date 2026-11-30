@@ -102,14 +102,28 @@ export function CollaborationOverview({
 						需要你处理 · {pendingDecisions.length + blockedMembers.length}
 					</p>
 					{blockedMembers.map((member) => {
-						const post = [...posts]
-							.reverse()
-							.find(
-								(item) =>
-									item.kind === "clarification" &&
-									item.authorId === member.agentId &&
-									item.mentions.includes("user"),
-							);
+						const linkedPostNos = new Set(
+							userMessages.flatMap((message) => {
+								const metadata = message.metadata;
+								const decision = metadata?.humanDecision;
+								return message.senderType === "member" &&
+									decision &&
+									typeof decision === "object" &&
+									"status" in decision &&
+									decision.status === "pending" &&
+									typeof metadata?.boardPostNo === "number"
+									? [metadata.boardPostNo]
+									: [];
+							}),
+						);
+						const candidates = posts.filter(
+							(item) =>
+								linkedPostNos.has(item.postNo) &&
+								item.kind === "clarification" &&
+								item.authorId === member.agentId &&
+								item.mentions.includes("user"),
+						);
+						const post = candidates.length === 1 ? candidates[0] : undefined;
 						return post ? (
 							<button
 								key={member.agentId}
@@ -121,7 +135,7 @@ export function CollaborationOverview({
 							</button>
 						) : (
 							<p key={member.agentId} className="m-0 text-xs text-ink-muted">
-								{member.displayName} 等待人工确认，关联澄清帖未找到。
+								{member.displayName} 等待人工确认，无法确定关联澄清帖。
 							</p>
 						);
 					})}

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Link blocked Board members to human clarification posts only through saved decision metadata, and show an unlinked wait state when the association is missing or ambiguous.
+
 - Define P-0920's stage 2 stop point and design-freeze gate for coupled lifecycle, RPC settlement, transaction and permission seams; defer further line-count work until those ownership and failure contracts are answered.
 
 - Extract P-0920 stage 2 TeamOrchestrator next-model owner projection into `orchestrator-model-owners.ts`, preserving member/Board order, template fallbacks and matter/Board overrides while keeping model resolution and orchestrator lifecycle in `team-orchestrator.ts`.
