@@ -3,30 +3,28 @@ import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
 import { readSkillProposals } from "@pa/contracts/skill-proposal";
 import { type RefObject, type UIEvent, useEffect, useRef, useState } from "react";
 import { createSpaceDocument, listSpaces, type SpaceDto } from "../../api/space.ts";
-import {
-	type AccountUserDto,
-	type ApplyMatterRoleProposalsPayload,
-	type CollaboratorDto,
-	type MatterDetailPayload,
-	type MatterMessageDto,
-	type MatterProgressDto,
-	type OrganizationDto,
-	type OrganizationMemberDto,
-	type PendingDialogDto,
-	type RoleTemplateDto,
-	respondToDialog,
-	type TeamMemberDto,
-	type WorkspaceDto,
+import type {
+	AccountUserDto,
+	ApplyMatterRoleProposalsPayload,
+	CollaboratorDto,
+	MatterDetailPayload,
+	MatterMessageDto,
+	MatterProgressDto,
+	OrganizationDto,
+	OrganizationMemberDto,
+	PendingDialogDto,
+	RoleTemplateDto,
+	TeamMemberDto,
+	WorkspaceDto,
 } from "../../api.ts";
 import { isArchitectMemberId, parseRoleProposalsFromMetadata, ROLE_ARCHITECT_MEMBER_ID } from "../../architectApi.ts";
 import { writeTextToClipboard } from "../../clipboard.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
-import { Badge, BotFaceIcon, Button, Card, Input } from "../../primitives/index.ts";
+import { Badge, BotFaceIcon, Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import type { DelegationOpenTarget, MatterDelegations } from "../../utils/matterDelegations.ts";
 import { collectTurnToolCalls } from "../../utils/matterStream.ts";
 import {
-	formatByteSize,
 	formatClockTime,
 	getMemberThemeById,
 	parseMessageFiles,
@@ -38,19 +36,19 @@ import { ExploringStatus, ProgressSnapshotCard } from "../ExploringStatus.tsx";
 import type { PreviewableTextAttachment } from "./ComposerDock.tsx";
 import { DecisionDemo } from "./DecisionDemo.tsx";
 import { DelegationSummaryCard } from "./DelegationSummaryCard.tsx";
+import { DialogApprovalCard } from "./DialogApprovalCard.tsx";
 import { HumanDecisionCard } from "./HumanDecisionCard.tsx";
 import { fetchTurnEventMessages } from "./matterEventMessages.ts";
 import { RoleProposalCard } from "./RoleProposalCard.tsx";
 import { SaveToSpaceForm } from "./SaveToSpaceForm.tsx";
 import { SkillProposalCard } from "./SkillProposalCard.tsx";
 import { type ChatSpaceDocumentItem, SpaceDocumentCard } from "./SpaceDocumentCard.tsx";
+import { UserAttachments } from "./UserAttachments.tsx";
 
 const USER_BUBBLE_BASE_CLASSES =
 	"px-4 py-2.5 text-sm leading-relaxed break-words min-w-0 rounded-[18px] rounded-br-sm max-w-[78%] sm:max-w-[72%] whitespace-pre-wrap flex flex-col gap-2";
 const MEMBER_BUBBLE_BASE_CLASSES =
 	"px-4 py-2.5 text-sm leading-relaxed break-words min-w-0 rounded-[18px] rounded-bl-sm max-w-[92%] sm:max-w-[760px] overflow-x-hidden";
-const FILE_CHIP_BASE_CLASSES =
-	"inline-flex items-center gap-2 max-w-[min(320px,100%)] px-2.5 py-1.5 rounded-md border bg-stage text-ink text-xs text-left cursor-pointer transition-colors hover:bg-hover min-w-0";
 const ARCHITECT_SAMPLES = [
 	"我们做新产品验证，想拆 1 个只梳理用户反馈痛点、1 个上线前只读挑漏洞且平时静默的角色",
 	"平时开发经常到验收才发现遗漏，帮我按现有成员配一套前置把关角色和参与边界",
@@ -64,188 +62,6 @@ function getMessageDocs(
 		? (msg.metadata.spaceDocuments as ChatSpaceDocumentItem[])
 		: [];
 	return localDoc && !persisted.some((doc) => doc.id === localDoc.id) ? [...persisted, localDoc] : persisted;
-}
-
-function UserAttachments(p: {
-	msgId: string;
-	images: ReturnType<typeof parseMessageImages>;
-	files: ReturnType<typeof parseMessageFiles>;
-	onOpenLightbox: (img: { src: string; alt: string }) => void;
-	onPreviewFile: (file: PreviewableTextAttachment) => void;
-}) {
-	const imgCls =
-		p.images.length === 1
-			? "block w-auto h-auto max-w-[min(300px,100%)] max-h-[220px] object-contain"
-			: "block size-[112px] object-cover";
-	return (
-		<>
-			{p.images.length > 0 && (
-				<div className="flex flex-wrap gap-2">
-					{p.images.map((img, idx) =>
-						img.url ? (
-							<button
-								key={img.url}
-								type="button"
-								className="p-0 border border-line rounded-lg overflow-hidden bg-stage cursor-zoom-in block"
-								title={img.name ?? "点击查看大图"}
-								onClick={() => p.onOpenLightbox({ src: img.url!, alt: img.name ?? `附件图片 ${idx + 1}` })}
-							>
-								<img
-									src={img.url}
-									alt={img.name ?? `附件图片 ${idx + 1}`}
-									width={112}
-									height={112}
-									loading="lazy"
-									className={imgCls}
-								/>
-							</button>
-						) : (
-							<span key={`${p.msgId}-missing-${img.name ?? img.mimeType}`} className="text-xs text-ink-muted">
-								[图片：{img.name ?? `附件 ${idx + 1}`}]
-							</span>
-						),
-					)}
-				</div>
-			)}
-			{p.files.length > 0 && (
-				<div className="flex flex-wrap gap-1.5 max-w-full min-w-0">
-					{p.files.map((file, idx) => {
-						const isPasted = file.kind === "pasted_text";
-						const meta = [
-							file.sizeBytes !== undefined ? formatByteSize(file.sizeBytes) : "",
-							file.charCount !== undefined ? `${file.charCount} 字` : "",
-							file.previewText ?? "",
-						]
-							.filter(Boolean)
-							.join(" · ");
-						return (
-							<button
-								key={`${p.msgId}-file-${file.url ?? file.name}-${idx}`}
-								type="button"
-								className={cn(
-									FILE_CHIP_BASE_CLASSES,
-									isPasted ? "border-dashed border-accent-border" : "border-line hover:border-line-strong",
-								)}
-								title="点击查看附件内容"
-								onClick={() =>
-									p.onPreviewFile({
-										kind: isPasted ? "pasted_text" : "file",
-										name: file.name,
-										url: file.url,
-										content: file.url ? undefined : file.previewText,
-										lineCount: file.lineCount,
-										charCount: file.charCount,
-										sizeBytes: file.sizeBytes,
-									})
-								}
-							>
-								<span className="shrink-0 text-sm leading-none" aria-hidden="true">
-									{isPasted ? "¶" : "📄"}
-								</span>
-								<span className="flex flex-col gap-px min-w-0 overflow-hidden">
-									<strong className="font-semibold truncate">
-										{isPasted ? `粘贴文本${file.lineCount ? ` · ${file.lineCount} 行` : ""}` : file.name}
-									</strong>
-									<small className="text-ink-muted text-micro tabular-nums truncate">{meta}</small>
-								</span>
-							</button>
-						);
-					})}
-				</div>
-			)}
-		</>
-	);
-}
-
-function DialogApprovalCard(p: {
-	dlg: PendingDialogDto;
-	isOwner: boolean;
-	dialogInput: string;
-	onChangeInput: (val: string) => void;
-	onClearInput: () => void;
-}) {
-	const { dlg } = p;
-	const lines = dlg.request.title.split("\n").filter((line) => line.trim().length > 0);
-	const heading = lines[0] ?? dlg.request.title;
-	const commandLine = lines.find((line) => line.startsWith("命令："));
-	const commandText = commandLine ? commandLine.slice("命令：".length).trim() : null;
-	const extraLines = lines.slice(1).filter((line) => line !== commandLine);
-	const selectVariant = (opt: string) =>
-		opt.includes("信任") || opt.includes("自主执行")
-			? "primary"
-			: opt.includes("拒绝") || opt.includes("取消")
-				? "danger"
-				: "secondary";
-	return (
-		<Card padding="md" className="self-start w-full max-w-[520px] shadow-sm">
-			<div className="text-xs text-ink-muted">需要你确认 · 来自【{dlg.memberName}】</div>
-			<h3 className="mt-1 mb-1.5 text-md font-semibold leading-snug text-ink">{heading}</h3>
-			{commandText && (
-				<pre className="my-2 p-2.5 rounded-md bg-subtle border border-line overflow-x-auto font-mono text-xs leading-normal text-ink">
-					<code>{commandText}</code>
-				</pre>
-			)}
-			{[...extraLines, ...(dlg.request.message ? [dlg.request.message] : [])].map((line) => (
-				<p key={line} className="mt-0 mb-2.5 text-sm text-ink-secondary">
-					{line}
-				</p>
-			))}
-			{!p.isOwner ? (
-				<p className="m-0 text-xs text-ink-muted">
-					当前处于协同成员受限模式，工具/操作确认弹窗仅可由团队所有者处理。
-				</p>
-			) : (
-				<div className="flex items-center gap-2 flex-wrap">
-					{dlg.request.method === "confirm" &&
-						[true, false].map((confirmed) => (
-							<Button
-								key={String(confirmed)}
-								variant={confirmed ? "primary" : "secondary"}
-								size="sm"
-								className="rounded-pill"
-								onClick={() => void respondToDialog(dlg.id, { confirmed })}
-							>
-								{confirmed ? "允许继续" : "拒绝"}
-							</Button>
-						))}
-					{dlg.request.method === "select" &&
-						dlg.request.options?.map((opt) => (
-							<Button
-								key={opt}
-								variant={selectVariant(opt)}
-								size="sm"
-								className="rounded-pill"
-								onClick={() => void respondToDialog(dlg.id, { value: opt })}
-							>
-								{opt}
-							</Button>
-						))}
-					{(dlg.request.method === "input" || dlg.request.method === "editor") && (
-						<div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
-							<Input
-								size="sm"
-								className="flex-1 min-w-[160px]"
-								value={p.dialogInput}
-								onChange={(e) => p.onChangeInput(e.target.value)}
-								placeholder={dlg.request.placeholder ?? "输入答复…"}
-							/>
-							<Button
-								variant="primary"
-								size="sm"
-								className="rounded-pill"
-								onClick={() => {
-									void respondToDialog(dlg.id, { value: p.dialogInput });
-									p.onClearInput();
-								}}
-							>
-								提交
-							</Button>
-						</div>
-					)}
-				</div>
-			)}
-		</Card>
-	);
 }
 
 interface MessageFeedProps {
