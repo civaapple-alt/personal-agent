@@ -182,6 +182,28 @@ describe("board UI projections & SSE reducers", () => {
 		);
 	});
 
+	it("distinguishes current Lead participants from historical Board agents", () => {
+		const posts = [
+			makePost({ postNo: 1, authorId: "product-manager", mentions: ["engineering-manager", "old-agent"] }),
+		];
+		const participants = [{ agentId: "engineering-manager", displayName: "Engineering Manager", active: true }];
+		const options = {
+			omitVirtualCoordinator: true,
+			lead: { agentId: "product-manager", displayName: "Lead" },
+			participants,
+		};
+		const graph = buildBoardMentionGraph([], posts, options);
+		assert.equal(graph.nodes.find((node) => node.agentId === "engineering-manager")?.status, "active");
+		assert.equal(
+			graph.nodes.find((node) => node.agentId === "engineering-manager")?.displayName,
+			"Engineering Manager",
+		);
+		assert.equal(graph.nodes.find((node) => node.agentId === "old-agent")?.status, "historical");
+		const filtered = buildBoardMentionGraph([], posts, { ...options, hideInactive: true });
+		assert.ok(filtered.nodes.some((node) => node.agentId === "engineering-manager"));
+		assert.ok(!filtered.nodes.some((node) => node.agentId === "old-agent"));
+	});
+
 	it("omits the virtual Coordinator node in Lead mode while keeping the graph and its edges", () => {
 		const posts = [
 			makePost({ postNo: 1, authorId: "product-manager", kind: "assign", mentions: ["engineering-manager"] }),

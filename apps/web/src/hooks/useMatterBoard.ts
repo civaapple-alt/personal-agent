@@ -442,6 +442,8 @@ export function buildBoardMentionGraph(
 		omitVirtualCoordinator?: boolean;
 		/** The matter's real lead; in Lead mode it becomes the graph root instead of a virtual Coordinator. */
 		lead?: { agentId: string; displayName: string; status?: BoardMentionGraphNode["status"] } | null;
+		/** Current Lead participants, distinct from dynamic Board agent identities. */
+		participants?: readonly { agentId: string; displayName: string; active: boolean }[];
 	} = {},
 ): BoardMentionGraph {
 	const hideInactive = Boolean(options.hideInactive);
@@ -485,15 +487,23 @@ export function buildBoardMentionGraph(
 		role: m.boardRole,
 		status: m.status,
 	}));
-	if (!hideInactive) {
+	{
 		const knownIds = new Set([...members.map((member) => member.agentId), "coordinator", "monitor", "user", "all"]);
+		const current = new Map(options.participants?.map((participant) => [participant.agentId, participant]) ?? []);
 		for (const post of posts) {
 			const authors = post.authorType === "agent" ? [post.authorId] : [];
 			for (const rawId of [...authors, ...post.mentions]) {
 				const id = rawId.replace(/^@+/, "");
 				if (!id || knownIds.has(id)) continue;
 				knownIds.add(id);
-				rawRow3.push({ agentId: id, displayName: id, role: "participant", status: "historical" });
+				const participant = current.get(id);
+				if (hideInactive && !participant?.active) continue;
+				rawRow3.push({
+					agentId: id,
+					displayName: participant?.displayName ?? id,
+					role: "participant",
+					status: participant ? (participant.active ? "active" : "waiting") : "historical",
+				});
 			}
 		}
 	}

@@ -194,6 +194,7 @@ export function MatterBoardPane({
 
 	const members = snapshot?.members ?? [];
 	const posts = snapshot?.posts ?? [];
+	const isBoardMode = collaborationMode === "board";
 	const retiredCount = useMemo(() => members.filter((member) => member.status === "retired").length, [members]);
 	const activeMemberCount = members.length - retiredCount;
 	const visibleMembers = useMemo(() => filterVisibleBoardMembers(members, { hideInactive }), [members, hideInactive]);
@@ -237,6 +238,19 @@ export function MatterBoardPane({
 	const mentionCandidates = useMemo(() => buildActiveMentionCandidates(members), [members]);
 	// The graph root is the matter's real lead in Lead mode; Board mode keeps its own coordinator rows.
 	const leadParticipant = participants.find((participant) => participant.kind === "lead") ?? null;
+	const graphParticipants = useMemo(
+		() =>
+			isBoardMode
+				? []
+				: participants
+						.filter((participant) => participant.kind !== "human")
+						.map((participant) => ({
+							agentId: participant.id,
+							displayName: participant.name,
+							active: participant.turn.status === "running",
+						})),
+		[isBoardMode, participants],
+	);
 	const graphLead = leadParticipant
 		? {
 				agentId: leadParticipant.id,
@@ -303,7 +317,6 @@ export function MatterBoardPane({
 		return modelOptions.find((item) => item.provider === provider && item.model === model) ?? null;
 	}, [modelOptions, swapModelKey]);
 
-	const isBoardMode = collaborationMode === "board";
 	const tabItems = useMemo<TabItem[]>(
 		() => [
 			{
@@ -594,6 +607,7 @@ export function MatterBoardPane({
 						hideInactive={hideInactive}
 						omitVirtualCoordinator={!isBoardMode}
 						lead={graphLead}
+						participants={graphParticipants}
 						onToggleHideInactive={() => setHideInactive((prev) => !prev)}
 						onSelectAgent={(agentId) => {
 							setPostKindFilterId("all");

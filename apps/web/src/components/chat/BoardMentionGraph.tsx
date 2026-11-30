@@ -16,6 +16,7 @@ interface BoardMentionGraphProps {
 	omitVirtualCoordinator: boolean;
 	/** The matter's real lead: in Lead mode it becomes the graph root instead of a virtual Coordinator. */
 	lead: { agentId: string; displayName: string; status?: BoardMentionGraphNode["status"] } | null;
+	participants: readonly { agentId: string; displayName: string; active: boolean }[];
 	onToggleHideInactive: () => void;
 	onSelectAgent: (agentId: string) => void;
 }
@@ -37,12 +38,13 @@ export function BoardMentionGraph({
 	hideInactive,
 	omitVirtualCoordinator,
 	lead,
+	participants,
 	onToggleHideInactive,
 	onSelectAgent,
 }: BoardMentionGraphProps) {
 	const graph = useMemo(
-		() => buildBoardMentionGraph(members, posts, { hideInactive, omitVirtualCoordinator, lead }),
-		[members, posts, hideInactive, omitVirtualCoordinator, lead],
+		() => buildBoardMentionGraph(members, posts, { hideInactive, omitVirtualCoordinator, lead, participants }),
+		[members, posts, hideInactive, omitVirtualCoordinator, lead, participants],
 	);
 
 	const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.agentId, node])), [graph.nodes]);

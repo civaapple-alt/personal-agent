@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Identify current Lead participants in the collaboration graph without labelling them as historical Board members (P-0918 E).
+
 - Enforce the Pi `edit` / `write` tool boundary for Lead and Board verifiers and Board coordinators during startup, capability handshake and tool calls (P-0918-D).
 
 - Keep the collaboration graph in the selected board conversation round, with a shared round selector and an explicit mention-count explanation (P-0918 E).

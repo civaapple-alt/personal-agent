@@ -101,6 +101,7 @@ test("Lead mode roots the mention graph at the real lead and drops the virtual C
 	for (const id of otherIds) {
 		const node = graph.locator("g.board-graph-node", { hasText: id });
 		await expect(node).toHaveCount(1);
+		await expect(node).not.toHaveAttribute("aria-label", /历史参与者/);
 		const box = await node.boundingBox();
 		if (!box) throw new Error(`Missing graph node box for ${id}`);
 		otherBoxes.push({ x: box.x, y: box.y });
