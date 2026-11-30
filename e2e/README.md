@@ -6,7 +6,7 @@ Personal Agent 将自动化测试划分为三个明确层级，确保日常快�
 | --- | --- | --- | --- |
 | 1. 离线单测与 HTTP 测试 | `npm test` | `node:test` + 桩 Worker，零模型消耗 | 存储拆表、ACL 权限、Board 编排闭环、CoE 信号与前端纯函数（[test](../test/README.md)） |
 | 2. 无外部模型真实浏览器 E2E | `npm run e2e` | 构建 `apps/web/dist` + 隔离临时服务 + 本机 Chrome 实测；默认零模型消耗，恢复用例通过本地假端点驱动真实 Pi | 真实 SPA 渲染与导航、`0.9.0` 看板 UI 与 SSE 实时推送、PA 宿主强杀后的 Board Pi 会话显式续接、团队版沙盒 RBAC |
-| 3. 按需真实 Pi E2E | `npm run e2e:live` / `npm run e2e:browser:live` | 启动真实 Pi CLI（`packages/server/src/demo/*`）或真实浏览器全栈联调（`@live`），除 `--dry-run` 外均消耗模型额度 | 真实模型工具调用、动态组队、跨模型验收、`0.9.0` 看板全栈闭环与角色决策（[demo](../packages/server/src/demo/README.md)） |
+| 3. 按需真实 Pi E2E | `npm run e2e:live` / `npm run e2e:browser:live` | 实际运行场景时启动真实 Pi CLI（`packages/server/src/demo/*`）或真实浏览器全栈联调（`@live`）并消耗模型额度；`--list`、`--show-models`、`--help` 和支持的 `--dry-run` 不调用模型 | 真实模型工具调用、动态组队、跨模型验收、`0.9.0` 看板全栈闭环与角色决策（[demo](../packages/server/src/demo/README.md)） |
 
 ## 隔离保证与 `.data-e2e/` 测试台账
 

@@ -65,7 +65,7 @@ npm run start:team:sandbox
 | --- | --- |
 | 日常开发 | 运行受影响的离线测试。用 `npm run verify:recommend` 查看当前改动的建议；涉及网页、权限、迁移或 Pi 时，按实际调用链补充对应检查。需要网页资源的测试先运行 `npm run build:web`。纯文档改动运行 `npm run check:docs`。 |
 | 提交代码前 | 运行 `npm run check`、`npm run build` 和 `npm test`。涉及工作台交互时，另运行相关无外部模型浏览器用例。纯文档提交运行 `npm run check:docs`。 |
-| CI | 保留现有[工作流](../../.github/workflows/ci.yml)：Unix 矩阵运行完整离线测试及构建、启动、文档、开源与打包预览检查；Windows 运行构建和启动等 smoke，当前不运行全量离线测试或浏览器 E2E。 |
+| CI | 以[工作流](../../.github/workflows/ci.yml)为准：Unix 矩阵运行静态检查、构建、完整离线测试、启动、文档、公开历史开源检查及打包预览；Windows 运行静态检查、构建、启动、文档、开源快照检查及打包预览。当前 CI 不运行浏览器 E2E，Windows 不运行全量离线测试。 |
 | 发布版本 | 基于最终提交运行 `npm run check`、`npm run build`、`npm test`、`npm run e2e`、`npm run check:startup`、`npm run check:docs`、`npm run check:opensource -- --history` 和 `npm run package:release`。按发布内容确认实际 Pi 集成需求并记录证据与未验证项。 |
 | 专项 | 复现特定故障、性能问题或涉及 Skill 发现、工具拦截、会话续接与扩展装配的真实 Pi 行为时，按[演示清单](../../packages/server/src/demo/README.md)选择。模型调用有成本，隔离环境和结果边界见各场景说明。 |
 
@@ -78,6 +78,8 @@ npm test -- --file test/runtime/continuity-delegation.test.ts
 ```
 
 默认汇总相对 HEAD 的工作区、暂存区和未跟踪文件；`--base` 另包含相对指定提交的变化。推荐器按路径给出测试和原因，不追踪全部依赖。共享契约或未知路径建议全量验证；评审调用方、间接影响和实际证据后再决定最终范围。直接 `node --test` 不享有 `npm test` 的环境隔离。
+
+CI 的 Unix 开源检查额外使用 `--public` 审核待处理的参考素材；发布时上表的 `--history` 仍是最低要求，公开发布按工作流及实际素材范围决定是否增加 `--public`。这些标志和本地版本不证明远端 CI 已通过。
 
 验证服务入口或打包时，构建后运行 `npm run check:startup`；工作台交互可用 `npm run e2e -- e2e/workbench-personal.spec.ts` 等命令按文件选择。提交或发布前按上表补齐，不以局部测试代替完整门禁。
 

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete non-live browser verification recommendations and clarify CI, release and model-cost guidance.
+
 - Remove the ignored E2E path from Biome commands and document the existing E2E typecheck and browser-test boundaries.
 
 - Remove the duplicate `demo:trust` command; use `npm run demo:rsi` for the same Four-Step Trust scenario and arguments.

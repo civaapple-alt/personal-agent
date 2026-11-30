@@ -48,6 +48,9 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 			"board-failures.spec.ts",
 			"board-sse.spec.ts",
 			"board-recovery.spec.ts",
+			"lead-collaboration-records.spec.ts",
+			"matter-side-pane.spec.ts",
+			"org-role-model-inherit.spec.ts",
 		])
 			assert.ok(output.includes(value), value);
 		run(dir, "git", ["add", "."]);
@@ -82,6 +85,17 @@ const files = list('test').sort();
 const mapped = [...new Set(Object.values(groups).flatMap(g => g.tests.map(n => n + '.test.ts')))].sort();
 if (JSON.stringify(files) !== JSON.stringify(mapped)) { console.error({files, mapped}); process.exit(1); }
 const readme = readFileSync('test/README.md', 'utf8').split('## 按具体行为查找')[0];
+for (const file of files) if (!readme.includes('](' + file + ')')) { console.error('Missing README link:', file); process.exit(1); }`;
+	run(process.cwd(), process.execPath, ["--input-type=module", "-e", source]);
+});
+
+test("every non-live browser spec belongs to a recommendation group and is documented", () => {
+	const source = `import { groups } from './scripts/verification-catalog.mjs';
+import { readdirSync, readFileSync } from 'node:fs';
+const files = readdirSync('e2e').filter(name => name.endsWith('.spec.ts') && !name.endsWith('.live.spec.ts')).sort();
+const mapped = [...new Set(Object.values(groups).flatMap(group => group.e2e ?? []))].sort();
+if (JSON.stringify(files) !== JSON.stringify(mapped)) { console.error({files, mapped}); process.exit(1); }
+const readme = readFileSync('e2e/README.md', 'utf8');
 for (const file of files) if (!readme.includes('](' + file + ')')) { console.error('Missing README link:', file); process.exit(1); }`;
 	run(process.cwd(), process.execPath, ["--input-type=module", "-e", source]);
 });

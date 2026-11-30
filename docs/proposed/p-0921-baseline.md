@@ -142,3 +142,11 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 修改前在干净提交 `1daac03` 上执行 `npm run check:startup`、`npm run check:opensource -- --history --public` 和 `npm run package:release -- --preview` 均通过；预览基于该提交，不代表后续提交的包验证。修改前后 lint 均检查 523 个文件；模块边界与开源故障注入专项 7 项通过。本次没有删除任何实际运行的门禁，未运行真实模型或跨平台 CI。
 
 修改后 `npm run check`、`npm run build`、完整 `npm test`（425 项）及 `npm run check:docs` 通过。浏览器 E2E 未重跑：本切片只删除了原先已被 Biome 忽略的命令参数，并未修改浏览器测试或产品行为。
+
+## Q3.2 门禁与文档收口
+
+对照开发指南、AGENTS、测试、E2E 和 demo 说明、推荐器、`package.json` 与 CI 工作流。Unix CI 执行完整离线测试与 `--history --public` 开源检查；Windows 执行开源快照检查且不执行完整离线或浏览器套件。发布仍按开发指南执行完整浏览器与 `--history` 检查；是否增加 `--public` 按公开范围判断。本次没有更改 CI 或发布门禁。
+
+推荐目录原先遗漏 `lead-collaboration-records.spec.ts`、`matter-side-pane.spec.ts`、`org-role-model-inherit.spec.ts`；分别补入相关 Board、运行时和 Web 分组。新增一致性测试核对当前 `e2e/` 顶层非 `.live.spec.ts` 文件均有推荐分组和 E2E 文档链接；真实模型规格不进入该无外部模型映射。此静态约定按文件后缀区分，新增混合 `@live` 标签的文件仍需人工核对 Playwright 配置。修正文档中“除 dry-run 外均收费”的说法：列表、帮助及模型目录查询不调用模型，实际外部模型场景才有相应费用；根 README 的发布说明入口更新至 0.9.2。
+
+验证：推荐器专项 5 项、`npm run check`、`npm run build`、完整 `npm test`（426 项）和 `npm run check:docs` 均通过。新增一项离线完整性测试；未重新运行浏览器或真实模型场景，因为本切片未修改浏览器行为或模型调用。远端 CI 和正式发行包未在此切片运行。
