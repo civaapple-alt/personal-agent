@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Extract P-0920 Board pure view-model helpers into `apps/web/src/hooks/board-view-model.ts` while re-exporting them from `useMatterBoard.ts` for compatibility.
+- Freeze P-0920 SSE projection and mention-graph module contracts after extracting Board pure view-model helpers into `apps/web/src/hooks/board-view-model.ts`.
 
 - Advance P-0920 with a model-routed execution queue and the completed `useMatterBoard` seam assessment, while keeping implementation gated by per-slice validation.
 
