@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Propose P-0920 for evidence-based splitting of the next high-line-count source cohort, starting with the 927-line Board hook and the 800+ line runtime core, with per-slice `mai-code-2-flash` suitability labels.
+- Advance P-0920 with a model-routed execution queue and the completed `useMatterBoard` seam assessment, while keeping implementation gated by per-slice validation.
 
 - Complete the P-0913 stage 4 Board runner split: consolidate state and extract setup, prompt utilities, the Board tool gateway, monitor, event routing and outcome persistence, reducing `board-runner.ts` to about 444 lines without changing execution behavior.
 
