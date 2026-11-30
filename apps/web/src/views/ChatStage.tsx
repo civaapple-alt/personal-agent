@@ -5,6 +5,7 @@ import type { MatterCollaborationMode, MatterEventType, MatterMessageDto } from 
 import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { ChatBoardStrip } from "../components/chat/ChatBoardStrip.tsx";
+import { ChatStageFooter } from "../components/chat/ChatStageFooter.tsx";
 import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
@@ -27,16 +28,13 @@ import { summarizeBoardStatus, useMatterBoard } from "../hooks/useMatterBoard.ts
 import { subscribeBoardSseEvents } from "../hooks/useMatterEventSync.ts";
 import { useMatterSideDocs } from "../hooks/useMatterSideDocs.ts";
 import { useStableCallback } from "../hooks/useStableCallback.ts";
-import { Badge, Button } from "../primitives/index.ts";
+import { Button } from "../primitives/index.ts";
 import { ViewFade } from "../primitives/ViewTransitions.tsx";
 import { cn } from "../utils/cn.ts";
 import { buildMatterDelegations, type DelegationOpenTarget } from "../utils/matterDelegations.ts";
 import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
 import type { ChatStageProps } from "./chatStageTypes.ts";
-
-const NEXT_STEP_CHIP_BASE_CLASSES =
-	"px-2.5 py-1 rounded-pill border bg-stage text-ink text-xs leading-snug cursor-pointer transition-colors hover:border-accent hover:bg-accent-soft disabled:opacity-45 disabled:pointer-events-none";
 
 /** Coordinates the active matter workspace: header bar, participant/collab popovers, scrollable stream, and composer. */
 export function ChatStage(props: ChatStageProps) {
@@ -534,33 +532,14 @@ export function ChatStage(props: ChatStageProps) {
 						onAbortMatter={props.onAbortMatter}
 					/>
 
-					{isArchived && matterDetail ? (
-						<div className="w-[min(760px,calc(100%-32px))] mx-auto mb-4 px-4 py-3 border border-line rounded-lg bg-subtle flex items-center justify-between gap-3 flex-wrap shrink-0">
-							<div className="inline-flex items-center gap-2.5 text-xs text-ink-secondary">
-								<Badge tone="neutral" size="sm">
-									已归档
-								</Badge>
-								<span>该事项已归档，当前为只读状态，不能继续发送消息。</span>
-							</div>
-							<div className="inline-flex items-center gap-2 shrink-0">
-								{props.onToggleArchiveMatter && (
-									<Button
-										variant="primary"
-										size="xs"
-										className="rounded-pill"
-										onClick={() => props.onToggleArchiveMatter?.(matterDetail.matter.id, false)}
-									>
-										恢复事项
-									</Button>
-								)}
-								<Button variant="secondary" size="xs" className="rounded-pill" onClick={props.onNewMatter}>
-									+ 新建事项
-								</Button>
-							</div>
-						</div>
-					) : (
-						<>
-							{activeFloatingClarification && matterDetail && (
+					<ChatStageFooter
+						archived={isArchived && Boolean(matterDetail)}
+						matterId={matterDetail?.matter.id}
+						nextSteps={nextSteps}
+						submitting={props.submitting}
+						canSendQuickPrompt={Boolean(onSendQuickPrompt)}
+						clarification={
+							activeFloatingClarification && matterDetail ? (
 								<FloatingClarificationDock
 									key={`${activeFloatingClarification.messageId}:${activeFloatingClarification.decision.revision}`}
 									matter={matterDetail.matter}
@@ -570,45 +549,9 @@ export function ChatStage(props: ChatStageProps) {
 									isRunning={isTurnRunning}
 									onAnswered={() => void onRefresh()}
 								/>
-							)}
-
-							{nextSteps.length > 0 && (
-								<section
-									className="flex items-center gap-2 flex-wrap max-w-[820px] w-full mx-auto mb-2 px-3"
-									aria-label="建议的下一步"
-								>
-									<span className="text-micro font-semibold text-ink-muted whitespace-nowrap">下一步</span>
-									<div className="flex items-center gap-1.5 flex-wrap">
-										{nextSteps.map((item) => (
-											<button
-												key={item.prompt}
-												type="button"
-												className={cn(
-													NEXT_STEP_CHIP_BASE_CLASSES,
-													item.kind === "capture"
-														? "border-success-border"
-														: item.kind === "verify"
-															? "border-observer-border"
-															: "border-line",
-												)}
-												title={`${item.prompt}\n（点击直接发送，Shift+点击填入输入框编辑）`}
-												disabled={props.submitting}
-												onClick={(ev) => {
-													if (ev.shiftKey || !onSendQuickPrompt) {
-														dockDraft.onComposerTextChange(item.prompt);
-														dockDraft.composerRef.current?.focus();
-														return;
-													}
-													void onSendQuickPrompt(item.prompt);
-												}}
-											>
-												{item.label}
-											</button>
-										))}
-									</div>
-								</section>
-							)}
-
+							) : null
+						}
+						composer={
 							<ComposerDock
 								{...dockDraft}
 								modelControl={props.modelControl}
@@ -659,8 +602,19 @@ export function ChatStage(props: ChatStageProps) {
 								onOpenLightbox={setLightboxImage}
 								onPreviewFile={openFilePreview}
 							/>
-						</>
-					)}
+						}
+						onRestore={
+							matterDetail && props.onToggleArchiveMatter
+								? () => props.onToggleArchiveMatter?.(matterDetail.matter.id, false)
+								: undefined
+						}
+						onNewMatter={props.onNewMatter}
+						onFillPrompt={(prompt) => {
+							dockDraft.onComposerTextChange(prompt);
+							dockDraft.composerRef.current?.focus();
+						}}
+						onSendQuickPrompt={(prompt) => void onSendQuickPrompt?.(prompt)}
+					/>
 
 					<AttachmentPreviewModals
 						lightboxImage={lightboxImage}
