@@ -5,6 +5,7 @@ import { queryKeys, workbenchQueryClient } from "../queries/index.ts";
 import { useMatterRuntimeStore, useWorkbenchStore } from "../stores/index.ts";
 
 export interface BoardSseSubscriber {
+	onCollaborationUpdated?: (matterId: string) => void;
 	onBoardPostCreated?: (event: SseEventPayloadMap["board_post_created"]) => void;
 	onBoardMemberUpdated?: (event: SseEventPayloadMap["board_member_updated"]) => void;
 	onMatterEventAppended?: (event: SseEventPayloadMap["matter_event_appended"]) => void;
@@ -87,6 +88,9 @@ export function useMatterEventSync({
 			const data = JSON.parse((ev as MessageEvent).data) as MatterProgressDto;
 			markStreamUpdate(data.matterId);
 			useMatterRuntimeStore.getState().upsertMatterProgress(data.matterId, data);
+			if (data.collabUpdated) {
+				for (const sub of boardSseSubscribers) sub.onCollaborationUpdated?.(data.matterId);
+			}
 			if (data.stage === "starting" || data.collabUpdated) {
 				if (data.stage === "starting") {
 					void refreshBootstrap();

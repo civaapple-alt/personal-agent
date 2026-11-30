@@ -1,6 +1,7 @@
 import { readNextStepsFromMetadata } from "@pa/contracts/next-steps";
 import type { ReactNode } from "react";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchBoardPost } from "../api/board.ts";
 import type {
 	AccountUserDto,
 	ApplyMatterRoleProposalsPayload,
@@ -31,11 +32,14 @@ import { MessageFeed } from "../components/chat/MessageFeed.tsx";
 import {
 	fetchMatterDelegationMessages,
 	locateDelegationBoardPost,
+	mergeDelegationMessages,
+	mirroredPostToMessage,
 } from "../components/chat/matterDelegationMessages.ts";
 import { useActiveClarification } from "../hooks/useActiveClarification.ts";
 import { useChatScroll } from "../hooks/useChatScroll.ts";
 import { useChatStageParticipants } from "../hooks/useChatStageParticipants.ts";
 import { summarizeBoardStatus, useMatterBoard } from "../hooks/useMatterBoard.ts";
+import { subscribeBoardSseEvents } from "../hooks/useMatterEventSync.ts";
 import { useMatterSideDocs } from "../hooks/useMatterSideDocs.ts";
 import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { Badge, Button } from "../primitives/index.ts";
@@ -267,6 +271,8 @@ export function ChatStage(props: ChatStageProps) {
 	 */
 	const openDelegationTarget = (target: DelegationOpenTarget) => {
 		if (target.kind === "graph") {
+			boardFocusNonce.current += 1;
+			setBoardFocus({ kind: "round", turnId: target.turnId, postNo: null, nonce: boardFocusNonce.current });
 			toggleBoardPane("graph");
 			return;
 		}
@@ -326,18 +332,48 @@ export function ChatStage(props: ChatStageProps) {
 	useEffect(() => {
 		if (!selectedMatterId) return;
 		let cancelled = false;
+		let loading = false;
+		let pending = false;
 		setDelegationMessages([]);
-		void (async () => {
-			try {
-				const mirrored = await fetchMatterDelegationMessages(selectedMatterId);
-				if (!cancelled) setDelegationMessages(mirrored);
-			} catch (error) {
-				if (cancelled) return;
-				notify(`读取委托记录失败：${error instanceof Error ? error.message : String(error)}`);
+		const refresh = async () => {
+			if (loading) {
+				pending = true;
+				return;
 			}
-		})();
+			loading = true;
+			try {
+				do {
+					pending = false;
+					const mirrored = await fetchMatterDelegationMessages(selectedMatterId);
+					if (!cancelled) setDelegationMessages((current) => mergeDelegationMessages(mirrored, current));
+				} while (pending && !cancelled);
+			} catch (error) {
+				if (!cancelled) notify(`读取委托记录失败：${error instanceof Error ? error.message : String(error)}`);
+			} finally {
+				loading = false;
+			}
+		};
+		const unsubscribe = subscribeBoardSseEvents({
+			onCollaborationUpdated: (matterId) => {
+				if (matterId === selectedMatterId) void refresh();
+			},
+			onBoardPostCreated: (event) => {
+				if (event.matterId !== selectedMatterId) return;
+				void fetchBoardPost(selectedMatterId, event.postNo)
+					.then(({ post }) => {
+						if (cancelled) return;
+						const message = mirroredPostToMessage(post);
+						if (message) setDelegationMessages((current) => mergeDelegationMessages(current, [message]));
+					})
+					.catch(() => {
+						if (!cancelled) void refresh();
+					});
+			},
+		});
+		void refresh();
 		return () => {
 			cancelled = true;
+			unsubscribe();
 		};
 	}, [selectedMatterId, notify]);
 

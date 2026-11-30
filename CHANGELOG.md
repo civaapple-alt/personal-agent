@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Refresh Lead delegation records during a running turn and group the current-round board and graph shortcuts in the live collaboration card.
+
 - Document scoped Git commit subjects and informative commit bodies in the contribution guide.
 
 - Distinguish Lead participant recent activity from active work, and describe turn-monitor silence as missing activity rather than confirmed lack of progress (P-0918 B/C).

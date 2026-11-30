@@ -61,6 +61,7 @@ interface ProgressDetailsProps {
 	stoppedMode?: boolean;
 	completedMode?: boolean;
 	onOpenDelegations?: () => void;
+	onOpenBoard?: () => void;
 }
 
 function ProgressDetails({
@@ -73,6 +74,7 @@ function ProgressDetails({
 	stoppedMode = false,
 	completedMode = false,
 	onOpenDelegations,
+	onOpenBoard,
 }: ProgressDetailsProps) {
 	const activeIndex = STAGE_ORDER.indexOf(stage);
 	const feedRef = useRef<HTMLDivElement | null>(null);
@@ -205,11 +207,24 @@ function ProgressDetails({
 			{activeDelegations && activeDelegations.length > 0 && (
 				<div className="mt-2.5 pt-2 border-t border-dashed border-line flex flex-col gap-1.5">
 					<div className="flex items-center justify-between gap-2 text-micro font-semibold text-ink-muted">
-						<span>{delegationHeading}</span>
-						{onOpenDelegations && activeDelegations.some((entry) => entry.kind === "delegation") && (
-							<Button variant="inline" size="xs" onClick={onOpenDelegations}>
-								查看关系图
-							</Button>
+						<span>
+							{delegationHeading}
+							{onOpenBoard &&
+								` · 本轮委托 ${activeDelegations.filter((entry) => entry.kind === "delegation").length} 项协同中`}
+						</span>
+						{activeDelegations.some((entry) => entry.kind === "delegation") && (
+							<span className="flex items-center gap-3">
+								{onOpenBoard && (
+									<Button variant="inline" size="xs" onClick={onOpenBoard}>
+										查看公告板
+									</Button>
+								)}
+								{onOpenDelegations && (
+									<Button variant="inline" size="xs" onClick={onOpenDelegations}>
+										查看关系图
+									</Button>
+								)}
+							</span>
 						)}
 					</div>
 					<DelegationGraph edges={liveDelegationEdges(activeDelegations, stoppedMode ? "failed" : "running")} />
@@ -270,6 +285,7 @@ interface ExploringStatusProps {
 	leadDisplayName?: string;
 	onAbort?: () => void;
 	onOpenDelegations?: () => void;
+	onOpenBoard?: () => void;
 }
 
 export function ExploringStatus({
@@ -280,6 +296,7 @@ export function ExploringStatus({
 	leadDisplayName,
 	onAbort,
 	onOpenDelegations,
+	onOpenBoard,
 }: ExploringStatusProps) {
 	const leadTheme = getMemberThemeById(members, leadMemberId);
 	const leadName =
@@ -334,6 +351,7 @@ export function ExploringStatus({
 				recentLogs={progress.recentLogs}
 				members={members}
 				onOpenDelegations={onOpenDelegations}
+				onOpenBoard={onOpenBoard}
 			/>
 		</div>
 	);

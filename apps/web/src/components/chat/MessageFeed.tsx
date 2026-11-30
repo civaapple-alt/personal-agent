@@ -822,7 +822,7 @@ export function MessageFeed(props: MessageFeedProps) {
 											)}
 										</>
 									)}
-									{attachedDelegations && (
+									{attachedDelegations && msg.id !== activeTurnId && (
 										<DelegationSummaryCard
 											items={attachedDelegations}
 											onOpen={() => props.onOpenDelegations({ kind: "turn", turnId: msg.id })}
@@ -966,7 +966,16 @@ export function MessageFeed(props: MessageFeedProps) {
 								members={members}
 								leadMemberId={activeSpeakerId}
 								leadDisplayName={activeSpeakerId ? memberName(activeSpeakerId) : undefined}
-								onOpenDelegations={activeTurnId ? () => props.onOpenDelegations({ kind: "graph" }) : undefined}
+								onOpenDelegations={
+									activeTurnId
+										? () => props.onOpenDelegations({ kind: "graph", turnId: activeTurnId })
+										: undefined
+								}
+								onOpenBoard={
+									activeTurnId
+										? () => props.onOpenDelegations({ kind: "turn", turnId: activeTurnId })
+										: undefined
+								}
 								onAbort={() => props.onAbortMatter(props.selectedMatterId!)}
 							/>
 						)}

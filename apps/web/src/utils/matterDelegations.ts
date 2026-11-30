@@ -151,4 +151,7 @@ export function liveDelegationEdges(
  * Where a chat-stream collaboration entry should land now that the delegation pane is gone:
  * the board tab (that round's first mirrored post, or the unconfirmed-round bucket) or the mention graph.
  */
-export type DelegationOpenTarget = { kind: "turn"; turnId: string } | { kind: "unconfirmed" } | { kind: "graph" };
+export type DelegationOpenTarget =
+	| { kind: "turn"; turnId: string }
+	| { kind: "unconfirmed" }
+	| { kind: "graph"; turnId: string };

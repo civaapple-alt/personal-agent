@@ -1,3 +1,4 @@
+import type { BoardPostSummaryDto } from "../../api/board.ts";
 import { fetchMatterBoard } from "../../api/board.ts";
 import type { MatterMessageDto } from "../../api.ts";
 import type { MatterDelegations } from "../../utils/matterDelegations.ts";
@@ -14,23 +15,33 @@ export async function fetchMatterDelegationMessages(matterId: string): Promise<M
 		if (lastPostNo <= afterPostNo) break;
 		afterPostNo = lastPostNo;
 	} while (afterPostNo < latestPostNo);
-	return posts.flatMap((post): MatterMessageDto[] =>
-		post.sourceMessageId
-			? [
-					{
-						id: post.sourceMessageId,
-						matterId: post.matterId,
-						channel: "internal_collab",
-						senderType: post.authorType === "user" ? "user" : "member",
-						senderId: post.authorId,
-						boardPostNo: post.postNo,
-						content: post.summary,
-						metadata: post.sourceMetadata ?? {},
-						createdAt: post.createdAt,
-					},
-				]
-			: [],
-	);
+	return posts.flatMap((post) => mirroredPostToMessage(post) ?? []);
+}
+
+/** Mirror only posts with an explicit source message; Board-native posts are not delegations. */
+export function mirroredPostToMessage(post: BoardPostSummaryDto): MatterMessageDto | null {
+	if (!post.sourceMessageId) return null;
+	return {
+		id: post.sourceMessageId,
+		matterId: post.matterId,
+		channel: "internal_collab",
+		senderType: post.authorType === "user" ? "user" : "member",
+		senderId: post.authorId,
+		boardPostNo: post.postNo,
+		content: post.summary,
+		metadata: post.sourceMetadata ?? {},
+		createdAt: post.createdAt,
+	};
+}
+
+/** Preserve SSE posts received while the initial paginated request was in flight. */
+export function mergeDelegationMessages(
+	existing: MatterMessageDto[],
+	incoming: MatterMessageDto[],
+): MatterMessageDto[] {
+	const byId = new Map(existing.map((message) => [message.id, message]));
+	for (const message of incoming) byId.set(message.id, message);
+	return [...byId.values()].sort((left, right) => (left.boardPostNo ?? 0) - (right.boardPostNo ?? 0));
 }
 
 /**

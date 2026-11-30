@@ -233,3 +233,44 @@ test("查看交接 selects the whole conversation round and highlights the targe
 	await board.getByRole("tab", { name: /公告板/ }).click();
 	await expect(board.getByLabel("按对话轮次筛选板帖")).toHaveValue(selectedTurn);
 });
+
+test("live Lead delegation opens the current round without a page refresh", async ({ page }) => {
+	const host = server!;
+	const matterId = host.seededLeadMatterId!;
+	await page.addInitScript(() => {
+		const NativeEventSource = globalThis.EventSource;
+		globalThis.EventSource = class extends NativeEventSource {
+			constructor(url: string | URL, options?: EventSourceInit) {
+				super(url, options);
+				Object.assign(globalThis, { testEventSource: this });
+			}
+		};
+	});
+	await page.goto(`${host.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
+	await expect(page.getByRole("button", { name: "查看交接" }).first()).toBeVisible();
+	const db = openPersonalAgentDatabase(host.dbPath);
+	let turnId: string;
+	try {
+		const store = new PersonalAgentStore(db, { spacesDir: `${host.tempDir}/spaces` });
+		const turn = store.appendMessage({ matterId, channel: "user", senderType: "user", senderId: "user", content: "实时委托测试" });
+		turnId = turn.id;
+		store.appendMessage({ matterId, channel: "internal_collab", senderType: "member", senderId: "product-manager", content: "@Engineering Manager：实时任务", metadata: { toMemberId: "engineering-manager", delegationNumber: 1, sourceUserMessageId: turn.id } });
+	} finally { db.close(); }
+	const loaded = page.waitForResponse((response) => response.url().includes(`/api/matters/${matterId}/board?`) && response.ok());
+	await page.evaluate(({ matterId, turnId }) => {
+		const source = (globalThis as unknown as { testEventSource: EventSource }).testEventSource;
+		source.dispatchEvent(new MessageEvent("matter_progress", { data: JSON.stringify({ matterId, stage: "tool", label: "正在委托", sourceUserMessageId: turnId, speakerMemberId: "product-manager", collabUpdated: true, activeDelegations: [{ kind: "delegation", requestMessageId: "live-request", fromMemberId: "product-manager", fromMemberName: "Product Manager", memberId: "engineering-manager", memberName: "Engineering Manager", delegationNumber: 1, stageLabel: "执行中" }] }) }));
+	}, { matterId, turnId });
+	await loaded;
+	const live = page.getByText("本轮协作路径", { exact: false }).locator("..");
+	await expect(live).toContainText("本轮委托 1 项协同中");
+	await expect(live.getByRole("button", { name: "查看公告板" })).toBeVisible();
+	await expect(live.getByRole("button", { name: "查看关系图" })).toBeVisible();
+	await live.getByRole("button", { name: "查看公告板" }).click();
+	const board = page.getByRole("complementary", { name: "团队公告板面板" });
+	await expect(board.getByLabel("按对话轮次筛选板帖")).toHaveValue(`turn:${turnId}`);
+	await expect(board.getByText("@Engineering Manager：实时任务")).toBeVisible();
+	await expect(board.locator('.board-post-card[data-located="true"]')).toContainText("实时任务");
+	await live.getByRole("button", { name: "查看关系图" }).click();
+	await expect(board.getByLabel("按对话轮次筛选关系图")).toHaveValue(`turn:${turnId}`);
+});
