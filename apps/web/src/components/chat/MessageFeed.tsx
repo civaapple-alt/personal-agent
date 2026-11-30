@@ -2,7 +2,6 @@ import { isCurrentHumanDecision, listCompletedHumanDecisions, readHumanDecision 
 import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
 import { readSkillProposals } from "@pa/contracts/skill-proposal";
 import { type RefObject, type UIEvent, useState } from "react";
-import { createSpaceDocument, listSpaces, type SpaceDto } from "../../api/space.ts";
 import type {
 	AccountUserDto,
 	ApplyMatterRoleProposalsPayload,
@@ -19,6 +18,7 @@ import type {
 } from "../../api.ts";
 import { isArchitectMemberId, parseRoleProposalsFromMetadata, ROLE_ARCHITECT_MEMBER_ID } from "../../architectApi.ts";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback.ts";
+import { useSaveMessageToSpace } from "../../hooks/useSaveMessageToSpace.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, BotFaceIcon, Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
@@ -138,85 +138,18 @@ export function MessageFeed(props: MessageFeedProps) {
 	const [loadingToolRunIds, setLoadingToolRunIds] = useState<Record<string, boolean>>({});
 	const [toolEventErrors, setToolEventErrors] = useState<Record<string, string>>({});
 	const [dialogInput, setDialogInput] = useState("");
-	const [spaceSaveError, setSpaceSaveError] = useState<{ id: string; message: string } | null>(null);
-	const [savingSpaceMessage, setSavingSpaceMessage] = useState<string | null>(null);
-	const [saveDraft, setSaveDraft] = useState<{ messageId: string; spaceId: string; title: string } | null>(null);
 	const { copiedMessageId, copyMessage } = useCopyFeedback();
-	const [writableSpaces, setWritableSpaces] = useState<SpaceDto[] | null>(null);
-	const [savedDocsByMsg, setSavedDocsByMsg] = useState<Record<string, ChatSpaceDocumentItem>>({});
-	const targetSpaces = writableSpaces?.length
-		? writableSpaces
-		: matterDetail?.defaultSpace
-			? [matterDetail.defaultSpace]
-			: [];
-
-	function openSaveToSpaceDraft(messageId: string, content: string) {
-		const rawLine = content.split("\n").find((line) => line.trim()) ?? "";
-		const cleanedTitle =
-			stripMarkdownFormatting(rawLine)
-				.replace(/^#+\s*/, "")
-				.trim()
-				.slice(0, 60) || "对话记录";
-		const defaultSpaceId = matterDetail?.defaultSpace?.id ?? writableSpaces?.[0]?.id ?? "";
-		setSpaceSaveError(null);
-		setSaveDraft({ messageId, spaceId: defaultSpaceId, title: cleanedTitle });
-		if (writableSpaces === null) {
-			void listSpaces()
-				.then(({ spaces }) => {
-					const editable = spaces.filter((space) => space.canWrite !== false);
-					setWritableSpaces(editable);
-					setSaveDraft((prev) => {
-						if (!prev || prev.messageId !== messageId) return prev;
-						if (prev.spaceId && editable.some((space) => space.id === prev.spaceId)) return prev;
-						return { ...prev, spaceId: editable[0]?.id ?? prev.spaceId };
-					});
-				})
-				.catch(() => {
-					setWritableSpaces([]);
-				});
-		}
-	}
-
-	async function confirmSaveMessageToSpace(matterId: string, id: string, content: string) {
-		if (!saveDraft || saveDraft.messageId !== id) return;
-		const targetSpaceId = saveDraft.spaceId || matterDetail?.defaultSpace?.id;
-		if (!targetSpaceId) {
-			setSpaceSaveError({ id, message: "未找到可写入的目标资料空间" });
-			return;
-		}
-		setSavingSpaceMessage(id);
-		setSpaceSaveError(null);
-		try {
-			const title = saveDraft.title.trim().slice(0, 120) || "对话记录";
-			const result = await createSpaceDocument(targetSpaceId, {
-				matterId,
-				sourceMessageId: id,
-				title,
-				content,
-			});
-			const matchedSpace =
-				writableSpaces?.find((space) => space.id === targetSpaceId) ??
-				(matterDetail?.defaultSpace?.id === targetSpaceId ? matterDetail.defaultSpace : undefined);
-			setSavedDocsByMsg((prev) => ({
-				...prev,
-				[id]: {
-					id: result.document.id,
-					spaceId: result.document.spaceId,
-					spaceName: matchedSpace?.name,
-					title: result.document.title,
-					docType: result.document.docType,
-					revision: result.document.revision,
-					headCommit: result.document.headCommit,
-				},
-			}));
-			setSaveDraft(null);
-			props.onNotice?.(`已保存到「${matchedSpace?.name ?? "资料空间"}」`);
-		} catch (error) {
-			setSpaceSaveError({ id, message: error instanceof Error ? error.message : String(error) });
-		} finally {
-			setSavingSpaceMessage(null);
-		}
-	}
+	const {
+		savedDocsByMsg,
+		saveDraft,
+		setSaveDraft,
+		spaceSaveError,
+		setSpaceSaveError,
+		savingSpaceMessage,
+		targetSpaces,
+		openSaveDraft,
+		confirmSaveMessage,
+	} = useSaveMessageToSpace(matterDetail, props.onNotice);
 	const isArchitectMatter = Boolean(
 		matterDetail && isArchitectMemberId(matterDetail.matter.leadMemberId, members, props.templateByRoleId),
 	);
@@ -504,7 +437,7 @@ export function MessageFeed(props: MessageFeedProps) {
 													variant="inline"
 													size="xs"
 													disabled={savingSpaceMessage !== null}
-													onClick={() => openSaveToSpaceDraft(msg.id, msg.content)}
+													onClick={() => openSaveDraft(msg.id, msg.content)}
 												>
 													保存文字到资料空间
 												</Button>
@@ -522,7 +455,7 @@ export function MessageFeed(props: MessageFeedProps) {
 														saveBlocked={savingSpaceMessage !== null}
 														onChange={(patch) => setSaveDraft((p) => (p ? { ...p, ...patch } : p))}
 														onSubmit={() =>
-															void confirmSaveMessageToSpace(matterDetail.matter.id, msg.id, msg.content)
+															void confirmSaveMessage(matterDetail.matter.id, msg.id, msg.content)
 														}
 														onCancel={() => {
 															setSaveDraft(null);
