@@ -12,6 +12,7 @@ import {
 	truncateInline,
 } from "../types.ts";
 import { toBoardMemberDto, toBoardPostSummaryDto, toMatterEventDto } from "./board-mappers.ts";
+import { createBoardMonitor } from "./board-monitor.ts";
 import { createBoardRunState } from "./board-run-state.ts";
 import {
 	abortableDelay,
@@ -541,65 +542,17 @@ export async function runBoardCollaborationTurn(
 		enqueueAgent("coordinator");
 	}
 
-	const checkAndRunMonitor = async (): Promise<boolean> => {
-		const elapsed = Date.now() - state.lastActivityAt;
-		if (elapsed < silenceThresholdMs) {
-			const delayResult = await abortableDelay(silenceThresholdMs - elapsed, run.controller.signal);
-			if (delayResult === "aborted") return false;
-		}
-		if (run.cancelled || run.controller.signal.aborted || state.pausedForHuman) return false;
-		if (state.wakeQueue.length > 0 || state.activeWorkers.size > 0) return true;
-		if (state.unresolvedTargets.size === 0) return false;
-
-		const stalledId = [...state.unresolvedTargets][0]!;
-		const nextNudge = (state.nudgeCounts.get(stalledId) ?? 0) + 1;
-		state.nudgeCounts.set(stalledId, nextNudge);
-
-		const alertEvent = deps.store.appendEvent({
-			matterId: matter.id,
-			runId: run.userMessageId || "board",
-			agentId: stalledId,
-			eventType: "monitor_alert",
-			payload: {
-				targetAgentId: stalledId,
-				nudgeCount: nextNudge,
-				silenceThresholdMs,
-				reason: nextNudge <= 2 ? "silent_stall_nudge" : "silent_stall_escalate",
-			},
-		});
-		emitEvent(alertEvent);
-
-		if (nextNudge <= 2) {
-			const nudgePost = deps.store.createBoardPost({
-				matterId: matter.id,
-				authorType: "monitor",
-				authorId: "monitor",
-				kind: "progress",
-				mentions: [stalledId],
-				summary: `@monitor 提醒 @${stalledId}：已静默超过阈值，请补充进度、发起 handoff 或说明阻塞原因（第 ${nextNudge} 次）。`,
-				body: "",
-				orgId: effectiveOrgId,
-				workspaceId: workspace?.id ?? null,
-			});
-			routePostCreated(nudgePost);
-			return true;
-		}
-
-		state.unresolvedTargets.delete(stalledId);
-		const escalatePost = deps.store.createBoardPost({
-			matterId: matter.id,
-			authorType: "monitor",
-			authorId: "monitor",
-			kind: "escalate",
-			mentions: ["coordinator"],
-			summary: `@monitor 升级告警：@${stalledId} 连续 ${nextNudge - 1} 次催促未交接，请 @coordinator 介入重新分工或接管。`,
-			body: "",
-			orgId: effectiveOrgId,
-			workspaceId: workspace?.id ?? null,
-		});
-		routePostCreated(escalatePost);
-		return true;
-	};
+	const checkAndRunMonitor = createBoardMonitor({
+		store: deps.store,
+		matter,
+		workspace,
+		effectiveOrgId,
+		run,
+		state,
+		silenceThresholdMs,
+		emitEvent,
+		routePostCreated,
+	});
 
 	while (
 		!run.cancelled &&
