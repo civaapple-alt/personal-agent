@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Keep the collaboration graph in the selected board conversation round, with a shared round selector and an explicit mention-count explanation (P-0918 E).
+
 - Accept a single complete final JSON code block after a Lead verification report while retaining inconclusive outcomes for ambiguous, incomplete or unsupported evidence (P-0918-D).
 
 - Record a P-0918 Lead collaboration efficiency retrospective and a risk-based verification candidate, coordinated with the independent verification audit.

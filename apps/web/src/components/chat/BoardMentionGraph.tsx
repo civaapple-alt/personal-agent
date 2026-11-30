@@ -1,12 +1,16 @@
 import { useMemo } from "react";
 import type { BoardMemberDto, BoardPostSummaryDto } from "../../api.ts";
 import { type BoardMentionGraphNode, buildBoardMentionGraph } from "../../hooks/useMatterBoard.ts";
-import { EmptyState } from "../../primitives/index.ts";
+import { EmptyState, Select } from "../../primitives/index.ts";
+import type { BoardRoundFilterId, BoardRoundOption } from "../../utils/boardRounds.ts";
 import { cn } from "../../utils/cn.ts";
 
 interface BoardMentionGraphProps {
 	members: readonly BoardMemberDto[];
 	posts: readonly BoardPostSummaryDto[];
+	roundFilter: BoardRoundFilterId;
+	roundOptions: readonly BoardRoundOption[];
+	onRoundFilterChange: (round: BoardRoundFilterId) => void;
 	hideInactive: boolean;
 	/** Lead-mode matters have no Board coordinator, so the virtual placeholder node is left out. */
 	omitVirtualCoordinator: boolean;
@@ -27,6 +31,9 @@ const EDGE_COLOR_VAR: Record<"normal" | "rework" | "pass" | "escalate", string> 
 export function BoardMentionGraph({
 	members,
 	posts,
+	roundFilter,
+	roundOptions,
+	onRoundFilterChange,
 	hideInactive,
 	omitVirtualCoordinator,
 	lead,
@@ -42,9 +49,21 @@ export function BoardMentionGraph({
 
 	return (
 		<div className="flex flex-col gap-2.5">
+			<Select
+				size="sm"
+				aria-label="按对话轮次筛选关系图"
+				value={roundFilter}
+				onChange={(event) => onRoundFilterChange(event.target.value as BoardRoundFilterId)}
+			>
+				{roundOptions.map((option) => (
+					<option key={option.id} value={option.id}>
+						{option.label}
+					</option>
+				))}
+			</Select>
 			<div className="flex items-center justify-between gap-2 flex-wrap">
 				<span className="text-micro text-ink-muted">
-					选择节点可查看相关板帖。历史参与者来自板帖，未必属于当前成员；图较宽时可左右滚动。
+					箭头数字为当前轮次范围内的板帖提及数。选择节点可查看相关板帖；图较宽时可左右滚动。
 				</span>
 				<button
 					type="button"
@@ -61,8 +80,8 @@ export function BoardMentionGraph({
 				</button>
 			</div>
 
-			{graph.nodes.length === 0 ? (
-				<EmptyState compact title="暂无看板关系数据。" />
+			{graph.nodes.length === 0 || (roundFilter !== "all" && posts.length === 0) ? (
+				<EmptyState compact title={roundFilter === "all" ? "暂无看板关系数据。" : "当前轮次暂无关系数据。"} />
 			) : (
 				<section
 					aria-label="团队 @mention 协作关系图"

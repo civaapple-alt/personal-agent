@@ -37,7 +37,12 @@ import {
 	Tabs,
 } from "../../primitives/index.ts";
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
-import { type BoardRoundFilterId, buildBoardRoundOptions, describeTurn } from "../../utils/boardRounds.ts";
+import {
+	type BoardRoundFilterId,
+	buildBoardRoundOptions,
+	describeTurn,
+	matchesBoardRound,
+} from "../../utils/boardRounds.ts";
 import type { MatterParticipant } from "../../utils/matterParticipants.ts";
 import {
 	buildNextConfigurationRow,
@@ -199,6 +204,10 @@ export function MatterBoardPane({
 	const kindFilters = useMemo(() => buildBoardKindFilters(posts, collaborationMode), [posts, collaborationMode]);
 	const activeKindFilter = kindFilters.find((filter) => filter.id === postKindFilterId) ?? kindFilters[0]!;
 	const roundOptions = useMemo(() => buildBoardRoundOptions(userMessages), [userMessages]);
+	const roundPosts = useMemo(
+		() => posts.filter((post) => matchesBoardRound(post, boardRoundFilter)),
+		[posts, boardRoundFilter],
+	);
 	const filteredPosts = useMemo(
 		() =>
 			filterBoardPosts(posts, {
@@ -578,7 +587,10 @@ export function MatterBoardPane({
 				{activeTab === "graph" && (
 					<BoardMentionGraph
 						members={members}
-						posts={posts}
+						posts={roundPosts}
+						roundFilter={boardRoundFilter}
+						roundOptions={roundOptions}
+						onRoundFilterChange={setBoardRoundFilter}
 						hideInactive={hideInactive}
 						omitVirtualCoordinator={!isBoardMode}
 						lead={graphLead}

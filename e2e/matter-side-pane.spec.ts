@@ -180,6 +180,12 @@ test("narrow overlay reaches the board round filter, events, and documents from 
 test("查看交接 selects the whole conversation round and highlights the target post", async ({ page }) => {
 	const host = server!;
 	const matterId = host.seededLeadMatterId!;
+	const db = openPersonalAgentDatabase(host.dbPath);
+	try {
+		const store = new PersonalAgentStore(db, { spacesDir: `${host.tempDir}/spaces` });
+		const matter = store.getMatter(matterId)!;
+		store.createBoardPost({ matterId, authorType: "agent", authorId: "other-agent", kind: "progress", mentions: ["product-manager"], summary: "历史无轮次", body: "", orgId: matter.orgId });
+	} finally { db.close(); }
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(`${host.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
 
@@ -211,7 +217,19 @@ test("查看交接 selects the whole conversation round and highlights the targe
 	await expect(board.getByLabel("搜索公告板帖子")).toHaveValue("");
 	await expect(board.locator(".board-post-card")).toHaveCount(3);
 
-	// The mention graph stays a whole-matter view and is reached from its own tab.
+	// The graph preserves the selected round, independently of post kind or search filters.
 	await board.getByRole("tab", { name: "关系图" }).click();
 	await expect(board.getByRole("region", { name: "团队 @mention 协作关系图" })).toBeVisible();
+	const graphRound = board.getByLabel("按对话轮次筛选关系图");
+	await expect(graphRound).toHaveValue(/^turn:/);
+	const selectedTurn = await graphRound.inputValue();
+	const graph = board.getByRole("region", { name: "团队 @mention 协作关系图" });
+	await expect(graph.getByRole("button", { name: /查看 @other-agent/ })).toHaveCount(0);
+	await graphRound.selectOption("unconfirmed");
+	await expect(graph.getByRole("button", { name: /查看 @other-agent/ })).toBeVisible();
+	await graphRound.selectOption("all");
+	await expect(graph.getByRole("button", { name: /查看 @other-agent/ })).toBeVisible();
+	await graphRound.selectOption(selectedTurn);
+	await board.getByRole("tab", { name: /公告板/ }).click();
+	await expect(board.getByLabel("按对话轮次筛选板帖")).toHaveValue(selectedTurn);
 });
