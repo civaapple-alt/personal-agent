@@ -21,7 +21,7 @@ import { selectDemoModel } from "./model-selection.ts";
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
 	console.log(
 		[
-			"Usage: npm run demo:rsi (or npm run demo:trust)",
+			"Usage: npm run demo:rsi",
 			"Runs an isolated real-LLM Four-Step Trust verification in a disposable workspace/DB:",
 			"  1. Turn 1: role calls propose_skill (workspace scope, SKILL.md + executable scripts/check.mjs) and save_space_page.",
 			"  2. Host saves the confirmed proposal to <workspace>/.agents/skills/demo-preflight/.",

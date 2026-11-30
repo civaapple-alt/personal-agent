@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Remove the duplicate `demo:trust` command; use `npm run demo:rsi` for the same Four-Step Trust scenario and arguments.
+
 - Merge a duplicate Board-mode browser check into the existing Board UI flow while retaining its wording and graph assertions.
 
 - Split Board browser tests into interaction, failure, SSE and recovery scenarios while preserving isolated real-Pi and local fake-model coverage.

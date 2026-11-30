@@ -111,3 +111,19 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 本次合并不影响真实 Pi 工具副作用和会话恢复场景，也不调用外部模型；模型输出质量未验证。浏览器数量减少一项，耗时会受机器及启动条件影响，不据单次运行推断固定收益。
 
 验证：Board UI 和 Lead 协作浏览器专项 13 项通过；完整 `npm run e2e` 39 项通过；`npm run check`、`npm run build`、完整 `npm test`（425 项）和 `npm run check:docs` 均通过。
+
+## Q2.3 demo 与专项审查
+
+| 范围 | 决定与依据 |
+| --- | --- |
+| `demo:trust` 与 `demo:rsi` | **合并入口**。原 `package.json` 中两者的命令字符串完全相同，均直接执行 `rsi-smoke.ts` 且参数原样传递；移除 `demo:trust`，保留原 `demo:rsi` 命令和场景。旧命令不再可用，迁移方式见 [demo 说明](../../packages/server/src/demo/README.md)。这是减少一个命令别名，不是减少一次模型测试。 |
+| 直接 demo 与 `e2e:live` 的 17 个目录场景 | **保留两种入口**。统一 runner 会选择配置和白名单、建立运行目录、转交参数并记录退出码和台账；直接脚本使用各自的参数和隔离/留痕方式。同一脚本并不意味着两种入口提供相同运行约束。 |
+| `demo:board`、`demo:board:complex`、`demo:mention-verify`、`demo:team` | **保留**。分别针对 Board 单切片、同仓多切片与治理、Lead 点名核查、跨宿主接续与发布；不同协作路径不能互相替代。 |
+| `demo:rpc`、`demo:pi-native`、`demo:rsi`、`demo:solo` | **保留**。分别检查 RPC 传输、Pi 原生扩展、信任四步和 Solo/业务角色工具边界；`demo:rpc` 在仓库根只读架构场景，不能视为隔离工作区验证。 |
+| `demo:space`、`demo:review`、`demo:observer`、`demo:team:capabilities` | **保留**。分别覆盖空间权限与版本、发布复核、旁听和合成材料的岗位判断；部分场景退出码 2 表示仍需独立审阅。 |
+| `demo:architect`、`demo:roles`、`demo:decision`、`demo:pstack`、`demo:pstack:selection` | **保留**。前两者虽共用脚本，但固定场景参数不同；其余分别检查立项、指定方法装载和自然任务的方法选择。 |
+| `demo:board:session-recovery` 与浏览器宿主强杀恢复 | **保留**。前者强杀 Pi 子进程后续接同一 JSONL；后者强杀 PA 宿主并检查浏览器及运行时恢复；均使用本地假模型，但故障位置不同。 |
+
+实际核对原始和现存命令字符串，确认剩余命令未改变；`npm run demo:rsi -- --help`、`npm run e2e:live -- --list` 和 7 项 live 配置及 Board 离线测试通过。真实模型未运行：本轮仅删除等价别名及更新帮助，不修改模型、会话或工具路径。历史记录中对旧别名的引用表示当时使用的命令，不代表当前仍可执行。
+
+提交前验证：`npm run check`、`npm run build`、完整 `npm test`（425 项）及 `npm run check:docs` 均通过。未重新运行浏览器 E2E；本切片没有修改浏览器或场景执行逻辑。

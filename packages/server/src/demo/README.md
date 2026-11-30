@@ -9,7 +9,7 @@
 | [team-smoke.ts](team-smoke.ts)，根命令 `npm run demo:team` | 创建临时工作区、数据库和会话；主成员真实委托同事，继续澄清不归档，再跨宿主进程接续并发布一个明确测试版本 |
 | [team-capabilities-smoke.ts](team-capabilities-smoke.ts)，根命令 `npm run demo:team:capabilities` | 使用合成的历史内部启动清单，询问真实主责对职责、边界与工具证据的判断；保留原文和事件，需独立审阅，脚本结束不代表语义质量通过 |
 | [space-smoke.ts](space-smoke.ts)，根命令 `npm run demo:space` | 在临时数据库、Git 资料空间与工作区中，通过账号登录和 HTTP 派发真实模型，检查同组织读取、跨组织拒绝、版本差异、旧版本反馈、编辑冲突及私密目录预览权限；保留 `evidence.json` |
-| [rsi-smoke.ts](rsi-smoke.ts)，根命令 `npm run demo:rsi`（别名 `npm run demo:trust`） | 临时工作区/数据库/会话中端到端验证「信任四步」：Turn 1 真实调用 `propose_skill`（含 `SKILL.md` + 可执行 `scripts/check.mjs`）与 `save_space_page` → 人工确认落盘 → Turn 2 触发步骤 3 `tool_call` 确认弹窗并升级步骤 4 `autonomous` → Turn 3 无弹窗自主执行 + `session-insights` 解析；保留 `evidence.json`，`--help` 不调用模型 |
+| [rsi-smoke.ts](rsi-smoke.ts)，根命令 `npm run demo:rsi` | 临时工作区/数据库/会话中端到端验证「信任四步」：Turn 1 真实调用 `propose_skill`（含 `SKILL.md` + 可执行 `scripts/check.mjs`）与 `save_space_page` → 人工确认落盘 → Turn 2 触发步骤 3 `tool_call` 确认弹窗并升级步骤 4 `autonomous` → Turn 3 无弹窗自主执行 + `session-insights` 解析；保留 `evidence.json`，`--help` 不调用模型 |
 | [pi-native-smoke.ts](pi-native-smoke.ts)，根命令 `npm run demo:pi-native` | 隔离临时工作区中验证 0.8.0/0.8.1 Pi 原生能力（支持 `--case all\|docs\|ux`，`--help` 不调用模型）：`docs` 验证模型经 `<pa_docs>` 用原生 `read` 真实读取 PA 的 `examples/README.md` 并准确回答；`ux` 验证 `visualize` + `suggest_next_steps`（`metadata.nextSteps` 持久化）与 `session-insights` 真实会话解析；保留 `pi-native-report.json` |
 | [solo-vs-business-smoke.ts](solo-vs-business-smoke.ts)，根命令 `npm run demo:solo` | 隔离临时工作区中实机对照 `pi-default`（`roleKind: solo`）与 `product-manager`（`roleKind: business`）的真实 Pi 上下文与工具握手差异：核验 `pi-default` 关闭 `delegate_to_member` 与多角色名册/能力卡/复核话术，同时保留 `space` / `propose_skill` / `visualize` / `request_clarification` / `suggest_next_steps` / `read_team_roles` / `propose_role`；输出 `solo-vs-business-report.json`，`--help` 不调用模型 |
 | [mention-verify-smoke.ts](mention-verify-smoke.ts)，根命令 `npm run demo:mention-verify` | 隔离临时工作区中 3 轮真实 Pi 验证主责统筹 `@成员` 委托与核查：Turn 1 主责总结文档（与代码存在故意埋设差异）→ Turn 2 同一条消息同时 `@Engineering Manager` 派活与 `@QA Manager` 独立核查 `src/config.mjs`，由主责带完整上下文通过 `delegate_to_member` 统筹两者并汇总（支持 `--verifier-provider` / `--verifier-model` 实测跨模型验证）→ Turn 3 追问确认主责完整保留协作上下文；输出 `mention-verify-report.json`，`--help` 不调用模型 |
@@ -26,6 +26,8 @@
 
 
 `demo:decision` 的查仓场景明确要求读取合成工作区的 `README.md` 与 `package.json`，两份文件均有成功完成的真实工具读取记录才通过；仅开放 `read` 工具不算读取成功。`decision-report.json` 保留实际路径及阵型输出，但脚本通过不代表阵型语义质量或长期角色能力已通过独立评估。
+
+旧的 `demo:trust` 命令已移除；改用 `npm run demo:rsi`，它调用相同脚本并接受相同参数。
 
 `publication-review` 的场景与标准在 [case](publication-review-case.ts)，工具时序与场景行为在 [evidence](publication-review-evidence.ts)，参数及重复顺序在 [options](publication-review-options.ts)，独立审阅校验在 [quality](publication-review-quality.ts)，离线三层汇总在 [report](publication-review-report.ts)。重复轮次使用独立目录、数据库和会话；不因咨询次数更多而自动判定质量改善。
 

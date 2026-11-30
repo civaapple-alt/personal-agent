@@ -41,7 +41,6 @@
     "check:opensource": "node scripts/check-open-source.mjs",
     "package:release": "node scripts/package-release.mjs",
     "demo:rsi": "node packages/server/src/demo/rsi-smoke.ts",
-    "demo:trust": "node packages/server/src/demo/rsi-smoke.ts",
     "demo:pi-native": "node packages/server/src/demo/pi-native-smoke.ts",
     "demo:solo": "node packages/server/src/demo/solo-vs-business-smoke.ts",
     "demo:mention-verify": "node packages/server/src/demo/mention-verify-smoke.ts",

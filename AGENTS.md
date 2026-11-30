@@ -28,7 +28,7 @@
 - 日常开发先按受影响行为选择测试，可用 `npm run verify:recommend` 获取只读建议；提交前运行 `npm run check`、`npm run build` 和 `npm test`。验证层级、浏览器与发布门禁见[开发指南](docs/guides/development.md#选择验证范围)。
 - `npm run check:startup` 需要已有构建，使用临时数据库检查源码入口（`apps/cli/src/main.ts`）和预构建入口（`apps/cli/dist/main.js`），不调用真实模型。
 - 文档改动使用 `npm run check:docs`；无需因此重跑整套应用测试或真实模型。
-- `demo:rpc`、`demo:team`、`demo:team:capabilities`、`demo:space`、`demo:rsi`（`demo:trust`）、`demo:pi-native`、`demo:solo`、`demo:review`、`demo:observer`、`demo:architect`、`demo:roles`、`demo:decision`、`demo:pstack`、`demo:pstack:selection` 会调用本机 Pi 与真实模型，按 [demo 说明](packages/server/src/demo/README.md)选择，不能把离线 fixture 通过当作真实岗位能力证明。
+- `demo:rpc`、`demo:team`、`demo:team:capabilities`、`demo:space`、`demo:rsi`、`demo:pi-native`、`demo:solo`、`demo:review`、`demo:observer`、`demo:architect`、`demo:roles`、`demo:decision`、`demo:pstack`、`demo:pstack:selection` 会调用本机 Pi 与真实模型，按 [demo 说明](packages/server/src/demo/README.md)选择，不能把离线 fixture 通过当作真实岗位能力证明。
 
 ## 顺着 Pi 纹理生长
 
@@ -38,7 +38,7 @@
 - **静态边界靠 CLI flags，不粗暴阉割宿主机生态**：通过 `--offline` / `--no-extensions` / `--no-approve` / `--skill` / `--tools` 控制边界；区分“宿主机管理员维护的 `~/.pi`”（可由 `PA_LOCAL_PI_RESOURCES` 三态按需继承）与“外部托管克隆仓”（保持隔离），避免多租户策略一刀切切断 Pi 生态。
 - **辅助通道宁紧勿松、避免双轨**：无 `DialogBroker` 审批通道的一次性辅助调用（如 `architect-aux`）仅开放只读工具（`read,grep,find,ls`），长期演进应收敛回标准持久会话而非维护平行管道。
 - **展示与真实运行参数对齐**：`runtime-info`、文档和 Web 面板必须直接反映实际传给 Pi 的 flags、hooks 与作用域边界，删除旧能力时同步清理残留展示与类型，不留幽灵抽象。
-- **真机纹理用真实 Pi 验证**：涉及 Skill 发现、`tool_call` 拦截、会话压缩续接或扩展装配的改动，除离线测试外还应按需跑 `demo:pi-native` / `demo:trust` 等真实 Pi 冒烟验证，不能只凭 mock 断定闭环成立。
+- **真机纹理用真实 Pi 验证**：涉及 Skill 发现、`tool_call` 拦截、会话压缩续接或扩展装配的改动，除离线测试外还应按需跑 `demo:pi-native` / `demo:rsi` 等真实 Pi 冒烟验证，不能只凭 mock 断定闭环成立。
 
 ## 改动边界
 
