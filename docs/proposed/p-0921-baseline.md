@@ -60,3 +60,11 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 | `multi-tenant-auth-admin`、`server-collaboration`、团队沙盒 E2E | **保留跨层权限覆盖，候选拆分**：分别覆盖多租户/令牌和 HTTP 身份协作，以及浏览器身份与 Board 只读。 | Q1.3/Q2.2 比较组织、workspace、私有空间与令牌等断言；不能用一个角色成功路径代替权限矩阵。 |
 | `board-ui.spec` 的受控 SSE、实际服务重启、网络断线和真实 Pi 恢复 | **保留故障边界，候选按职责拆分**：四类场景分别验证事件处理、服务重启、已建立连接断开和 Pi 会话续接。 | Q2.1 比较夹具与启动成本，确保拆分后测试仍独立及资源清理完整。 |
 | `check`、`check:startup`、`package:release` | **暂保留**：静态/类型与构建、服务启动、发行包解压运行分别检查不同产物。 | Q3.1 对照内部子命令、失败注入及 CI 两个平台；不能因都涉及构建而直接合并。 |
+
+## Q1.1 Board 编排审查与拆分
+
+2026-12-01 对照原 `board-orchestration-m2.test.ts` 的 18 个用例、`board-governance-hardening.test.ts` 的权限及故障用例、`storage-board-m1.test.ts` 的澄清事务用例。角色工具与自验收禁止、ownedScope 路径钩子、澄清事务回滚、运行中的人工答复唤醒和重启后的浏览器状态分别经过不同路径，未发现证据证明可以互相替代；因此均保留。本次没有删除或合并用例，不把文件拆分算作用例裁剪。
+
+原 2430 行文件拆为 `board-orchestration-m2.test.ts`（820 行，组队、权限、巡检、热切模型和人工澄清）、`board-orchestration-interruptions.test.ts`（619 行，运行入口、中断及失败）、`board-orchestration-delivery.test.ts`（458 行，答复与取消顺序）和 `board-orchestration-recovery.test.ts`（387 行，会话及关闭恢复）；受控 Worker 构造迁入 `board-orchestration-fixture.ts`。对比拆分前后的 18 个测试正文，忽略格式空白后相同。历史文件大小为基线，不含新共享夹具，不表示总行数下降。
+
+执行各拆分文件及治理、存储、推荐器测试共 36 项通过；`npm run check`、`npm run build`、完整 `npm test`（423 项）和 `npm run check:docs` 均通过。推荐目录同步包含全部拆分文件。离线受控 Worker 不证明真实 Pi、模型或外部副作用恢复。

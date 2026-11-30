@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Split the Board orchestration tests by collaboration, interruption, delivery and recovery, preserving their assertions and updating verification recommendations.
+
 - Record P-0921's verification inventory, measured baseline and evidence-based candidates before reducing or splitting tests and checks.
 
 - Propose P-0921 to audit and reduce redundant tests and checks, split oversized verification files, and preserve evidence for each change.
