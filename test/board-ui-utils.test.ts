@@ -4,12 +4,17 @@ import type { BoardMemberDto, BoardPostSummaryDto, MatterBoardSnapshotDto, Matte
 import {
 	applyBoardMemberUpdatedEvent,
 	applyBoardPostCreatedEvent,
+	formatBoardEventPayload,
+} from "../apps/web/src/hooks/board-event-projection.ts";
+import {
+	applyBoardMemberUpdatedEvent as applyBoardMemberUpdatedEventCompat,
+	applyBoardPostCreatedEvent as applyBoardPostCreatedEventCompat,
 	buildActiveMentionCandidates,
 	buildBoardMentionGraph,
 	canSwapBoardMemberModel,
 	filterBoardPosts,
 	filterVisibleBoardMembers,
-	formatBoardEventPayload,
+	formatBoardEventPayload as formatBoardEventPayloadCompat,
 	groupBoardMembers,
 	summarizeBoardStatus,
 } from "../apps/web/src/hooks/useMatterBoard.ts";
@@ -61,6 +66,12 @@ function makePost(overrides: Partial<BoardPostSummaryDto> & Pick<BoardPostSummar
 }
 
 describe("board UI projections & SSE reducers", () => {
+	it("keeps board event projection compatibility exports", () => {
+		assert.strictEqual(applyBoardPostCreatedEventCompat, applyBoardPostCreatedEvent);
+		assert.strictEqual(applyBoardMemberUpdatedEventCompat, applyBoardMemberUpdatedEvent);
+		assert.strictEqual(formatBoardEventPayloadCompat, formatBoardEventPayload);
+	});
+
 	it("summarizeBoardStatus prioritizes blocked_human, then working, then idle", () => {
 		const blocked = summarizeBoardStatus(
 			[
