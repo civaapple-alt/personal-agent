@@ -6,6 +6,7 @@ import {
 	applyBoardPostCreatedEvent,
 	formatBoardEventPayload,
 } from "../apps/web/src/hooks/board-event-projection.ts";
+import { buildBoardMentionGraph as buildBoardMentionGraphDirect } from "../apps/web/src/hooks/board-mention-graph.ts";
 import {
 	applyBoardMemberUpdatedEvent as applyBoardMemberUpdatedEventCompat,
 	applyBoardPostCreatedEvent as applyBoardPostCreatedEventCompat,
@@ -66,6 +67,10 @@ function makePost(overrides: Partial<BoardPostSummaryDto> & Pick<BoardPostSummar
 }
 
 describe("board UI projections & SSE reducers", () => {
+	it("keeps board mention graph compatibility exports", () => {
+		assert.strictEqual(buildBoardMentionGraph, buildBoardMentionGraphDirect);
+	});
+
 	it("keeps board event projection compatibility exports", () => {
 		assert.strictEqual(applyBoardPostCreatedEventCompat, applyBoardPostCreatedEvent);
 		assert.strictEqual(applyBoardMemberUpdatedEventCompat, applyBoardMemberUpdatedEvent);

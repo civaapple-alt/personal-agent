@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Extract P-0920 stage 1/Q3 pure Board mention-graph types and layout/edge aggregation into `board-mention-graph.ts`, preserving compatibility exports from `useMatterBoard.ts` and keeping the Hook lifecycle unchanged.
+
 - Reorganize P-0920 documentation around stage-scoped Q items, and extract Board SSE snapshot reducers and event-payload formatters into `board-event-projection.ts` with compatibility exports.
 
 - Freeze P-0920 SSE projection and mention-graph module contracts after extracting Board pure view-model helpers into `apps/web/src/hooks/board-view-model.ts`.
