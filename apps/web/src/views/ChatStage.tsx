@@ -4,6 +4,7 @@ import { fetchBoardPost } from "../api/board.ts";
 import type { MatterCollaborationMode, MatterEventType, MatterMessageDto } from "../api.ts";
 import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
+import { ChatBoardStrip } from "../components/chat/ChatBoardStrip.tsx";
 import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
@@ -34,20 +35,8 @@ import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
 import type { ChatStageProps } from "./chatStageTypes.ts";
 
-const BOARD_PILL_BASE_CLASSES =
-	"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill border text-xs font-semibold cursor-pointer shrink-0 transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent";
 const NEXT_STEP_CHIP_BASE_CLASSES =
 	"px-2.5 py-1 rounded-pill border bg-stage text-ink text-xs leading-snug cursor-pointer transition-colors hover:border-accent hover:bg-accent-soft disabled:opacity-45 disabled:pointer-events-none";
-const BOARD_PILL_TONES: Record<"working" | "blocked" | "idle", string> = {
-	working: "border-accent-border bg-surface-accent text-accent",
-	blocked: "border-warn-border bg-warn-bg text-warn-text",
-	idle: "border-line bg-stage text-ink-secondary",
-};
-const BOARD_DOT_TONES: Record<"working" | "blocked" | "idle", string> = {
-	working: "bg-accent",
-	blocked: "bg-warn-text",
-	idle: "bg-ink-muted",
-};
 
 /** Coordinates the active matter workspace: header bar, participant/collab popovers, scrollable stream, and composer. */
 export function ChatStage(props: ChatStageProps) {
@@ -337,10 +326,6 @@ export function ChatStage(props: ChatStageProps) {
 				? "flex flex-col overflow-y-auto pb-10"
 				: "flex flex-col",
 	);
-	const boardPillToneClass = showBoardPane
-		? "border-accent bg-accent-soft text-accent"
-		: BOARD_PILL_TONES[matterCollaborationMode === "board" ? boardStatus.tone : "idle"];
-	const boardDotToneClass = BOARD_DOT_TONES[matterCollaborationMode === "board" ? boardStatus.tone : "idle"];
 	const isArchived = matterDetail?.matter.status === "archived";
 	const nextSteps =
 		!activeFloatingClarification && !isTurnRunning && matterDetail?.userMessages.at(-1)?.senderType === "member"
@@ -413,77 +398,23 @@ export function ChatStage(props: ChatStageProps) {
 				/>
 
 				{showBoardStrip && matterDetail && (
-					<section
-						className="flex items-center justify-between gap-2.5 px-4 py-1.5 border-b border-line bg-subtle shrink-0 min-h-[38px]"
-						aria-label="公告板协作状态"
-					>
-						<div className="flex items-center gap-2.5 min-w-0 flex-1">
-							{hasBoardActivity ? (
-								<>
-									<button
-										type="button"
-										className={cn(BOARD_PILL_BASE_CLASSES, boardPillToneClass)}
-										aria-expanded={showBoardPane}
-										onClick={() => toggleBoardPane()}
-									>
-										<span
-											className={cn("size-2 rounded-full shrink-0", boardDotToneClass)}
-											aria-hidden="true"
-										/>
-										<span>{matterCollaborationMode === "board" ? boardStatus.label : "Lead · 协作记录"}</span>
-									</button>
-									{latestBoardPost && (
-										<button
-											type="button"
-											className="border-0 bg-transparent px-1 py-0.5 text-xs text-ink-secondary text-left truncate min-w-0 cursor-pointer hover:text-ink hover:underline"
-											title="打开公告板查看最新交接"
-											onClick={() => toggleBoardPane("board")}
-										>
-											#{latestBoardPost.postNo} @{latestBoardPost.authorId} · {latestBoardPost.summary}
-										</button>
-									)}
-								</>
-							) : (
-								<span className="text-xs text-ink-muted truncate">当前为轻量主责模式（Lead）</span>
-							)}
-						</div>
-						<div className="flex items-center gap-2 shrink-0">
-							{canSwitchBoardMode && (
-								<Button
-									variant="inline"
-									size="xs"
-									title={
-										matterCollaborationMode === "board"
-											? "保留已有看板交付与结论，切回轻量主责继续追问或微调"
-											: "保留当前对话与资料空间文档，升级交由总控动态组建 Builder/Verifier 异步交付"
-									}
-									onClick={() =>
-										props.onUpdateCollaborationMode?.(
-											matterCollaborationMode === "board" ? "lead" : "board",
-											matterCollaborationMode === "board"
-												? null
-												: (matterDetail.matter.coordinatorMemberId ??
-														matterDetail.matter.leadMemberId ??
-														null),
-										)
-									}
-								>
-									{matterCollaborationMode === "board" ? "切回轻量主责" : "升级为 Board 团队交付"}
-								</Button>
-							)}
-							{(hasBoardActivity || matterCollaborationMode === "lead") && (
-								<Button
-									variant="secondary"
-									size="xs"
-									className={cn("rounded-pill", showBoardPane && "border-accent bg-accent-soft text-accent")}
-									aria-expanded={showBoardPane}
-									onClick={() => toggleBoardPane()}
-								>
-									{showBoardPane ? "收起看板" : "打开看板"}
-								</Button>
-							)}
-						</div>
-					</section>
+					<ChatBoardStrip
+						mode={matterCollaborationMode}
+						status={boardStatus}
+						latestPost={latestBoardPost}
+						hasActivity={hasBoardActivity}
+						paneOpen={showBoardPane}
+						canSwitchMode={canSwitchBoardMode}
+						onTogglePane={toggleBoardPane}
+						onSwitchMode={() =>
+							props.onUpdateCollaborationMode?.(
+								matterCollaborationMode === "board" ? "lead" : "board",
+								matterCollaborationMode === "board"
+									? null
+									: (matterDetail.matter.coordinatorMemberId ?? matterDetail.matter.leadMemberId ?? null),
+							)
+						}
+					/>
 				)}
 
 				<div className="relative flex-1 min-h-0 flex flex-col">

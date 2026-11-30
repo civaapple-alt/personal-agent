@@ -41,7 +41,7 @@ Board 验收帖缺少结构化验收记录时显示“验收信息不完整”�
 
 [useHashRouteNav](hooks/useHashRouteNav.ts) 将页签和路由选项一起更新。跨页、成果详情与协作浮层分别使用 [ViewFade](primitives/ViewTransitions.tsx) 淡入淡出。资料空间根路由显示资料，旧成果链接仍可打开对应版本，`#/space/:id` 打开资料。减少动态效果或浏览器缺少 View Transitions 时即时切换。
 
-[ChatStage](views/ChatStage.tsx) 使用 `composerDraft` 和 `initiation` 接收草稿、附件与立项操作；跨组件属性面收口在 [chatStageTypes](views/chatStageTypes.ts)。输入区和立项面板定义各自的属性类型，状态仍由上层对应的 hooks 持有。`pi-default` 等 `roleKind=solo` 主责事项不渲染 Lead/Board 状态栏或模式升级按钮；服务端同时拒绝 Solo 进入 Board，异常 Board 元数据不会改变单兵执行路径。
+[ChatStage](views/ChatStage.tsx) 使用 `composerDraft` 和 `initiation` 接收草稿、附件与立项操作；跨组件属性面收口在 [chatStageTypes](views/chatStageTypes.ts)，Board/Lead 状态条由 [ChatBoardStrip](components/chat/ChatBoardStrip.tsx) 展示。输入区和立项面板定义各自的属性类型，状态仍由上层对应的 hooks 持有。`pi-default` 等 `roleKind=solo` 主责事项不渲染 Lead/Board 状态栏或模式升级按钮；服务端同时拒绝 Solo 进入 Board，异常 Board 元数据不会改变单兵执行路径。
 
 输入草稿保存在当前页面内存中，以事项 ID、新事项或新建角色架构师对话为键。附件预处理和发送成功后的清理使用操作发起时的草稿范围。
 
