@@ -11,6 +11,7 @@ e2e/live.config.json
 !.agents/skills/pa-matter-retrospective/
 !.agents/skills/pa-pi-runtime-tuning/
 !.agents/skills/proposal-scoped-execution/
+!.agents/skills/team-queue/
 .data/
 .data-e2e/
 .notes/
