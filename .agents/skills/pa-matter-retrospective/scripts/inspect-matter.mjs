@@ -5,12 +5,13 @@
  * Works with both:
  *   - Local personal loopback mode: `PORT=4310 npm run start:web` (HTTP read-only API)
  *   - Authenticated team mode:      `PA_REQUIRE_AUTH=1 PA_HOST=0.0.0.0 PORT=4310 npm run start:web`
- *     (HTTP with `--token` / `PA_TOKEN`, `--email` + `--password`, or automatic read-only SQLite fallback)
+ *     (HTTP with `PA_TOKEN`, or temporary email/password login; SQLite access is explicit)
  *
- * Strictly read-only: never writes to the database, sessions, or triggers AI turns.
+ * Does not modify matter data or trigger AI turns; password login creates a temporary auth session.
  */
 
 import { execFileSync } from "node:child_process";
+import { collectBoardEvidence } from "./board-evidence.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,7 +26,9 @@ function printHelp() {
   node .agents/skills/pa-matter-retrospective/scripts/inspect-matter.mjs --recent [N] [options]
 
 Options:
-  --source <auto|api|db>   Data source strategy (default: auto)
+  --source <auto|api|db>   API by default; db explicitly selects local SQLite
+  --local-db               Allow local DB enrichment and offline fallback (never on HTTP 401/403)
+  --post <number>          Fetch a full Board post; may be repeated
   --base-url <url>         Override workbench base URL (default: from URL or http://127.0.0.1:4310)
   --token <token>          Bearer / X-PA-Token for authenticated HTTP (or env PA_TOKEN)
   --email <email>          Account email for authenticated HTTP login (or env PA_EMAIL)
@@ -57,6 +60,8 @@ function parseArgs(argv) {
 		dbPath: null,
 		sessions: false,
 		insights: false,
+		localDb: false,
+		postNumbers: [],
 		full: false,
 		json: false,
 		recent: null,
@@ -66,6 +71,12 @@ function parseArgs(argv) {
 		const arg = argv[i];
 		if (arg === "-h" || arg === "--help") {
 			opts.help = true;
+		} else if (arg === "--local-db") {
+			opts.localDb = true;
+		} else if (arg === "--post") {
+			const value = argv[++i];
+			if (!/^[1-9]\d*$/u.test(value ?? "") || !Number.isSafeInteger(Number(value))) throw new Error("--post requires a positive integer");
+			opts.postNumbers.push(Number(value));
 		} else if (arg === "--sessions") {
 			opts.sessions = true;
 		} else if (arg === "--insights") {
@@ -489,10 +500,12 @@ function buildTurnsTimeline(data, full) {
 	}
 
 	const orphanReplies = [];
+	const orphanCollab = [];
+	const orphanNotices = [];
 	for (const msg of userMessages) {
 		if (msg.senderType !== "user") {
 			const srcId = msg.metadata?.sourceUserMessageId;
-			const target = srcId ? byUserMsgId.get(srcId) : turns.at(-1);
+			const target = srcId ? byUserMsgId.get(srcId) : null;
 			const reply = {
 				id: msg.id,
 				senderId: msg.senderId,
@@ -510,7 +523,7 @@ function buildTurnsTimeline(data, full) {
 
 	for (const msg of collab) {
 		const srcId = msg.metadata?.sourceUserMessageId;
-		const target = srcId ? byUserMsgId.get(srcId) : turns.at(-1);
+		const target = srcId ? byUserMsgId.get(srcId) : null;
 		const entry = {
 			id: msg.id,
 			senderId: msg.senderId,
@@ -519,12 +532,13 @@ function buildTurnsTimeline(data, full) {
 			content: truncate(msg.content, 400, full),
 		};
 		if (target) target.collabMessages.push(entry);
+		else orphanCollab.push(entry);
 	}
 
 	for (const n of notices) {
 		const srcId = n.metadata?.sourceUserMessageId ?? safeJsonParse(n.content)?.sourceUserMessageId;
-		const target = srcId ? byUserMsgId.get(srcId) : turns.at(-1);
-		if (!target) continue;
+		const target = srcId ? byUserMsgId.get(srcId) : null;
+		if (!target) { orphanNotices.push({ id: n.id, senderId: n.senderId, createdAt: n.createdAt, content: truncate(n.content, 300, full) }); continue; }
 		const payload = safeJsonParse(n.content);
 		if (payload?.method === "runtime_ready") {
 			target.runtimeReady.push({
@@ -583,7 +597,7 @@ function buildTurnsTimeline(data, full) {
 		}
 	}
 
-	return { turns, orphanReplies };
+	return { turns, orphanReplies, orphanCollab, orphanNotices };
 }
 
 function renderRecentMarkdown(items, sourceInfo) {
@@ -617,7 +631,7 @@ function renderReportMarkdown(report) {
 		"## 1. Data Source & Runtime",
 		`- Data source: \`${sourceInfo.source}\`${sourceInfo.httpFallbackReason ? ` (HTTP fallback: ${sourceInfo.httpFallbackReason})` : ""}`,
 		`- Workbench URL: \`${sourceInfo.baseUrl}\``,
-		`- Local DB: \`${sourceInfo.dbPath}\``,
+		`- Local DB: \`${sourceInfo.dbPath ?? "not accessed"}\``,
 		`- Repo HEAD: \`${sourceInfo.repoHead ?? "unknown"}\``,
 	];
 
@@ -681,7 +695,7 @@ function renderReportMarkdown(report) {
 				);
 			}
 		} else {
-			lines.push("- Tool calls: none");
+			lines.push("- Tool calls: none found in available notices (not evidence of absence)");
 		}
 		if (turn.collabMessages.length > 0) {
 			lines.push(`- Internal collab (${turn.collabMessages.length}):`);
@@ -708,6 +722,23 @@ function renderReportMarkdown(report) {
 		}
 	});
 
+	lines.push("", `## Unattributed records (not assigned to a turn)`);
+	for (const [label, records] of [["Reply", timeline.orphanReplies], ["Collaboration", timeline.orphanCollab], ["Notice", timeline.orphanNotices]]) {
+		lines.push(`- ${label}: ${records.length}`);
+		for (const record of records) lines.push(`  - ${record.id} [${record.senderId}] ${record.createdAt}: ${record.content}`);
+	}
+	const evidence = report.boardEvidence;
+	lines.push("", "## Board and runtime evidence");
+	if (!evidence) lines.push("- Unavailable for SQLite-only source; use an authorized API to inspect Board evidence.");
+	else {
+		lines.push(`- Board: ${evidence.board.status}, mode=${evidence.board.mode}, members=${evidence.board.members.length}, posts=${evidence.board.posts.length}, latestPostNo=${evidence.board.latestPostNo}${evidence.board.error ? `, ${evidence.board.error}` : ""}`);
+		for (const post of evidence.board.posts) lines.push(`  - #${post.postNo} [${post.authorId}] ${post.kind}: ${truncate(post.summary ?? "", 300, sourceInfo.full)}`);
+		lines.push(`- Events: ${evidence.events.status}, fetched=${evidence.events.items.length}, total=${evidence.events.total}, hasMore=${evidence.events.hasMore}${evidence.events.error ? `, ${evidence.events.error}` : ""}`);
+		for (const event of evidence.events.items) lines.push(`  - ${event.createdAt} ${event.eventType} run=${event.runId} agent=${event.agentId ?? "-"} post=${event.boardPostNo ?? "-"}: ${truncate(JSON.stringify(event.payload), 300, sourceInfo.full)}`);
+		lines.push(`- Model runs: ${evidence.modelRuns.status}, scanned=${evidence.modelRuns.scanned ?? "unknown"}, truncated=${evidence.modelRuns.truncated ?? "unknown"}`);
+		for (const run of evidence.modelRuns.runs ?? []) lines.push(`  - ${JSON.stringify(run)}`);
+		for (const item of evidence.posts) lines.push(`- Full post #${item.postNo}: ${item.error ?? JSON.stringify(item.post)}`);
+	}
 	if (piSessions.length > 0) {
 		lines.push("", "## 5. Pi Session JSONL Inspection (read-only)");
 		for (const ps of piSessions) {
@@ -738,6 +769,8 @@ async function main() {
 		process.exit(opts.help ? 0 : 1);
 	}
 
+	if (opts.sessions && opts.source !== "db" && !opts.localDb) throw new Error("--sessions requires --local-db or --source db");
+	if (opts.postNumbers.length && opts.source === "db") throw new Error("--post requires the API source");
 	const parsed = parseTarget(opts.target);
 	const baseUrl = (opts.baseUrl || resolveDefaultBaseUrl(parsed.origin)).replace(/\/+$/u, "");
 	const dbPath = opts.dbPath ? resolve(opts.dbPath) : resolveDefaultDbPath();
@@ -753,9 +786,7 @@ async function main() {
 			tempLoginToken = loginRes.token;
 		} else {
 			loginFailureReason = loginRes.reason;
-			if (opts.source === "api") {
-				throw new Error(`Authenticated login failed: ${loginRes.reason}`);
-			}
+			throw new Error(`Authenticated login failed: ${loginRes.reason}`);
 		}
 	}
 
@@ -769,7 +800,7 @@ async function main() {
 				if (res.ok && Array.isArray(res.body?.matters)) {
 					items = res.body.matters.slice(0, opts.recent);
 					source = "http-api";
-				} else if (opts.source === "api") {
+				} else if (opts.source === "api" || !opts.localDb || res.status !== 0) {
 					throw new Error(`HTTP /api/bootstrap failed (${res.status || res.error}): ${JSON.stringify(res.body)}`);
 				} else {
 					note = `HTTP /api/bootstrap ${res.status || res.error}, fell back to SQLite read-only`;
@@ -808,7 +839,7 @@ async function main() {
 				source = "http-api";
 				data = matterRes.body;
 				// Supplement worker_sessions / workspace_folders from local DB (read-only) if present.
-				if (existsSync(dbPath)) {
+				if (opts.localDb && existsSync(dbPath)) {
 					const dbSupplement = queryMatterFromDb(dbPath, parsed.matterId);
 					if (dbSupplement) {
 						data.organization = dbSupplement.organization;
@@ -818,7 +849,7 @@ async function main() {
 						data.platformSettings = dbSupplement.platformSettings;
 					}
 				}
-			} else if (opts.source === "api") {
+			} else if (opts.source === "api" || !opts.localDb || matterRes.status !== 0) {
 				throw new Error(
 					`HTTP GET /api/matters/${parsed.matterId} failed (${matterRes.status || matterRes.error}): ${JSON.stringify(matterRes.body)}`,
 				);
@@ -853,7 +884,7 @@ async function main() {
 			}
 			if (!insights) {
 				const cliPath = resolve(REPO_ROOT, "pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs");
-				if (existsSync(cliPath) && existsSync(dbPath)) {
+				if ((opts.localDb || opts.source === "db") && existsSync(cliPath) && existsSync(dbPath)) {
 					try {
 						const raw = execFileSync(process.execPath, [cliPath, "--matter", parsed.matterId, "--db", dbPath, "--json"], {
 							encoding: "utf8",
@@ -867,8 +898,10 @@ async function main() {
 			}
 		}
 
+		const boardEvidence = source === "http-api" ? await collectBoardEvidence(baseUrl, parsed.matterId, activeToken, fetchJson, opts.postNumbers) : null;
 		const report = {
-			sourceInfo: { source, httpFallbackReason, baseUrl, dbPath, repoHead },
+			sourceInfo: { source, httpFallbackReason, baseUrl, dbPath: opts.localDb || opts.source === "db" ? dbPath : null, repoHead, full: opts.full },
+			boardEvidence,
 			runtime,
 			data,
 			sessionGroups,

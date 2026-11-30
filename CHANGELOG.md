@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Update the PA matter retrospective skill and inspector for mixed Lead/Board histories: collect paginated Board and model evidence, preserve unattributed records, and require explicit local database access.
+
 - Generalize the model pool into an optional global filter for global, organisation, matter and Board model choices, with full-catalog fallback when empty, add-only admin editing, and legacy out-of-pool configurations preserved (P-0919 S3R).
 
 - Add next-execution model/source labels and resolved default inheritance to participant cards, while ensuring only the current matter lead uses the matter model override (P-0919 S2).
