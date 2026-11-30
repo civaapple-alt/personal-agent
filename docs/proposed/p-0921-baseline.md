@@ -19,7 +19,7 @@
 
 | 入口 | 依赖、运行时机、费用与隔离 |
 | --- | --- |
-| `npm test`、`npm test -- --file test/board-orchestration-m2.test.ts` | Node、临时 Pi 目录、清理 `PA_*`；提交与 Unix CI 全量，日常按文件选择；零外部模型费用。完整 `npm test` 包含受控 Worker、临时数据库、HTTP 和本地子进程。 |
+| `npm test`、`npm test -- --file test/board/board-orchestration-m2.test.ts` | Node、临时 Pi 目录、清理 `PA_*`；提交与 Unix CI 全量，日常按文件选择；零外部模型费用。完整 `npm test` 包含受控 Worker、临时数据库、HTTP 和本地子进程。 |
 | `npm run e2e` | 构建网页、Playwright、本机浏览器、隔离服务与临时目录；交互按需、发布全量；默认不调用外部模型。部分恢复场景使用真实 Pi 和临时本地假模型端点。 |
 | `npm run e2e:live`、`npm run e2e:browser:live` | 按需真实 Pi/模型，可能收费；统一 runner 留存隔离运行目录，浏览器 live 另用 Playwright。单次执行不证明长期能力。`--list` 只列目录，不执行模型。 |
 | demo 命令 | 逐个场景见 [demo 清单](../../packages/server/src/demo/README.md)；大多数调用真实模型并可能收费，常规开发不全跑。`demo:board:session-recovery` 使用真实 Pi 和本地假模型，不访问外部模型；`demo:rsi` 与 `demo:trust` 指向同一脚本。 |

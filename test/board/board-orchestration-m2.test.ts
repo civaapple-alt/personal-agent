@@ -10,7 +10,7 @@ import {
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-} from "../packages/server/src/index.ts";
+} from "../../packages/server/src/index.ts";
 import { createBoardTestOrchestrator } from "./board-orchestration-fixture.ts";
 
 test("M2 Scenario 1: dynamic spawning, async @mention loop, summary-only cursor wakeup, lazy read, and observe-by-default coordinator", async () => {

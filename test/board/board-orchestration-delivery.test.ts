@@ -8,7 +8,7 @@ import {
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-} from "../packages/server/src/index.ts";
+} from "../../packages/server/src/index.ts";
 import { createBoardTestOrchestrator } from "./board-orchestration-fixture.ts";
 
 test("HTTP Board post during an active run wakes the mentioned worker once", async () => {

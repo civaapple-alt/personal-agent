@@ -7,7 +7,7 @@ import {
 	type PiRpcWorkerOptions,
 	type RpcWorkerLike,
 	TeamOrchestrator,
-} from "../packages/server/src/index.ts";
+} from "../../packages/server/src/index.ts";
 
 interface RecordedWorkerLaunch {
 	agentId: string;

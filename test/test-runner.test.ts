@@ -11,8 +11,9 @@ test("test runner isolates PA runtime variables and keeps unrelated environment"
 		const env = { ...process.env };
 		delete env.NODE_TEST_CONTEXT;
 		mkdirSync(join(dir, "test"));
+		mkdirSync(join(dir, "test", "board"));
 		writeFileSync(
-			join(dir, "test", "environment.test.ts"),
+			join(dir, "test", "board", "environment.test.ts"),
 			`
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -49,8 +50,9 @@ test("test runner selects only requested files and rejects unknown paths", () =>
 	const dir = mkdtempSync(join(tmpdir(), "pa-test-selection-"));
 	try {
 		mkdirSync(join(dir, "test"));
+		mkdirSync(join(dir, "test", "board"));
 		writeFileSync(
-			join(dir, "test", "selected.test.ts"),
+			join(dir, "test", "board", "selected.test.ts"),
 			`
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -67,7 +69,7 @@ test("selected", () => {
 		delete env.NODE_TEST_CONTEXT;
 		const selected = spawnSync(
 			process.execPath,
-			[resolve("scripts/run-tests.mjs"), "--file", "test/selected.test.ts"],
+			[resolve("scripts/run-tests.mjs"), "--file", "test/board/selected.test.ts"],
 			{
 				cwd: dir,
 				encoding: "utf8",

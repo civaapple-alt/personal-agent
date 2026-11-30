@@ -2,11 +2,13 @@
 
 本目录使用 `node:test`。受控 Worker、模型回复 fixture、本地子进程与 HTTP 都是离线验证；它们不调用真实模型，也不能证明岗位长期能力。所有命令在仓库根运行。
 
+测试先按验证方式区分：本目录为离线测试，浏览器与真实模型场景分别见 [E2E 说明](../e2e/README.md)和 [demo 说明](../packages/server/src/demo/README.md)。离线测试再按主要模块逐步归目录；`board/` 收纳 Board 编排测试及其专用夹具，其他根目录文件按 P-0921 分阶段整理。一个测试涉及多个模块时仍在推荐目录中关联多个分组，不复制文件。运行器递归发现全部 `.test.ts` 文件，显式选择使用完整路径，例如 `npm test -- --file test/board/board-orchestration-m2.test.ts`。
+
 推荐器的分组与文件清单以 [verification-catalog.mjs](../scripts/verification-catalog.mjs) 为准；下表列出当前分组。一个测试可以属于多个分组。每次新增测试时更新清单，自动测试会检查遗漏。路径映射不能代替调用链分析。重叠覆盖及保留决定见[测试套件审计](../docs/validation/test-suite-audit.md)。
 
 | 模块或行为 | 离线测试文件（省略 .test.ts） |
 | --- | --- |
-| Board 协作、恢复与交接 | [board-coe-rsi-m3](board-coe-rsi-m3.test.ts)、[board-governance-hardening](board-governance-hardening.test.ts)、[board-mode-handoff-m5](board-mode-handoff-m5.test.ts)、[board-model-pool](board-model-pool.test.ts)、[board-orchestration-m2](board-orchestration-m2.test.ts)、[board-orchestration-interruptions](board-orchestration-interruptions.test.ts)、[board-orchestration-delivery](board-orchestration-delivery.test.ts)、[board-orchestration-recovery](board-orchestration-recovery.test.ts)、[board-rounds](board-rounds.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[pi-extension-board](pi-extension-board.test.ts)、[storage-board-m1](storage-board-m1.test.ts) |
+| Board 协作、恢复与交接 | [board-coe-rsi-m3](board-coe-rsi-m3.test.ts)、[board-governance-hardening](board-governance-hardening.test.ts)、[board-mode-handoff-m5](board-mode-handoff-m5.test.ts)、[board-model-pool](board-model-pool.test.ts)、[board-orchestration-m2](board/board-orchestration-m2.test.ts)、[board-orchestration-interruptions](board/board-orchestration-interruptions.test.ts)、[board-orchestration-delivery](board/board-orchestration-delivery.test.ts)、[board-orchestration-recovery](board/board-orchestration-recovery.test.ts)、[board-rounds](board-rounds.test.ts)、[board-ui-utils](board-ui-utils.test.ts)、[pi-extension-board](pi-extension-board.test.ts)、[storage-board-m1](storage-board-m1.test.ts) |
 | 执行、会话、委托与 Pi RPC | [compaction-carryover](compaction-carryover.test.ts)、[continuity-collaboration](continuity-collaboration.test.ts)、[human-decisions](human-decisions.test.ts)、[matter-initiation-and-architect](matter-initiation-and-architect.test.ts)、[board-model-pool](board-model-pool.test.ts)、[model-next-config](model-next-config.test.ts)、[model-runs](model-runs.test.ts)、[model-selection](model-selection.test.ts)、[organization-context](organization-context.test.ts)、[phase2-orchestrator](phase2-orchestrator.test.ts)、[pi-decision](pi-decision.test.ts)、[pi-extension-delegation-and-roles](pi-extension-delegation-and-roles.test.ts)、[pi-rpc-worker](pi-rpc-worker.test.ts)、[prompt-usage](prompt-usage.test.ts)、[team-tool-bridge](team-tool-bridge.test.ts)、[turn-monitor](turn-monitor.test.ts) |
 | 存储、迁移、空间与工作区 | [database-baseline](database-baseline.test.ts)、[document-publication](document-publication.test.ts)、[space-folder-import](space-folder-import.test.ts)、[space-git-store](space-git-store.test.ts)、[storage-board-m1](storage-board-m1.test.ts)、[workspace-folders](workspace-folders.test.ts) |
 | HTTP、鉴权与多租户 | [ai-request-lifecycle](ai-request-lifecycle.test.ts)、[human-decisions](human-decisions.test.ts)、[multi-tenant-auth-admin](multi-tenant-auth-admin.test.ts)、[phase3-server](phase3-server.test.ts)、[server-collaboration](server-collaboration.test.ts)、[server-router-schemas](server-router-schemas.test.ts)、[server-rsi-and-uploads](server-rsi-and-uploads.test.ts) |
@@ -20,10 +22,10 @@
 | --- | --- |
 | Pi RPC、JSONL、超时或退出 | [pi-rpc-worker.test.ts](pi-rpc-worker.test.ts) |
 | 存储拆表（`matter_events` / `matter_board_*`）、`0.8.x` 迁移、租约进程身份、Board 澄清答复事务原子性和看板懒加载 ACL 接口 | [storage-board-m1.test.ts](storage-board-m1.test.ts) |
-| Board 动态组队、`@mention`、安全边界、`@monitor`、模型切换与人工澄清 | [board-orchestration-m2.test.ts](board-orchestration-m2.test.ts) |
-| Board 运行入口、取消、超时、正常关闭、步数上限与 Coordinator 重试抑制 | [board-orchestration-interruptions.test.ts](board-orchestration-interruptions.test.ts) |
-| Board 活动运行唤醒、答复与取消的先后顺序 | [board-orchestration-delivery.test.ts](board-orchestration-delivery.test.ts) |
-| Board 会话接续及宿主关闭期间的 HTTP 请求与答复 | [board-orchestration-recovery.test.ts](board-orchestration-recovery.test.ts) |
+| Board 动态组队、`@mention`、安全边界、`@monitor`、模型切换与人工澄清 | [board-orchestration-m2.test.ts](board/board-orchestration-m2.test.ts) |
+| Board 运行入口、取消、超时、正常关闭、步数上限与 Coordinator 重试抑制 | [board-orchestration-interruptions.test.ts](board/board-orchestration-interruptions.test.ts) |
+| Board 活动运行唤醒、答复与取消的先后顺序 | [board-orchestration-delivery.test.ts](board/board-orchestration-delivery.test.ts) |
+| Board 会话接续及宿主关闭期间的 HTTP 请求与答复 | [board-orchestration-recovery.test.ts](board/board-orchestration-recovery.test.ts) |
 | `0.9.0` 前端看板投影、状态分组、`waiting` 热切守卫、SSE 增量归并（含真实 `authorType`/`hasBody`）、多轮隐藏非活跃筛选与 `@mention` 关系图 | [board-ui-utils.test.ts](board-ui-utils.test.ts) |
 | `0.9.0` CoE Board 摩擦信号收集（ACL 隔离、`verify_rework`/`escalate`/`monitor_alert`）与 `demo:board` 离线参数/dry-run 验证 | [board-coe-rsi-m3.test.ts](board-coe-rsi-m3.test.ts) |
 | 常用模型池：存储往返与脏数据修复、精确配对去重、选择器投影（非空池只列池内组合、显式等级 vs 允许未指定、旧值缺等级的「未指定（当前组合不在常用池）」占位、池外旧值标记）、四个写入点的池外拒绝与 manage-pool 旁路、spawn 六种情形、执行期不可用模型不回退 | [board-model-pool.test.ts](board-model-pool.test.ts)、[model-selection.test.ts](model-selection.test.ts)；浏览器侧 [model-pool-filter.spec.ts](../e2e/model-pool-filter.spec.ts) 覆盖空池完整目录、非空池过滤、显式-only 不提供「由 Pi 决定」、旧值占位显示，[board-model-pool-admin.spec.ts](../e2e/board-model-pool-admin.spec.ts) 覆盖超管按需添加与不可用条目 |

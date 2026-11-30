@@ -37,10 +37,10 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 			"packages/pi-rpc/src/worker.ts",
 			"apps/web/src/view.ts",
 			"board-runner.ts",
-			"board-orchestration-m2.test.ts",
-			"board-orchestration-delivery.test.ts",
-			"board-orchestration-interruptions.test.ts",
-			"board-orchestration-recovery.test.ts",
+			"test/board/board-orchestration-m2.test.ts",
+			"test/board/board-orchestration-delivery.test.ts",
+			"test/board/board-orchestration-interruptions.test.ts",
+			"test/board/board-orchestration-recovery.test.ts",
 			"pi-rpc-worker.test.ts",
 			"npm run check:docs",
 			"workbench-personal.spec.ts",
@@ -51,6 +51,9 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 		const baseOutput = run(dir, process.execPath, [script, "--base", "HEAD~1"]);
 		assert.match(baseOutput, /docs\/guide\.md/);
 		assert.match(baseOutput, /board-orchestration-m2\.test\.ts/);
+		put(dir, "test/board/example.test.ts", "// nested test");
+		const nested = run(dir, process.execPath, [script]);
+		assert.ok(nested.includes("--file test/board/example.test.ts"));
 		put(dir, "packages/contracts/src/contract.ts", "changed");
 		put(dir, "unrecognized/new.txt", "unknown");
 		const conservative = run(dir, process.execPath, [script]);
@@ -65,7 +68,13 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 test("every offline test belongs to a maintained recommendation group", () => {
 	const source = `import { groups } from './scripts/verification-catalog.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
-const files = readdirSync('test').filter(x => x.endsWith('.test.ts')).sort();
+function list(dir, prefix = '') {
+ return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+  const name = prefix + entry.name;
+  return entry.isDirectory() ? list(dir + '/' + entry.name, name + '/') : name.endsWith('.test.ts') ? [name] : [];
+ });
+}
+const files = list('test').sort();
 const mapped = [...new Set(Object.values(groups).flatMap(g => g.tests.map(n => n + '.test.ts')))].sort();
 if (JSON.stringify(files) !== JSON.stringify(mapped)) { console.error({files, mapped}); process.exit(1); }
 const readme = readFileSync('test/README.md', 'utf8').split('## 按具体行为查找')[0];

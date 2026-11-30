@@ -11,8 +11,8 @@ import {
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-} from "../packages/server/src/index.ts";
-import { closeHttpServer } from "../packages/server/src/server/http-lifecycle.ts";
+} from "../../packages/server/src/index.ts";
+import { closeHttpServer } from "../../packages/server/src/server/http-lifecycle.ts";
 import { createBoardTestOrchestrator } from "./board-orchestration-fixture.ts";
 
 test("Board worker session survives orchestrator restart and explicit recovery", async () => {

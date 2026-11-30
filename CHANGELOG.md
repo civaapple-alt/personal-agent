@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Organize Board orchestration tests under their module directory and make verification catalog coverage checks discover nested tests.
+
 - Split the Board orchestration tests by collaboration, interruption, delivery and recovery, preserving their assertions and updating verification recommendations.
 
 - Record P-0921's verification inventory, measured baseline and evidence-based candidates before reducing or splitting tests and checks.

@@ -7,7 +7,7 @@ import {
 	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
-} from "../packages/server/src/index.ts";
+} from "../../packages/server/src/index.ts";
 import { createBoardTestOrchestrator } from "./board-orchestration-fixture.ts";
 
 test("Board matter created via Web conversation mode enters runBoardCollaborationTurn without conversation intent hijack", async () => {
