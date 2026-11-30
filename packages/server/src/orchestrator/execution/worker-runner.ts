@@ -245,7 +245,7 @@ export async function executeWithWorkerPass(
 			: deps.store.findWorkerSession(input.matterId, input.member.id, contextKey, input.workspace?.id ?? null);
 		const sessionFile = previous ? await validateSavedSession(previous, cwd) : undefined;
 		// Role declarations describe responsibilities, not the runtime tool allowlist.
-		const canUseWriteTools = boardCtx?.boardRole !== "verifier" && boardCtx?.boardRole !== "coordinator";
+		const canUseWriteTools = sessionMode !== "verifier" && boardCtx?.boardRole !== "coordinator";
 		const requestedTools = canUseWriteTools
 			? ["read", process.platform === "win32" ? "powershell" : "bash", "edit", "write"]
 			: ["read", process.platform === "win32" ? "powershell" : "bash"];
@@ -344,6 +344,7 @@ export async function executeWithWorkerPass(
 		args.push("--skill", resolveRepoAssetPath("pa-extensions/self-inspect/skills"));
 		for (const path of skillPaths) args.push("--skill", path);
 		args.push("--tools", "*");
+		if (!canUseWriteTools) args.push("--exclude-tools", "edit,write");
 
 		const effectiveMember = activeOrgId ? deps.store.resolveMemberForOrg(activeOrgId, input.member) : input.member;
 		const useRoleGitIdentity = Boolean(organization?.useRoleGitIdentity);
@@ -423,6 +424,7 @@ export async function executeWithWorkerPass(
 			noSession: deps.noSession,
 			args,
 			env: {
+				PA_BLOCK_EDIT_WRITE: String(!canUseWriteTools),
 				...(managedSkillRoots.length > 0 ? { PA_MANAGED_SKILL_ROOTS: JSON.stringify(managedSkillRoots) } : {}),
 				...(Object.keys(trustPolicyMap).length > 0
 					? { PA_SKILL_TRUST_POLICIES: JSON.stringify(trustPolicyMap) }

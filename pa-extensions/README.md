@@ -7,7 +7,7 @@
 
 | 扩展 | 组合的 Pi 能力 | 职责 |
 | --- | --- | --- |
-| `worker-runtime` | [pa-extensions/worker-runtime/pi/index.ts](worker-runtime/pi/index.ts) | PA 宿主运行时护栏与角色读写工具：目标工作区 `AGENTS.md` 隔离、`<pa_docs>` 双文档指针、成员/轮次上下文注入、能力握手、`session_compact` Skill 与事项锚点延续、外部检索证据标注，以及面向非讨论主责的 `read_team_roles` / `propose_role` |
+| `worker-runtime` | [pa-extensions/worker-runtime/pi/index.ts](worker-runtime/pi/index.ts) | PA 宿主运行时护栏与角色读写工具：目标工作区 `AGENTS.md` 隔离、`<pa_docs>` 双文档指针、成员/轮次上下文注入、能力握手、核验角色内置写工具拦截、`session_compact` Skill 与事项锚点延续、外部检索证据标注，以及面向非讨论主责的 `read_team_roles` / `propose_role` |
 | `space` | [pa-extensions/space/pi/index.ts](space/pi/index.ts) | `read_space` / `save_space_page` Git 资料空间读写（按运行模式挂载，Web 侧展示文档类型与标题摘要） |
 | `delegation` | [pi-extensions/delegation](../pi-extensions/delegation/README.md) | `delegate_to_member` 团队跨岗委托与独立验收（PA 下经 Bridge 接驳，独立 Pi 下同步调度并自动加载岗位定义） |
 | `board` | [pi-extensions/board](../pi-extensions/board/README.md) | `spawn_board_agent`（仅 Coordinator）、`post_to_board`、`read_board_post` 公告板异步协同与按需懒加载（PA 下经 Bridge 接驳，独立 Pi 下本地异步调度） |

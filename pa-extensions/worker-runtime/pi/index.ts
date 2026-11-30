@@ -16,7 +16,13 @@ interface BeforeAgentStartResult {
 /** Minimal structural subset of Pi's extension API used by PA's worker runtime guard. */
 export interface WorkerRuntimeExtensionApi {
 	on(event: "session_start", handler: () => Promise<void>): void;
-	on(event: "tool_call", handler: (event: { toolName: string; input: Record<string, unknown> }) => void): void;
+	on(
+		event: "tool_call",
+		handler: (event: {
+			toolName: string;
+			input: Record<string, unknown>;
+		}) => { block: true; reason: string } | undefined,
+	): void;
 	on(
 		event: "tool_result",
 		handler: (event: {
@@ -137,6 +143,14 @@ export default function workerRuntimeExtension(pi: WorkerRuntimeExtensionApi): v
 	const env = { ...process.env };
 	const post = createTeamBridgeClient(env);
 	const cloneRoots = new Set<string>();
+	const blockedWriteTool = (name: string) =>
+		env.PA_BLOCK_EDIT_WRITE === "true" && (name === "edit" || name === "write");
+	if (env.PA_BLOCK_EDIT_WRITE === "true") {
+		pi.on("tool_call", (event) => {
+			if (blockedWriteTool(event.toolName))
+				return { block: true, reason: "Edit and write are disabled for this role." };
+		});
+	}
 
 	if (env.PA_CAN_MANAGE_ROLES === "true" && typeof pi.registerTool === "function") {
 		pi.registerTool({
@@ -348,7 +362,7 @@ export default function workerRuntimeExtension(pi: WorkerRuntimeExtensionApi): v
 				await new Promise((resolve) => setTimeout(resolve, 100));
 				available = pi.getAllTools().map((tool) => tool.name);
 			}
-			pi.setActiveTools(available);
+			pi.setActiveTools(available.filter((name) => !blockedWriteTool(name)));
 			await post("/ready", pi.getActiveTools());
 		};
 		void prepare().catch(() => {

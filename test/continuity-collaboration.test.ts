@@ -1882,7 +1882,10 @@ test("independent review links to a completed assignment and reviews the saved s
 			assert.match(prompt, /\[Acceptance criteria\]/);
 			assert.match(prompt, /\[Document snapshot\]/);
 			const manifest = JSON.parse(worker.options.env?.PA_REQUIRED_TOOLS ?? "[]");
-			assert.ok(["read", "bash", "edit", "write"].every((name) => manifest.includes(name)));
+			assert.ok(["read", "bash"].every((name) => manifest.includes(name)));
+			assert.ok(["edit", "write"].every((name) => !manifest.includes(name)));
+			assert.equal(worker.options.env?.PA_BLOCK_EDIT_WRITE, "true");
+			assert.ok(worker.options.args?.includes("--exclude-tools"));
 			assert.ok(worker.options.args?.includes("builtin:mcp"));
 			assert.ok(worker.options.args?.includes("/tmp/operator-extension.ts"));
 			assert.equal(worker.tools.has("delegate_to_member"), false);

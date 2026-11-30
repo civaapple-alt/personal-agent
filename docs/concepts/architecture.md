@@ -229,7 +229,7 @@ flowchart TB
 | 成员表 | 不写 `matter_board_members`，只用事项名册，所以没有 Builder/Verifier 行 | 写入总控/Builder/Verifier 名册与游标 |
 | 工具面 | `delegate_to_member`（目标限定在当前协作成员/顾问） | `spawn_board_agent` + `post_to_board` / `read_board_post` |
 | 时序 | 一轮内同步等回报 | 异步 `@mention` + 游标增量唤醒，可跨轮次恢复 |
-| 验收约束 | 显式 `verification` 进入独立核验路径；关联本轮已完成委托时检查作者身份。PA 运行中的写工具边界仍待核查 | Verifier 有专用角色与验收发帖约束；工具限制仍须按实际运行环境核实 |
+| 验收约束 | 显式 `verification` 进入独立核验路径；关联本轮已完成委托时检查作者身份，并限制内置 `edit` / `write` 工具 | Verifier 有专用角色与验收发帖约束，同样限制内置 `edit` / `write`；命令和扩展能力不构成 OS 沙箱 |
 
 协作记录以板帖号作为主编号；参与者入口、停滞处理和核验边界仍需基于实际场景分别评估。当前进度与待决问题见[P-0918](../proposed/p-0918.md)。
 

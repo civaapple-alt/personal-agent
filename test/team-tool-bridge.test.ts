@@ -389,3 +389,40 @@ test("worker-runtime injects Pi-style <pa_docs> pointer when PA_INSTALL_ROOT is 
 	);
 	assert.equal(JSON.parse(preflightOut).packageName, "personal-agent");
 });
+
+test("review worker suppresses edit and write even when registered tools are reactivated", async () => {
+	const controller = new AbortController();
+	const bridge = await createTeamToolBridge(async () => null, controller.signal);
+	const saved = { ...process.env };
+	let onStart: (() => Promise<void>) | undefined;
+	let onCall:
+		| ((event: { toolName: string; input: Record<string, unknown> }) => { block: true; reason: string } | undefined)
+		| undefined;
+	let active: string[] = [];
+	Object.assign(process.env, bridge.env, { PA_REQUIRED_TOOLS: '["read","bash"]', PA_BLOCK_EDIT_WRITE: "true" });
+	try {
+		workerRuntimeExtension({
+			on: (event, handler) => {
+				if (event === "session_start") onStart = handler as typeof onStart;
+				if (event === "tool_call") onCall = handler as typeof onCall;
+			},
+			getActiveTools: () => active,
+			getAllTools: () => ["read", "bash", "edit", "write", "mcp__lookup"].map((name) => ({ name })),
+			setActiveTools: (names) => {
+				active = names;
+			},
+		});
+		await onStart?.();
+		assert.deepEqual(await bridge.waitReady(), ["read", "bash", "mcp__lookup"]);
+		assert.equal(onCall?.({ toolName: "edit", input: {} })?.block, true);
+		assert.equal(onCall?.({ toolName: "write", input: {} })?.block, true);
+		assert.equal(onCall?.({ toolName: "bash", input: {} }), undefined);
+	} finally {
+		controller.abort();
+		await bridge.close();
+		for (const key of [...Object.keys(bridge.env), "PA_REQUIRED_TOOLS", "PA_BLOCK_EDIT_WRITE"]) {
+			if (saved[key] === undefined) delete process.env[key];
+			else process.env[key] = saved[key];
+		}
+	}
+});
