@@ -20,6 +20,22 @@
 
 会话权限、委托和成果发布的规则由编排与工具桥接执行。修改这些行为时，请同时检查运行链路、权限和相应回归。
 
+## Git 提交规范
+
+提交标题使用 `type(scope): 简短描述`，例如 `fix(web): keep Lead participant status accurate`。`type` 表示改动类型，常用 `feat`、`fix`、`docs`、`refactor`、`test`、`chore` 和 `release`；`scope` 标明主要模块或范围，例如 `web`、`server`、`pi-rpc`、`proposed` 或 `collaboration`。跨模块改动选择能概括主要行为的范围，不必逐个列出文件。
+
+标题后空一行写正文，说明改动解决的问题、主要行为变化和实际执行的验证；有未验证的重要行为时一并说明。文档改动可只记录适用的文档检查。不要把未执行的检查写成通过。
+
+```text
+fix(web): keep Lead participant status accurate
+
+Use active delegations instead of recent logs to identify members who are still working.
+
+Verification: npm run check, npm run build, npm test, and Lead browser tests.
+```
+
+将同一可审阅的行为及必要的测试和文档放在一起；无关改动分开提交。整理本地提交前先确认范围和工作区状态；已推送的历史不要擅自改写。
+
 ## 贡献岗位与 Skill
 
 共享岗位定义位于 [roles](roles/README.md)，内置岗位方法包位于 [pi-extensions/role-skills](pi-extensions/role-skills/README.md)。如果从工作台导出岗位，提交前先检查说明、工具配置和文件路径，并移除私有业务背景。

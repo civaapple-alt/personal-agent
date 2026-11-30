@@ -22,7 +22,7 @@
 
 ## 开发与验证
 
-命令均在仓库根运行，脚本定义以 [package.json](package.json) 为准。
+命令均在仓库根运行，脚本定义以 [package.json](package.json) 为准。提交标题及正文遵循[Git 提交规范](CONTRIBUTING.md#git-提交规范)。
 
 - `npm install` 安装依赖并链接工作区包；`npm run start:web` 启动本地工作台，默认使用 `.data/` 中的用户数据；`npm run start:team:sandbox` 在临时目录启动预置多组织、全角色（`org_owner`/`org_admin`/`org_member`/`org_viewer`/`super_admin`）与带 Git 版本的资料空间文档的团队版隔离沙盒（`PA_REQUIRE_AUTH=1`，默认端口 `4399`，账号表见 [开发指南](docs/guides/development.md#团队版一键验证沙盒)）。
 - 日常开发先按受影响行为选择测试，可用 `npm run verify:recommend` 获取只读建议；提交前运行 `npm run check`、`npm run build` 和 `npm test`。验证层级、浏览器与发布门禁见[开发指南](docs/guides/development.md#选择验证范围)。
