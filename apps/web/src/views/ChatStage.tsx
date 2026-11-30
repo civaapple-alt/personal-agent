@@ -1,23 +1,7 @@
 import { readNextStepsFromMetadata } from "@pa/contracts/next-steps";
-import type { ReactNode } from "react";
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchBoardPost } from "../api/board.ts";
-import type {
-	AccountUserDto,
-	ApplyMatterRoleProposalsPayload,
-	CollaboratorDto,
-	MatterCollaborationMode,
-	MatterDetailPayload,
-	MatterEventType,
-	MatterMessageDto,
-	MatterProgressDto,
-	OrganizationDto,
-	OrganizationMemberDto,
-	PendingDialogDto,
-	RoleTemplateDto,
-	TeamMemberDto,
-	WorkspaceDto,
-} from "../api.ts";
+import type { MatterCollaborationMode, MatterEventType, MatterMessageDto } from "../api.ts";
 import { filterBusinessMembers, isSoloMemberId } from "../architectApi.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
@@ -48,6 +32,7 @@ import { cn } from "../utils/cn.ts";
 import { buildMatterDelegations, type DelegationOpenTarget } from "../utils/matterDelegations.ts";
 import { collectPendingDecisions } from "../utils/matterPendingDecisions.ts";
 import { transitionView } from "../viewTransitions.ts";
+import type { ChatStageProps } from "./chatStageTypes.ts";
 
 const BOARD_PILL_BASE_CLASSES =
 	"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill border text-xs font-semibold cursor-pointer shrink-0 transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent";
@@ -63,108 +48,6 @@ const BOARD_DOT_TONES: Record<"working" | "blocked" | "idle", string> = {
 	blocked: "bg-warn-text",
 	idle: "bg-ink-muted",
 };
-
-type ComposerDraftProps = Pick<
-	ComponentProps<typeof ComposerDock>,
-	| "composerRef"
-	| "composerText"
-	| "pendingImages"
-	| "pendingFiles"
-	| "onComposerTextChange"
-	| "onAddAttachments"
-	| "onAddPastedText"
-	| "onRemoveImage"
-	| "onRemoveFile"
-> & { onExpandPastedFile: (fileId: string) => void };
-type MatterInitiationProps = Pick<
-	ComponentProps<typeof MatterInitiationPanel>,
-	| "draftAiMemberIds"
-	| "draftConsultMemberIds"
-	| "draftCollaboratorIds"
-	| "draftVisibility"
-	| "draftCollaborationMode"
-	| "assessment"
-	| "modelAssessing"
-	| "modelAssessmentError"
-	| "onUpdateDraftAiMemberIds"
-	| "onUpdateDraftCollaboratorIds"
-	| "onUpdateDraftVisibility"
-	| "onUpdateDraftCollaborationMode"
-	| "onSetScopeMode"
-	| "onToggleObserverPreset"
-	| "onToggleDraftMemberConsult"
-	| "onToggleDraftMemberObserver"
-	| "onApplyPresetMode"
-	| "onApplyRecommendation"
-	| "onRequestModelAssessment"
-	| "onCancelModelAssessment"
-	| "onStartArchitectMatter"
->;
-
-interface ChatStageProps {
-	composerDraft: ComposerDraftProps;
-	initiation: MatterInitiationProps;
-	currentUser?: CollaboratorDto | null;
-	accountUser?: AccountUserDto | null;
-	isSuperAdmin?: boolean;
-	canDispatchAi?: boolean;
-	canManageMatter: boolean;
-	orgMembersByOrgId?: Record<string, OrganizationMemberDto[]>;
-	orgEffectiveMemberIds?: string[] | null;
-	selectedWorkspace: WorkspaceDto | null;
-	selectedWorkspaceId: string;
-	selectedOrgId: string;
-	workspaces: WorkspaceDto[];
-	organizations: OrganizationDto[];
-	members: TeamMemberDto[];
-	selectedMemberId: string;
-	headerContact: TeamMemberDto | null;
-	headerTheme: { bg: string; tilt: string };
-	selectedMatterId: string | null;
-	matterDetail: MatterDetailPayload | null;
-	activeDialogs: PendingDialogDto[];
-	activeMatterProgress: MatterProgressDto | null;
-	progressStartedAt: number | null;
-	streamingDelta: string;
-	streamingSegments: string[];
-	submitting: boolean;
-	templateByRoleId: Map<string, RoleTemplateDto>;
-	memberName: (id: string) => string;
-	onSelectOrganization: (orgId: string) => void;
-	onSelectWorkspace: (workspaceId: string) => void;
-	matterAiMemberIds: string[];
-	matterConsultMemberIds?: string[] | null;
-	observerMemberIds: string[];
-	observersEnabled: boolean;
-	onChangeLeadMember: (memberId: string) => void;
-	onUpdateMatterAiMembers: (aiMemberIds: string[]) => void;
-	onUpdateMatterConsultMembers?: (consultMemberIds: string[] | null) => void;
-	onToggleObserversEnabled?: (enabled: boolean) => void;
-	onUpdateMatterObservers: (observerIds: string[]) => void;
-	onUpdateMatterCollaborators?: (collaboratorIds: string[]) => void;
-	onUpdateCollaborationMode?: (mode: MatterCollaborationMode, coordinatorMemberId?: string | null) => void;
-	onToggleArchiveMatter?: (matterId: string, archived: boolean) => void;
-	onApproveAiRequest?: (matterId: string, messageId: string) => void;
-	onDismissAiRequest?: (matterId: string, messageId: string) => void;
-	onApplyRoleProposals?: (
-		matterId: string,
-		messageId: string,
-		payload: ApplyMatterRoleProposalsPayload,
-	) => Promise<void>;
-	onDismissRoleProposals?: (matterId: string, messageId: string) => Promise<void>;
-	onSendQuickPrompt?: (prompt: string, options?: { preferredMemberId?: string }) => Promise<boolean>;
-	onConsultArchitect?: () => void;
-	onLaunchWithNewRoles?: (memberIds: string[]) => void;
-	modelControl?: ReactNode;
-	onSendPrompt: () => void;
-	onAbortMatter: (matterId: string) => void;
-	onNewMatter: () => void;
-	onOpenDeliverables: (deliverableId?: string) => void;
-	onOpenTeam: () => void;
-	onOpenSkillTrust?: () => void;
-	onRefresh: () => Promise<void>;
-	onNotice: (message: string) => void;
-}
 
 /** Coordinates the active matter workspace: header bar, participant/collab popovers, scrollable stream, and composer. */
 export function ChatStage(props: ChatStageProps) {

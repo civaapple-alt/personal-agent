@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Start P-0913 stage 3 by extracting the ChatStage prop surface into a dedicated type module without runtime behavior changes.
+
 - Continue P-0913 stage 2 by extracting attachment rendering, dialog approval cards, message classification view-models, copy feedback and Space-save state from `MessageFeed.tsx` without behavior changes.
 
 - Fix Solo roles such as `pi-default` being rejected in organizations with an explicitly configured business-role roster.
