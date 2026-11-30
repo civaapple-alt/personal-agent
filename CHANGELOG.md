@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Make Lead and Board member cards easier to scan by folding model configuration and limiting long recent activity previews (P-0918 B).
+
 - Limit Board round selectors to turns with attributed collaboration posts while retaining pending jumps and unconfirmed history.
 
 - Simplify Board post previews by opening the full body directly and hiding duplicate Lead delegation summaries when expanded.

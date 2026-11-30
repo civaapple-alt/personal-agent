@@ -21,6 +21,12 @@ test.afterEach(async ({ page }) => {
 	server = undefined;
 });
 
+async function openModelDetails(container: import("@playwright/test").Locator) {
+	for (const summary of await container.getByText("模型与配置", { exact: true }).all()) {
+		if (await summary.isVisible()) await summary.click();
+	}
+}
+
 async function openBoardPane(page: import("@playwright/test").Page, matterId: string) {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(`${server!.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
@@ -143,6 +149,11 @@ test("graph distinguishes inconclusive verification in a mixed edge", async ({ p
 test("Lead participants show their own actual model with a per-turn history", async ({ page }) => {
 	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
 
+	// Model evidence starts collapsed and remains available on demand.
+	const leadCard = pane.getByLabel("参与者 Product Manager（主责）");
+	await expect(leadCard.getByText("模型与配置", { exact: true })).toBeVisible();
+	await expect(leadCard.getByLabel("实际模型 Product Manager")).toBeHidden();
+	await openModelDetails(pane);
 	// The lead's card shows the newest actually-applied model, not the current configuration.
 	const leadModel = pane.getByLabel("实际模型 Product Manager");
 	await expect(leadModel).toBeVisible();
@@ -166,6 +177,9 @@ test("Lead participants show their own actual model with a per-turn history", as
 test("Board members show actual models per agent and never guess legacy records", async ({ page }) => {
 	const pane = await openBoardPane(page, server!.seededBoardMatterId!);
 
+	const firstBuilder = pane.locator(".board-member-card", { hasText: "@builder-ui" });
+	await expect(firstBuilder.getByLabel("实际模型 Frontend Builder")).toBeHidden();
+	await openModelDetails(pane);
 	// Each Board agent reads its own `boardAgentId` record even though both share a source member.
 	const builder = pane.locator(".board-member-card", { hasText: "@builder-ui" });
 	await expect(builder.getByLabel("实际模型 Frontend Builder")).toContainText("opencode-go / model-b · high");
@@ -186,6 +200,7 @@ test("Board members show actual models per agent and never guess legacy records"
 test("next execution configuration names its source per participant and per Board agent", async ({ page }) => {
 	const pane = await openBoardPane(page, server!.seededLeadMatterId!);
 
+	await openModelDetails(pane);
 	// The lead's own override wins over its organisation role and the platform default.
 	const leadModel = pane.getByLabel("实际模型 Product Manager");
 	await expect(leadModel).toContainText("下次执行 · 事项覆盖 · opencode-go / model-a · high");
@@ -203,6 +218,7 @@ test("next execution configuration names its source per participant and per Boar
 	await page.goto(`${server!.baseUrl}/#/chats/${encodeURIComponent(server!.seededBoardMatterId!)}`);
 	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
 	const board = page.getByRole("region", { name: "事项右侧面板" });
+	await openModelDetails(board);
 	const boardOverrideCard = board.locator(".board-member-card", { hasText: "@builder-api" });
 	await expect(boardOverrideCard.getByLabel("实际模型 API Builder")).toContainText(
 		"下次执行 · Board 覆盖 · board-provider / board-model · high",

@@ -93,20 +93,9 @@ export function BoardParticipantsTab({
 											{participant.turn.label}
 										</p>
 
-										{participant.kind !== "human" && (
-											<ModelRunCard
-												summary={modelSummaryFor(participant)}
-												loading={modelRunsLoading}
-												error={modelRunsError}
-												truncated={modelRunsTruncated}
-												next={nextConfigFor(participant)}
-												ariaLabel={`实际模型 ${participant.name}`}
-											/>
-										)}
-
 										{participant.lastPostNo !== null ? (
 											<div className="flex flex-col gap-1">
-												<p className="m-0 text-xs text-ink-secondary leading-normal break-words">
+												<p className="m-0 text-xs text-ink-secondary leading-normal break-words line-clamp-2">
 													最近动作：{participant.lastPostSummary}
 												</p>
 												<Button
@@ -120,8 +109,20 @@ export function BoardParticipantsTab({
 													{participant.postCount > 1 ? `（共 ${participant.postCount} 条）` : ""}
 												</Button>
 											</div>
-										) : (
-											<p className="m-0 text-xs text-ink-muted leading-normal">暂无委托或回传记录。</p>
+										) : null}
+
+										{participant.kind !== "human" && (
+											<details className="text-xs text-ink-secondary">
+												<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
+												<ModelRunCard
+													summary={modelSummaryFor(participant)}
+													loading={modelRunsLoading}
+													error={modelRunsError}
+													truncated={modelRunsTruncated}
+													next={nextConfigFor(participant)}
+													ariaLabel={`实际模型 ${participant.name}`}
+												/>
+											</details>
 										)}
 									</Card>
 								</li>

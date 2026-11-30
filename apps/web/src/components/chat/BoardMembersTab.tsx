@@ -165,14 +165,17 @@ export function BoardMembersTab({
 				{metrics?.lastAction && (
 					<p className="m-0 text-xs text-ink-secondary leading-normal">最近活动：{metrics.lastAction}</p>
 				)}
-				<ModelRunCard
-					summary={modelSummaryFor(member)}
-					loading={modelRunsLoading}
-					error={modelRunsError}
-					truncated={modelRunsTruncated}
-					next={nextConfigFor(member)}
-					ariaLabel={`实际模型 ${member.displayName}`}
-				/>
+				<details className="text-xs text-ink-secondary">
+					<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
+					<ModelRunCard
+						summary={modelSummaryFor(member)}
+						loading={modelRunsLoading}
+						error={modelRunsError}
+						truncated={modelRunsTruncated}
+						next={nextConfigFor(member)}
+						ariaLabel={`实际模型 ${member.displayName}`}
+					/>
+				</details>
 				{member.ownedScope.length > 0 && (
 					<details className="text-xs text-ink-secondary">
 						<summary className="cursor-pointer">工作范围（{member.ownedScope.length}）</summary>

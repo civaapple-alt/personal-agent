@@ -92,6 +92,7 @@ test("a running turn shows 本轮实际 from the worker startup SSE event", asyn
 		await page.getByRole("button", { name: "打开侧栏" }).click();
 		const pane = page.getByRole("region", { name: "事项右侧面板" });
 		await pane.getByRole("button", { name: /团队公告板/ }).click();
+		await pane.getByLabel("参与者 Product Manager（主责）").getByText("模型与配置", { exact: true }).click();
 		const leadModel = pane.getByLabel("实际模型 Product Manager");
 		await expect(leadModel).toBeVisible();
 		// Seeded evidence describes an earlier turn: the headline is not 本轮实际 yet.
