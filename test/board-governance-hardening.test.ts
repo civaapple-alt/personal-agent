@@ -14,6 +14,13 @@ import {
 	type RpcWorkerLike,
 	TeamOrchestrator,
 } from "../packages/server/src/index.ts";
+import {
+	abortableDelay,
+	formatBoardRoster,
+	formatUnreadPostSummaries,
+	normalizeMaxReworkRounds,
+	normalizeMonitorSilenceMs,
+} from "../packages/server/src/orchestrator/execution/board-runner-utils.ts";
 import { createBoardExtension } from "../pi-extensions/board/index.ts";
 import { LocalBoardEngine } from "../pi-extensions/board/local-engine.ts";
 import { LocalBoardStore } from "../pi-extensions/board/local-store.ts";
@@ -27,6 +34,60 @@ interface RecordedWorkerLaunch {
 	startedAt: number;
 	finishedAt: number;
 }
+
+test("board runner pure utilities preserve prompt formatting, thresholds and cancellation", async () => {
+	const roster = formatBoardRoster([
+		{
+			agentId: "builder-1",
+			displayName: "Builder",
+			boardRole: "builder",
+			status: "working",
+			ownedScope: ["src/a.ts"],
+		} as never,
+	]);
+	assert.equal(roster, "- builder-1 (Builder, role=builder, status=working scope=[src/a.ts])");
+	assert.equal(
+		formatUnreadPostSummaries([
+			{
+				postNo: 7,
+				kind: "verify_rework",
+				authorType: "agent",
+				authorId: "qa",
+				mentions: ["builder-1"],
+				refPostNos: [5],
+				summary: "Need a retry",
+				hasBody: true,
+				verification: { verdict: "rework", target: "src/a.ts", authorAgentId: "builder-1" },
+			} as never,
+		]),
+		"- #7 [verify_rework] agent:qa -> @builder-1 (refs: #5): Need a retry [verification=rework target=src/a.ts author=builder-1] [has full body: call read_board_post if needed]",
+	);
+
+	const previousSilence = process.env.PA_BOARD_MONITOR_SILENCE_MS;
+	const previousRework = process.env.PA_BOARD_MAX_REWORK_ROUNDS;
+	try {
+		process.env.PA_BOARD_MONITOR_SILENCE_MS = "4500";
+		process.env.PA_BOARD_MAX_REWORK_ROUNDS = "4.9";
+		assert.equal(normalizeMonitorSilenceMs(0), 4500);
+		assert.equal(normalizeMonitorSilenceMs(250), 250);
+		assert.equal(normalizeMaxReworkRounds(Number.NaN), 4);
+		assert.equal(normalizeMaxReworkRounds(2.9), 2);
+	} finally {
+		if (previousSilence === undefined) delete process.env.PA_BOARD_MONITOR_SILENCE_MS;
+		else process.env.PA_BOARD_MONITOR_SILENCE_MS = previousSilence;
+		if (previousRework === undefined) delete process.env.PA_BOARD_MAX_REWORK_ROUNDS;
+		else process.env.PA_BOARD_MAX_REWORK_ROUNDS = previousRework;
+	}
+
+	const aborted = new AbortController();
+	aborted.abort();
+	assert.equal(await abortableDelay(10, aborted.signal), "aborted");
+	const controller = new AbortController();
+	const pending = abortableDelay(50, controller.signal);
+	controller.abort();
+	assert.equal(await pending, "aborted");
+	assert.equal(await abortableDelay(1, new AbortController().signal), "timeout");
+});
 
 async function postBridge(
 	env: Record<string, string | undefined>,

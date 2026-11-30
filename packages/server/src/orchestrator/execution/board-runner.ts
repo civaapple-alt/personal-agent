@@ -15,6 +15,13 @@ import {
 } from "../types.ts";
 import { toBoardMemberDto, toBoardPostSummaryDto, toMatterEventDto } from "./board-mappers.ts";
 import { createBoardRunState } from "./board-run-state.ts";
+import {
+	abortableDelay,
+	formatBoardRoster,
+	formatUnreadPostSummaries,
+	normalizeMaxReworkRounds,
+	normalizeMonitorSilenceMs,
+} from "./board-runner-utils.ts";
 import { buildLeadToBoardHandoffBlock } from "./mode-handoff.ts";
 import { buildBoardInterruptionResumeBrief } from "./prompts.ts";
 import type { BoardWorkerToolCall, ExecuteWorkerInput } from "./worker-runner.ts";
@@ -40,72 +47,6 @@ export interface RunBoardCollaborationContext {
 		roleTitle: string;
 		permissionRole: CollaboratorRole;
 	};
-}
-
-function formatBoardRoster(members: BoardMemberRecord[]): string {
-	if (members.length === 0) return "No dynamic board agents spawned yet.";
-	return members
-		.map((m) => {
-			const scope = m.ownedScope.length > 0 ? ` scope=[${m.ownedScope.join(", ")}]` : "";
-			return `- ${m.agentId} (${m.displayName}, role=${m.boardRole}, status=${m.status}${scope})`;
-		})
-		.join("\n");
-}
-
-function formatUnreadPostSummaries(posts: BoardPostSummaryRecordLike[]): string {
-	if (posts.length === 0) return "No unread board posts.";
-	return posts
-		.map((post) => {
-			const mentions = post.mentions.length > 0 ? ` -> ${post.mentions.map((m) => `@${m}`).join(", ")}` : "";
-			const refs = post.refPostNos.length > 0 ? ` (refs: ${post.refPostNos.map((n) => `#${n}`).join(", ")})` : "";
-			const bodyHint = post.hasBody ? " [has full body: call read_board_post if needed]" : "";
-			const verHint = post.verification
-				? ` [verification=${post.verification.verdict} target=${post.verification.target}${post.verification.authorAgentId ? ` author=${post.verification.authorAgentId}` : ""}]`
-				: "";
-			return `- #${post.postNo} [${post.kind}] ${post.authorType}:${post.authorId}${mentions}${refs}: ${post.summary}${verHint}${bodyHint}`;
-		})
-		.join("\n");
-}
-
-type BoardPostSummaryRecordLike = ReturnType<PersonalAgentStore["listBoardPostSummaries"]>[number];
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<"timeout" | "aborted"> {
-	if (signal.aborted) return Promise.resolve("aborted");
-	return new Promise((resolvePromise) => {
-		const timer = setTimeout(() => {
-			signal.removeEventListener("abort", onAbort);
-			resolvePromise("timeout");
-		}, ms);
-		const onAbort = () => {
-			clearTimeout(timer);
-			resolvePromise("aborted");
-		};
-		signal.addEventListener("abort", onAbort, { once: true });
-	});
-}
-
-function normalizeMonitorSilenceMs(explicitMs?: number): number {
-	if (typeof explicitMs === "number" && Number.isFinite(explicitMs) && explicitMs > 0) {
-		return explicitMs;
-	}
-	const rawEnv = process.env.PA_BOARD_MONITOR_SILENCE_MS;
-	if (rawEnv) {
-		const parsed = Number(rawEnv);
-		if (Number.isFinite(parsed) && parsed > 0) return parsed;
-	}
-	return 30_000;
-}
-
-function normalizeMaxReworkRounds(explicitRounds?: number): number {
-	if (typeof explicitRounds === "number" && Number.isFinite(explicitRounds) && explicitRounds > 0) {
-		return Math.trunc(explicitRounds);
-	}
-	const rawEnv = process.env.PA_BOARD_MAX_REWORK_ROUNDS;
-	if (rawEnv) {
-		const parsed = Number(rawEnv);
-		if (Number.isFinite(parsed) && parsed > 0) return Math.trunc(parsed);
-	}
-	return 3;
 }
 
 /**
