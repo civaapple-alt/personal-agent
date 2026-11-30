@@ -26,7 +26,6 @@ import type { DelegationOpenTarget, MatterDelegations } from "../../utils/matter
 import { collectTurnToolCalls } from "../../utils/matterStream.ts";
 import {
 	formatClockTime,
-	getMemberThemeById,
 	parseMessageFiles,
 	parseMessageImages,
 	parseProgressSnapshot,
@@ -39,6 +38,7 @@ import { DelegationSummaryCard } from "./DelegationSummaryCard.tsx";
 import { DialogApprovalCard } from "./DialogApprovalCard.tsx";
 import { HumanDecisionCard } from "./HumanDecisionCard.tsx";
 import { fetchTurnEventMessages } from "./matterEventMessages.ts";
+import { classifyMessage } from "./messageClassification.ts";
 import { RoleProposalCard } from "./RoleProposalCard.tsx";
 import { SaveToSpaceForm } from "./SaveToSpaceForm.tsx";
 import { SkillProposalCard } from "./SkillProposalCard.tsx";
@@ -357,51 +357,36 @@ export function MessageFeed(props: MessageFeedProps) {
 				) : (
 					<>
 						{matterDetail?.userMessages.map((msg, messageIndex) => {
-							const decision = readHumanDecision(msg.metadata);
-							const isUser = msg.senderType === "user";
-							const isSystem = msg.senderType === "system";
-							const isRosterSnapshot = isSystem && msg.metadata?.matterRosterSnapshot === true;
-							const isWorkbenchHelp =
-								isSystem &&
-								(typeof msg.metadata?.workbenchHelpTopic === "string" ||
-									msg.metadata?.humanDecisionHelp === true);
-							const isObserver = msg.metadata?.observerIntervention === true;
-							const isLeadReply = msg.senderType === "member" && msg.metadata?.matterLeadReply === true;
-							const turnSegmentIndex =
-								msg.metadata?.turnSegment === "intermediate" && typeof msg.metadata.segmentIndex === "number"
-									? msg.metadata.segmentIndex
-									: null;
-							const isDiscussionReply =
-								!isUser && !isSystem && !isObserver && msg.metadata?.discussionTurn === true;
-							const msgMode = isUser && typeof msg.metadata?.mode === "string" ? msg.metadata.mode : "dispatch";
-							const isDiscussion = isUser && msgMode === "discussion";
-							const isAiRequest = isUser && msgMode === "ai_request";
-							const authorName =
-								isUser && typeof msg.metadata?.authorName === "string" ? msg.metadata.authorName : null;
-							const authorRole =
-								isUser && typeof msg.metadata?.authorRole === "string" ? msg.metadata.authorRole : null;
-							const aiReqStatus =
-								isAiRequest && typeof msg.metadata?.aiRequestStatus === "string"
-									? msg.metadata.aiRequestStatus
-									: "pending";
-							const approvedBy =
-								isAiRequest && typeof msg.metadata?.approvedByName === "string"
-									? msg.metadata.approvedByName
-									: "所有者";
-							const speakerTheme = getMemberThemeById(members, msg.senderId);
+							const {
+								decision,
+								isUser,
+								isSystem,
+								isWorkbenchHelp,
+								isDiscussion,
+								isAiRequest,
+								authorName,
+								authorRole,
+								aiReqStatus,
+								aiReqTone,
+								aiReqText,
+								isConvMsg,
+								hidePlaceholder,
+								speakerTheme,
+								leadFallback,
+								memberLabel,
+								memberRoleBadge,
+								copyLabel,
+								copyTitle,
+								userBubbleClass,
+								memberBubbleClass,
+							} = classifyMessage(msg, {
+								members,
+								leadMemberId: matterDetail.matter.leadMemberId,
+								memberName,
+							});
 							const attachedDelegations = props.delegations.byTurn.get(msg.id)?.assignments;
 							const progressSnapshot = parseProgressSnapshot(msg.metadata);
 							const roleProposals = !isUser && !isSystem ? parseRoleProposalsFromMetadata(msg.metadata) : null;
-							const leadFallback =
-								!isSystem && msg.senderId
-									? memberName(msg.senderId)
-									: matterDetail?.matter.leadMemberId
-										? memberName(matterDetail.matter.leadMemberId)
-										: undefined;
-							const isConvMsg =
-								msg.metadata?.mode === "conversation" || msg.metadata?.conversationRouted === true;
-							const hidePlaceholder =
-								!isUser && !isSystem && Boolean(decision) && msg.content.trim() === "等待你在卡片里提交决定。";
 							const messageDocs = getMessageDocs(msg, savedDocsByMsg[msg.id]);
 							const canShowSaveToSpace =
 								canSaveSpace &&
@@ -410,45 +395,6 @@ export function MessageFeed(props: MessageFeedProps) {
 								!decision &&
 								msg.content.trim().length >= 80 &&
 								messageDocs.length === 0;
-							const userBubbleClass =
-								!isConvMsg && isDiscussion
-									? "bg-info-bg text-ink border border-info-border"
-									: !isConvMsg && isAiRequest
-										? "bg-warn-bg text-ink border border-warn-border"
-										: "bg-subtle text-ink border border-line";
-							const memberBubbleClass =
-								isSystem && !isRosterSnapshot && !isWorkbenchHelp
-									? "bg-warn-bg text-warn-text border border-warn-border"
-									: isObserver
-										? "bg-surface-accent text-ink border border-accent-border border-l-[3px] border-l-accent"
-										: "bg-sidebar text-ink border border-line";
-							const memberLabel = isRosterSnapshot
-								? "事项名册"
-								: isWorkbenchHelp
-									? "功能说明"
-									: isSystem
-										? "系统提示"
-										: memberName(msg.senderId);
-							const aiReqTone =
-								aiReqStatus === "approved" ? "success" : aiReqStatus === "dismissed" ? "neutral" : "warn";
-							const aiReqText =
-								aiReqStatus === "approved"
-									? `已由${approvedBy}确认派发`
-									: aiReqStatus === "dismissed"
-										? "已忽略"
-										: "待所有者确认";
-							let memberRoleBadge: { tone: "info" | "neutral" | "observer"; label: string } | null = null;
-							if (turnSegmentIndex !== null) {
-								memberRoleBadge = { tone: "neutral", label: `阶段回复 ${turnSegmentIndex}` };
-							} else if (isLeadReply) {
-								memberRoleBadge = { tone: "info", label: "主责" };
-							} else if (isDiscussionReply) {
-								memberRoleBadge = { tone: "info", label: "讨论参与" };
-							} else if (isObserver) {
-								memberRoleBadge = { tone: "observer", label: "旁听补充" };
-							}
-							const copyLabel = isUser ? "复制" : "复制 Markdown";
-							const copyTitle = isUser ? "复制消息内容" : "复制原始 Markdown 内容";
 							const isCopied = copiedMessageId === msg.id;
 							const snapshotExpanded = progressSnapshot
 								? collapsedSnapshots[msg.id] !== undefined

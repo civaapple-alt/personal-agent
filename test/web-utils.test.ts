@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getApiBaseUrl, resolveApiUrl, setApiBaseUrl } from "../apps/web/src/api/client.ts";
 import type { MatterMessageDto } from "../apps/web/src/api/matters.ts";
+import { classifyMessage } from "../apps/web/src/components/chat/messageClassification.ts";
 import {
 	createPastedTextAttachment,
 	isSupportedImageDescriptor as isSupportedImageFile,
@@ -524,6 +525,57 @@ test("resolveEffectivePrimaryContactId and applyPrimaryContactToMembers respect 
 	assert.equal(engOverride?.gitName, "Beta Eng Author");
 	assert.equal(engOverride?.gitEmail, "eng@beta.example");
 	assert.equal(overridden.find((m) => m.id === "product-manager")?.gitName, "Product Manager");
+});
+
+test("message classification preserves user, lead, observer and discussion view-model", () => {
+	const context = {
+		members: [{ id: "pm", displayName: "PM" } as never],
+		leadMemberId: "pm",
+		memberName: (id: string) => (id === "pm" ? "产品经理" : id),
+	};
+	const discussion: MatterMessageDto = {
+		id: "discussion",
+		matterId: "m1",
+		channel: "user",
+		senderType: "user",
+		senderId: "owner",
+		content: "继续讨论",
+		createdAt: "2026-11-23T01:00:00.000Z",
+		metadata: { mode: "discussion" },
+	};
+	const lead: MatterMessageDto = {
+		id: "lead",
+		matterId: "m1",
+		channel: "user",
+		senderType: "member",
+		senderId: "pm",
+		content: "阶段结论",
+		createdAt: "2026-11-23T01:01:00.000Z",
+		metadata: { matterLeadReply: true },
+	};
+	const observer: MatterMessageDto = {
+		id: "observer",
+		matterId: "m1",
+		channel: "user",
+		senderType: "member",
+		senderId: "qa",
+		content: "风险补充",
+		createdAt: "2026-11-23T01:02:00.000Z",
+		metadata: { observerIntervention: true },
+	};
+
+	const discussionView = classifyMessage(discussion, context);
+	assert.equal(discussionView.isDiscussion, true);
+	assert.equal(discussionView.userBubbleClass.includes("bg-info-bg"), true);
+	assert.equal(discussionView.memberRoleBadge, null);
+
+	const leadView = classifyMessage(lead, context);
+	assert.deepEqual(leadView.memberRoleBadge, { tone: "info", label: "主责" });
+	assert.equal(leadView.memberLabel, "产品经理");
+
+	const observerView = classifyMessage(observer, context);
+	assert.deepEqual(observerView.memberRoleBadge, { tone: "observer", label: "旁听补充" });
+	assert.equal(observerView.memberBubbleClass.includes("bg-surface-accent"), true);
 });
 
 test("execution records group tool starts and results by exact turn, member and scope", () => {
