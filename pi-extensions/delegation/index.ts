@@ -199,7 +199,7 @@ function registerPaBridgeDelegation(pi: DelegationExtensionApi, env: Record<stri
 		name: "delegate_to_member",
 		label: "咨询团队成员",
 		description:
-			"Ask an existing colleague to perform specialist work and return evidence. Include the objective, constraints, and expected evidence. During authorized work, the lead can set verification to assign independent review of a commit, workspace text file, or a staged document draft. Use a different member from the author and refer to their completed assignment when applicable. The answer includes the assignment number for this turn's handoff board.",
+			"Ask an existing colleague to perform specialist work and return evidence. Include the objective, constraints, and expected evidence. During authorized work, the lead or a delegated member can set verification to assign independent review of a commit, workspace text file, or an available staged document draft. Use a different member from the author and refer to their completed assignment when applicable. The answer includes the assignment number for this turn's handoff board.",
 		parameters: PA_DELEGATE_PARAMETERS,
 		async execute(callId, args, signal) {
 			const result = await post("/tool", { tool: "delegate_to_member", callId, args }, signal);

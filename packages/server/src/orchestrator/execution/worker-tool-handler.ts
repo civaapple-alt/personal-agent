@@ -27,6 +27,7 @@ import type {
 	RpcWorkerLike,
 	WorkerSessionMode,
 } from "../types.ts";
+import { truncateInline } from "../types.ts";
 import { prepareDelivery, readWorkspaceFolder } from "./execution-context.ts";
 import type { BoardWorkerContext } from "./worker-setup.ts";
 
@@ -446,8 +447,12 @@ export function createWorkerToolHandler(ctx: WorkerToolHandlerContext) {
 							: "This member cannot delegate secondary tasks",
 					);
 				}
-				if (call.verification && !canSaveSpace) {
-					throw new Error("Only the lead of an authorized work turn can request independent verification");
+				const canRequestVerification =
+					canSaveSpace || (sessionMode === "internal" && Boolean(delegationRequestId) && !isDiscussionMode);
+				if (call.verification && !canRequestVerification) {
+					throw new Error(
+						"Only the lead or a delegated member of an authorized work turn can request independent verification",
+					);
 				}
 				const result = await deps.delegate(
 					{
@@ -470,10 +475,24 @@ export function createWorkerToolHandler(ctx: WorkerToolHandlerContext) {
 						onMatterEventAppended,
 					},
 				);
+				const records = sessionMode === "lead" ? deps.store.listMessages(matterId, "internal_collab") : [];
+				const collaboration = records
+					.filter((entry) => entry.metadata?.parentRequestMessageId === result.requestMessage.id)
+					.map((request) => {
+						const response = records.find((entry) => entry.metadata?.requestMessageId === request.id);
+						return {
+							requestMessageId: request.id,
+							memberId: request.metadata?.toMemberId,
+							status: response ? (response.metadata?.failed ? "failed" : "returned") : "unknown",
+							...(response ? { answer: truncateInline(response.content, 500) } : {}),
+							...(response?.metadata?.verification ? { verification: response.metadata.verification } : {}),
+						};
+					});
 				return {
 					memberId: result.toMember.id,
 					delegationNumber: result.delegationNumber,
 					answer: result.answerText,
+					...(collaboration.length ? { collaboration } : {}),
 					...(result.clarification ? { status: "needs_clarification", clarification: result.clarification } : {}),
 					...(result.verification ? { verification: result.verification } : {}),
 				};

@@ -142,7 +142,7 @@ export function buildTeamCapabilities(
 	}
 	if (input.members.length > 40) lines.push(`Showing 40 of ${input.members.length} visible members.`);
 	lines.push(
-		"Choose collaborators based on the task, responsibilities, boundaries, consult permission and available evidence. If required capability is unknown, say so and verify only when needed. Do not assume that a role title, a tool name, or a previous startup proves successful execution or current availability. Having bash can allow writes even without write/edit tools; Pi is not an OS sandbox. Observer and independent verification can use the same runtime tools; their collaboration responsibilities remain distinct.",
+		"Choose collaborators based on the task, responsibilities, boundaries, consult permission and available evidence. If required capability is unknown, say so and verify only when needed. Do not assume that a role title, a tool name, or a previous startup proves successful execution or current availability. Verifiers cannot use built-in edit/write tools; having bash can still allow writes, so Pi is not an OS sandbox. Observer and independent verification have distinct collaboration responsibilities.",
 	);
 	return lines.join("\n");
 }

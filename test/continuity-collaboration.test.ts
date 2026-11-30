@@ -1872,6 +1872,97 @@ test("delegations enforce depth and turn budget without preventing professional 
 	);
 });
 
+test("delegated engineer can request independent QA and return the review chain to the lead", async (t) => {
+	const f = await fixture(t, async (worker, prompt) => {
+		if (worker.options.env?.PA_MEMBER_ID === "qa-manager") {
+			assert.equal(worker.options.env?.PA_BLOCK_EDIT_WRITE, "true");
+			assert.equal(worker.tools.has("delegate_to_member"), false);
+			const revised = prompt.includes("Reviewed version");
+			return JSON.stringify({
+				verdict: revised ? "passed" : "changes_requested",
+				summary: revised ? "Accepted" : "Revise",
+				evidence: ["Read supplied snapshot"],
+			});
+		}
+		if (worker.options.env?.PA_MEMBER_ID === "engineering-manager") {
+			await writeFile(join(f.root, "review.md"), "First version");
+			const verify = () =>
+				worker.call("delegate_to_member", {
+					memberId: "qa-manager",
+					task: "Verify the current file",
+					verification: { target: { kind: "file", reference: "review.md" }, criteria: "Check version" },
+				});
+			await assert.rejects(
+				worker.call("delegate_to_member", {
+					memberId: "engineering-manager",
+					task: "Self-review",
+					verification: { target: { kind: "file", reference: "review.md" }, criteria: "Check" },
+				}),
+				/cycle/,
+			);
+			assert.match(JSON.stringify(await verify()), /changes_requested/);
+			await writeFile(join(f.root, "review.md"), "Reviewed version");
+			assert.match(JSON.stringify(await verify()), /passed/);
+			return "Implemented and reviewed by QA";
+		}
+		const handoff = await worker.call("delegate_to_member", {
+			memberId: "engineering-manager",
+			task: "Implement and ask QA to verify",
+		});
+		assert.match(JSON.stringify(handoff), /Implemented and reviewed by QA/);
+		assert.match(JSON.stringify(handoff), /changes_requested/);
+		assert.match(JSON.stringify(handoff), /passed/);
+		assert.match(JSON.stringify(handoff), /qa-manager/);
+		return "Lead summary";
+	});
+	const progress: DispatchProgressEvent[] = [];
+	const result = await f.orchestrator.dispatchMatter({
+		prompt: "Implement and review",
+		preferredMemberId: "product-manager",
+		workspaceId: f.workspace.id,
+		onProgress: (event) => progress.push(event),
+	});
+	const records = f.store.listMessages(result.matter.id, "internal_collab");
+	const parent = records.find((message) => message.metadata?.toMemberId === "engineering-manager");
+	const reviews = records.filter((message) => message.metadata?.toMemberId === "qa-manager");
+	assert.equal(reviews.length, 2);
+	assert.ok(reviews.every((message) => message.metadata?.parentRequestMessageId === parent?.id));
+	assert.ok(
+		records.some((message) => JSON.stringify(message.metadata?.verification ?? null).includes("changes_requested")),
+	);
+	assert.ok(records.some((message) => JSON.stringify(message.metadata?.verification ?? null).includes("passed")));
+	assert.ok(progress.some((event) => event.activeDelegations?.length === 2));
+});
+
+test("discussion delegates cannot request formal independent verification", async (t) => {
+	const f = await fixture(t, async (worker) => {
+		if (worker.options.env?.PA_MEMBER_ID === "engineering-manager") {
+			await assert.rejects(
+				worker.call("delegate_to_member", {
+					memberId: "qa-manager",
+					task: "Review",
+					verification: { target: { kind: "file", reference: "review.md" }, criteria: "Review" },
+				}),
+				/authorized work turn/,
+			);
+			return "Discussion only";
+		}
+		await worker.call("delegate_to_member", { memberId: "engineering-manager", task: "Discuss" });
+		return "Discussion complete";
+	});
+	const matter = f.store.createMatter({
+		title: "Discussion",
+		workspaceId: f.workspace.id,
+		leadMemberId: "product-manager",
+		discussionAiEnabled: true,
+	});
+	await f.orchestrator.dispatchMatter({
+		matterId: matter.id,
+		prompt: "@product-manager discuss",
+		interactionMode: "discussion",
+	});
+});
+
 test("independent review links to a completed assignment and reviews the saved space document", async (t) => {
 	const title = "Implementation report";
 	const evidence = "Checked the exact supplied version and acceptance criteria";

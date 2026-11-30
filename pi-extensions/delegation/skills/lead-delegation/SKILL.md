@@ -26,6 +26,7 @@ Pass a concise, concrete `task` to `delegate_to_member` covering four essentials
 - Never ask the same specialist session that authored code/docs to certify its own work.
 - When assigning independent verification, pass `verification: { target: { kind: "file" | "commit" | "draft", reference }, criteria }`; link the completed assignment when supported. A routine check you can perform yourself does not by itself require a new verifier.
 - `verification` excludes the built-in `edit` and `write` tools. Commands and external tools can still have side effects; this is not an operating-system sandbox. Optionally pass `modelOverride` for cross-model verification.
+- In PA, an authorized delegated member can ask another eligible member to verify a file or commit directly and report the result back; the lead receives the nested collaboration records. Keep the review target explicit and respect delegation limits. Standalone Pi delegation does not provide nested delegation.
 
 ## 4. Synthesize & Verify Final Reply
 - Integrate each delegate's verified outputs into one cohesive reply for the user, clearly separating verified facts/commands run from open risks.
