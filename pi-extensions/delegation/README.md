@@ -53,4 +53,5 @@ pi -e ./pi-extensions/delegation \
 
 - **装配入口**：[pa-extensions/delegation/server/index.ts](../../pa-extensions/delegation/server/index.ts)（`kind: "builtin-pi"`）与 [build-support.ts](../../packages/server/src/build-support.ts) 直接加载本入口。
 - **运行路径**：PA 对处于 `lead` 模式且允许委托（`aiMemberIds.length > 1` 或本轮显式 `@AI成员` 授权）的主责进程注入 `PA_TEAM_BRIDGE_URL`。扩展识别后注册完整的 PA 契约参数（含 `handoffDocumentIds` 资料空间预检与 `verification.assignmentNumber`），所有委托请求经 [delegation-runner.ts](../../packages/server/src/orchestrator/execution/delegation-runner.ts) 受多租户成员权限、同工作区上下文与防自审校验监管；Web 端通过 `pa-extensions/delegation` 的 Web 半边展示 `[独立验收]` 与受托同事气泡。
+- **协作选择**：Lead 工作方法按用户要求、影响范围和风险选择直接处理、专家委托或独立核验；此指导由模型判断，不能保证每次自动选择正确，也不替代项目要求的提交门禁。排除内置 `edit` / `write` 不限制命令或其他扩展的副作用。
 - **模式隔离约束**：PA 处于 `solo`（`Pi Default`）或 `board` 协同模式下**不挂载**本扩展。

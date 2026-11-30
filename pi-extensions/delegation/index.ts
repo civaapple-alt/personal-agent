@@ -227,8 +227,8 @@ function registerStandaloneDelegation(
 			"Delegate specialist work or read-only independent verification (when verification is set) to an isolated Pi RPC session, auto-feeding role guidance when matching roles/*.md exists.",
 		promptSnippet: "Delegate focused work or read-only independent review to a specialist session",
 		promptGuidelines: [
-			"When the user asks for specialist help or describes work matching another function (implementation, testing/QA, product scope, marketing, or ad-hoc specialist review), choose the fitting role(s) and call delegate_to_member automatically.",
-			"Whenever a step involves checking, reviewing, or verifying completed work, pass `verification` ({ target, criteria }) so edit/write tools are disabled and never delegate verification to the same role that authored the change.",
+			"When specialist expertise materially helps, or the user explicitly requests it, choose the fitting role and delegate; handle suitable low-risk tasks directly and verify the affected behavior.",
+			"When independent verification is warranted or requested, pass `verification` ({ target, criteria }) and choose a reviewer distinct from the author. Preserve required project checks regardless of delegation.",
 			...(rolesIndex
 				? [`Available local roles (or pass any ad-hoc specialist slug in memberId):\n${rolesIndex}`]
 				: []),

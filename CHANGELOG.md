@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Guide Lead delegation and independent review choices by task risk, user requirements and project gates instead of automatically assigning every suitable task to a specialist (P-0918 F).
+
 - Distinguish inconclusive and mixed outcomes on collaboration graph edges, with per-kind counts in the edge tooltip (P-0918 E).
 
 - Identify current Lead participants in the collaboration graph without labelling them as historical Board members (P-0918 E).
