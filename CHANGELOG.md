@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Split Board browser tests into interaction, failure, SSE and recovery scenarios while preserving isolated real-Pi and local fake-model coverage.
+
 - Recommend affected test groups for module-specific fixtures and verify nested test discovery, moves, deletions and isolated runner cleanup.
 
 - Organize multi-tenant security and Board storage tests by behavior while preserving migration, permission and transaction coverage.

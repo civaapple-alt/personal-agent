@@ -44,7 +44,10 @@ Board 切回 Lead 的浏览器回归覆盖刷新后重新打开看板，以及�
 - [org-role-model-inherit.spec.ts](org-role-model-inherit.spec.ts)：验证组织 AI 角色页使用「沿用默认配置」并显示实际平台/Pi 继承模型。
 - [board-model-pool-admin.spec.ts](board-model-pool-admin.spec.ts)：验证超管按需添加常用模型、配置角色默认、保存刷新后的持久化，以及失效条目标识；不调用真实模型。
 - [model-pool-filter.spec.ts](model-pool-filter.spec.ts)：验证空池回退完整 Pi 目录、非空池统一过滤选择器、显式-only 模型不提供未指定等级、旧无等级值显示无效组合占位。
-- [board-ui.spec.ts](board-ui.spec.ts)：预置多轮 `0.9.0` Board 夹具，真实点击验证 `MatterBoardPane` 全部交互——Coordinator 置顶且无退场按钮、`隐藏非活跃` 切换、默认折叠 `已退场` 展开、`working` 禁用换模型、暂停/恢复、`waiting` 原地换模型弹窗、非 Coordinator 一键 `退场`、公告板筛选/搜索/Markdown 正文懒加载/发帖、SVG `@mention` 关系图与点击节点跳回过滤、游标分页事件与 `monitor_alert` 高亮、真实 Pi RPC Coordinator 重试耗尽及失败刷新展示、真实 Pi 通过 Bash 或 PowerShell 写入临时文件并调用本地 HTTP 接收器后遇模型错误且不自动重放、共享 `/api/events` SSE 增量、真实 PA 服务重启后的 EventSource 重连、隔离反向代理切断已建立 SSE 流后的重连与 Board 事件接收、待决人工澄清在宿主强杀重启后保持可见并可答复，以及真实 Pi RPC 请求期间 SIGKILL PA 宿主后，通过本地假模型端点显式续接同一 Board Coordinator 会话。Pi 故障与恢复用例都连接本地假模型端点。另有受控 SSE 流测试用于验证重连事件处理。
+- [board-ui.spec.ts](board-ui.spec.ts)：Lead/Board 切换、历史参与者、验收帖、成员治理、公告板、关系图与事件交互。
+- [board-failures.spec.ts](board-failures.spec.ts)：恢复入口、中断和总控失败展示；真实 Pi RPC 连接本地假模型，验证重试耗尽与工具副作用后不自动重放。
+- [board-sse.spec.ts](board-sse.spec.ts)：受控事件、真实服务重启及已建立网络连接中断后的 SSE 重连与更新。
+- [board-recovery.spec.ts](board-recovery.spec.ts)：宿主强杀后复用数据库、人工澄清可答复，以及真实 Pi 通过本地假模型端点显式续接会话。
 - [team-sandbox-rbac.spec.ts](team-sandbox-rbac.spec.ts)：在 `PA_REQUIRE_AUTH=1`（复用 [start-team-sandbox.mjs](../scripts/start-team-sandbox.mjs) `--seed-only`）下验证 `AuthGateView` 登录、多组织资料空间隔离（`org_viewer` 不可见其他组织文档）及看板只读权限边界（直接发帖返回 `403`）。
 
 可视调试可运行 `npm run e2e:headed`；带 `@live` 标签的真实模型 + 真实浏览器全栈测试位于 [board.live.spec.ts](board.live.spec.ts)，通过 `npm run e2e:browser:live`（或 `npm run e2e:browser:live:headed`）运行，测试结果、页面截图与工作区变更均留存在 `.data-e2e/runs/`。失败用例的 Playwright 报告与 Trace 可通过 `npx playwright show-report playwright-report` 查看。

@@ -18,7 +18,7 @@ export const groups = {
 			"storage/storage-board-transactions",
 			"storage/storage-board-recovery",
 		],
-		e2e: ["board-ui.spec.ts"],
+		e2e: ["board-ui.spec.ts", "board-failures.spec.ts", "board-sse.spec.ts", "board-recovery.spec.ts"],
 	},
 	runtime: {
 		label: "执行、会话、委托与 Pi RPC",
@@ -96,6 +96,9 @@ export const groups = {
 		e2e: [
 			"workbench-personal.spec.ts",
 			"board-ui.spec.ts",
+			"board-failures.spec.ts",
+			"board-sse.spec.ts",
+			"board-recovery.spec.ts",
 			"board-model-pool-admin.spec.ts",
 			"model-pool-filter.spec.ts",
 			"model-runs-live.spec.ts",

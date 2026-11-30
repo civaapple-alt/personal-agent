@@ -44,6 +44,10 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 			"pi-rpc-worker.test.ts",
 			"npm run check:docs",
 			"workbench-personal.spec.ts",
+			"board-ui.spec.ts",
+			"board-failures.spec.ts",
+			"board-sse.spec.ts",
+			"board-recovery.spec.ts",
 		])
 			assert.ok(output.includes(value), value);
 		run(dir, "git", ["add", "."]);
