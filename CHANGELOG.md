@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete P-0913 stage 4's prerequisite by consolidating Board runner queues, retries, clarification state, worker activity and outcome state into `BoardRunState` without changing execution behavior.
+
 - Continue P-0913 stage 3 by extracting the ChatStage prop surface, Board/Lead status strip, archived/next-step footer and overlay state machine without runtime behavior changes.
 
 - Continue P-0913 stage 2 by extracting attachment rendering, dialog approval cards, message classification view-models, copy feedback and Space-save state from `MessageFeed.tsx` without behavior changes.

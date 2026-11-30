@@ -14,6 +14,7 @@ import {
 	truncateInline,
 } from "../types.ts";
 import { toBoardMemberDto, toBoardPostSummaryDto, toMatterEventDto } from "./board-mappers.ts";
+import { createBoardRunState } from "./board-run-state.ts";
 import { buildLeadToBoardHandoffBlock } from "./mode-handoff.ts";
 import { buildBoardInterruptionResumeBrief } from "./prompts.ts";
 import type { BoardWorkerToolCall, ExecuteWorkerInput } from "./worker-runner.ts";
@@ -154,31 +155,7 @@ export async function runBoardCollaborationTurn(
 		emitMember(coordinatorRecord);
 	}
 
-	const wakeQueue: string[] = [];
-	const queuedSet = new Set<string>();
-	const pendingRewake = new Set<string>();
-	const activeWorkers = new Map<string, Promise<void>>();
-	const activeBuilderRepoPaths = new Map<string, string>();
-	const unresolvedTargets = new Set<string>();
-	let acceptingExternalPosts = true;
-	const nudgeCounts = new Map<string, number>();
-	const reworkCounts = new Map<string, number>();
-
-	let pausedForHuman = false;
-	let clarificationSummary = "";
-	const blockedHumanTargets = new Set<string>();
-	let coordinatorSummarized = false;
-	let needsCoordinatorSummary = false;
-	let coordinatorRetries = 0;
-	let coordinatorFailed = false;
-	let coordinatorError = "";
-	const workerFailures: Array<{ agentId: string; boardRole: string; error: string }> = [];
-	const coordinatorResultState: { current: PromptRunResult | null } = { current: null };
-	const coordinatorAssistantMessages: PromptRunResult["assistantMessages"] = [];
-	let lastCoordinatorText = "";
-	const summaryState: { post: BoardPostRecord | null } = { post: null };
-	let lastActivityAt = Date.now();
-	let totalSteps = 0;
+	const state = createBoardRunState();
 
 	const resolveMemberRepoKey = (member: BoardMemberRecord): string =>
 		member.worktreePath?.trim() ? resolve(member.worktreePath) : repoPath;
@@ -186,17 +163,17 @@ export async function runBoardCollaborationTurn(
 	const enqueueAgent = (agentId: string) => {
 		const normalized = agentId.trim().replace(/^@+/, "");
 		if (!normalized) return;
-		if (activeWorkers.has(normalized)) {
-			pendingRewake.add(normalized);
+		if (state.activeWorkers.has(normalized)) {
+			state.pendingRewake.add(normalized);
 			return;
 		}
-		if (queuedSet.has(normalized)) return;
+		if (state.queuedSet.has(normalized)) return;
 		const member = deps.store.getBoardMember(matter.id, normalized);
 		if (!member || member.status === "stopped" || member.status === "retired" || member.status === "blocked_human") {
 			return;
 		}
-		queuedSet.add(normalized);
-		wakeQueue.push(normalized);
+		state.queuedSet.add(normalized);
+		state.wakeQueue.push(normalized);
 	};
 
 	const shouldWakeCoordinatorOnPost = (post: BoardPostRecord): boolean => {
@@ -232,7 +209,7 @@ export async function runBoardCollaborationTurn(
 	};
 
 	const routePostCreated = (post: BoardPostRecord, persistedClarification?: { member: BoardMemberRecord }) => {
-		lastActivityAt = Date.now();
+		state.lastActivityAt = Date.now();
 		emitPost(post);
 
 		const members = deps.store.listBoardMembers(matter.id);
@@ -246,27 +223,27 @@ export async function runBoardCollaborationTurn(
 				post.kind === "escalate" ||
 				post.kind === "summary"
 			) {
-				unresolvedTargets.delete(post.authorId);
+				state.unresolvedTargets.delete(post.authorId);
 			}
 			if (post.kind === "verify_pass") {
-				needsCoordinatorSummary = true;
+				state.needsCoordinatorSummary = true;
 				const passedTarget = post.verification?.authorAgentId?.trim() || post.verification?.target?.trim() || "";
-				if (passedTarget) reworkCounts.delete(passedTarget);
+				if (passedTarget) state.reworkCounts.delete(passedTarget);
 			}
 			if (post.authorId === "coordinator" && post.kind === "summary") {
-				coordinatorSummarized = true;
-				needsCoordinatorSummary = false;
-				summaryState.post = post;
+				state.coordinatorSummarized = true;
+				state.needsCoordinatorSummary = false;
+				state.summaryPost = post;
 			}
 		}
 
 		if (post.kind === "verify_rework") {
 			const reworkTarget = resolveReworkTarget(post, memberMap);
 			if (reworkTarget) {
-				const nextReworkCount = (reworkCounts.get(reworkTarget) ?? 0) + 1;
-				reworkCounts.set(reworkTarget, nextReworkCount);
+				const nextReworkCount = (state.reworkCounts.get(reworkTarget) ?? 0) + 1;
+				state.reworkCounts.set(reworkTarget, nextReworkCount);
 				if (nextReworkCount >= maxReworkRounds) {
-					unresolvedTargets.delete(reworkTarget);
+					state.unresolvedTargets.delete(reworkTarget);
 					const alertEvent = deps.store.appendEvent({
 						matterId: matter.id,
 						runId: run.userMessageId || "board",
@@ -300,10 +277,10 @@ export async function runBoardCollaborationTurn(
 		}
 
 		if (post.kind === "clarification" && post.mentions.includes("user")) {
-			pausedForHuman = true;
-			clarificationSummary = post.summary;
+			state.pausedForHuman = true;
+			state.clarificationSummary = post.summary;
 			if (post.authorType === "agent") {
-				blockedHumanTargets.add(post.authorId);
+				state.blockedHumanTargets.add(post.authorId);
 				const blocked =
 					persistedClarification?.member ??
 					deps.store.updateBoardMemberState(matter.id, post.authorId, { status: "blocked_human" });
@@ -347,11 +324,11 @@ export async function runBoardCollaborationTurn(
 			return;
 		}
 		if (post.authorType === "user" && post.kind === "clarification" && !post.mentions.includes("user")) {
-			const answeredTargets = post.mentions.length > 0 ? post.mentions : [...blockedHumanTargets];
-			for (const target of answeredTargets) blockedHumanTargets.delete(target);
-			if (blockedHumanTargets.size === 0) {
-				pausedForHuman = false;
-				clarificationSummary = "";
+			const answeredTargets = post.mentions.length > 0 ? post.mentions : [...state.blockedHumanTargets];
+			for (const target of answeredTargets) state.blockedHumanTargets.delete(target);
+			if (state.blockedHumanTargets.size === 0) {
+				state.pausedForHuman = false;
+				state.clarificationSummary = "";
 			}
 		}
 
@@ -359,7 +336,7 @@ export async function runBoardCollaborationTurn(
 			for (const target of post.mentions) {
 				const targetMember = memberMap.get(target);
 				if (targetMember && targetMember.agentId !== "coordinator") {
-					unresolvedTargets.add(targetMember.agentId);
+					state.unresolvedTargets.add(targetMember.agentId);
 				}
 			}
 		}
@@ -382,7 +359,7 @@ export async function runBoardCollaborationTurn(
 		}
 	};
 	run.notifyBoardPost = (postNo) => {
-		if (!acceptingExternalPosts || run.cancelled || run.timedOut || run.controller.signal.aborted) return false;
+		if (!state.acceptingExternalPosts || run.cancelled || run.timedOut || run.controller.signal.aborted) return false;
 		const post = deps.store.getBoardPost(matter.id, postNo);
 		if (!post) return false;
 		routePostCreated(post);
@@ -390,7 +367,7 @@ export async function runBoardCollaborationTurn(
 	};
 
 	const validateAndExecuteToolCall = async (callerAgentId: string, call: BoardWorkerToolCall): Promise<unknown> => {
-		lastActivityAt = Date.now();
+		state.lastActivityAt = Date.now();
 		if (call.tool === "spawn_board_agent") {
 			const caller = deps.store.getBoardMember(matter.id, callerAgentId);
 			if (!caller || caller.boardRole !== "coordinator") {
@@ -608,17 +585,17 @@ export async function runBoardCollaborationTurn(
 					onMatterEventAppended: input.onMatterEventAppended,
 				});
 				if (agentId === "coordinator") {
-					coordinatorResultState.current = result;
-					coordinatorAssistantMessages.push(...result.assistantMessages);
+					state.coordinatorResult = result;
+					state.coordinatorAssistantMessages.push(...result.assistantMessages);
 					if (result.assistantText.trim()) {
-						lastCoordinatorText = result.assistantText.trim();
+						state.lastCoordinatorText = result.assistantText.trim();
 					}
 				}
 			} catch (error) {
 				if (!run.cancelled && !run.controller.signal.aborted) {
 					workerErrored = true;
 					const errMsg = error instanceof Error ? error.message : String(error);
-					workerFailures.push({ agentId, boardRole: memberRow.boardRole, error: errMsg });
+					state.workerFailures.push({ agentId, boardRole: memberRow.boardRole, error: errMsg });
 					const failEvent = deps.store.appendEvent({
 						matterId: matter.id,
 						runId: run.userMessageId || "board",
@@ -633,8 +610,8 @@ export async function runBoardCollaborationTurn(
 					});
 					emitEvent(failEvent);
 					if (agentId === "coordinator") {
-						if (coordinatorRetries < 1 && !coordinatorToolActivity) {
-							coordinatorRetries += 1;
+						if (state.coordinatorRetries < 1 && !coordinatorToolActivity) {
+							state.coordinatorRetries += 1;
 							shouldRetryCoordinator = true;
 							const retryEvent = deps.store.appendEvent({
 								matterId: matter.id,
@@ -643,21 +620,21 @@ export async function runBoardCollaborationTurn(
 								eventType: "monitor_alert",
 								payload: {
 									agentId: "coordinator",
-									retryCount: coordinatorRetries,
+									retryCount: state.coordinatorRetries,
 									error: truncateInline(errMsg, 320),
 									reason: "coordinator_retry",
 								},
 							});
 							emitEvent(retryEvent);
 						} else {
-							coordinatorFailed = true;
-							coordinatorError = errMsg;
-							wakeQueue.length = 0;
-							queuedSet.clear();
-							pendingRewake.clear();
+							state.coordinatorFailed = true;
+							state.coordinatorError = errMsg;
+							state.wakeQueue.length = 0;
+							state.queuedSet.clear();
+							state.pendingRewake.clear();
 						}
 					} else {
-						unresolvedTargets.delete(agentId);
+						state.unresolvedTargets.delete(agentId);
 						const stoppedMember = deps.store.updateBoardMemberState(matter.id, agentId, { status: "stopped" });
 						if (stoppedMember) emitMember(stoppedMember);
 						const failPost = deps.store.createBoardPost({
@@ -675,7 +652,7 @@ export async function runBoardCollaborationTurn(
 					}
 				}
 			} finally {
-				lastActivityAt = Date.now();
+				state.lastActivityAt = Date.now();
 				const latestMember = deps.store.getBoardMember(matter.id, agentId);
 				if (latestMember) {
 					const interrupted = run.cancelled || run.timedOut || run.controller.signal.aborted;
@@ -688,7 +665,7 @@ export async function runBoardCollaborationTurn(
 						latestMember.status === "stopped" ||
 						latestMember.status === "retired";
 					const nextStatus =
-						agentId === "coordinator" && coordinatorFailed
+						agentId === "coordinator" && state.coordinatorFailed
 							? "stopped"
 							: preserveStatus
 								? latestMember.status
@@ -700,17 +677,17 @@ export async function runBoardCollaborationTurn(
 					});
 					if (settled) emitMember(settled);
 				}
-				activeBuilderRepoPaths.delete(agentId);
-				activeWorkers.delete(agentId);
-				if (shouldRetryCoordinator && !pausedForHuman && !run.cancelled && !run.controller.signal.aborted) {
+				state.activeBuilderRepoPaths.delete(agentId);
+				state.activeWorkers.delete(agentId);
+				if (shouldRetryCoordinator && !state.pausedForHuman && !run.cancelled && !run.controller.signal.aborted) {
 					enqueueAgent("coordinator");
-				} else if (pendingRewake.delete(agentId) && !pausedForHuman && !coordinatorFailed) {
+				} else if (state.pendingRewake.delete(agentId) && !state.pausedForHuman && !state.coordinatorFailed) {
 					enqueueAgent(agentId);
 				}
 			}
 		})();
 
-		activeWorkers.set(agentId, runPromise);
+		state.activeWorkers.set(agentId, runPromise);
 		return runPromise;
 	};
 
@@ -727,18 +704,18 @@ export async function runBoardCollaborationTurn(
 	}
 
 	const checkAndRunMonitor = async (): Promise<boolean> => {
-		const elapsed = Date.now() - lastActivityAt;
+		const elapsed = Date.now() - state.lastActivityAt;
 		if (elapsed < silenceThresholdMs) {
 			const delayResult = await abortableDelay(silenceThresholdMs - elapsed, run.controller.signal);
 			if (delayResult === "aborted") return false;
 		}
-		if (run.cancelled || run.controller.signal.aborted || pausedForHuman) return false;
-		if (wakeQueue.length > 0 || activeWorkers.size > 0) return true;
-		if (unresolvedTargets.size === 0) return false;
+		if (run.cancelled || run.controller.signal.aborted || state.pausedForHuman) return false;
+		if (state.wakeQueue.length > 0 || state.activeWorkers.size > 0) return true;
+		if (state.unresolvedTargets.size === 0) return false;
 
-		const stalledId = [...unresolvedTargets][0]!;
-		const nextNudge = (nudgeCounts.get(stalledId) ?? 0) + 1;
-		nudgeCounts.set(stalledId, nextNudge);
+		const stalledId = [...state.unresolvedTargets][0]!;
+		const nextNudge = (state.nudgeCounts.get(stalledId) ?? 0) + 1;
+		state.nudgeCounts.set(stalledId, nextNudge);
 
 		const alertEvent = deps.store.appendEvent({
 			matterId: matter.id,
@@ -770,7 +747,7 @@ export async function runBoardCollaborationTurn(
 			return true;
 		}
 
-		unresolvedTargets.delete(stalledId);
+		state.unresolvedTargets.delete(stalledId);
 		const escalatePost = deps.store.createBoardPost({
 			matterId: matter.id,
 			authorType: "monitor",
@@ -786,13 +763,23 @@ export async function runBoardCollaborationTurn(
 		return true;
 	};
 
-	while (!run.cancelled && !run.controller.signal.aborted && !coordinatorFailed && totalSteps < maxTotalSteps) {
+	while (
+		!run.cancelled &&
+		!run.controller.signal.aborted &&
+		!state.coordinatorFailed &&
+		state.totalSteps < maxTotalSteps
+	) {
 		const deferredBuilders: string[] = [];
-		while (wakeQueue.length > 0 && !pausedForHuman && !coordinatorFailed && totalSteps < maxTotalSteps) {
-			const nextAgentId = wakeQueue.shift()!;
-			queuedSet.delete(nextAgentId);
-			if (activeWorkers.has(nextAgentId)) {
-				pendingRewake.add(nextAgentId);
+		while (
+			state.wakeQueue.length > 0 &&
+			!state.pausedForHuman &&
+			!state.coordinatorFailed &&
+			state.totalSteps < maxTotalSteps
+		) {
+			const nextAgentId = state.wakeQueue.shift()!;
+			state.queuedSet.delete(nextAgentId);
+			if (state.activeWorkers.has(nextAgentId)) {
+				state.pendingRewake.add(nextAgentId);
 				continue;
 			}
 			const memberRow = deps.store.getBoardMember(matter.id, nextAgentId);
@@ -807,7 +794,7 @@ export async function runBoardCollaborationTurn(
 			if (memberRow.boardRole === "builder") {
 				const repoKey = resolveMemberRepoKey(memberRow);
 				let repoBusy = false;
-				for (const [busyAgentId, busyRepoKey] of activeBuilderRepoPaths.entries()) {
+				for (const [busyAgentId, busyRepoKey] of state.activeBuilderRepoPaths.entries()) {
 					if (busyAgentId !== nextAgentId && busyRepoKey === repoKey) {
 						repoBusy = true;
 						break;
@@ -817,30 +804,30 @@ export async function runBoardCollaborationTurn(
 					deferredBuilders.push(nextAgentId);
 					continue;
 				}
-				activeBuilderRepoPaths.set(nextAgentId, repoKey);
+				state.activeBuilderRepoPaths.set(nextAgentId, repoKey);
 			}
-			totalSteps += 1;
+			state.totalSteps += 1;
 			void launchBoardAgentTurn(nextAgentId);
 		}
 		for (const deferredId of deferredBuilders) {
-			if (!queuedSet.has(deferredId)) {
-				queuedSet.add(deferredId);
-				wakeQueue.push(deferredId);
+			if (!state.queuedSet.has(deferredId)) {
+				state.queuedSet.add(deferredId);
+				state.wakeQueue.push(deferredId);
 			}
 		}
 
-		if (activeWorkers.size > 0) {
-			const anySettled = Promise.race([...activeWorkers.values()]);
+		if (state.activeWorkers.size > 0) {
+			const anySettled = Promise.race([...state.activeWorkers.values()]);
 			await Promise.race([anySettled, abortableDelay(Math.min(silenceThresholdMs, 5000), run.controller.signal)]);
 			continue;
 		}
 
-		if (pausedForHuman || coordinatorFailed) break;
-		if (wakeQueue.length > 0) continue;
+		if (state.pausedForHuman || state.coordinatorFailed) break;
+		if (state.wakeQueue.length > 0) continue;
 
-		if (unresolvedTargets.size === 0) {
-			if (needsCoordinatorSummary && !coordinatorSummarized) {
-				coordinatorSummarized = true;
+		if (state.unresolvedTargets.size === 0) {
+			if (state.needsCoordinatorSummary && !state.coordinatorSummarized) {
+				state.coordinatorSummarized = true;
 				enqueueAgent("coordinator");
 				continue;
 			}
@@ -848,31 +835,31 @@ export async function runBoardCollaborationTurn(
 		}
 
 		const nudged = await checkAndRunMonitor();
-		if (!nudged && wakeQueue.length === 0 && activeWorkers.size === 0) break;
+		if (!nudged && state.wakeQueue.length === 0 && state.activeWorkers.size === 0) break;
 	}
 
-	if (activeWorkers.size > 0) {
-		await Promise.allSettled([...activeWorkers.values()]);
+	if (state.activeWorkers.size > 0) {
+		await Promise.allSettled([...state.activeWorkers.values()]);
 	}
-	acceptingExternalPosts = false;
+	state.acceptingExternalPosts = false;
 	run.notifyBoardPost = undefined;
 
 	const stepLimitReached =
-		totalSteps >= maxTotalSteps &&
-		(wakeQueue.length > 0 || unresolvedTargets.size > 0) &&
+		state.totalSteps >= maxTotalSteps &&
+		(state.wakeQueue.length > 0 || state.unresolvedTargets.size > 0) &&
 		!run.cancelled &&
 		!run.timedOut;
-	const lastSummaryPost = summaryState.post;
+	const lastSummaryPost = state.summaryPost;
 	const hasUnhandledFailure =
-		coordinatorFailed ||
+		state.coordinatorFailed ||
 		Boolean(run.timedOut) ||
 		stepLimitReached ||
-		(workerFailures.length > 0 && !lastCoordinatorText && !lastSummaryPost);
+		(state.workerFailures.length > 0 && !state.lastCoordinatorText && !lastSummaryPost);
 	const failureDetail =
-		coordinatorError ||
+		state.coordinatorError ||
 		(run.timedOut && run.controller.signal.reason instanceof Error ? run.controller.signal.reason.message : "") ||
 		(stepLimitReached ? `已达到 ${maxTotalSteps} 个执行步骤的上限` : "") ||
-		workerFailures.at(-1)?.error ||
+		state.workerFailures.at(-1)?.error ||
 		"未知执行异常";
 	const summaryText = hasUnhandledFailure
 		? run.timedOut
@@ -880,9 +867,9 @@ export async function runBoardCollaborationTurn(
 			: stepLimitReached
 				? `Board 协作达到运行步数上限，本轮未完成：${failureDetail}`
 				: `看板总控执行失败，未能完成本轮协同：${failureDetail}。本轮可能已产生未完整记录的文件或外部副作用，请先核实后再决定是否重试。`
-		: lastCoordinatorText ||
+		: state.lastCoordinatorText ||
 			(lastSummaryPost ? lastSummaryPost.body || lastSummaryPost.summary : "") ||
-			clarificationSummary ||
+			state.clarificationSummary ||
 			"已完成本轮看板协同。";
 
 	const abortedReply =
@@ -891,8 +878,8 @@ export async function runBoardCollaborationTurn(
 			: "[已中断执行]\n\n已按你的要求停止本轮 Board 协作。未处理帖子保留在看板中，请检查后再决定是否继续。";
 	const replyText = run.cancelled
 		? abortedReply
-		: pausedForHuman
-			? `需要你确认后再继续推进：${clarificationSummary}`
+		: state.pausedForHuman
+			? `需要你确认后再继续推进：${state.clarificationSummary}`
 			: summaryText;
 	const terminationEventInput =
 		run.cancelled || run.timedOut || stepLimitReached
@@ -913,11 +900,11 @@ export async function runBoardCollaborationTurn(
 			: undefined;
 
 	const currentMatter = deps.store.getMatter(matter.id) ?? matter;
-	const finalStatus = pausedForHuman && !run.cancelled ? "waiting_user" : "open";
-	const coordinatorResult = coordinatorResultState.current;
-	const coordinatorTexts = extractAssistantTextSegments(coordinatorAssistantMessages);
+	const finalStatus = state.pausedForHuman && !run.cancelled ? "waiting_user" : "open";
+	const coordinatorResult = state.coordinatorResult;
+	const coordinatorTexts = extractAssistantTextSegments(state.coordinatorAssistantMessages);
 	const intermediateCoordinatorTexts =
-		!run.cancelled && !hasUnhandledFailure && summaryText === lastCoordinatorText
+		!run.cancelled && !hasUnhandledFailure && summaryText === state.lastCoordinatorText
 			? coordinatorTexts.slice(0, -1)
 			: coordinatorTexts;
 	const persistedOutcome = deps.store.persistBoardRunOutcome({
@@ -925,7 +912,7 @@ export async function runBoardCollaborationTurn(
 		status: finalStatus,
 		summary: replyText.slice(0, 240),
 		...(terminationEventInput ? { terminationEvent: terminationEventInput } : {}),
-		...(!pausedForHuman || run.cancelled
+		...(!state.pausedForHuman || run.cancelled
 			? {
 					leadingMessages: intermediateCoordinatorTexts.map((content, index) => ({
 						matterId: matter.id,
