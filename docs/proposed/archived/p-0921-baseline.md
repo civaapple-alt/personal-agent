@@ -1,6 +1,6 @@
 # P-0921 阶段 0：验证入口与裁剪候选
 
-本页是 [P-0921](p-0921.md) 的阶段 0 基线和候选记录，不是日常验证规则。实际规则见[开发指南](../guides/development.md#选择验证范围)，离线文件映射见[测试说明](../../test/README.md)和[推荐器目录](../../scripts/verification-catalog.mjs)。历史决定见[2026-11-29 测试审计](../validation/test-suite-audit.md)。
+本页是 [P-0921](p-0921.md) 的阶段 0 基线和候选记录，不是日常验证规则。实际规则见[开发指南](../../guides/development.md#选择验证范围)，离线文件映射见[测试说明](../../../test/README.md)和[推荐器目录](../../../scripts/verification-catalog.mjs)。历史决定见[2026-11-29 测试审计](../../validation/test-suite-audit.md)。
 
 ## 口径与规模
 
@@ -22,14 +22,14 @@
 | `npm test`、`npm test -- --file test/board/board-orchestration-m2.test.ts` | Node、临时 Pi 目录、清理 `PA_*`；提交与 Unix CI 全量，日常按文件选择；零外部模型费用。完整 `npm test` 包含受控 Worker、临时数据库、HTTP 和本地子进程。 |
 | `npm run e2e` | 构建网页、Playwright、本机浏览器、隔离服务与临时目录；交互按需、发布全量；默认不调用外部模型。部分恢复场景使用真实 Pi 和临时本地假模型端点。 |
 | `npm run e2e:live`、`npm run e2e:browser:live` | 按需真实 Pi/模型，可能收费；统一 runner 留存隔离运行目录，浏览器 live 另用 Playwright。单次执行不证明长期能力。`--list` 只列目录，不执行模型。 |
-| demo 命令 | 逐个场景见 [demo 清单](../../packages/server/src/demo/README.md)；大多数调用真实模型并可能收费，常规开发不全跑。`demo:board:session-recovery` 使用真实 Pi 和本地假模型，不访问外部模型；`demo:rsi` 与 `demo:trust` 指向同一脚本。 |
+| demo 命令 | 逐个场景见 [demo 清单](../../../packages/server/src/demo/README.md)；大多数调用真实模型并可能收费，常规开发不全跑。`demo:board:session-recovery` 使用真实 Pi 和本地假模型，不访问外部模型；`demo:rsi` 与 `demo:trust` 指向同一脚本。 |
 | `npm run check` | lint、前后端类型、模块边界、CSS 类名和生产源码行数；提交及 CI；不调用模型。`check:sizes` 扫描 `apps/`、`packages/`、`pa-extensions/`、`pi-extensions/` 的 TS/TSX/CSS，不扫描 `test/`、`e2e/` 或 `scripts/`。 |
 | `npm run build`、`npm run check:startup` | 前者构建 CLI 和网页；后者需要构建产物，以临时数据库检查源码及构建入口。提交运行构建，入口变更按需检查启动，CI 和发布检查启动；不调用模型。 |
 | `npm run check:docs`、`npm run check:opensource` | 文档链接及命令存在性检查；开源材料及可选 Git 历史检查。文档改动、CI 和发布按开发指南选择；不调用模型。文档检查不运行文档中的命令。 |
 | `npm run package:release` | 构建和解压验证发行包；CI 使用 `--preview`，发布使用正式打包；隔离快照，不调用模型。具体发布门禁以开发指南为准。 |
 | `npm run verify:recommend` | 只读 Git 变更和映射，不执行测试、不调用模型；未知路径、共享契约与跨模块依赖仍需人工扩大范围。 |
 
-CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源及包预览；Windows 运行检查、构建、启动、文档、开源和包预览，当前不运行完整离线或浏览器套件。发布的完整要求见[开发指南](../guides/development.md#选择验证范围)。
+CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源及包预览；Windows 运行检查、构建、启动、文档、开源和包预览，当前不运行完整离线或浏览器套件。发布的完整要求见[开发指南](../../guides/development.md#选择验证范围)。
 
 ## 单次耗时记录
 
@@ -116,7 +116,7 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 
 | 范围 | 决定与依据 |
 | --- | --- |
-| `demo:trust` 与 `demo:rsi` | **合并入口**。原 `package.json` 中两者的命令字符串完全相同，均直接执行 `rsi-smoke.ts` 且参数原样传递；移除 `demo:trust`，保留原 `demo:rsi` 命令和场景。旧命令不再可用，迁移方式见 [demo 说明](../../packages/server/src/demo/README.md)。这是减少一个命令别名，不是减少一次模型测试。 |
+| `demo:trust` 与 `demo:rsi` | **合并入口**。原 `package.json` 中两者的命令字符串完全相同，均直接执行 `rsi-smoke.ts` 且参数原样传递；移除 `demo:trust`，保留原 `demo:rsi` 命令和场景。旧命令不再可用，迁移方式见 [demo 说明](../../../packages/server/src/demo/README.md)。这是减少一个命令别名，不是减少一次模型测试。 |
 | 直接 demo 与 `e2e:live` 的 17 个目录场景 | **保留两种入口**。统一 runner 会选择配置和白名单、建立运行目录、转交参数并记录退出码和台账；直接脚本使用各自的参数和隔离/留痕方式。同一脚本并不意味着两种入口提供相同运行约束。 |
 | `demo:board`、`demo:board:complex`、`demo:mention-verify`、`demo:team` | **保留**。分别针对 Board 单切片、同仓多切片与治理、Lead 点名核查、跨宿主接续与发布；不同协作路径不能互相替代。 |
 | `demo:rpc`、`demo:pi-native`、`demo:rsi`、`demo:solo` | **保留**。分别检查 RPC 传输、Pi 原生扩展、信任四步和 Solo/业务角色工具边界；`demo:rpc` 在仓库根只读架构场景，不能视为隔离工作区验证。 |
@@ -150,3 +150,30 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 推荐目录原先遗漏 `lead-collaboration-records.spec.ts`、`matter-side-pane.spec.ts`、`org-role-model-inherit.spec.ts`；分别补入相关 Board、运行时和 Web 分组。新增一致性测试核对当前 `e2e/` 顶层非 `.live.spec.ts` 文件均有推荐分组和 E2E 文档链接；真实模型规格不进入该无外部模型映射。此静态约定按文件后缀区分，新增混合 `@live` 标签的文件仍需人工核对 Playwright 配置。修正文档中“除 dry-run 外均收费”的说法：列表、帮助及模型目录查询不调用模型，实际外部模型场景才有相应费用；根 README 的发布说明入口更新至 0.9.2。
 
 验证：推荐器专项 5 项、`npm run check`、`npm run build`、完整 `npm test`（426 项）和 `npm run check:docs` 均通过。新增一项离线完整性测试；未重新运行浏览器或真实模型场景，因为本切片未修改浏览器行为或模型调用。远端 CI 和正式发行包未在此切片运行。
+
+## Q3.3 效果复核
+
+2026-12-01 在基线相同的 macOS Darwin arm64、Node `v26.10.0` 下，基于干净提交 `37e59ad` 依次单次运行阶段 0 的命令。墙钟时间包括 npm 启动；基线 `check`/`build` 曾与一次列表查询短暂并行，本次未做该查询，因此不能将单次差值当成稳定性能收益。
+
+| 指标 | 阶段 0 | Q3.3 | 说明 |
+| --- | ---: | ---: | --- |
+| 离线测试文件 | 73 | 84 | 原大文件按行为拆分，不代表覆盖减少 |
+| 离线测试项 | 423 | 426 | 新增 3 项推荐器回归，原有项保留 |
+| 浏览器规格文件（含 live） | 11 | 14 | Board 规格拆分 |
+| 无外部模型浏览器测试 | 40 | 39 | 合并一条 Board 模式重复用例，断言迁至现有用例 |
+| scripts `.mjs` / demo `.ts` 文件 | 14 / 34 | 14 / 34 | 移除一个重复 npm 别名，不删除场景脚本 |
+| 四个盘点目录的 TS/JS/MJS 总行数 | 42196 | 42501 | 同 `find` 与 `wc -l` 口径；增加夹具和回归检查 |
+| 最大单个测试文件行数 | 2696 | 997 | `continuity-collaboration` 等热点已拆分；不代表总行数下降 |
+
+| 命令 | 阶段 0 秒 | Q3.3 秒 | Q3.3 结果 |
+| --- | ---: | ---: | --- |
+| `npm run check` | 1.28 | 1.30 | 通过 |
+| `npm run build` | 0.39 | 0.40 | 通过 |
+| `npm test` | 22.78 | 16.16 | 426 项通过 |
+| `npm run e2e` | 54.70 | 52.60 | 39 项通过 |
+| `npm run check:startup` | 1.07 | 1.03 | 源码与构建入口四项通过 |
+| `npm run check:docs` | 0.16 | 0.17 | 通过；归档变更后另复查 |
+
+验收核对：阶段 0 有入口与候选记录；阶段 1 保留未证明可替代的权限、迁移和恢复用例，并验证递归发现及隔离；阶段 2 记录一项浏览器合并及别名迁移；阶段 3 记录检查职责与 CI/发布要求，未降低门禁。所有已删除入口和合并用例的替代证据分别见 Q2.2、Q2.3。其余根目录测试尚未全部按模块迁移；E2E 不在当前 Biome 范围，推荐映射仍不能代替依赖分析。若后续发现有可证明等价的断言、目录增长或 E2E 混合 live 标签，应另行审计。
+
+本轮未调用外部模型；真实 Pi 的浏览器恢复使用本地假模型，不证明模型质量或外部副作用可恢复。本地 macOS 验证不代表 Linux/Windows CI 已通过；开源历史检查和发行包预览只在 Q3.1 的 `1daac03` 上执行，本轮未重跑，也未发布版本。

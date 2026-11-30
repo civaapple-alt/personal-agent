@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete P-0921 with a measured comparison of verification coverage, test organization and the limited reductions achieved.
+
 - Complete non-live browser verification recommendations and clarify CI, release and model-cost guidance.
 
 - Remove the ignored E2E path from Biome commands and document the existing E2E typecheck and browser-test boundaries.

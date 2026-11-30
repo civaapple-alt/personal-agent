@@ -2,7 +2,7 @@
 
 本目录使用 `node:test`。受控 Worker、模型回复 fixture、本地子进程与 HTTP 都是离线验证；它们不调用真实模型，也不能证明岗位长期能力。所有命令在仓库根运行。
 
-测试先按验证方式区分：本目录为离线测试，浏览器与真实模型场景分别见 [E2E 说明](../e2e/README.md)和 [demo 说明](../packages/server/src/demo/README.md)。离线测试再按主要模块逐步归目录；`board/` 收纳 Board 编排测试，`runtime/` 收纳会话与协作测试，`security/` 收纳多租户权限测试，`storage/` 收纳 Board 存储测试及其专用夹具。其他根目录文件按 P-0921 分阶段整理。一个测试涉及多个模块时仍在推荐目录中关联多个分组，不复制文件。运行器递归发现全部 `.test.ts` 文件，显式选择使用完整路径，例如 `npm test -- --file test/board/board-orchestration-m2.test.ts`。
+测试先按验证方式区分：本目录为离线测试，浏览器与真实模型场景分别见 [E2E 说明](../e2e/README.md)和 [demo 说明](../packages/server/src/demo/README.md)。离线测试再按主要模块逐步归目录；`board/` 收纳 Board 编排测试，`runtime/` 收纳会话与协作测试，`security/` 收纳多租户权限测试，`storage/` 收纳 Board 存储测试及其专用夹具。其余根目录文件在后续变更涉及相应模块时再评估整理。一个测试涉及多个模块时仍在推荐目录中关联多个分组，不复制文件。运行器递归发现全部 `.test.ts` 文件，显式选择使用完整路径，例如 `npm test -- --file test/board/board-orchestration-m2.test.ts`。
 
 推荐器的分组与文件清单以 [verification-catalog.mjs](../scripts/verification-catalog.mjs) 为准；下表列出当前分组。一个测试可以属于多个分组。每次新增测试时更新清单，自动测试会检查遗漏。路径映射不能代替调用链分析。重叠覆盖及保留决定见[测试套件审计](../docs/validation/test-suite-audit.md)。
 
