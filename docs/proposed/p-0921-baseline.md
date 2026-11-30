@@ -1,0 +1,62 @@
+# P-0921 阶段 0：验证入口与裁剪候选
+
+本页是 [P-0921](p-0921.md) 的阶段 0 基线和候选记录，不是日常验证规则。实际规则见[开发指南](../guides/development.md#选择验证范围)，离线文件映射见[测试说明](../../test/README.md)和[推荐器目录](../../scripts/verification-catalog.mjs)。历史决定见[2026-11-29 测试审计](../validation/test-suite-audit.md)。
+
+## 口径与规模
+
+基线提交 `883b977`，2026-12-01，macOS Darwin arm64，Node `v26.10.0`。文件数通过 `rg --files` 按下表后缀统计；行数为 `wc -l` 统计的换行数。E2E 数量以 Playwright 的 no-agent `--list` 为准；离线用例数来自 `npm test` 汇总，含嵌套测试。文件数不是测试数，demo 源文件也包含共享辅助模块。
+
+| 范围 | 文件与场景 |
+| --- | --- |
+| `test/**/*.test.ts` | 73 个文件；完整运行结果见下表 |
+| `e2e/**/*.spec.ts` | 11 个文件，其中 no-agent 列出 10 文件、40 个用例；另有真实模型浏览器文件 |
+| `scripts/**/*.mjs` | 14 个脚本文件，含推荐器、门禁、启动、打包及辅助模块 |
+| `packages/server/src/demo/**/*.ts` | 34 个源文件；`npm run e2e:live -- --list` 列出 17 个场景，不等于 34 个独立验证入口 |
+
+主要大文件：`continuity-collaboration.test.ts` 2696 行、`board-orchestration-m2.test.ts` 2430 行、`board-ui.spec.ts` 1633 行、`multi-tenant-auth-admin.test.ts` 1545 行、`storage-board-m1.test.ts` 1194 行；`e2e/fixtures/server.ts` 692 行、`scripts/start-team-sandbox.mjs` 589 行、`demo/board-complex-smoke.ts` 571 行。行数用于寻找职责边界，不构成裁剪依据。
+
+## 验证入口清单
+
+| 入口 | 依赖、运行时机、费用与隔离 |
+| --- | --- |
+| `npm test`、`npm test -- --file test/board-orchestration-m2.test.ts` | Node、临时 Pi 目录、清理 `PA_*`；提交与 Unix CI 全量，日常按文件选择；零外部模型费用。完整 `npm test` 包含受控 Worker、临时数据库、HTTP 和本地子进程。 |
+| `npm run e2e` | 构建网页、Playwright、本机浏览器、隔离服务与临时目录；交互按需、发布全量；默认不调用外部模型。部分恢复场景使用真实 Pi 和临时本地假模型端点。 |
+| `npm run e2e:live`、`npm run e2e:browser:live` | 按需真实 Pi/模型，可能收费；统一 runner 留存隔离运行目录，浏览器 live 另用 Playwright。单次执行不证明长期能力。`--list` 只列目录，不执行模型。 |
+| demo 命令 | 逐个场景见 [demo 清单](../../packages/server/src/demo/README.md)；大多数调用真实模型并可能收费，常规开发不全跑。`demo:board:session-recovery` 使用真实 Pi 和本地假模型，不访问外部模型；`demo:rsi` 与 `demo:trust` 指向同一脚本。 |
+| `npm run check` | lint、前后端类型、模块边界、CSS 类名和生产源码行数；提交及 CI；不调用模型。`check:sizes` 扫描 `apps/`、`packages/`、`pa-extensions/`、`pi-extensions/` 的 TS/TSX/CSS，不扫描 `test/`、`e2e/` 或 `scripts/`。 |
+| `npm run build`、`npm run check:startup` | 前者构建 CLI 和网页；后者需要构建产物，以临时数据库检查源码及构建入口。提交运行构建，入口变更按需检查启动，CI 和发布检查启动；不调用模型。 |
+| `npm run check:docs`、`npm run check:opensource` | 文档链接及命令存在性检查；开源材料及可选 Git 历史检查。文档改动、CI 和发布按开发指南选择；不调用模型。文档检查不运行文档中的命令。 |
+| `npm run package:release` | 构建和解压验证发行包；CI 使用 `--preview`，发布使用正式打包；隔离快照，不调用模型。具体发布门禁以开发指南为准。 |
+| `npm run verify:recommend` | 只读 Git 变更和映射，不执行测试、不调用模型；未知路径、共享契约与跨模块依赖仍需人工扩大范围。 |
+
+CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源及包预览；Windows 运行检查、构建、启动、文档、开源和包预览，当前不运行完整离线或浏览器套件。发布的完整要求见[开发指南](../guides/development.md#选择验证范围)。
+
+## 单次耗时记录
+
+同一台机器依次运行，墙钟时间包含 npm 启动；每项一次，不能视为性能承诺。测量 `check` 和 `build` 时另有一次 E2E 列表命令短暂运行，比较时须考虑资源竞争；E2E 本身单 worker，包含网页构建。日志保存在本机临时目录，不作为长期证据。
+
+| 命令 | 秒 | 结果 |
+| --- | ---: | --- |
+| `npm run check` | 1.28 | 通过 |
+| `npm run build` | 0.39 | 通过 |
+| `npm test` | 22.78 | 423 通过，0 失败 |
+| `npm run e2e` | 54.70 | 40 通过，0 失败 |
+| `npm run check:startup` | 1.07 | 源码与构建入口共四项通过 |
+| `npm run check:docs` | 0.16 | 通过，测量时尚未加入本页 |
+
+开源历史检查、发行包预览、Windows CI、真实模型和付费场景本次未测时；不将已测项目描述为完整发布门禁。后续收口应在同类环境、相同命令及口径下比较，并记录差异。
+
+## 按行为审计的候选
+
+以下为初步决策，不授权直接删除。实施前逐条对照完整断言、调用路径及运行结果，并在相应队列补充明确的替代证据。
+
+| 对照对象 | 已核对的覆盖与初步决定 | 实施前待核验 |
+| --- | --- | --- |
+| `package.json` 的 `demo:trust` / `demo:rsi` | **候选合并入口**：两个命令完全指向 `rsi-smoke.ts`，不是两个测试；脚本帮助、AGENTS、demo 指南和历史发布说明仍引用别名。 | Q2.3 审查兼容性和所有仍需有效的引用；单一脚本不能说明删除用户入口无影响。 |
+| `e2e/live/catalog.ts` 与各 `demo:*` | **候选收敛清单**：17 个 live 场景多数直接指向已有 demo 脚本，runner 还负责配置、费用限制和运行台账。 | Q2.3 核对参数、工作目录、隔离与日志差异；不要仅因调用同一脚本删除入口。 |
+| `board-orchestration-m2` M2 Scenario 2 与 `board-governance-hardening` Hardening 2 | **保留独立安全覆盖，候选拆分大文件**：前者验证角色可用工具、禁止自行生成及验收；后者执行 ownedScope 的 tool hook 和路径越界检查。 | Q1.1 对照全部断言及权限边界；不能把两者的写入限制视为同一路径。 |
+| `board-orchestration-m2` M2 Scenarios 4 & 5、`storage-board-m1` 人工澄清事务、`board-ui.spec` 澄清重启 | **保留不同层级**：分别覆盖编排暂停/恢复、事务回滚及原子持久化、浏览器和重启后的可见/可答复。 | Q1.1/Q2.1 核对重复的设置与断言能否合并；不能删去事务失败或重启边界。 |
+| `continuity-collaboration` 会话接续、委托、取消和文档发布 | **候选按行为拆分**：同一文件有不同的生命周期和成果边界；大文件本身不证明重复。 | Q1.2 检查共享 fixture 的状态、清理和测试间独立性，再比对 `phase2-orchestrator` 等文件的具体断言。 |
+| `multi-tenant-auth-admin`、`server-collaboration`、团队沙盒 E2E | **保留跨层权限覆盖，候选拆分**：分别覆盖多租户/令牌和 HTTP 身份协作，以及浏览器身份与 Board 只读。 | Q1.3/Q2.2 比较组织、workspace、私有空间与令牌等断言；不能用一个角色成功路径代替权限矩阵。 |
+| `board-ui.spec` 的受控 SSE、实际服务重启、网络断线和真实 Pi 恢复 | **保留故障边界，候选按职责拆分**：四类场景分别验证事件处理、服务重启、已建立连接断开和 Pi 会话续接。 | Q2.1 比较夹具与启动成本，确保拆分后测试仍独立及资源清理完整。 |
+| `check`、`check:startup`、`package:release` | **暂保留**：静态/类型与构建、服务启动、发行包解压运行分别检查不同产物。 | Q3.1 对照内部子命令、失败注入及 CI 两个平台；不能因都涉及构建而直接合并。 |

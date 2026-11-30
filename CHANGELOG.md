@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Record P-0921's verification inventory, measured baseline and evidence-based candidates before reducing or splitting tests and checks.
+
 - Propose P-0921 to audit and reduce redundant tests and checks, split oversized verification files, and preserve evidence for each change.
 
 - Link blocked Board members to human clarification posts only through saved decision metadata, and show an unlinked wait state when the association is missing or ambiguous.
