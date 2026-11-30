@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Propose P-0921 to audit and reduce redundant tests and checks, split oversized verification files, and preserve evidence for each change.
+
 - Link blocked Board members to human clarification posts only through saved decision metadata, and show an unlinked wait state when the association is missing or ambiguous.
 
 - Define P-0920's stage 2 stop point and design-freeze gate for coupled lifecycle, RPC settlement, transaction and permission seams; defer further line-count work until those ownership and failure contracts are answered.
