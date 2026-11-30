@@ -14,8 +14,8 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "lint": "biome check apps packages pa-extensions pi-extensions test scripts e2e",
-    "format": "biome check --write apps packages pa-extensions pi-extensions test scripts e2e",
+    "lint": "biome check apps packages pa-extensions pi-extensions test scripts",
+    "format": "biome check --write apps packages pa-extensions pi-extensions test scripts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web/tsconfig.json",
     "check:boundaries": "node scripts/check-module-boundaries.mjs",
     "check:css": "node scripts/check-css-classes.mjs",

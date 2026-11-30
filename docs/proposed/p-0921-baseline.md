@@ -127,3 +127,18 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 实际核对原始和现存命令字符串，确认剩余命令未改变；`npm run demo:rsi -- --help`、`npm run e2e:live -- --list` 和 7 项 live 配置及 Board 离线测试通过。真实模型未运行：本轮仅删除等价别名及更新帮助，不修改模型、会话或工具路径。历史记录中对旧别名的引用表示当时使用的命令，不代表当前仍可执行。
 
 提交前验证：`npm run check`、`npm run build`、完整 `npm test`（425 项）及 `npm run check:docs` 均通过。未重新运行浏览器 E2E；本切片没有修改浏览器或场景执行逻辑。
+
+## Q3.1 检查职责审查
+
+| 对照 | 判断与故障证据 |
+| --- | --- |
+| `lint` / `format` 参数与 Biome 配置 | **移除无效参数**：原命令列出 `e2e`，但 `biome.json` 的 `files.includes` 不包含它；单独运行 `npx biome check e2e` 报 0 个文件、退出码 1。移除参数前后 `npm run lint` 均检查 523 个文件。E2E 仍由根 TypeScript 配置检查类型，并由 Playwright 检查行为；当前不声称 E2E 已运行 Biome。 |
+| lint、类型、模块边界、CSS 和大小 | **保留**。分别检查格式与规则、类型、跨环导入、静态类名和生产源文件大小；`test/module-boundaries.test.ts` 的禁止导入反例验证边界检查。静态检查不能证明界面行为。 |
+| 构建、`check:startup` 与发行包预览 | **保留**。前者生成产物；启动检查在当前工作区运行源码及构建入口，并覆盖文件/内存数据库与退出；包预览从已提交 HEAD 建快照，检查源码入口，再移除依赖、解压预构建包并检查入口。重叠启动动作在不同交付环境发生，不能互相替代。 |
+| `check:opensource` 与 `package:release` | **保留**。两者都校验版本、许可和禁止路径，但前者额外扫描当前文件及可选历史凭据，后者负责干净提交、归档、独立构建、解压和摘要。`test/open-source.test.ts` 验证违规路径、历史凭据和版本漂移的失败分支；共享的 `release-policy.mjs` 已复用路径规则。 |
+| `check:docs` 与类型、构建、发布包 | **保留**。文档检查本地链接、锚点、命令入口和导航可达性；不执行命令，不验证外部 URL 或内容语义，其他检查不提供同等覆盖。 |
+| 当前工作区与跨平台 CI | **保留**。Unix 和 Windows 均执行现有检查、构建、启动、文档及包预览；Unix 另有完整离线和历史开源检查。macOS 本地结果不能代替 Windows/Linux runner 证据。 |
+
+修改前在干净提交 `1daac03` 上执行 `npm run check:startup`、`npm run check:opensource -- --history --public` 和 `npm run package:release -- --preview` 均通过；预览基于该提交，不代表后续提交的包验证。修改前后 lint 均检查 523 个文件；模块边界与开源故障注入专项 7 项通过。本次没有删除任何实际运行的门禁，未运行真实模型或跨平台 CI。
+
+修改后 `npm run check`、`npm run build`、完整 `npm test`（425 项）及 `npm run check:docs` 通过。浏览器 E2E 未重跑：本切片只删除了原先已被 Biome 忽略的命令参数，并未修改浏览器测试或产品行为。
