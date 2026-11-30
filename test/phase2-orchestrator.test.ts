@@ -5,11 +5,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import {
+	type DispatchMatterInput,
 	defaultMemberGitName,
 	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	type PiRpcWorkerOptions,
+	type PromptFileAttachment,
+	type PromptImageAttachment,
 	type PromptRunResult,
 	parseRoleTemplateMarkdown,
 	type RpcExtensionUIDialogRequest,
@@ -18,7 +21,96 @@ import {
 	serializeRoleTemplateMarkdown,
 	TeamOrchestrator,
 } from "../packages/server/src/index.ts";
+import { prepareMatterDispatchInput } from "../packages/server/src/orchestrator/execution/matter-dispatch-input.ts";
 import { reportReady } from "./worker-helpers.ts";
+
+test("matter dispatch input preparation filters attachments and preserves metadata and fallback titles", () => {
+	const validImage: PromptImageAttachment = {
+		type: "image",
+		data: "aGVsbG8=",
+		mimeType: "image/png",
+		name: "wireframe.png",
+		url: "/api/uploads/wireframe.png",
+	};
+	const invalidImages = [
+		null,
+		{ type: "image", data: "", mimeType: "image/png" },
+		{ type: "image", data: "eA==", mimeType: "" },
+		{ type: "file", data: "eA==", mimeType: "image/png" },
+	] as unknown as PromptImageAttachment[];
+	const validPasted: PromptFileAttachment = {
+		type: "file",
+		kind: "pasted_text",
+		name: "pasted-text-1.txt",
+		mimeType: "text/plain",
+		content: "alpha\nbeta",
+		sizeBytes: 10,
+		lineCount: 2,
+		charCount: 10,
+		previewText: "alpha",
+		url: "/api/uploads/pasted-text-1.txt",
+	};
+	const validFile: PromptFileAttachment = {
+		type: "file",
+		kind: "file",
+		name: "notes.md",
+		mimeType: "text/markdown",
+		content: "# Notes",
+		sizeBytes: 7,
+		lineCount: 1,
+		charCount: 7,
+	};
+	const invalidFiles = [
+		null,
+		{ type: "file", kind: "file", name: "empty.txt", mimeType: "text/plain", content: "" },
+		{ type: "image", content: "not-a-file" },
+	] as unknown as PromptFileAttachment[];
+
+	const prepared = prepareMatterDispatchInput({
+		prompt: "  ",
+		images: [...invalidImages, validImage],
+		files: [...invalidFiles, validPasted, validFile],
+	} as DispatchMatterInput);
+
+	assert.deepEqual(prepared.images, [validImage]);
+	assert.deepEqual(prepared.rpcImages, [{ type: "image", data: "aGVsbG8=", mimeType: "image/png" }]);
+	assert.deepEqual(prepared.imageMetadataRefs, [
+		{ url: "/api/uploads/wireframe.png", mimeType: "image/png", name: "wireframe.png" },
+	]);
+	assert.deepEqual(prepared.files, [validPasted, validFile]);
+	assert.deepEqual(prepared.fileMetadataRefs, [
+		{
+			url: "/api/uploads/pasted-text-1.txt",
+			kind: "pasted_text",
+			name: "pasted-text-1.txt",
+			mimeType: "text/plain",
+			sizeBytes: 10,
+			lineCount: 2,
+			charCount: 10,
+			previewText: "alpha",
+		},
+		{
+			kind: "file",
+			name: "notes.md",
+			mimeType: "text/markdown",
+			sizeBytes: 7,
+			lineCount: 1,
+			charCount: 7,
+		},
+	]);
+	assert.deepEqual(prepared.fileSummaries, ["pasted-text-1.txt (2 lines)", "notes.md (1 lines)"]);
+	assert.equal(prepared.fallbackTitle, "上传了 2 个文件");
+
+	assert.equal(prepareMatterDispatchInput({ prompt: "", files: [validPasted] }).fallbackTitle, "粘贴文本（2 行）");
+	assert.equal(prepareMatterDispatchInput({ prompt: "", files: [validFile] }).fallbackTitle, "文件：notes.md");
+	assert.equal(prepareMatterDispatchInput({ prompt: "", images: [validImage] }).fallbackTitle, "图片：wireframe.png");
+	assert.equal(
+		prepareMatterDispatchInput({ prompt: "", images: [validImage, validImage] }).fallbackTitle,
+		"上传了 2 张图片",
+	);
+	assert.equal(prepareMatterDispatchInput({ prompt: "" }).fallbackTitle, "新事项");
+	assert.equal(prepareMatterDispatchInput({ prompt: `  ${"x".repeat(70)}  ` }).fallbackTitle, "x".repeat(60));
+});
 
 class FakeRpcWorker implements RpcWorkerLike {
 	readonly options: PiRpcWorkerOptions;
