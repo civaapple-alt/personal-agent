@@ -74,3 +74,9 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 2026-12-01 对照 `continuity-collaboration` 的会话续接、委托、取消、独立验收与空间文档场景，以及 `phase2-orchestrator` 的基本角色与组织编排。前者使用受控 Worker、已装配扩展、认证桥和会话文件验证具体执行路径；后者覆盖基础组织、角色和派发语义。名称相近不证明事务、权限或失败分支可以替代，现阶段保留全部用例。
 
 原 2696 行文件迁入 `test/runtime/` 并拆为 `continuity-collaboration`（241 行）、`continuity-routing`（732 行）、`continuity-delegation`（691 行）、`continuity-review`（545 行）及 `continuity-observers`（329 行）；Worker 与临时环境构造归入同目录夹具。原 44 个测试正文忽略格式空白后完全一致；未删除或合并用例，拆分和新增夹具不代表总行数下降。拆分文件与推荐器专项共 46 项通过；`npm run check`、`npm run build`、完整 `npm test`（423 项）和 `npm run check:docs` 通过。不将受控 Worker 结果表述为真实模型能力。
+
+## Q1.3 权限与存储审查
+
+2026-12-01 对照多租户注册及组织隔离、SSE 会话、资料空间和令牌权限，以及 Board 存储迁移、事务回滚、租约恢复和 HTTP ACL。它们使用不同身份、状态及调用边界；首个多租户集成用例串联注册、组织和派发，未为压缩行数强行拆开。尚无证据证明这些断言可互相替代，未删除或合并用例。
+
+原 1545 行多租户文件拆入 `test/security/`：`multi-tenant-auth-admin` 577 行、`multi-tenant-sessions` 305 行、`multi-tenant-access` 609 行；原 1194 行 Board 存储文件拆入 `test/storage/`：`storage-board-m1` 390 行、`storage-board-transactions` 230 行、`storage-board-recovery` 550 行。各自专用夹具同目录保存。原 16 个测试正文忽略格式空白后相同；新增夹具使这些行数不能简单相加来声称总量下降。拆分文件与推荐器专项 18 项通过；`npm run check`、`npm run build`、完整 `npm test`（423 项）和 `npm run check:docs` 通过。离线测试不证明真实模型或其他平台的实机行为。
