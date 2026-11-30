@@ -1,3 +1,8 @@
+import {
+	allowsUnspecifiedThinkingLevel,
+	defaultThinkingLevelForChoice,
+	isMissingRequiredThinkingLevel,
+} from "@pa/contracts/board-model-pool";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelSelection } from "../../api/models.ts";
 import type {
@@ -278,8 +283,11 @@ export function MatterBoardPane({
 		return buildNextConfigurationRow(nextByOwner.get(`${ownerKind}:${ownerId}`), latest);
 	};
 
-	const modelOptions = catalog?.models ?? [];
-	const selectedSwapModelOption = useMemo(() => {
+	// Board member model swap obeys the same pool filter as every other picker.
+	const modelChoices = catalog?.choices;
+	const modelOptions = modelChoices?.models ?? catalog?.models ?? [];
+	const modelFilterActive = modelChoices?.filterActive === true;
+	const selectedSwapModelOption = useMemo<import("../../api.ts").ModelPickerChoice | null>(() => {
 		if (!swapModelKey) return null;
 		const [provider, ...rest] = swapModelKey.split("::");
 		const model = rest.join("::");
@@ -627,8 +635,15 @@ export function MatterBoardPane({
 							value={swapModelKey}
 							disabled={swapSaving}
 							onChange={(event) => {
-								setSwapModelKey(event.target.value);
-								setSwapThinking("");
+								const key = event.target.value;
+								setSwapModelKey(key);
+								// Explicit-only pool models must not stay level-less: preselect their first level.
+								const [provider, ...rest] = key.split("::");
+								const model = rest.join("::");
+								const choice = key
+									? modelChoices?.models.find((item) => item.provider === provider && item.model === model)
+									: undefined;
+								setSwapThinking(defaultThinkingLevelForChoice(choice, modelFilterActive) ?? "");
 							}}
 						>
 							<option value="">使用默认模型（清除覆盖）</option>
@@ -651,7 +666,18 @@ export function MatterBoardPane({
 								disabled={swapSaving}
 								onChange={(event) => setSwapThinking(event.target.value as ModelThinkingLevel | "")}
 							>
-								<option value="">由 Pi 默认决定</option>
+								{allowsUnspecifiedThinkingLevel(selectedSwapModelOption, modelFilterActive) && (
+									<option value="">由 Pi 默认决定</option>
+								)}
+								{isMissingRequiredThinkingLevel({
+									choice: selectedSwapModelOption,
+									filterActive: modelFilterActive,
+									thinkingLevel: swapThinking === "" ? undefined : swapThinking,
+								}) && (
+									<option value="" disabled>
+										未指定（当前组合不在常用池）
+									</option>
+								)}
 								{selectedSwapModelOption.thinkingLevels.map((level) => (
 									<option key={level} value={level}>
 										{level}
@@ -659,6 +685,14 @@ export function MatterBoardPane({
 								))}
 							</Select>
 						</FieldGroup>
+					)}
+					{modelFilterActive && (
+						<p className="m-0 text-micro text-ink-muted">
+							仅可从此处的常用模型池选择；管理员可在平台设置中调整范围。
+						</p>
+					)}
+					{modelFilterActive && swapModelKey && !selectedSwapModelOption && (
+						<p className="m-0 text-micro text-warn-text">当前覆盖不在常用池内，保存前请改选池内模型。</p>
 					)}
 					{swapError && <Banner tone="danger">{swapError}</Banner>}
 				</div>

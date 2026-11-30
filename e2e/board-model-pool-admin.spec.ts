@@ -65,16 +65,27 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 		await page.getByRole("tab", { name: "平台安全边界" }).click();
 
 		const pool = page.getByRole("region", { name: "平台安全边界" });
-		await expect(pool.getByRole("heading", { name: "Board 常用模型池" })).toBeVisible();
-		// The catalogue comes from the current Pi account, never from a hardcoded list.
+		await expect(pool.getByRole("heading", { name: "常用模型池" })).toBeVisible();
+		// The catalogue is only for adding: no full provider/model/thinking matrix is rendered up front.
 		await expect(pool.getByText(/当前 Pi 可用模型/)).toBeVisible();
-		await pool.getByRole("checkbox", { name: "启用 Board 自动配模" }).check();
-		// Choose the first catalogue chip: the pool is filled from the current Pi catalogue, whose providers
-		// depend on the machine, so the spec must not hardcode a model id.
-		const firstChip = pool.locator("button[aria-pressed]").first();
-		const chosenLabel = (await firstChip.textContent())?.trim() ?? "";
+		await expect(pool.getByText("常用模型池为空。")).toBeVisible();
+		const matrixChips = pool.locator("button[aria-pressed]");
+		await expect(matrixChips).toHaveCount(0);
+		// Adding goes through the same picker UI as the composer.
+		await pool.getByRole("button", { name: "添加模型" }).click();
+		const picker = page.getByRole("dialog", { name: "从当前 Pi 可用模型添加" });
+		await expect(picker.getByLabel("搜索模型")).toBeVisible();
+		// Pick the first real catalogue model (the "不设置" inherit button is not a model); the panel closes
+		// once the entry is added. Model ids stay machine-dependent, so the spec never hardcodes one.
+		await picker
+			.getByRole("button")
+			.filter({ hasNotText: "不设置" })
+			.filter({ hasNotText: "添加模型" })
+			.first()
+			.click();
+		const chosenLabel = (await pool.getByRole("list", { name: "已选常用模型" }).first().textContent())?.trim() ?? "";
 		expect(chosenLabel.length).toBeGreaterThan(0);
-		await firstChip.click();
+		await pool.getByRole("checkbox", { name: "启用 Board 自动配模" }).check();
 		await pool.getByLabel("Builder 默认模型").selectOption({ index: 1 });
 		await pool.getByRole("button", { name: "保存平台配置" }).click();
 		await expect(page.getByText("平台配置已保存")).toBeVisible();

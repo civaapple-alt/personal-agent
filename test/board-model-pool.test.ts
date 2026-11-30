@@ -2,15 +2,21 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { describe, it } from "node:test";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import {
+	allowsUnspecifiedThinkingLevel,
 	dedupeBoardModelEntries,
+	defaultThinkingLevelForChoice,
 	describeBoardModelPool,
 	findBoardModelEntry,
 	formatBoardModelEntry,
+	isMissingRequiredThinkingLevel,
 	isSameBoardModelEntry,
+	isSelectionOutsidePool,
+	projectPickerChoices,
 } from "../packages/contracts/src/board-model-pool.ts";
+import type { ThinkingLevel } from "../packages/contracts/src/thinking-levels.ts";
 import { openPersonalAgentDatabase, PersonalAgentStore } from "../packages/server/src/index.ts";
 import { resolveSpawnModelOverride } from "../packages/server/src/orchestrator/runtime/board-model-pool.ts";
 import { applyWorkerModel } from "../packages/server/src/orchestrator/runtime/model-selection.ts";
@@ -113,25 +119,63 @@ test("exact selection matching treats a missing thinking level as its own entry"
 	assert.match(describeBoardModelPool(settings), /anthropic \/ claude-sonnet · high/);
 });
 
-test("spawn keeps the legacy behaviour while the policy is disabled", () => {
-	const disabled = pool({ enabled: false });
-	assert.deepEqual(resolveSpawnModelOverride({ pool: disabled, role: "builder", requested: null, existing: null }), {
+test("an empty pool keeps the exact legacy spawn behaviour", () => {
+	const empty = pool({ enabled: false, models: [], builderDefault: null, verifierDefault: null });
+	assert.deepEqual(resolveSpawnModelOverride({ pool: empty, role: "builder", requested: null, existing: null }), {
 		ok: true,
 		resolution: { modelOverride: null },
 	});
 	const requested = { provider: "any", model: "outside" };
-	assert.deepEqual(resolveSpawnModelOverride({ pool: disabled, role: "builder", requested, existing: null }), {
+	assert.deepEqual(resolveSpawnModelOverride({ pool: empty, role: "builder", requested, existing: null }), {
 		ok: true,
 		resolution: { modelOverride: requested },
 	});
 	const existing = { provider: "existing", model: "kept" };
-	assert.deepEqual(resolveSpawnModelOverride({ pool: disabled, role: "verifier", requested: null, existing }), {
+	assert.deepEqual(resolveSpawnModelOverride({ pool: empty, role: "verifier", requested: null, existing }), {
 		ok: true,
 		resolution: { modelOverride: existing },
 	});
+	// The auto-configuration checkbox is irrelevant while the pool is empty.
+	assert.deepEqual(
+		resolveSpawnModelOverride({
+			pool: { ...empty, enabled: true },
+			role: "builder",
+			requested: null,
+			existing: null,
+		}),
+		{ ok: true, resolution: { modelOverride: null } },
+	);
 });
 
-test("enabled policy assigns the role default when the coordinator omits a model", () => {
+test("a non-empty pool rejects explicit out-of-pool spawns even with auto-configuration disabled", () => {
+	const disabled = pool({ enabled: false });
+	assert.deepEqual(
+		resolveSpawnModelOverride({ pool: disabled, role: "builder", requested: builderEntry, existing: null }),
+		{ ok: true, resolution: { modelOverride: builderEntry } },
+	);
+	for (const requested of [
+		{ provider: "anthropic", model: "claude-sonnet", thinkingLevel: "low" as const },
+		{ provider: "other", model: "model" },
+	]) {
+		const decision = resolveSpawnModelOverride({ pool: disabled, role: "builder", requested, existing: null });
+		assert.equal(decision.ok, false, JSON.stringify(requested));
+		if (!decision.ok) assert.match(decision.error, /组合不在常用模型池内/);
+	}
+});
+
+test("a non-empty pool with auto-configuration disabled keeps the legacy inheritance", () => {
+	// enabled=false: no auto assignment, so an omitted model stays "inherit" rather than taking a default.
+	assert.deepEqual(
+		resolveSpawnModelOverride({ pool: pool({ enabled: false }), role: "builder", requested: null, existing: null }),
+		{ ok: true, resolution: { modelOverride: null } },
+	);
+	assert.deepEqual(
+		resolveSpawnModelOverride({ pool: pool({ enabled: false }), role: "verifier", requested: null, existing: null }),
+		{ ok: true, resolution: { modelOverride: null } },
+	);
+});
+
+test("enabled auto-configuration assigns the role default when the coordinator omits a model", () => {
 	assert.deepEqual(resolveSpawnModelOverride({ pool: pool(), role: "builder", requested: null, existing: null }), {
 		ok: true,
 		resolution: { modelOverride: builderEntry },
@@ -142,7 +186,7 @@ test("enabled policy assigns the role default when the coordinator omits a model
 	});
 });
 
-test("enabled policy rejects spawns without a role default", () => {
+test("enabled auto-configuration rejects spawns without a role default", () => {
 	const decision = resolveSpawnModelOverride({
 		pool: pool({ builderDefault: null }),
 		role: "builder",
@@ -153,7 +197,7 @@ test("enabled policy rejects spawns without a role default", () => {
 	if (!decision.ok) assert.match(decision.error, /未配置 Builder 默认模型/);
 });
 
-test("enabled policy accepts an exact in-pool override and rejects anything outside the pool", () => {
+test("enabled auto-configuration accepts an exact in-pool override and rejects anything outside the pool", () => {
 	assert.deepEqual(
 		resolveSpawnModelOverride({ pool: pool(), role: "builder", requested: verifierEntry, existing: null }),
 		{ ok: true, resolution: { modelOverride: verifierEntry } },
@@ -165,16 +209,18 @@ test("enabled policy accepts an exact in-pool override and rejects anything outs
 	]) {
 		const decision = resolveSpawnModelOverride({ pool: pool(), role: "builder", requested, existing: null });
 		assert.equal(decision.ok, false, JSON.stringify(requested));
-		if (!decision.ok) assert.match(decision.error, /不在 Board 常用模型池内/);
+		if (!decision.ok) assert.match(decision.error, /组合不在常用模型池内/);
 	}
 });
 
-test("enabled policy keeps an existing member's persisted override across global edits", () => {
+test("an existing member keeps its persisted override across global edits", () => {
 	const existing = { provider: "retired-provider", model: "old-model", thinkingLevel: "medium" as const };
-	assert.deepEqual(resolveSpawnModelOverride({ pool: pool(), role: "builder", requested: null, existing }), {
-		ok: true,
-		resolution: { modelOverride: existing },
-	});
+	for (const enabled of [true, false]) {
+		assert.deepEqual(
+			resolveSpawnModelOverride({ pool: pool({ enabled }), role: "builder", requested: null, existing }),
+			{ ok: true, resolution: { modelOverride: existing } },
+		);
+	}
 	// An explicit request still wins, and it must be in the pool.
 	assert.deepEqual(resolveSpawnModelOverride({ pool: pool(), role: "builder", requested: builderEntry, existing }), {
 		ok: true,
@@ -209,4 +255,160 @@ test("executing an unavailable assigned model fails clearly and never falls back
 	);
 	// Exactly one attempt, no substitute selection afterwards.
 	assert.deepEqual(setModelCalls, [{ provider: "removed-provider", model: "removed-model" }]);
+});
+describe("pool picker projection", () => {
+	const catalog = {
+		models: [
+			{ provider: "p", model: "m1", name: "M1", thinkingLevels: ["low", "high"] as ThinkingLevel[] },
+			{ provider: "p", model: "m2", name: "M2", thinkingLevels: ["medium"] as ThinkingLevel[] },
+		],
+	};
+
+	it("keeps the full catalogue while the pool is empty", () => {
+		const choices = projectPickerChoices({
+			catalog,
+			pool: { enabled: true, models: [], builderDefault: null, verifierDefault: null },
+		});
+		assert.equal(choices.filterActive, false);
+		assert.deepEqual(
+			choices.models.map((model) => model.model),
+			["m1", "m2"],
+		);
+	});
+
+	it("offers only exact pool entries and their configured levels", () => {
+		const choices = projectPickerChoices({
+			catalog,
+			pool: {
+				enabled: false,
+				models: [
+					{ provider: "p", model: "m1", thinkingLevel: "high" },
+					{ provider: "p", model: "m2" },
+					{ provider: "gone", model: "removed", thinkingLevel: "low" },
+				],
+				builderDefault: null,
+				verifierDefault: null,
+			},
+		});
+		assert.equal(choices.filterActive, true);
+		assert.deepEqual(
+			choices.models.map((model) => [model.model, model.thinkingLevels, model.allowsUnspecifiedLevel ?? false]),
+			[
+				["m1", ["high"], false],
+				["m2", [], true],
+			],
+		);
+		// An unavailable pool entry is never offered as a new choice.
+		assert.equal(
+			choices.models.some((model) => model.model === "removed"),
+			false,
+		);
+	});
+
+	it("merges several entries of one model into one option", () => {
+		const choices = projectPickerChoices({
+			catalog,
+			pool: {
+				enabled: false,
+				models: [
+					{ provider: "p", model: "m1", thinkingLevel: "low" },
+					{ provider: "p", model: "m1", thinkingLevel: "high" },
+					{ provider: "p", model: "m1" },
+				],
+				builderDefault: null,
+				verifierDefault: null,
+			},
+		});
+		assert.equal(choices.models.length, 1);
+		assert.deepEqual(choices.models[0]?.thinkingLevels, ["low", "high"]);
+		assert.equal(choices.models[0]?.allowsUnspecifiedLevel, true);
+	});
+
+	it("marks saved selections outside a non-empty pool without treating them as new choices", () => {
+		const pool = {
+			enabled: false,
+			models: [{ provider: "p", model: "m1", thinkingLevel: "high" as const }],
+			builderDefault: null,
+			verifierDefault: null,
+		};
+		assert.equal(isSelectionOutsidePool(pool, { provider: "p", model: "m1", thinkingLevel: "high" }), false);
+		assert.equal(isSelectionOutsidePool(pool, { provider: "p", model: "m1", thinkingLevel: "low" }), true);
+		assert.equal(isSelectionOutsidePool(pool, { provider: "p", model: "m2" }), true);
+		assert.equal(isSelectionOutsidePool(pool, null), false);
+		assert.equal(
+			isSelectionOutsidePool({ ...pool, models: [] }, { provider: "p", model: "legacy" }),
+			false,
+			"an empty pool never marks anything outside",
+		);
+	});
+});
+
+describe("unspecified-level option decision", () => {
+	const explicitOnly = {
+		provider: "p",
+		model: "m1",
+		name: "M1",
+		thinkingLevels: ["high"] as ThinkingLevel[],
+		allowsUnspecifiedLevel: false,
+	};
+	const unspecifiedAllowed = { ...explicitOnly, allowsUnspecifiedLevel: true };
+
+	it("offers 「由 Pi 决定」 only when the choice explicitly allows it", () => {
+		// Explicit-only pool entries must not offer the option that the server would reject.
+		assert.equal(allowsUnspecifiedThinkingLevel(explicitOnly, true), false);
+		assert.equal(allowsUnspecifiedThinkingLevel(unspecifiedAllowed, true), true);
+		assert.equal(allowsUnspecifiedThinkingLevel(undefined, true), false);
+	});
+
+	it("keeps the legacy freedom while the pool filter is inactive", () => {
+		assert.equal(allowsUnspecifiedThinkingLevel(explicitOnly, false), true);
+		assert.equal(allowsUnspecifiedThinkingLevel(undefined, false), true);
+		assert.equal(allowsUnspecifiedThinkingLevel(unspecifiedAllowed, false), true);
+	});
+
+	it("preselects the first allowed level so a new explicit-only choice is valid before saving", () => {
+		assert.equal(defaultThinkingLevelForChoice(explicitOnly, true), "high");
+		assert.equal(defaultThinkingLevelForChoice(unspecifiedAllowed, true), undefined);
+		assert.equal(defaultThinkingLevelForChoice(explicitOnly, false), undefined);
+		assert.equal(defaultThinkingLevelForChoice(undefined, true), undefined);
+	});
+});
+
+describe("legacy value that leaves a required level unset", () => {
+	const explicitOnly = {
+		provider: "p",
+		model: "m1",
+		name: "M1",
+		thinkingLevels: ["high"] as ThinkingLevel[],
+		allowsUnspecifiedLevel: false,
+	};
+	const unspecifiedAllowed = { ...explicitOnly, allowsUnspecifiedLevel: true };
+
+	it("flags a level-less value on an explicit-only pool entry so the picker can show a placeholder", () => {
+		assert.equal(
+			isMissingRequiredThinkingLevel({ choice: explicitOnly, filterActive: true, thinkingLevel: undefined }),
+			true,
+		);
+		// A level that is set is rejected by the write path instead, not shown as "missing".
+		assert.equal(
+			isMissingRequiredThinkingLevel({ choice: explicitOnly, filterActive: true, thinkingLevel: "low" }),
+			false,
+		);
+	});
+
+	it("does not flag anything while the pool filter is inactive or the entry allows an unset level", () => {
+		assert.equal(
+			isMissingRequiredThinkingLevel({ choice: explicitOnly, filterActive: false, thinkingLevel: undefined }),
+			false,
+		);
+		assert.equal(
+			isMissingRequiredThinkingLevel({ choice: unspecifiedAllowed, filterActive: true, thinkingLevel: undefined }),
+			false,
+		);
+		// An unknown model (not in the pool at all) has its own outside-pool warning, not this placeholder.
+		assert.equal(
+			isMissingRequiredThinkingLevel({ choice: undefined, filterActive: true, thinkingLevel: undefined }),
+			false,
+		);
+	});
 });

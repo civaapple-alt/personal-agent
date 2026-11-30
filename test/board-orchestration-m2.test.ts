@@ -454,7 +454,7 @@ test("Board model pool: host auto-configures spawns, rejects out-of-pool models,
 		assert.deepEqual(store.getBoardMember(matter.id, "verifier-auto")?.modelOverride, verifierDefault);
 		assert.equal(store.getBoardMember(matter.id, "builder-bad"), null);
 		assert.equal(inPoolRejected, true);
-		assert.match(outOfPoolErr, /不在 Board 常用模型池内/);
+		assert.match(outOfPoolErr, /组合不在常用模型池内/);
 		assert.match(missingDefaultErr, /未配置 Verifier 默认模型/);
 		// The coordinator's own model is untouched by the pool.
 		const coordinator = store.getBoardMember(matter.id, "coordinator");

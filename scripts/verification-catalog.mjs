@@ -35,7 +35,12 @@ export const groups = {
 			"team-tool-bridge",
 			"turn-monitor",
 		],
-		e2e: ["model-runs-live.spec.ts", "streaming-segments.spec.ts"],
+		e2e: [
+			"board-model-pool-admin.spec.ts",
+			"model-pool-filter.spec.ts",
+			"model-runs-live.spec.ts",
+			"streaming-segments.spec.ts",
+		],
 	},
 	storage: {
 		label: "存储、迁移、空间与工作区",
@@ -75,7 +80,14 @@ export const groups = {
 			"web-stores",
 			"web-utils",
 		],
-		e2e: ["workbench-personal.spec.ts", "board-ui.spec.ts", "model-runs-live.spec.ts", "streaming-segments.spec.ts"],
+		e2e: [
+			"workbench-personal.spec.ts",
+			"board-ui.spec.ts",
+			"board-model-pool-admin.spec.ts",
+			"model-pool-filter.spec.ts",
+			"model-runs-live.spec.ts",
+			"streaming-segments.spec.ts",
+		],
 	},
 	roles: {
 		label: "角色、Skill、扩展与 RSI",

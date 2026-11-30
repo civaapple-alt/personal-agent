@@ -23,7 +23,7 @@
 | `0.9.0` Board 动态组队、`@mention` 异步闭环、安全边界、`@monitor`、`waiting` 热切模型、HITL 恢复、Host 关闭 HTTP 监听器边界、工具事件落库失败时的 Coordinator 重试抑制 | [board-orchestration-m2.test.ts](board-orchestration-m2.test.ts) |
 | `0.9.0` 前端看板投影、状态分组、`waiting` 热切守卫、SSE 增量归并（含真实 `authorType`/`hasBody`）、多轮隐藏非活跃筛选与 `@mention` 关系图 | [board-ui-utils.test.ts](board-ui-utils.test.ts) |
 | `0.9.0` CoE Board 摩擦信号收集（ACL 隔离、`verify_rework`/`escalate`/`monitor_alert`）与 `demo:board` 离线参数/dry-run 验证 | [board-coe-rsi-m3.test.ts](board-coe-rsi-m3.test.ts) |
-| Board 常用模型池（存储往返、精确配对去重、档位默认值、spawn 宿主门禁、执行期不可用模型不回退） | [board-model-pool.test.ts](board-model-pool.test.ts) |
+| 常用模型池：存储往返与脏数据修复、精确配对去重、选择器投影（非空池只列池内组合、显式等级 vs 允许未指定、旧值缺等级的「未指定（当前组合不在常用池）」占位、池外旧值标记）、四个写入点的池外拒绝与 manage-pool 旁路、spawn 六种情形、执行期不可用模型不回退 | [board-model-pool.test.ts](board-model-pool.test.ts)、[model-selection.test.ts](model-selection.test.ts)；浏览器侧 [model-pool-filter.spec.ts](../e2e/model-pool-filter.spec.ts) 覆盖空池完整目录、非空池过滤、显式-only 不提供「由 Pi 决定」、旧值占位显示，[board-model-pool-admin.spec.ts](../e2e/board-model-pool-admin.spec.ts) 覆盖超管按需添加与不可用条目 |
 | 下一次执行的模型配置来源（Board 覆盖 / 事项覆盖 / 组织覆盖 / 平台默认 / Pi 默认）、思考等级回退与「下次执行」去重 | [model-next-config.test.ts](model-next-config.test.ts) |
 | 按回合的实际模型投影：`runtime_ready` 解析（含 `payload.metadata` 回合 id、缺省思考等级）、`boardAgentId` 归属与同源 Agent 分离、最新/「本轮实际」判定、历史裁剪，以及同回合 SSE 刷新的事件相关性与事项过滤 | [model-runs.test.ts](model-runs.test.ts) |
 | `0.9.0` M5 单事项 `Lead ↔ Board` 双向交接、`spawn_board_agent` 模型覆盖透传与看板收口文档/Skill 提案收敛 | [board-mode-handoff-m5.test.ts](board-mode-handoff-m5.test.ts) |

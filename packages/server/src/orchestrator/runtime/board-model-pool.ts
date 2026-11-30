@@ -18,11 +18,8 @@ export interface SpawnModelResolution {
 export type SpawnModelDecision = { ok: true; resolution: SpawnModelResolution } | { ok: false; error: string };
 
 /**
- * Host-side spawn rule. Disabled policy keeps the legacy behaviour (`requested ?? existing ?? null`).
- * Enabled policy:
- * - an explicit request must match one exact pool entry (no superadmin bypass in the tool),
- * - an existing member keeps its persisted override when the request omits one,
- * - otherwise the role default applies, and a missing default rejects the spawn with a configuration error.
+ * Host-side spawn rule. The checkbox (`enabled`) only controls auto assignment; a non-empty pool always
+ * restricts explicit choices, and an existing member keeps whatever it already had.
  */
 export function resolveSpawnModelOverride(input: {
 	pool: BoardModelPoolSettings;
@@ -31,19 +28,23 @@ export function resolveSpawnModelOverride(input: {
 	existing: BoardModelPoolEntry | null;
 }): SpawnModelDecision {
 	const { pool, role, requested, existing } = input;
-	if (!pool.enabled) {
+	// Empty pool: exact legacy behaviour, no restrictions at all.
+	if (pool.models.length === 0) {
 		return { ok: true, resolution: { modelOverride: requested ?? existing ?? null } };
 	}
 	if (requested) {
 		if (!findBoardModelEntry(pool, requested)) {
 			return {
 				ok: false,
-				error: `所选模型不在 Board 常用模型池内：${formatBoardModelEntry(requested)}。可用范围：${describeBoardModelPool(pool)}`,
+				error: `所选供应商 / 模型 / 思考等级组合不在常用模型池内：${formatBoardModelEntry(requested)}。可用范围：${describeBoardModelPool(pool)}`,
 			};
 		}
 		return { ok: true, resolution: { modelOverride: requested } };
 	}
+	// An already spawned member keeps its persisted override, even one that left the pool later.
 	if (existing) return { ok: true, resolution: { modelOverride: existing } };
+	// Auto assignment really is the checkbox's job.
+	if (!pool.enabled) return { ok: true, resolution: { modelOverride: null } };
 	const fallback = boardRoleDefault(pool, role);
 	if (!fallback) {
 		return {

@@ -7,7 +7,7 @@
 - [team-verification.ts](src/team-verification.ts)：独立验收结论与类型守卫
 - [model-selection.ts](src/model-selection.ts)、[thinking-levels.ts](src/thinking-levels.ts)：模型与推理等级契约
 - [model-runs.ts](src/model-runs.ts)：按回合与成员/Board Agent 归属的实际模型运行证据 DTO
-- [board-model-pool.ts](src/board-model-pool.ts)：Board 常用模型池的精确选项匹配、去重与有界范围描述
+- [board-model-pool.ts](src/board-model-pool.ts)：常用模型池的精确组合匹配、统一选择器投影、等级允许性与旧组合判定
 - [extensions.ts](src/extensions.ts)：已注册 PA 扩展的 Wire 摘要与契约版本
 - [matter.ts](src/matter.ts)、[board.ts](src/board.ts)：事项核心 DTO、`0.9.0` 协作模式与公告板/事件拆表契约
 - [organization.ts](src/organization.ts)、[workspace.ts](src/workspace.ts)：平台账号、组织、RBAC、审计与工作区目录定制 DTO

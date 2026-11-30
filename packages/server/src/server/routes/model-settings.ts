@@ -1,10 +1,19 @@
+import { describeBoardModelPool, findBoardModelEntry, projectPickerChoices } from "@pa/contracts/board-model-pool";
 import type { Hono } from "hono";
 import { parseModelSelection } from "../../rpc/model-selection.ts";
 import { HttpRequestError } from "../http.ts";
 import type { ApiRouterEnv } from "../router.ts";
 import type { ServerRouteContext } from "./context.ts";
 
-export async function validateModelSelection(ctx: ServerRouteContext, value: unknown) {
+/**
+ * Trust boundary for every explicit model choice. `reason` names the only two paths allowed to skip the
+ *非空 pool filter: managing the pool itself and resolving a level for an already-saved selection.
+ */
+export async function validateModelSelection(
+	ctx: ServerRouteContext,
+	value: unknown,
+	options: { reason?: "manage-pool" | "level-probe" } = {},
+) {
 	let selection: ReturnType<typeof parseModelSelection>;
 	try {
 		selection = parseModelSelection(value);
@@ -20,6 +29,14 @@ export async function validateModelSelection(ctx: ServerRouteContext, value: unk
 	if (selection.thinkingLevel && !model.thinkingLevels.includes(selection.thinkingLevel)) {
 		throw new HttpRequestError(400, "该模型不支持选定的思考等级");
 	}
+	// A non-empty pool filters every new explicit choice, independently of Board auto-configuration.
+	const pool = ctx.store.getPlatformSettings().boardModelPool;
+	if (!options.reason && pool.models.length > 0 && !findBoardModelEntry(pool, selection)) {
+		throw new HttpRequestError(
+			400,
+			`该供应商 / 模型 / 思考等级组合不在常用模型池内（模型本身可能存在，但等级组合未被允许）。可用范围：${describeBoardModelPool(pool)}`,
+		);
+	}
 	return selection;
 }
 
@@ -31,7 +48,11 @@ export function registerModelSettingsRoutes(app: Hono<ApiRouterEnv>): void {
 		const model = c.req.query("model");
 		const selection =
 			provider !== undefined || model !== undefined
-				? await validateModelSelection(ctx, { provider: provider ?? null, model: model ?? null })
+				? await validateModelSelection(
+						ctx,
+						{ provider: provider ?? null, model: model ?? null },
+						{ reason: "level-probe" },
+					)
 				: null;
 		const catalog = await ctx.orchestrator.getPiModels(selection ?? undefined).catch(() => {
 			throw new HttpRequestError(503, "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi");
@@ -43,9 +64,13 @@ export function registerModelSettingsRoutes(app: Hono<ApiRouterEnv>): void {
 					effective?.provider === selection.provider && effective.model === selection.model ? effective : null,
 			});
 		}
+		const settings = ctx.store.getPlatformSettings();
 		return c.json({
 			...catalog,
-			platformDefault: ctx.store.getPlatformSettings().defaultModelSelection,
+			platformDefault: settings.defaultModelSelection,
+			// Normal pickers only offer these; the full `models` catalogue stays for the admin add flow and
+			// thinking-level lookups.
+			choices: projectPickerChoices({ catalog, pool: settings.boardModelPool }),
 		});
 	});
 }

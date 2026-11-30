@@ -267,6 +267,134 @@ test("Pi defaults, platform, organization and matter model settings resolve in o
 	assert.notDeepEqual(mentionedExecution?.selection, matterModel);
 });
 
+test("a non-empty model pool rejects new out-of-pool choices across every write path", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "pa-pool-write-"));
+	const db = openPersonalAgentDatabase(join(root, "state.db"));
+	const store = new PersonalAgentStore(db);
+	const organization = store.ensureDefaultOrganization();
+	const templates = await loadRoleTemplatesFromDir(resolve("roles"));
+	const orchestrator = new TeamOrchestrator({
+		store,
+		templates,
+		defaultCwd: root,
+		readPiModels: async () => catalog,
+		workerFactory: () => {
+			throw new Error("model pool write tests never execute a worker");
+		},
+	});
+	const { server } = createPersonalAgentServer({
+		store,
+		orchestrator,
+		templates,
+		dialogBroker: new DialogBroker(),
+		previewManager: new PreviewManager(),
+	});
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	const address = server.address();
+	assert.ok(address && typeof address === "object");
+	t.after(async () => {
+		await orchestrator.shutdown();
+		server.closeAllConnections();
+		await new Promise<void>((done) => server.close(() => done()));
+		db.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const request = (path: string, method = "GET", body?: unknown) =>
+		fetch(`http://127.0.0.1:${address.port}${path}`, {
+			method,
+			headers: { "Content-Type": "application/json" },
+			body: body === undefined ? undefined : JSON.stringify(body),
+		});
+	const inPool = platformModel;
+	const outside = observerModel;
+	const setPool = (models: Array<typeof inPool | typeof outside>) =>
+		request("/api/admin/settings", "PATCH", {
+			boardModelPool: { enabled: false, models, builderDefault: null, verifierDefault: null },
+		});
+	assert.equal((await setPool([inPool])).status, 200);
+	assert.equal(store.getPlatformSettings().boardModelPool.models.length, 1);
+
+	// Global default, organisation roles, matter settings and Board member override all reject pool misses,
+	// even though Board auto-configuration is disabled.
+	const rejectedGlobal = await request("/api/admin/settings", "PATCH", { defaultModelSelection: outside });
+	assert.equal(rejectedGlobal.status, 400);
+	assert.match(await rejectedGlobal.text(), /常用模型池/);
+	// Managing the pool itself is the explicit bypass that may add any currently available model.
+	const growPool = await setPool([inPool, outside]);
+	assert.equal(growPool.status, 200);
+	assert.equal(store.getPlatformSettings().boardModelPool.models.length, 2);
+	assert.equal((await setPool([inPool])).status, 200);
+
+	const orgPath = `/api/organizations/${organization.id}/ai-roles`;
+	const rejectedOrg = await request(orgPath, "PUT", {
+		roles: [{ memberId: "engineering-manager", enabled: true, isPrimaryContact: true, modelSelection: outside }],
+	});
+	assert.equal(rejectedOrg.status, 400);
+	assert.match(await rejectedOrg.text(), /常用模型池/);
+	const acceptedOrg = await request(orgPath, "PUT", {
+		roles: [{ memberId: "engineering-manager", enabled: true, isPrimaryContact: true, modelSelection: inPool }],
+	});
+	assert.equal(acceptedOrg.status, 200);
+
+	// Creating a matter with an out-of-pool selection fails before any dispatch happens.
+	const rejectedCreate = await request("/api/matters", "POST", {
+		orgId: organization.id,
+		preferredMemberId: "engineering-manager",
+		aiMemberIds: ["engineering-manager"],
+		prompt: "pool write path",
+		modelSelection: outside,
+	});
+	assert.equal(rejectedCreate.status, 400);
+	assert.match(await rejectedCreate.text(), /常用模型池/);
+	const matter = store.createMatter({
+		title: "pool write path",
+		leadMemberId: "engineering-manager",
+		orgId: organization.id,
+	});
+	const rejectedMatter = await request(`/api/matters/${matter.id}`, "PATCH", { modelSelection: outside });
+	assert.equal(rejectedMatter.status, 400);
+	assert.match(await rejectedMatter.text(), /常用模型池/);
+	assert.equal((await request(`/api/matters/${matter.id}`, "PATCH", { modelSelection: inPool })).status, 200);
+	// Unrelated updates and legacy reads keep working.
+	assert.equal((await request(`/api/matters/${matter.id}`, "PATCH", { title: "renamed" })).status, 200);
+	store.updateMatterModelSelection(matter.id, outside);
+	const legacyRead = await request(`/api/matters/${matter.id}`);
+	assert.equal(legacyRead.status, 200);
+	assert.deepEqual(store.getMatter(matter.id)?.modelSelection, outside);
+
+	const boardMatter = store.createMatter({
+		title: "board pool",
+		leadMemberId: "product-manager",
+		collaborationMode: "board",
+		coordinatorMemberId: "product-manager",
+		orgId: organization.id,
+	});
+	store.upsertBoardMember({
+		matterId: boardMatter.id,
+		agentId: "builder-1",
+		sourceMemberId: "engineering-manager",
+		displayName: "Builder",
+		boardRole: "builder",
+		status: "waiting",
+	});
+	const memberPath = `/api/matters/${boardMatter.id}/board/members/builder-1`;
+	const rejectedMember = await request(memberPath, "PATCH", { modelOverride: outside });
+	assert.equal(rejectedMember.status, 400);
+	assert.match(await rejectedMember.text(), /常用模型池/);
+	assert.equal((await request(memberPath, "PATCH", { modelOverride: inPool })).status, 200);
+	// A legacy override written before the pool existed stays readable and updateable on other fields.
+	store.updateBoardMemberState(boardMatter.id, "builder-1", { modelOverride: outside });
+	assert.equal((await request(memberPath, "PATCH", { action: "pause" })).status, 200);
+	assert.deepEqual(store.getBoardMember(boardMatter.id, "builder-1")?.modelOverride, outside);
+
+	// An empty pool restores the full catalogue for every write path.
+	assert.equal((await setPool([])).status, 200);
+	assert.equal((await request("/api/admin/settings", "PATCH", { defaultModelSelection: outside })).status, 200);
+	// Model swap is only allowed while the member is waiting.
+	assert.equal((await request(memberPath, "PATCH", { action: "resume" })).status, 200);
+	assert.equal((await request(memberPath, "PATCH", { modelOverride: outside })).status, 200);
+});
+
 async function waitUntil(condition: () => boolean) {
 	for (let attempt = 0; attempt < 200; attempt++) {
 		if (condition()) return;

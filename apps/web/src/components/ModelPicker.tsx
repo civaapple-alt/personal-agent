@@ -1,4 +1,20 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ModelPickerChoice } from "@pa/contracts/board-model-pool";
+import {
+	allowsUnspecifiedThinkingLevel,
+	defaultThinkingLevelForChoice,
+	isMissingRequiredThinkingLevel,
+} from "@pa/contracts/board-model-pool";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { fetchModelDefault, fetchModels, type ModelCatalogDto, type ModelSelection } from "../api/models.ts";
 import { Button, FieldGroup, Select } from "../primitives/index.ts";
 import { ModelCatalogChoices } from "./ModelCatalogChoices.tsx";
@@ -109,7 +125,11 @@ export function ModelPicker(props: ModelPickerProps) {
 
 function ModelPickerPanel({ value, onChange, inheritLabel, inheritModel, disabled }: ModelPickerProps) {
 	const { catalog, error, reload } = useModelCatalog();
-	const options = catalog?.models ?? [];
+	const levelSelectId = useId();
+	// A non-empty pool narrows every picker; the full catalogue is only for the admin add flow.
+	const choices = catalog?.choices;
+	const options: ModelPickerChoice[] = choices?.models ?? catalog?.models ?? [];
+	const filterActive = choices?.filterActive === true;
 	const selected = value
 		? options.find((option) => option.provider === value.provider && option.model === value.model)
 		: undefined;
@@ -118,6 +138,25 @@ function ModelPickerPanel({ value, onChange, inheritLabel, inheritModel, disable
 	const inherited = inheritModel
 		? `${inheritLabel} · ${modelLabel(value ? inheritModel : (effective ?? inheritModel))}`
 		: inheritLabel;
+	const allowUnspecified = allowsUnspecifiedThinkingLevel(selected, filterActive);
+	// A legacy value without a level on an explicit-only model must not look as if a level were selected.
+	const missingRequiredLevel = isMissingRequiredThinkingLevel({
+		choice: selected,
+		filterActive,
+		thinkingLevel: value?.thinkingLevel,
+	});
+	const applyModel = (selection: typeof value) => {
+		if (!selection) {
+			onChange(null);
+			return;
+		}
+		// Explicit-only pool models must not stay level-less: preselect their first allowed level.
+		const choice = options.find(
+			(option) => option.provider === selection.provider && option.model === selection.model,
+		);
+		const fallback = defaultThinkingLevelForChoice(choice, filterActive);
+		onChange(fallback ? { ...selection, thinkingLevel: fallback } : selection);
+	};
 	return (
 		<div className="grid gap-2 min-w-0">
 			<ModelCatalogChoices
@@ -125,11 +164,12 @@ function ModelPickerPanel({ value, onChange, inheritLabel, inheritModel, disable
 				value={value}
 				inheritLabel={inherited}
 				disabled={disabled}
-				onChange={onChange}
+				onChange={applyModel}
 			/>
 			{value && (
-				<FieldGroup label="思考等级">
+				<FieldGroup label="思考等级" htmlFor={levelSelectId}>
 					<Select
+						id={levelSelectId}
 						size="sm"
 						value={value.thinkingLevel ?? ""}
 						disabled={disabled || !selected}
@@ -137,9 +177,17 @@ function ModelPickerPanel({ value, onChange, inheritLabel, inheritModel, disable
 							onChange({ ...value, thinkingLevel: levels.find((level) => level === event.currentTarget.value) })
 						}
 					>
-						<option value="">
-							由 Pi 决定{!value.thinkingLevel && effective?.thinkingLevel ? ` · ${effective.thinkingLevel}` : ""}
-						</option>
+						{allowUnspecified && (
+							<option value="">
+								由 Pi 决定
+								{!value.thinkingLevel && effective?.thinkingLevel ? ` · ${effective.thinkingLevel}` : ""}
+							</option>
+						)}
+						{missingRequiredLevel && (
+							<option value="" disabled>
+								未指定（当前组合不在常用池）
+							</option>
+						)}
 						{value.thinkingLevel && !levels.includes(value.thinkingLevel) && (
 							<option value={value.thinkingLevel}>{value.thinkingLevel}（当前不可用）</option>
 						)}
@@ -150,6 +198,16 @@ function ModelPickerPanel({ value, onChange, inheritLabel, inheritModel, disable
 						))}
 					</Select>
 				</FieldGroup>
+			)}
+			{filterActive && (
+				<p className="m-0 text-micro text-ink-muted">
+					仅可从此处的常用模型池选择；管理员可在平台设置的常用模型池中调整范围。
+				</p>
+			)}
+			{filterActive && value && !selected && (
+				<p className="m-0 text-micro text-warn-text">
+					当前选择 {modelLabel(value)} 当前不在常用池，重新保存前请改选池内模型。
+				</p>
 			)}
 			{error && (
 				<div className="flex flex-wrap items-center gap-2 text-xs text-danger-text">

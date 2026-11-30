@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Generalize the model pool into an optional global filter for global, organisation, matter and Board model choices, with full-catalog fallback when empty, add-only admin editing, and legacy out-of-pool configurations preserved (P-0919 S3R).
+
 - Add next-execution model/source labels and resolved default inheritance to participant cards, while ensuring only the current matter lead uses the matter model override (P-0919 S2).
 
 - Add a superadmin Board model pool with exact Builder/Verifier defaults and host-enforced spawn assignment, preserving existing agents and failing unavailable models without fallback (P-0919 S3).

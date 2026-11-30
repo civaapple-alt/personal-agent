@@ -6,6 +6,8 @@
 
 Lead 参与者与 Board 成员卡片通过 [ModelRunCard](components/chat/ModelRunCard.tsx) 展示按回合记录的实际供应商、模型与思考等级，并在配置变化时显示带来源的下一次执行选择；[useMatterModelRuns](hooks/useMatterModelRuns.ts) 读取有界模型运行证据并复用共享 SSE 在同回合刷新，卡片不从当前配置推断历史。Board 记录按 `boardAgentId` 归属，旧记录缺少身份时不猜给动态 Agent。
 
+模型选择器共用 `/api/models` 的 `choices` 投影：超管配置的常用模型池非空时，全局默认、组织岗位、事项主责与 Board 换模只显示池内组合；空池回退完整 Pi 目录。旧的池外组合保留警告，不静默改写；显式-only 模型不提供未指定等级，旧无等级值显示无效组合占位。超管编辑页通过同一选择器按需添加模型，不再平铺完整目录。
+
 Board 关系图从当前成员和板帖投影参与者，历史板帖中不属于当前成员的对象单独标记；Lead 模式以真实主责为顶部根节点，其余参与者按最多 4 列分行，不再生成虚拟 Coordinator，Board 模式保留原有总控/Builder/Verifier 分层；节点支持鼠标、Enter 和空格跳转到相关板帖。隐藏非活跃及历史成员与成员页共用筛选状态；关系图超宽时可横向滚动。成员卡优先显示当前处理的帖子和已有最近活动，工作范围可展开；长板帖摘要可展开查看完整内容。成员状态、活动和板帖以服务端数据为准，界面不推断执行耗时。
 
 Board 验收帖缺少结构化验收记录时显示“验收信息不完整”；实时事件先获取对应帖子再判断，避免把尚未加载误认为记录缺失。该提示只描述帖子字段，不判断检查是否执行。验收对象展示兼容 Board 字符串 target 与 Lead 镜像派工的 `{ kind, reference, digest }`；冲突判断同时识别 Lead 的 `passed` / `changes_requested` / `inconclusive` 和 Board 的 `pass` / `rework` / `pending`，避免把合法历史结论误报为冲突。

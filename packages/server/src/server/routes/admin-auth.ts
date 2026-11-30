@@ -63,7 +63,8 @@ async function parseBoardModelPool(
 	}
 	for (const entry of deduped) {
 		if (findBoardModelEntry(current, entry)) continue;
-		const validated = await validateModelSelection(ctx, entry);
+		// Managing the pool is the one path allowed to add any currently available Pi model.
+		const validated = await validateModelSelection(ctx, entry, { reason: "manage-pool" });
 		if (!validated) throw new HttpRequestError(400, "Board 常用模型池的模型必须包含供应商与模型 ID");
 	}
 	const readDefault = (key: "builderDefault" | "verifierDefault") => {

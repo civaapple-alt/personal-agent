@@ -5,6 +5,7 @@ export * from "./api/bootstrap.ts";
 export { getApiBaseUrl, resolveApiUrl, setApiBaseUrl, setAuthRevokedHandler } from "./api/client.ts";
 export * from "./api/deliverables.ts";
 export * from "./api/matters.ts";
+export * from "./api/models.ts";
 export * from "./api/organizations.ts";
 export * from "./api/runtime.ts";
 export * from "./api/skillTrust.ts";
