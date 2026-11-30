@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Advance P-0913 stage 4 by consolidating Board runner state and extracting prompt formatting, abortable delays and threshold normalization into dedicated modules without changing execution behavior.
+- Advance P-0913 stage 4 by consolidating Board runner state and extracting prompt formatting, threshold normalization and the host-authoritative Board tool gateway into dedicated modules without changing execution behavior.
 
 - Continue P-0913 stage 3 by extracting the ChatStage prop surface, Board/Lead status strip, archived/next-step footer and overlay state machine without runtime behavior changes.
 

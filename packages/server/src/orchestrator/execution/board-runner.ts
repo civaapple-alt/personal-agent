@@ -1,10 +1,8 @@
 import { resolve } from "node:path";
-import type { BoardPostKind } from "@pa/contracts/board";
 import { extractAssistantTextSegments, type PromptRunResult } from "../../rpc/pi-rpc-worker.ts";
 import type { BoardMemberRecord, BoardPostRecord, MatterEventRecord } from "../../storage/repos/board-repo.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { CollaboratorRole, Matter, TeamMember, WorkspaceLink } from "../../storage/types.ts";
-import { resolveSpawnModelOverride } from "../runtime/board-model-pool.ts";
 import {
 	buildProgressSnapshot,
 	type DispatchMatterInput,
@@ -22,9 +20,10 @@ import {
 	normalizeMaxReworkRounds,
 	normalizeMonitorSilenceMs,
 } from "./board-runner-utils.ts";
+import { createBoardToolGateway } from "./board-tool-gateway.ts";
 import { buildLeadToBoardHandoffBlock } from "./mode-handoff.ts";
 import { buildBoardInterruptionResumeBrief } from "./prompts.ts";
-import type { BoardWorkerToolCall, ExecuteWorkerInput } from "./worker-runner.ts";
+import type { ExecuteWorkerInput } from "./worker-runner.ts";
 
 export interface BoardRunnerDeps {
 	store: PersonalAgentStore;
@@ -307,120 +306,18 @@ export async function runBoardCollaborationTurn(
 		return true;
 	};
 
-	const validateAndExecuteToolCall = async (callerAgentId: string, call: BoardWorkerToolCall): Promise<unknown> => {
-		state.lastActivityAt = Date.now();
-		if (call.tool === "spawn_board_agent") {
-			const caller = deps.store.getBoardMember(matter.id, callerAgentId);
-			if (!caller || caller.boardRole !== "coordinator") {
-				throw new Error("Only the coordinator can invoke spawn_board_agent");
-			}
-			if (
-				call.agentId === "coordinator" ||
-				call.agentId === "user" ||
-				call.agentId === "monitor" ||
-				call.agentId === "all"
-			) {
-				throw new Error(`Reserved board agentId: ${call.agentId}`);
-			}
-			const sourceMember = call.sourceMemberId ? deps.store.getMember(call.sourceMemberId) : null;
-			if (call.sourceMemberId && !sourceMember) {
-				throw new Error(`Unknown sourceMemberId: ${call.sourceMemberId}`);
-			}
-			const existing = deps.store.getBoardMember(matter.id, call.agentId);
-			// Host-side Board auto-configuration. This tool path only spawns builders/verifiers (the bridge
-			// rejects other roles), so the pool never touches the coordinator's own model.
-			const spawnModel = resolveSpawnModelOverride({
-				pool: deps.store.getPlatformSettings().boardModelPool,
-				role: call.boardRole,
-				requested: call.modelOverride ?? null,
-				existing: existing?.modelOverride ?? null,
-			});
-			if (!spawnModel.ok) {
-				throw new Error(spawnModel.error);
-			}
-			const spawned = deps.store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: call.agentId,
-				sourceMemberId: sourceMember?.id ?? existing?.sourceMemberId ?? coordinatorBaseMember.id,
-				displayName: call.displayName ?? sourceMember?.displayName ?? call.agentId,
-				boardRole: call.boardRole,
-				brief: call.brief,
-				skills: call.skills ?? existing?.skills ?? [],
-				ownedScope: call.ownedScope ?? existing?.ownedScope ?? [],
-				acceptanceCriteria: call.acceptanceCriteria ?? existing?.acceptanceCriteria ?? "",
-				status: existing?.status === "stopped" || existing?.status === "retired" ? existing.status : "waiting",
-				lastReadPostNo: existing?.lastReadPostNo ?? 0,
-				activePostNo: existing?.activePostNo ?? null,
-				modelOverride: spawnModel.resolution.modelOverride,
-			});
-			emitMember(spawned);
-			return { spawned: true, member: toBoardMemberDto(spawned) };
-		}
-
-		if (call.tool === "read_board_post") {
-			const post = deps.store.getBoardPost(matter.id, call.postNo);
-			if (!post) {
-				throw new Error(`Board post #${call.postNo} not found`);
-			}
-			return { post };
-		}
-
-		// post_to_board
-		const caller = deps.store.getBoardMember(matter.id, callerAgentId);
-		if (!caller) {
-			throw new Error(`Unknown board agent: ${callerAgentId}`);
-		}
-		const normalizedMentions = call.mentions.map((m) => m.trim().replace(/^@+/, "")).filter(Boolean);
-		if (normalizedMentions.some((m) => m.toLowerCase() === "all")) {
-			throw new Error("Unrestricted @all mentions are forbidden; mention specific agentId(s) explicitly.");
-		}
-		const isVerificationKind: boolean =
-			call.kind === "verify_pass" || call.kind === "verify_rework" || Boolean(call.verification);
-		if (isVerificationKind) {
-			if (caller.boardRole === "builder") {
-				throw new Error("Builders cannot post verification verdicts (use handoff to request verification)");
-			}
-			if (call.verification?.authorAgentId && call.verification.authorAgentId === callerAgentId) {
-				throw new Error("Self-verification is forbidden: author cannot verify their own work");
-			}
-			for (const refNo of call.refPostNos ?? []) {
-				const refPost = deps.store.getBoardPost(matter.id, refNo);
-				if (refPost && refPost.authorType === "agent" && refPost.authorId === callerAgentId) {
-					throw new Error(
-						`Self-verification is forbidden: agent '${callerAgentId}' authored referenced post #${refNo}`,
-					);
-				}
-			}
-		}
-
-		const postInput: Parameters<PersonalAgentStore["createBoardPost"]>[0] = {
-			matterId: matter.id,
-			authorType: "agent",
-			authorId: callerAgentId,
-			kind: call.kind as BoardPostKind,
-			mentions: normalizedMentions,
-			refPostNos: call.refPostNos,
-			summary: call.summary,
-			body: call.body ?? "",
-			artifacts: call.artifacts ?? null,
-			verification: call.verification ?? null,
-			orgId: effectiveOrgId,
-			workspaceId: workspace?.id ?? null,
-		};
-		if (call.kind === "clarification" && normalizedMentions.includes("user")) {
-			const persistedClarification = deps.store.createAgentBoardClarificationAndApplyWaitState({
-				post: postInput,
-				coordinatorMemberId: coordinatorBaseMember.id,
-				repoPath,
-				sourceUserMessageId: run.userMessageId,
-			});
-			routePostCreated(persistedClarification.post, { member: persistedClarification.member });
-			return { posted: true, post: toBoardPostSummaryDto(persistedClarification.post) };
-		}
-		const created = deps.store.createBoardPost(postInput);
-		routePostCreated(created);
-		return { posted: true, post: toBoardPostSummaryDto(created) };
-	};
+	const validateAndExecuteToolCall = createBoardToolGateway({
+		store: deps.store,
+		matter,
+		workspace,
+		coordinatorBaseMember,
+		effectiveOrgId,
+		repoPath,
+		run,
+		state,
+		emitMember,
+		routePostCreated,
+	});
 
 	const launchBoardAgentTurn = (agentId: string): Promise<void> => {
 		const memberRow = deps.store.getBoardMember(matter.id, agentId);
