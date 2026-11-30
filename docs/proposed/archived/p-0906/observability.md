@@ -24,7 +24,7 @@
 
 1. **显式阻塞拍板（`@user` / `request_clarification`）**：
    - 任何成员或 `Coordinator` 需要人类决策时，发 `kind = 'clarification'` 且 `@user` 的板帖，该成员进入 `blocked_human`；
-   - 宿主同步在 `matter_messages` 生成 `kind = 'human_decision'`（复用现有 [human-decision.ts](../../../packages/contracts/src/human-decision.ts) 与前端 `FloatingClarificationDock`），用户选好选项或输入答复后，**写回为一条 `author_type = 'user'` 的板帖并自动唤醒原请求成员**。
+   - 宿主同步在 `matter_messages` 生成 `kind = 'human_decision'`（复用现有 [human-decision.ts](../../../../packages/contracts/src/human-decision.ts) 与前端 `FloatingClarificationDock`），用户选好选项或输入答复后，**写回为一条 `author_type = 'user'` 的板帖并自动唤醒原请求成员**。
 2. **随时插话纠偏（唤醒休眠 Coordinator）**：
    - 因为专职 `Coordinator` 不亲自埋头写代码，用户任何时候在主输入框发消息，都直接唤醒 `Coordinator` 消费增量板帖并下达新指令（如“先停掉测试，改用方案 B”），无需等待底层所有 `builder` 跑完。
 3. **成员级精细控制（看板卡片直接操作）**：
@@ -36,7 +36,7 @@
 
 ### 4.3 SSE 增量推送契约扩展
 
-在 [sse-events.ts](../../../packages/contracts/src/sse-events.ts) 中新增 3 个轻量事件，避免每产生一条板帖或状态变化就整量重刷 `GET /api/matters/:id`：
+在 [sse-events.ts](../../../../packages/contracts/src/sse-events.ts) 中新增 3 个轻量事件，避免每产生一条板帖或状态变化就整量重刷 `GET /api/matters/:id`：
 
 - `board_post_created`: `{ matterId, postNo, kind, authorId, mentions, summary, createdAt }`（仅推摘要与元信息，不推大 `body`）
 - `board_member_updated`: `{ matterId, agentId, status, activePostNo, metrics, updatedAt }`

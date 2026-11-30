@@ -23,4 +23,4 @@
 
 ## 相关设计与推进记录
 
-经验复盘和空间内容的关系见[设计思路](../concepts/design-principles.md#顺着-pi-纹理生长roles--skills--rsi-三层一体)。存储演进状态见 [P-0906](../proposed/p-0906/README.md)；其他后续工作以[提案目录](../proposed/README.md)为准。
+经验复盘和空间内容的关系见[设计思路](../concepts/design-principles.md#顺着-pi-纹理生长roles--skills--rsi-三层一体)。存储演进状态见 [P-0906](../proposed/archived/p-0906/README.md)；其他后续工作以[提案目录](../proposed/README.md)为准。

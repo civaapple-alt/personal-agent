@@ -140,7 +140,7 @@ flowchart TB
 | [`storage/`](../../packages/server/src/storage) | `PersonalAgentStore` 门面委托各域 [repos](../../packages/server/src/storage/repos/matter-repo.ts) 与 [board-repo](../../packages/server/src/storage/repos/board-repo.ts)，拥有记录、四表拆表存储（`matter_messages` / `matter_events` / `matter_board_posts` / `matter_board_members`）、提请原子状态转换与单机执行占用 |
 | [`dialog-broker.ts`](../../packages/server/src/server/dialog-broker.ts)、[`preview-manager.ts`](../../packages/server/src/server/preview-manager.ts) | 分别管理内存中的待答对话和预览服务，不是持久后台调度器 |
 
-历史文件拆分与源码规模门禁的完成记录保留在[已完成的 P-0902](../proposed/p-0902.md)。当前模块职责见下表和[后端源码地图](../../packages/server/src/README.md)、[前端源码说明](../../apps/web/src/README.md)。
+历史文件拆分与源码规模门禁的完成记录保留在[已完成的 P-0902](../proposed/archived/p-0902.md)。当前模块职责见下表和[后端源码地图](../../packages/server/src/README.md)、[前端源码说明](../../apps/web/src/README.md)。
 
 ### 领域模型与当前范围
 
@@ -367,7 +367,7 @@ sequenceDiagram
     R-->>U: SSE 增量更新成员、板帖、关系图与主回复
 ```
 
-典型场景与收尾边界（以 `Lead`「用户 `@Engineering Manager` 实现、`@QA Manager` 复核、产品经理主责收口、旁听列席」为例；`Board` 详细协议见 [P-0906 Board 编排设计](../proposed/p-0906/board-orchestration.md)）：
+典型场景与收尾边界（以 `Lead`「用户 `@Engineering Manager` 实现、`@QA Manager` 复核、产品经理主责收口、旁听列席」为例；`Board` 详细协议见 [P-0906 Board 编排设计](../proposed/archived/p-0906/board-orchestration.md)）：
 
 - **主责统筹 `@AI成员`**：已有业务主责时，显式 `@` 不直接跳过主责，而是由宿主临时放行被提及同事的委托权限，由主责结合完整上下文按序委托并在最后统一汇总。
 - **三通道落盘职责**：`user` 保存用户可见交流、主回复与旁听补充；`internal_collab` 保存委托请求、编号、验收任务与同事回报；`notice` 保存紧凑工具事件摘要与能力清单。

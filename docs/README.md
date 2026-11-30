@@ -31,7 +31,7 @@
 | Git 资料空间、五类空间、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
 | SQLite 26 张表结构、索引、约束与存储边界 | [SQLite 库表设计参考](reference/database-schema.md) |
 | 会话范围、委托、取消、成果归档与经验生命周期 | [运行与协作参考](reference/runtime-collaboration.md) |
-| 内置岗位的职责、能力报告与角色作用域 | [内置角色与能力参考](reference/role-design.md)、[单兵模式与团队协作模式](concepts/solo-and-team-modes.md)、[便携 Pi 协作扩展提案](proposed/p-0907.md)、[角色定义](../roles/README.md)、[内置岗位 Skills 包](../pi-extensions/role-skills/README.md) |
+| 内置岗位的职责、能力报告与角色作用域 | [内置角色与能力参考](reference/role-design.md)、[单兵模式与团队协作模式](concepts/solo-and-team-modes.md)、[便携 Pi 协作扩展提案](proposed/archived/p-0907.md)、[角色定义](../roles/README.md)、[内置岗位 Skills 包](../pi-extensions/role-skills/README.md) |
 | Pi Skill 目录工具的参数与使用范围 | [pstack 方法工具参考](reference/pstack-tools.md) |
 
 ## 复核实现与证据
@@ -65,7 +65,7 @@
 | `guides/` | 帮助特定读者完成具体任务，如部署、开发或配置 | 按字段查找的完整契约 |
 | `reference/` | 描述当前可观察行为、配置项、数据结构和运行契约 | 设计理由、未实现计划或历史进度 |
 | `concepts/` | 解释产品目标、架构关系、设计理由和当前边界 | 提案状态表、验证日志或发布记录 |
-| `proposed/` | 维护提案状态、验收阶段、决策依据和路线图；完成、拒绝或暂缓的项目仍保留 | 逐版本用户可见变更清单 |
+| `proposed/` | 维护提案总目录、状态、验收阶段、决策依据和路线图；已完成或已拒绝提案放在 `proposed/archived/` | 逐版本用户可见变更清单 |
 | `validation/` | 保存可复跑的验证方法、验收口径和有日期的实际结果 | 对长期能力的无证据推断 |
 | `releases/` | 记录特定版本的交付、下载、升级和验证范围 | 未发布计划或逐日开发流水 |
 | `history/` | 保留产品立项早期的讨论和背景，按当时语境阅读 | 当前能力和状态的权威说明 |

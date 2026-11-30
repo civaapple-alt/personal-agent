@@ -30,7 +30,7 @@ erDiagram
 
 #### (1) `matters`（扩展协作模式与专职调度员）
 
-在现有 [matters](../../reference/database-schema.md#matters) 基础上新增 2 列：
+在现有 [matters](../../../reference/database-schema.md#matters) 基础上新增 2 列：
 
 | 新增列 | SQLite 类型与约束 | 说明 |
 | --- | --- | --- |
