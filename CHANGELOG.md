@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Continue P-0913 stage 2 by extracting attachment rendering, dialog approval cards and message classification view-models from `MessageFeed.tsx` without behavior changes.
+- Continue P-0913 stage 2 by extracting attachment rendering, dialog approval cards, message classification view-models and copy feedback from `MessageFeed.tsx` without behavior changes.
 
 - Fix Solo roles such as `pi-default` being rejected in organizations with an explicitly configured business-role roster.
 

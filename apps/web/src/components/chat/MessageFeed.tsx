@@ -1,7 +1,7 @@
 import { isCurrentHumanDecision, listCompletedHumanDecisions, readHumanDecision } from "@pa/contracts/human-decision";
 import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
 import { readSkillProposals } from "@pa/contracts/skill-proposal";
-import { type RefObject, type UIEvent, useEffect, useRef, useState } from "react";
+import { type RefObject, type UIEvent, useState } from "react";
 import { createSpaceDocument, listSpaces, type SpaceDto } from "../../api/space.ts";
 import type {
 	AccountUserDto,
@@ -18,7 +18,7 @@ import type {
 	WorkspaceDto,
 } from "../../api.ts";
 import { isArchitectMemberId, parseRoleProposalsFromMetadata, ROLE_ARCHITECT_MEMBER_ID } from "../../architectApi.ts";
-import { writeTextToClipboard } from "../../clipboard.ts";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, BotFaceIcon, Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
@@ -141,26 +141,7 @@ export function MessageFeed(props: MessageFeedProps) {
 	const [spaceSaveError, setSpaceSaveError] = useState<{ id: string; message: string } | null>(null);
 	const [savingSpaceMessage, setSavingSpaceMessage] = useState<string | null>(null);
 	const [saveDraft, setSaveDraft] = useState<{ messageId: string; spaceId: string; title: string } | null>(null);
-	const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-	const copyResetTimerRef = useRef<number | null>(null);
-
-	useEffect(
-		() => () => {
-			if (copyResetTimerRef.current !== null) window.clearTimeout(copyResetTimerRef.current);
-		},
-		[],
-	);
-
-	const handleCopyMessage = async (messageId: string, content: string) => {
-		const ok = await writeTextToClipboard(content);
-		if (!ok) return;
-		setCopiedMessageId(messageId);
-		if (copyResetTimerRef.current !== null) window.clearTimeout(copyResetTimerRef.current);
-		copyResetTimerRef.current = window.setTimeout(() => {
-			setCopiedMessageId((prev) => (prev === messageId ? null : prev));
-			copyResetTimerRef.current = null;
-		}, 1800);
-	};
+	const { copiedMessageId, copyMessage } = useCopyFeedback();
 	const [writableSpaces, setWritableSpaces] = useState<SpaceDto[] | null>(null);
 	const [savedDocsByMsg, setSavedDocsByMsg] = useState<Record<string, ChatSpaceDocumentItem>>({});
 	const targetSpaces = writableSpaces?.length
@@ -514,7 +495,7 @@ export function MessageFeed(props: MessageFeedProps) {
 												}
 												title={copyTitle}
 												aria-label={copyTitle}
-												onClick={() => void handleCopyMessage(msg.id, msg.content)}
+												onClick={() => void copyMessage(msg.id, msg.content)}
 											>
 												{isCopied ? `✓ 已${copyLabel}` : copyLabel}
 											</Button>
