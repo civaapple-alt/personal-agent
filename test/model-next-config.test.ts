@@ -8,6 +8,7 @@ import {
 	indexNextConfigurations,
 	summarizeOwnerModelRuns,
 } from "../apps/web/src/utils/modelRuns.ts";
+import { buildOrchestratorModelOwners } from "../packages/server/src/orchestrator/orchestrator-model-owners.ts";
 import {
 	applyNextModelLevels,
 	resolveNextModelConfiguration,
@@ -17,6 +18,93 @@ const platform: ModelSelection = { provider: "platform-provider", model: "platfo
 const orgRole: ModelSelection = { provider: "org-provider", model: "org-model", thinkingLevel: "high" };
 const leadOverride: ModelSelection = { provider: "matter-provider", model: "matter-model", thinkingLevel: "low" };
 const boardOverride: ModelSelection = { provider: "board-provider", model: "board-model", thinkingLevel: "high" };
+
+describe("orchestrator model owner projection", () => {
+	it("uses the caller-resolved effective member IDs for a null AI roster, then Board owners", () => {
+		const owners = buildOrchestratorModelOwners({
+			matter: {
+				leadMemberId: "lead",
+				aiMemberIds: null,
+				consultMemberIds: ["consult"],
+				observerMemberIds: ["observer"],
+				modelSelection: leadOverride,
+			},
+			effectiveMemberIds: ["lead", "ai-a", "ai-b"],
+			members: [
+				{ id: "lead", templateId: "lead-template" },
+				{ id: "ai-a", templateId: "ai-template-a" },
+				{ id: "ai-b", templateId: "ai-template-b" },
+			],
+			boardMembers: [{ agentId: "builder-ui", sourceMemberId: "ai-a", modelOverride: boardOverride }],
+		});
+
+		assert.deepEqual(owners, [
+			{
+				ownerKind: "member",
+				ownerId: "lead",
+				memberId: "lead",
+				templateId: "lead-template",
+				boardOverride: null,
+				matterOverride: leadOverride,
+			},
+			{
+				ownerKind: "member",
+				ownerId: "ai-a",
+				memberId: "ai-a",
+				templateId: "ai-template-a",
+				boardOverride: null,
+				matterOverride: null,
+			},
+			{
+				ownerKind: "member",
+				ownerId: "ai-b",
+				memberId: "ai-b",
+				templateId: "ai-template-b",
+				boardOverride: null,
+				matterOverride: null,
+			},
+			{
+				ownerKind: "board",
+				ownerId: "builder-ui",
+				memberId: "ai-a",
+				templateId: null,
+				boardOverride,
+				matterOverride: null,
+			},
+		]);
+	});
+
+	it("uses stable Set insertion order for explicit lead, AI, consult, and observer rosters", () => {
+		const owners = buildOrchestratorModelOwners({
+			matter: {
+				leadMemberId: "lead",
+				aiMemberIds: ["lead", "ai-a", "ai-a"],
+				consultMemberIds: ["consult", "lead"],
+				observerMemberIds: ["observer", "ai-a"],
+				modelSelection: null,
+			},
+			effectiveMemberIds: ["should-not-be-used"],
+			members: [
+				{ id: "lead", templateId: "lead-template" },
+				{ id: "ai-a", templateId: "ai-template" },
+				{ id: "consult", templateId: "consult-template" },
+				{ id: "observer", templateId: "observer-template" },
+			],
+			boardMembers: [{ agentId: "verifier", sourceMemberId: null, modelOverride: null }],
+		});
+
+		assert.deepEqual(
+			owners.map((owner) => [owner.ownerKind, owner.ownerId, owner.templateId, owner.matterOverride]),
+			[
+				["member", "lead", "lead-template", null],
+				["member", "ai-a", "ai-template", null],
+				["member", "consult", "consult-template", null],
+				["member", "observer", "observer-template", null],
+				["board", "verifier", null, null],
+			],
+		);
+	});
+});
 
 describe("next execution precedence", () => {
 	it("puts the Board override above every other scope", () => {

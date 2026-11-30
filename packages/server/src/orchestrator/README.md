@@ -68,3 +68,4 @@
 精确边界见[运行说明](../../../../docs/reference/runtime-collaboration.md)。
 
 模型选择在[编排层](runtime/model-selection.ts)按事项、组织和平台配置解析，再由 Pi 决定缺省值。主负责人在同一个 Pi 会话中切换，内部委托和旁听分别读取自己的组织岗位配置。运行就绪记录包含实际供应商、模型和思考等级；[model-runs.ts](runtime/model-runs.ts) 按回合及成员/Board Agent 投影这些证据，Worker 写入后通过既有事项事件 SSE 广播一次，供侧栏在运行中刷新。[next-model-configuration.ts](runtime/next-model-configuration.ts) 复用同一优先级为卡片解析下一次配置与来源。常用模型池非空时由服务端统一过滤各模型选择；[board-model-pool.ts](runtime/board-model-pool.ts) 在 spawn 边界对显式池外选择始终拒绝，只有启用 Board 自动配模时才为未指定成员持久化 Builder/Verifier 默认，既有 Agent 与 Coordinator 不被全局改池回写。
+  - [orchestrator-model-owners.ts](orchestrator-model-owners.ts) 只做纯 owner 投影：按事项 Lead、AI/consult/observer 名册的稳定顺序生成成员 owner，再追加 Board member owner；明确名册保留 `Set` 去重顺序，null AI 名册由编排宿主先解析有效成员 ID 后传入。该 helper 不访问 store、不读取 Pi catalog、不解析组织或平台配置。

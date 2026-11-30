@@ -30,6 +30,7 @@ import { listWorkspaceTopLevelEntries } from "./execution/execution-context.ts";
 import { dispatchMatterTurn } from "./execution/matter-dispatch.ts";
 import { buildMemberPrompts } from "./execution/prompts.ts";
 import { type ExecuteWorkerInput, executeWithWorkerPass } from "./execution/worker-runner.ts";
+import { buildOrchestratorModelOwners } from "./orchestrator-model-owners.ts";
 import { filterTeamMembersForScope } from "./rsi/team-health.ts";
 import { type ReadPiModels, readOrgRoleModelOverride, resolveConfiguredModel } from "./runtime/model-selection.ts";
 import { applyNextModelLevels, resolveNextModelConfiguration } from "./runtime/next-model-configuration.ts";
@@ -131,49 +132,14 @@ export class TeamOrchestrator {
 		const matter = this.requireMatter(matterId);
 		const orgId = matter.orgId ?? null;
 		const platformDefault = this.store.getPlatformSettings().defaultModelSelection ?? null;
-		const owners: Array<{
-			ownerKind: MatterModelNextConfigDto["ownerKind"];
-			ownerId: string;
-			memberId: string | null;
-			templateId: string | null;
-			boardOverride: ModelSelection | null;
-			matterOverride: ModelSelection | null;
-		}> = [];
-
-		const roster = new Set<string>(
-			[
-				matter.leadMemberId,
-				...(matter.aiMemberIds ?? []),
-				...(matter.consultMemberIds ?? []),
-				...(matter.observerMemberIds ?? []),
-			].filter((id): id is string => Boolean(id)),
-		);
-		// Explicit rosters (lead + AI + consult + observer) are addressed by id so consult/observer members are
-		// covered even though the worker pool only lists AI members; a null roster means "all business members".
-		const memberIds =
-			matter.aiMemberIds === null ? this.resolveMatterAiMembers(matter).map((member) => member.id) : [...roster];
-		for (const memberId of memberIds) {
-			const member = this.store.getMember(memberId);
-			owners.push({
-				ownerKind: "member",
-				ownerId: memberId,
-				memberId,
-				templateId: member?.templateId ?? memberId,
-				boardOverride: null,
-				// Only the matter lead's own lead turn picks up the matter override, exactly as the worker does.
-				matterOverride: memberId === matter.leadMemberId ? (matter.modelSelection ?? null) : null,
-			});
-		}
-		for (const boardMember of this.store.listBoardMembers(matter.id)) {
-			owners.push({
-				ownerKind: "board",
-				ownerId: boardMember.agentId,
-				memberId: boardMember.sourceMemberId ?? null,
-				templateId: null,
-				boardOverride: boardMember.modelOverride ?? null,
-				matterOverride: null,
-			});
-		}
+		const effectiveMemberIds =
+			matter.aiMemberIds === null ? this.resolveMatterAiMembers(matter).map((member) => member.id) : [];
+		const owners = buildOrchestratorModelOwners({
+			matter,
+			effectiveMemberIds,
+			members: this.store.listMembers(),
+			boardMembers: this.store.listBoardMembers(matter.id),
+		});
 
 		const resolutions = owners.map((owner) => {
 			const orgOverride = readOrgRoleModelOverride(this.store, orgId, owner.memberId ?? undefined);
