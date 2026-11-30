@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Fix Solo roles such as `pi-default` being rejected in organizations with an explicitly configured business-role roster.
+
 - Add a collaboration overview and compact member details for Lead and Board, using observed tasks and pending decisions without inventing progress (P-0918 B).
 
 - Save completed visible text segments from Lead delegated members and show them on demand in participant cards, with attribution and explicit truncation (P-0918 B).

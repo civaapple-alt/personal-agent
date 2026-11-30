@@ -359,6 +359,22 @@ test("Multi-tenant Role Architect, confirmed-only New Skills disk creation, pers
 			}),
 		});
 
+		const soloDispatch = await fetch(`${base}/api/matters`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: orgAdminA.cookie },
+			body: JSON.stringify({
+				prompt: "当前组织内直接使用 Pi Solo",
+				orgId: orgAId,
+				preferredMemberId: "pi-default",
+				aiMemberIds: ["pi-default"],
+			}),
+		});
+		assert.equal(soloDispatch.status, 202);
+		const soloMatter = ((await soloDispatch.json()) as { matter: { leadMemberId: string; aiMemberIds: string[] } })
+			.matter;
+		assert.equal(soloMatter.leadMemberId, "pi-default");
+		assert.deepEqual(soloMatter.aiMemberIds, ["pi-default"]);
+
 		// 2. Super admin configures defaultMaxPersonalRoles and tightens Alice's quota to 2
 		const settingsRes = await fetch(`${base}/api/admin/settings`, {
 			method: "PATCH",

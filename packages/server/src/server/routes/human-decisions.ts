@@ -130,7 +130,7 @@ export function registerHumanDecisionRoutes(app: Hono<ApiRouterEnv>): void {
 			}
 			if (explicit) {
 				if (!ensureOrgEnabledAiRequest(res, ctx, actor, matter.orgId, message.senderId, [])) return null;
-			} else if (!canTargetMatterAi(store, actor, matter.orgId, message.senderId)) return false;
+			} else if (!canTargetMatterAi(store, actor, matter.orgId, message.senderId, ctx.orchestrator)) return false;
 			const questions = decision.requests.map(({ question }) => question).join("\n");
 			const assignment = decision.source
 				? store.getBoardPostBySourceMessageId(matterId, decision.source.messageId)
@@ -151,7 +151,7 @@ export function registerHumanDecisionRoutes(app: Hono<ApiRouterEnv>): void {
 				(actor.user && !currentActor.user) ||
 				!canParticipateInMatter(store, currentActor, latestMatter) ||
 				!canDispatchAiInOrg(store, currentActor, latestMatter.orgId) ||
-				!canTargetMatterAi(store, currentActor, latestMatter.orgId, message.senderId) ||
+				!canTargetMatterAi(store, currentActor, latestMatter.orgId, message.senderId, ctx.orchestrator) ||
 				(keepMatterLead &&
 					latestMatter.aiMemberIds !== null &&
 					!latestMatter.aiMemberIds.includes(message.senderId) &&

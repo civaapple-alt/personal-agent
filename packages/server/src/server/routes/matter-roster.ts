@@ -1,6 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { looksLikeRosterQuestion, recordRosterReply } from "../../orchestrator/runtime/matter-roster-query.ts";
-import { ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
+import { isArchitectRoleTemplate, isSoloRoleTemplate, ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
 import type { Matter, MatterMessage } from "../../storage/types.ts";
 import { canActorUseMember } from "../acl.ts";
 import type { RequestActor } from "../auth.ts";
@@ -46,11 +46,18 @@ export function ensureOrgEnabledAiRequest(
 	}
 	if (!orgId) return true;
 	const allowed = new Set(ctx.store.resolveEffectiveOrgMembersForUser(orgId, actor.user?.id).map((m) => m.id));
-	if (preferredMemberId && preferredMemberId !== ROLE_ARCHITECT_MEMBER_ID && !allowed.has(preferredMemberId)) {
+	const isOrgIndependentRole = (memberId: string): boolean => {
+		if (memberId === ROLE_ARCHITECT_MEMBER_ID) return true;
+		const member = ctx.store.getMember(memberId);
+		if (!member) return false;
+		const template = ctx.orchestrator.getTemplateForMember(member);
+		return isArchitectRoleTemplate(template) || isSoloRoleTemplate(template);
+	};
+	if (preferredMemberId && !isOrgIndependentRole(preferredMemberId) && !allowed.has(preferredMemberId)) {
 		sendError(res, 403, `角色 ${preferredMemberId} 未在该组织中启用`);
 		return false;
 	}
-	if (Array.isArray(aiMemberIds) && aiMemberIds.some((id) => id !== ROLE_ARCHITECT_MEMBER_ID && !allowed.has(id))) {
+	if (Array.isArray(aiMemberIds) && aiMemberIds.some((id) => !isOrgIndependentRole(id) && !allowed.has(id))) {
 		sendError(res, 403, "包含未在该组织中启用的 AI 角色");
 		return false;
 	}

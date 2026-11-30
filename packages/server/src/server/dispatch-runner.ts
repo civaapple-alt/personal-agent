@@ -80,7 +80,7 @@ export function createDispatchRunner(deps: {
 						!canAccessMatter(store, currentActor, matter) ||
 						!canParticipateInMatter(store, currentActor, matter) ||
 						!canDispatchAiInOrg(store, currentActor, matter.orgId) ||
-						(memberId && !canTargetMatterAi(store, currentActor, matter.orgId, memberId))
+						(memberId && !canTargetMatterAi(store, currentActor, matter.orgId, memberId, orchestrator))
 					)
 						throw new HttpRequestError(403, "当前权限不允许继续处理这条 AI 消息");
 				}

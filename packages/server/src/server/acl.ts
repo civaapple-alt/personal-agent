@@ -1,7 +1,13 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { isAbsolute, relative, resolve } from "node:path";
-import { ROLE_ARCHITECT_MEMBER_ID } from "../roles/role-architect.ts";
+import type { TeamOrchestrator } from "../orchestrator/team-orchestrator.ts";
+import {
+	isArchitectRoleTemplate,
+	isSoloRoleTemplate,
+	PI_DEFAULT_MEMBER_ID,
+	ROLE_ARCHITECT_MEMBER_ID,
+} from "../roles/role-architect.ts";
 import type { RoleScope } from "../roles/types.ts";
 import type { SpaceRecord } from "../storage/repos/space-repo.ts";
 import type { PersonalAgentStore } from "../storage/repositories.ts";
@@ -146,6 +152,7 @@ export function canTargetMatterAi(
 	actor: RequestActor,
 	orgId: string | null,
 	memberId: string,
+	orchestrator?: Pick<TeamOrchestrator, "getTemplateForMember">,
 ): boolean {
 	const member = store.getMember(memberId);
 	return Boolean(
@@ -153,6 +160,10 @@ export function canTargetMatterAi(
 			canActorUseMember(store, actor, member) &&
 			(!orgId ||
 				memberId === ROLE_ARCHITECT_MEMBER_ID ||
+				memberId === PI_DEFAULT_MEMBER_ID ||
+				(orchestrator &&
+					(isArchitectRoleTemplate(orchestrator.getTemplateForMember(member)) ||
+						isSoloRoleTemplate(orchestrator.getTemplateForMember(member)))) ||
 				store.resolveEffectiveOrgMembersForUser(orgId, actor.user?.id).some(({ id }) => id === memberId)),
 	);
 }
