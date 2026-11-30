@@ -282,6 +282,7 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
 	await expect(pane).toBeVisible();
 	await expect(pane.getByRole("heading", { name: "团队公告板", level: 2 })).toBeVisible();
+	await expect(pane.getByRole("tab", { name: "成员" })).toBeVisible();
 
 	// 1. Members tab: Coordinator pinned without retire button, hideInactive toggle, collapsed Retired group,
 	//    pause/resume, waiting-only model hot-swap modal, working disabled guard, and retire transition.
@@ -306,6 +307,7 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 
 	// Working member (@verifier-qa) disables model swap and hides retire button.
 	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
+	await expect(workingCard).toBeVisible();
 	await workingCard.getByText("成员详情与操作", { exact: true }).click();
 	await expect(workingCard.getByRole("button", { name: "切换模型" })).toBeDisabled();
 	await expect(workingCard.getByText("执行中不可换模型")).toBeVisible();
@@ -333,6 +335,7 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 
 	// 2. Board tab: search/kind filtering, lazy Markdown body load/collapse, and direct post composer.
 	await pane.getByRole("tab", { name: /公告板/ }).click();
+	await expect(pane.getByText("Lead 委托记录", { exact: true })).toHaveCount(0);
 	await pane.getByRole("button", { name: "验收打回" }).click();
 	await expect(pane.locator(".board-post-card")).toHaveCount(1);
 	await expect(pane.getByText("打回重修：请补充懒加载正文边界与空态测试")).toBeVisible();
@@ -358,6 +361,8 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 	await pane.getByRole("tab", { name: "关系图" }).click();
 	const svg = pane.getByRole("region", { name: "团队 @mention 协作关系图" });
 	await expect(svg).toBeVisible();
+	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
+	await expect(pane.getByRole("button", { name: "@product-manager", exact: true })).toBeVisible();
 	await expect(svg.locator("g.board-graph-node")).toHaveCount(6);
 
 	await pane.getByRole("button", { name: "隐藏非活跃及历史成员" }).click();

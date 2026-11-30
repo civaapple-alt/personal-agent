@@ -309,21 +309,6 @@ test("mixed matters keep every filter chip label identical to the cards it selec
 	await expect(pane.locator(".board-post-card").first()).toContainText("Board 直写：验收打回");
 });
 
-test("Board mode keeps the members page, Board wording, and its Coordinator member node", async ({ page }) => {
-	const pane = await openBoardPane(page, server!.seededBoardMatterId!);
-
-	await expect(pane.getByRole("tab", { name: "成员" })).toBeVisible();
-	await expect(pane.locator(".board-member-card", { hasText: "@verifier-qa" })).toBeVisible();
-
-	await pane.getByRole("tab", { name: /公告板/ }).click();
-	await expect(pane.getByRole("button", { name: "验收打回", exact: true })).toBeVisible();
-	await expect(pane.getByText("Lead 委托记录", { exact: true })).toHaveCount(0);
-
-	await pane.getByRole("tab", { name: "关系图" }).click();
-	await expect(pane.getByRole("button", { name: "@coordinator", exact: true })).toHaveCount(0);
-	await expect(pane.getByRole("button", { name: "@product-manager", exact: true })).toBeVisible();
-});
-
 test("Lead member stage replies stay attributed after refresh", async ({ page }) => {
 	const host = server!;
 	const matterId = host.seededLeadMatterId!;
