@@ -866,6 +866,7 @@ export function ChatStage(props: ChatStageProps) {
 					side={sideDocs}
 					board={board}
 					matter={matterDetail}
+					activeProgress={activeMatterProgress}
 					mode={matterCollaborationMode}
 					boardTab={boardPaneTab}
 					setBoardTab={setBoardPaneTab}

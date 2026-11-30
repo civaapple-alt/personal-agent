@@ -1,8 +1,15 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { MatterCollaborationMode, MatterDetailPayload, MatterEventType, WorkspaceDto } from "../../api.ts";
+import type {
+	MatterCollaborationMode,
+	MatterDetailPayload,
+	MatterEventType,
+	MatterProgressDto,
+	WorkspaceDto,
+} from "../../api.ts";
 import type { useMatterBoard } from "../../hooks/useMatterBoard.ts";
 import type { useMatterSideDocs } from "../../hooks/useMatterSideDocs.ts";
 import { buildMatterParticipants } from "../../utils/matterParticipants.ts";
+import { collectPendingDecisions } from "../../utils/matterPendingDecisions.ts";
 import { type BoardPaneFocus, type BoardPaneTab, MatterBoardPane } from "./MatterBoardPane.tsx";
 import { MatterDocSidePane } from "./MatterDocSidePane.tsx";
 import { MatterRightPane } from "./MatterRightPane.tsx";
@@ -11,6 +18,7 @@ interface Props {
 	side: ReturnType<typeof useMatterSideDocs>;
 	board: ReturnType<typeof useMatterBoard>;
 	matter: MatterDetailPayload;
+	activeProgress: MatterProgressDto | null;
 	mode: MatterCollaborationMode;
 	boardTab: BoardPaneTab;
 	setBoardTab: Dispatch<SetStateAction<BoardPaneTab>>;
@@ -34,6 +42,7 @@ export function ChatStageSideContent({
 	side,
 	board,
 	matter,
+	activeProgress,
 	mode,
 	boardTab,
 	setBoardTab,
@@ -56,7 +65,7 @@ export function ChatStageSideContent({
 		matter: matter.matter,
 		messages: matter.userMessages,
 		posts: board.snapshot?.posts ?? [],
-		activeRun: matter.activeRun ?? null,
+		activeRun: activeProgress,
 		memberName,
 	});
 	return (
@@ -86,9 +95,19 @@ export function ChatStageSideContent({
 					canPostToBoard={matter.matter.status !== "archived"}
 					snapshot={board.snapshot}
 					participants={participants}
+					pendingDecisions={collectPendingDecisions(matter)}
+					onOpenDecision={(id) => {
+						if (overlay) side.closePane();
+						requestAnimationFrame(() => {
+							const target = document.getElementById(`matter-message-${id}`);
+							target?.focus({ preventScroll: true });
+							target?.scrollIntoView({ block: "start" });
+						});
+					}}
+					activeProgress={activeProgress}
 					userMessages={matter.userMessages}
 					focus={boardFocus}
-					activeTurnId={matter.activeRun?.sourceUserMessageId ?? null}
+					activeTurnId={activeProgress?.sourceUserMessageId ?? null}
 					matterModelKey={
 						matter.matter.modelSelection
 							? `${matter.matter.modelSelection.provider}/${matter.matter.modelSelection.model}/${matter.matter.modelSelection.thinkingLevel ?? ""}`

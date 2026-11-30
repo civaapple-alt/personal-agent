@@ -22,6 +22,9 @@ test.afterEach(async ({ page }) => {
 });
 
 async function openModelDetails(container: import("@playwright/test").Locator) {
+	for (const details of await container.locator("summary").all()) {
+		if (await details.isVisible() && /成员详情/.test((await details.textContent()) ?? "")) await details.click();
+	}
 	for (const summary of await container.getByText("模型与配置", { exact: true }).all()) {
 		if (await summary.isVisible()) await summary.click();
 	}
@@ -44,6 +47,9 @@ test("Lead mode first page lists participants with live status instead of the Bo
 	await expect(pane.getByText("当前尚未组建公告板成员。")).toHaveCount(0);
 	await expect(pane.getByText(/在 Board 模式下发送目标后/)).toHaveCount(0);
 
+	const overview = pane.getByRole("region", { name: "协作概览" });
+	await expect(overview).toContainText("最近请求");
+	await expect(overview).toContainText("当前没有可确认的执行中成员");
 	const lead = pane.getByLabel("参与者 Product Manager（主责）");
 	await expect(lead).toBeVisible();
 	await expect(lead).toContainText("最近动作");
@@ -151,7 +157,7 @@ test("Lead participants show their own actual model with a per-turn history", as
 
 	// Model evidence starts collapsed and remains available on demand.
 	const leadCard = pane.getByLabel("参与者 Product Manager（主责）");
-	await expect(leadCard.getByText("模型与配置", { exact: true })).toBeVisible();
+	await expect(leadCard.getByText("成员详情", { exact: true })).toBeVisible();
 	await expect(leadCard.getByLabel("实际模型 Product Manager")).toBeHidden();
 	await openModelDetails(pane);
 	// The lead's card shows the newest actually-applied model, not the current configuration.
@@ -337,6 +343,7 @@ test("Lead member stage replies stay attributed after refresh", async ({ page })
 	} finally { db.close(); }
 	const pane = await openBoardPane(page, matterId);
 	const engineer = pane.getByLabel("参与者 Engineering Manager（协作 AI）");
+	await engineer.getByText("成员详情", { exact: true }).click();
 	await engineer.getByText("成员阶段回复", { exact: true }).click();
 	await expect(engineer.getByText("已检查接口与调用方")).toBeVisible();
 	await expect(engineer.getByText(/委托 #未知 · 阶段 1/)).toBeVisible();
@@ -352,9 +359,11 @@ test("Lead member stage replies stay attributed after refresh", async ({ page })
 	await page.reload();
 	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
 	const reloaded = page.getByLabel("参与者 Engineering Manager（协作 AI）");
+	await reloaded.getByText("成员详情", { exact: true }).click();
 	await reloaded.getByText("成员阶段回复", { exact: true }).click();
 	await expect(reloaded.getByText("已检查接口与调用方")).toBeVisible();
 	const qa = page.getByLabel("参与者 QA Manager（顾问）");
+	await qa.getByText("成员详情", { exact: true }).click();
 	await qa.getByText("成员阶段回复", { exact: true }).click();
 	await expect(qa.getByText("暂无已保存的阶段回复；旧记录可能没有保存。")).toBeVisible();
 });

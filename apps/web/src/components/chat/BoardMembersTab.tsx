@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { BoardMemberDto, BoardMemberStatus, BoardPostSummaryDto, BoardRole } from "../../api.ts";
 import type { BoardMemberGroup } from "../../hooks/useMatterBoard.ts";
 import { canSwapBoardMemberModel } from "../../hooks/useMatterBoard.ts";
@@ -106,6 +107,7 @@ export function BoardMembersTab({
 	onOpenBoardTab,
 	onOpenPost,
 }: BoardMembersTabProps) {
+	const [expandedMembers, setExpandedMembers] = useState<Record<string, boolean>>({});
 	const renderMemberCard = (member: BoardMemberDto, index: number) => {
 		const theme = getBotTheme(index);
 		const isWaiting = canSwapBoardMemberModel(member);
@@ -125,6 +127,8 @@ export function BoardMembersTab({
 		return (
 			<Card
 				key={member.agentId}
+				id={`collab-member-${member.agentId}`}
+				tabIndex={-1}
 				padding="sm"
 				className={cn(
 					"board-member-card flex flex-col gap-2 transition-colors",
@@ -165,88 +169,102 @@ export function BoardMembersTab({
 				{metrics?.lastAction && (
 					<p className="m-0 text-xs text-ink-secondary leading-normal">最近活动：{metrics.lastAction}</p>
 				)}
-				<details className="text-xs text-ink-secondary">
-					<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
-					<ModelRunCard
-						summary={modelSummaryFor(member)}
-						loading={modelRunsLoading}
-						error={modelRunsError}
-						truncated={modelRunsTruncated}
-						next={nextConfigFor(member)}
-						ariaLabel={`实际模型 ${member.displayName}`}
-					/>
-				</details>
-				{member.ownedScope.length > 0 && (
-					<details className="text-xs text-ink-secondary">
-						<summary className="cursor-pointer">工作范围（{member.ownedScope.length}）</summary>
-						<div className="flex flex-wrap gap-1 mt-1.5">
-							{member.ownedScope.map((scope) => (
-								<span
-									key={scope}
-									title={scope}
-									className="inline-flex items-center max-w-full px-1.5 py-0.5 rounded-xs border border-line bg-surface text-ink-secondary font-mono text-micro truncate"
-								>
-									{scope}
-								</span>
-							))}
-						</div>
-					</details>
-				)}
-
-				<div className="flex flex-wrap gap-1">
-					<Badge tone="neutral" size="xs" title="已完成读取的板帖游标；正在处理的帖子单独显示">
-						已读至 #{member.lastReadPostNo}
-					</Badge>
-					{metrics?.linesAdded !== undefined && (
-						<Badge tone="success" size="xs">
-							+{metrics.linesAdded} 行
-						</Badge>
-					)}
-					{metrics?.linesDeleted !== undefined && metrics.linesDeleted > 0 && (
-						<Badge tone="neutral" size="xs">
-							-{metrics.linesDeleted} 行
-						</Badge>
-					)}
-					{metrics?.testsPassed !== undefined && (
-						<Badge tone="success" size="xs">
-							测试 {metrics.testsPassed}
-							{metrics.testsTotal !== undefined ? `/${metrics.testsTotal}` : ""} 通过
-						</Badge>
-					)}
-				</div>
-
-				{canControlMembers && member.status !== "retired" && (
-					<div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-dashed border-line">
-						<Button variant="secondary" size="xs" disabled={isBusy} onClick={() => onTogglePause(member)}>
-							{isBusy ? "处理中…" : member.status === "stopped" ? "恢复" : "暂停"}
-						</Button>
-						<Button
-							variant="secondary"
-							size="xs"
-							disabled={!isWaiting || isBusy}
-							title={
-								isWaiting
-									? "在待命状态下原地热切换模型（保留 Pi 会话历史）"
-									: `仅在待命（waiting）状态可热切换模型，当前为「${boardStatusLabel(member.status)}」`
-							}
-							onClick={() => onOpenSwapModal(member)}
-						>
-							切换模型
-						</Button>
-						{member.boardRole !== "coordinator" && member.status !== "working" && (
-							<Button
-								variant="secondary"
-								size="xs"
-								disabled={isBusy}
-								title="将该成员标记为退场，保留历史记录并默认折叠"
-								onClick={() => onRetireMember(member)}
-							>
-								退场
-							</Button>
+				<details
+					className="text-xs text-ink-secondary"
+					open={Boolean(expandedMembers[member.agentId])}
+					onToggle={(event) => {
+						const open = event.currentTarget.open;
+						setExpandedMembers((current) => ({ ...current, [member.agentId]: open }));
+					}}
+				>
+					<summary className="cursor-pointer text-accent">成员详情与操作</summary>
+					<div className="flex flex-col gap-2 mt-2">
+						<details className="text-xs text-ink-secondary">
+							<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
+							<ModelRunCard
+								summary={modelSummaryFor(member)}
+								loading={modelRunsLoading}
+								error={modelRunsError}
+								truncated={modelRunsTruncated}
+								next={nextConfigFor(member)}
+								ariaLabel={`实际模型 ${member.displayName}`}
+							/>
+						</details>
+						{member.ownedScope.length > 0 && (
+							<details className="text-xs text-ink-secondary">
+								<summary className="cursor-pointer">工作范围（{member.ownedScope.length}）</summary>
+								<div className="flex flex-wrap gap-1 mt-1.5">
+									{member.ownedScope.map((scope) => (
+										<span
+											key={scope}
+											title={scope}
+											className="inline-flex items-center max-w-full px-1.5 py-0.5 rounded-xs border border-line bg-surface text-ink-secondary font-mono text-micro truncate"
+										>
+											{scope}
+										</span>
+									))}
+								</div>
+							</details>
 						)}
-						{member.status === "working" && <span className="text-micro text-ink-muted">执行中不可换模型</span>}
+
+						<div className="flex flex-wrap gap-1">
+							<Badge tone="neutral" size="xs" title="已完成读取的板帖游标；正在处理的帖子单独显示">
+								已读至 #{member.lastReadPostNo}
+							</Badge>
+							{metrics?.linesAdded !== undefined && (
+								<Badge tone="success" size="xs">
+									+{metrics.linesAdded} 行
+								</Badge>
+							)}
+							{metrics?.linesDeleted !== undefined && metrics.linesDeleted > 0 && (
+								<Badge tone="neutral" size="xs">
+									-{metrics.linesDeleted} 行
+								</Badge>
+							)}
+							{metrics?.testsPassed !== undefined && (
+								<Badge tone="success" size="xs">
+									测试 {metrics.testsPassed}
+									{metrics.testsTotal !== undefined ? `/${metrics.testsTotal}` : ""} 通过
+								</Badge>
+							)}
+						</div>
+
+						{canControlMembers && member.status !== "retired" && (
+							<div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-dashed border-line">
+								<Button variant="secondary" size="xs" disabled={isBusy} onClick={() => onTogglePause(member)}>
+									{isBusy ? "处理中…" : member.status === "stopped" ? "恢复" : "暂停"}
+								</Button>
+								<Button
+									variant="secondary"
+									size="xs"
+									disabled={!isWaiting || isBusy}
+									title={
+										isWaiting
+											? "在待命状态下原地热切换模型（保留 Pi 会话历史）"
+											: `仅在待命（waiting）状态可热切换模型，当前为「${boardStatusLabel(member.status)}」`
+									}
+									onClick={() => onOpenSwapModal(member)}
+								>
+									切换模型
+								</Button>
+								{member.boardRole !== "coordinator" && member.status !== "working" && (
+									<Button
+										variant="secondary"
+										size="xs"
+										disabled={isBusy}
+										title="将该成员标记为退场，保留历史记录并默认折叠"
+										onClick={() => onRetireMember(member)}
+									>
+										退场
+									</Button>
+								)}
+								{member.status === "working" && (
+									<span className="text-micro text-ink-muted">执行中不可换模型</span>
+								)}
+							</div>
+						)}
 					</div>
-				)}
+				</details>
 			</Card>
 		);
 	};

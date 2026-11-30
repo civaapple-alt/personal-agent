@@ -15,6 +15,7 @@ import type {
 	MatterEventDto,
 	MatterEventType,
 	MatterMessageDto,
+	MatterProgressDto,
 	UpdateBoardMemberControlInput,
 } from "../../api.ts";
 import {
@@ -58,6 +59,7 @@ import { BoardMembersTab } from "./BoardMembersTab.tsx";
 import { BoardMentionGraph } from "./BoardMentionGraph.tsx";
 import { BoardParticipantsTab } from "./BoardParticipantsTab.tsx";
 import { BoardPostsTab } from "./BoardPostsTab.tsx";
+import { CollaborationOverview } from "./CollaborationOverview.tsx";
 
 type ModelThinkingLevel = NonNullable<ModelSelection["thinkingLevel"]>;
 
@@ -86,6 +88,9 @@ interface MatterBoardPaneProps {
 	snapshot: MatterBoardSnapshotDto | null;
 	/** Lead-mode participant projection; Board mode renders the live board members instead. */
 	participants: readonly MatterParticipant[];
+	pendingDecisions: readonly { id: string; label: string }[];
+	onOpenDecision: (id: string) => void;
+	activeProgress: MatterProgressDto | null;
 	/** User turns feed the board tab's conversation-round filter. */
 	userMessages: readonly MatterMessageDto[];
 	/**
@@ -137,6 +142,9 @@ export function MatterBoardPane({
 	canPostToBoard,
 	snapshot,
 	participants,
+	pendingDecisions,
+	onOpenDecision,
+	activeProgress,
 	userMessages,
 	focus,
 	activeTurnId,
@@ -509,6 +517,25 @@ export function MatterBoardPane({
 			)}
 
 			<div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-3 pb-4 flex flex-col gap-3">
+				{activeTab === "members" && (
+					<CollaborationOverview
+						userMessages={userMessages}
+						activeTurnId={activeTurnId}
+						activeProgress={activeProgress}
+						members={members}
+						participants={participants}
+						posts={posts}
+						isBoardMode={isBoardMode}
+						pendingDecisions={pendingDecisions}
+						onOpenDecision={onOpenDecision}
+						onOpenPost={(postNo) => {
+							setPostKindFilterId("all");
+							setBoardRoundFilter("all");
+							setPostQuery(`#${postNo}`);
+							onSelectTab("board");
+						}}
+					/>
+				)}
 				{activeTab === "members" && isBoardMode && (
 					<BoardMembersTab
 						coordinator={coordinator}

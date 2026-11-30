@@ -146,8 +146,16 @@ test("Board shows historical participants, bounded text and the active assignmen
 	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
 	await page.getByRole("region", { name: "公告板协作状态" }).getByRole("button", { name: "打开看板" }).click();
 	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
+	const overview = pane.getByRole("region", { name: "协作概览" });
+	await expect(overview).toContainText("正在执行 · 1");
+	await expect(overview).toContainText("QA Verifier");
+	await expect(overview).toContainText("正在运行端到端回归测试");
+	await overview.getByRole("button", { name: "查看任务 #4" }).click();
+	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("#4");
+	await pane.getByRole("tab", { name: /成员/ }).click();
 	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
 	await expect(workingCard.getByText("最近活动：正在运行端到端回归测试")).toBeVisible();
+	await workingCard.getByText("成员详情与操作", { exact: true }).click();
 	await expect(workingCard.getByText("工作范围（1）")).toBeVisible();
 	await workingCard.getByRole("button", { name: "正在处理 #4" }).click();
 	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("#4");
@@ -365,12 +373,14 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 
 	// Working member (@verifier-qa) disables model swap and hides retire button.
 	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
+	await workingCard.getByText("成员详情与操作", { exact: true }).click();
 	await expect(workingCard.getByRole("button", { name: "切换模型" })).toBeDisabled();
 	await expect(workingCard.getByText("执行中不可换模型")).toBeVisible();
 	await expect(workingCard.getByRole("button", { name: "退场" })).toHaveCount(0);
 
 	// Waiting member (@builder-ui) supports pause/resume and opening the model hot-swap modal.
 	const waitingCard = pane.locator(".board-member-card", { hasText: "@builder-ui" });
+	await waitingCard.getByText("成员详情与操作", { exact: true }).click();
 	await waitingCard.getByRole("button", { name: "暂停" }).click();
 	await expect(waitingCard.getByRole("button", { name: "恢复" })).toBeVisible();
 	await waitingCard.getByRole("button", { name: "恢复" }).click();
@@ -384,6 +394,7 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 
 	// Stopped non-coordinator member (@builder-api) supports one-click retire.
 	const stoppedCard = pane.locator(".board-member-card", { hasText: "@builder-api" });
+	await stoppedCard.getByText("成员详情与操作", { exact: true }).click();
 	await stoppedCard.getByRole("button", { name: "退场" }).click();
 	await expect(pane.locator(".board-member-card", { hasText: "@builder-api" })).toHaveCount(0);
 
@@ -493,6 +504,7 @@ test("host restart recovery is visible and lets the user explicitly restore a st
 
 	await pane.getByRole("tab", { name: "成员" }).click();
 	const interruptedMember = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
+	await interruptedMember.getByText("成员详情与操作", { exact: true }).click();
 	await interruptedMember.getByRole("button", { name: "恢复" }).click();
 	await expect(interruptedMember.getByRole("button", { name: "暂停" })).toBeVisible();
 	const recoveredBoardResponse = await page.request.get(
@@ -1420,6 +1432,7 @@ test("forced host termination is recovered after reusing the same database", asy
 
 		await pane.getByRole("tab", { name: "成员" }).click();
 		const interruptedMember = pane.locator(".board-member-card", { hasText: "@builder-crash" });
+		await interruptedMember.getByText("成员详情与操作", { exact: true }).click();
 		await interruptedMember.getByRole("button", { name: "恢复" }).click();
 		await expect(interruptedMember.getByRole("button", { name: "暂停" })).toBeVisible();
 	} finally {
@@ -1554,6 +1567,12 @@ test("pending Board clarification survives host restart and remains answerable",
 		const strip = page.getByRole("region", { name: "公告板协作状态" });
 		await strip.getByRole("button", { name: "打开看板" }).click();
 		const pane = page.getByRole("complementary", { name: "团队公告板面板" });
+		const overview = pane.getByRole("region", { name: "协作概览" });
+		await expect(overview).toContainText("需要你处理 · 1");
+		await overview.getByRole("button", { name: /Should the existing config remain compatible\?/ }).click();
+		await expect(pane.getByRole("tab", { name: /公告板/ })).toHaveAttribute("aria-selected", "true");
+		await expect(pane.getByText("Should the existing config remain compatible?")).toBeVisible();
+		await pane.getByRole("tab", { name: "成员" }).click();
 		await expect(pane.locator(".board-member-card", { hasText: "@builder-clarification" })).toContainText(
 			"待人工确认",
 		);

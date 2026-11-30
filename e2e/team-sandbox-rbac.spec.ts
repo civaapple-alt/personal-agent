@@ -41,6 +41,7 @@ test("team sandbox enforces auth gate, org isolation in Spaces, and read-only vi
 	await ownerPage.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
 	await ownerPage.getByRole("button", { name: "打开看板" }).click();
 	const ownerPane = ownerPage.getByRole("complementary", { name: "团队公告板面板" });
+	await ownerPane.locator(".board-member-card", { hasText: "@builder-ui" }).getByText("成员详情与操作", { exact: true }).click();
 	await expect(
 		ownerPane.locator(".board-member-card", { hasText: "@builder-ui" }).getByRole("button", { name: "暂停" }),
 	).toBeVisible();
@@ -67,6 +68,7 @@ test("team sandbox enforces auth gate, org isolation in Spaces, and read-only vi
 	await viewerPage.getByRole("button", { name: "打开看板" }).click();
 	const viewerPane = viewerPage.getByRole("complementary", { name: "团队公告板面板" });
 	await expect(viewerPane).toBeVisible();
+	await viewerPane.locator(".board-member-card", { hasText: "@builder-ui" }).getByText("成员详情与操作", { exact: true }).click();
 	await expect(viewerPane.getByRole("button", { name: "暂停" })).toHaveCount(0);
 	await expect(viewerPane.getByRole("button", { name: "退场" })).toHaveCount(0);
 

@@ -45,6 +45,9 @@ export function BoardParticipantsTab({
 	onOpenBoardTab,
 }: BoardParticipantsTabProps) {
 	const recentPosts = posts.slice(-3).reverse();
+	const orderedParticipants = [...participants].sort(
+		(left, right) => Number(right.turn.status === "running") - Number(left.turn.status === "running"),
+	);
 	return (
 		<div className="flex flex-col gap-3.5">
 			{participants.length === 0 ? (
@@ -60,11 +63,13 @@ export function BoardParticipantsTab({
 						<span className="text-micro text-ink-muted truncate">来自本事项的 Lead 委托与回传记录</span>
 					</header>
 					<ul className="flex flex-col gap-2 m-0 p-0 list-none">
-						{participants.map((participant, index) => {
+						{orderedParticipants.map((participant) => {
 							const isRunning = participant.turn.status === "running";
 							return (
 								<li key={participant.id}>
 									<Card
+										id={`collab-member-${participant.id}`}
+										tabIndex={-1}
 										padding="sm"
 										className="flex flex-col gap-2"
 										aria-label={`参与者 ${participant.name}（${participant.kindLabel}）`}
@@ -72,7 +77,7 @@ export function BoardParticipantsTab({
 										<div className="flex items-start justify-between gap-2">
 											<div className="flex items-center gap-2 min-w-0">
 												<BotFaceIcon
-													bg={getBotTheme(index).bg}
+													bg={getBotTheme(participants.indexOf(participant)).bg}
 													size="sm"
 													mood={isRunning ? "tool" : "idle"}
 												/>
@@ -114,25 +119,28 @@ export function BoardParticipantsTab({
 											</div>
 										) : null}
 
-										{participant.kind !== "human" && participant.kind !== "lead" && (
-											<MemberStageReplies
-												key={`${matterId}:${participant.id}`}
-												matterId={matterId}
-												memberId={participant.id}
-												posts={posts}
-											/>
-										)}
 										{participant.kind !== "human" && (
 											<details className="text-xs text-ink-secondary">
-												<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
-												<ModelRunCard
-													summary={modelSummaryFor(participant)}
-													loading={modelRunsLoading}
-													error={modelRunsError}
-													truncated={modelRunsTruncated}
-													next={nextConfigFor(participant)}
-													ariaLabel={`实际模型 ${participant.name}`}
-												/>
+												<summary className="cursor-pointer text-accent">成员详情</summary>
+												{participant.kind !== "lead" && (
+													<MemberStageReplies
+														key={`${matterId}:${participant.id}`}
+														matterId={matterId}
+														memberId={participant.id}
+														posts={posts}
+													/>
+												)}
+												<details className="text-xs text-ink-secondary">
+													<summary className="cursor-pointer text-ink-muted">模型与配置</summary>
+													<ModelRunCard
+														summary={modelSummaryFor(participant)}
+														loading={modelRunsLoading}
+														error={modelRunsError}
+														truncated={modelRunsTruncated}
+														next={nextConfigFor(participant)}
+														ariaLabel={`实际模型 ${participant.name}`}
+													/>
+												</details>
 											</details>
 										)}
 									</Card>
