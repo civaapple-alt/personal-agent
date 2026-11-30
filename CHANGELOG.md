@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Extract P-0920 stage 2 pure Pi RPC worker types and helpers into `pi-rpc-worker-contracts.ts`, preserving compatibility re-exports while keeping process, dialog, pending-request and prompt settlement runtime logic in `pi-rpc-worker.ts`.
+
 - Extract the P-0920 stage 2 `dismiss-ai` matter-message route into a standalone registrar module while preserving its authorization, pending transition, SSE broadcast and response behavior.
 
 - Record P-0920 stage 2/Q1 seam assessments for matter dispatch, the orchestrator facade, Pi RPC worker and matter message routes, including safe first slices and protected lifecycle boundaries.

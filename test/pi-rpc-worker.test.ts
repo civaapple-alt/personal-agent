@@ -2,11 +2,60 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import {
+	extractAssistantTextSegments as extractAssistantTextSegmentsFromContracts,
+	extractMessageText,
+	isDialogRequest,
+	parseNonNegativeMs,
+} from "../packages/pi-rpc/src/pi-rpc-worker-contracts.ts";
+import {
 	attachJsonlLineReader,
 	extractAssistantTextSegments,
 	PiRpcWorker,
 	serializeJsonLine,
 } from "../packages/server/src/index.ts";
+
+test("pi-rpc-worker contracts preserve helper compatibility", () => {
+	assert.equal(
+		extractMessageText({
+			role: "assistant",
+			content: [
+				{ type: "text", text: "Hello " },
+				{ type: "text", text: "world" },
+			],
+		}),
+		"Hello world",
+	);
+	assert.deepEqual(
+		extractAssistantTextSegmentsFromContracts([
+			{ role: "assistant", content: [{ type: "text", text: "  " }] },
+			{ role: "assistant", content: [{ type: "text", text: "kept" }] },
+		]),
+		["kept"],
+	);
+	assert.equal(parseNonNegativeMs("25", 900), 25);
+	assert.equal(parseNonNegativeMs("-1", 900), 900);
+	assert.equal(parseNonNegativeMs(" ", 900), 900);
+	assert.equal(
+		isDialogRequest({
+			type: "extension_ui_request",
+			id: "d1",
+			method: "confirm",
+			title: "Confirm",
+			message: "Proceed?",
+		}),
+		true,
+	);
+	assert.equal(
+		isDialogRequest({
+			type: "extension_ui_request",
+			id: "n1",
+			method: "notify",
+			message: "Scanning",
+			notifyType: "info",
+		}),
+		false,
+	);
+});
 
 function makeInlineMockScript(body: string): { executable: string; leadingArgs: string[] } {
 	return {
