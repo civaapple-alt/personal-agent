@@ -1889,11 +1889,12 @@ test("independent review links to a completed assignment and reviews the saved s
 			assert.equal(worker.tools.has("save_space_page"), false);
 			assert.equal(worker.tools.has("propose_experience"), false);
 			const revised = prompt.includes("Reviewed content with checks");
-			return JSON.stringify({
+			const report = JSON.stringify({
 				verdict: revised ? "passed" : "changes_requested",
 				summary: revised ? "OK" : "Missing checks",
 				evidence: [evidence],
 			});
+			return revised ? `已完成核验。\n\n\`\`\`json\n${report}\n\`\`\`` : report;
 		}
 		await worker.call("delegate_to_member", { memberId: "engineering-manager", task: "Write the report" });
 		const stage = (content: string) =>

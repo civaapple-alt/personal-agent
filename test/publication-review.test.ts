@@ -47,3 +47,51 @@ test("review evidence requires completed successful lead consultations before a 
 		["engineering-manager"],
 	);
 });
+
+test("independent verification accepts one complete final JSON block without treating failures as passes", async () => {
+	const { readVerificationOutcome } = await import(
+		"../packages/server/src/orchestrator/execution/independent-verification.ts"
+	);
+	const result = (assistantText: string) => ({
+		disposition: "started" as const,
+		aborted: false,
+		assistantText,
+		assistantMessages: [],
+		toolExecutions: [],
+		notices: [],
+		dialogs: [],
+		events: [],
+	});
+	const json = JSON.stringify({ verdict: "passed", summary: "Checked", evidence: ["Observed result"] });
+	const changes = JSON.stringify({
+		verdict: "changes_requested",
+		summary: "Needs work",
+		evidence: ["Observed defect"],
+	});
+	assert.equal(readVerificationOutcome(result(json), false).verdict, "passed");
+	assert.equal(readVerificationOutcome(result(`完整报告\n\n\`\`\`json\n${json}\n\`\`\``), false).verdict, "passed");
+	assert.equal(
+		readVerificationOutcome(result(`发现问题\n\`\`\`json\n${changes}\n\`\`\``), false).verdict,
+		"changes_requested",
+	);
+	assert.equal(readVerificationOutcome(result(`报告\n\`\`\`json\n${json}\n\`\`\``), true).verdict, "inconclusive");
+	assert.equal(
+		readVerificationOutcome(result(`报告\n\`\`\`json\n${json.slice(0, -1)}`), false).verdict,
+		"inconclusive",
+	);
+	assert.equal(
+		readVerificationOutcome(result(`\`\`\`json\n${json}\n\`\`\`\n\`\`\`json\n${changes}\n\`\`\``), false).verdict,
+		"inconclusive",
+	);
+	assert.equal(
+		readVerificationOutcome(result(`\`\`\`json\n${json}\n\`\`\`\n实际未完成`), false).verdict,
+		"inconclusive",
+	);
+	assert.equal(
+		readVerificationOutcome(
+			result(`\`\`\`json\n${JSON.stringify({ verdict: "passed", summary: "OK", evidence: [] })}\n\`\`\``),
+			false,
+		).verdict,
+		"inconclusive",
+	);
+});

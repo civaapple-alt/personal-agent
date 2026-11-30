@@ -150,7 +150,7 @@ export function verificationPrompt(
 		"Independently verify the supplied version. Inspect and run appropriate checks. Leave implementation changes to the original author.",
 		subject.prompt,
 		`[Acceptance criteria]\n${request.criteria}\n[Assignment notes and language context]\n${languageContext}`,
-		'Return a JSON object with verdict ("passed", "changes_requested", or "inconclusive"), summary (string), and evidence (array of specific findings, paths or commands and their observed results). Use inconclusive if you cannot check material criteria. Write the summary and evidence in the language of the assignment.',
+		'Return only a JSON object with verdict ("passed", "changes_requested", or "inconclusive"), summary (string), and evidence (array of specific findings, paths or commands and their observed results). Do not include prose outside the JSON. Use inconclusive if you cannot check material criteria. Write the summary and evidence in the language of the assignment.',
 	].join("\n\n");
 }
 
@@ -162,8 +162,11 @@ export function readVerificationOutcome(
 	const inconclusive = (summary: string): VerificationOutcome => ({ verdict: "inconclusive", summary, evidence: [] });
 	let report: unknown;
 	try {
-		const fenced = raw.match(/^```(?:json)?\s*([\s\S]+?)\s*```$/i);
-		report = JSON.parse(fenced?.[1] ?? raw);
+		const fenced = [...raw.matchAll(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gim)];
+		if (fenced.length > 1) throw new Error("Multiple fenced results");
+		const block = fenced[0];
+		if (block && raw.slice((block.index ?? 0) + block[0].length).trim()) throw new Error("Text after result");
+		report = JSON.parse(block?.[1] ?? raw);
 	} catch {
 		return inconclusive(`验收员未返回可解析的结论。\n${raw.slice(0, 1800)}`);
 	}

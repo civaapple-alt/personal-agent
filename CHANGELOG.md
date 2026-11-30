@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Accept a single complete final JSON code block after a Lead verification report while retaining inconclusive outcomes for ambiguous, incomplete or unsupported evidence (P-0918-D).
+
 - Record a P-0918 Lead collaboration efficiency retrospective and a risk-based verification candidate, coordinated with the independent verification audit.
 
 - Explore direct member collaboration with lead visibility in P-0918, recording current delegation constraints and open scheduling and verification decisions.
