@@ -34,6 +34,7 @@
 
 设计、实现与审查新功能时，优先复用 Pi 原生机制而非在宿主另造平行抽象：
 
+- **轻量克制、严守 Pi 底层契约**：PA 加在 Pi 上的能力必须是 Pi 原生允许、合适、可行且轻量的，不给运行中的 Pi 增加多余上下文、冗余工具或转义负担。具体红线：尊重 `disable-model-invocation: true`，不把手动 Skill 强塞回系统提示，而是借 Pi `get_commands` 暴露给用户显式 `/skill:*` 调用；按需精确传 `--tools`，禁止 `--tools *` 全开或 `setActiveTools(getAllTools())` 覆盖启动白名单后再打补丁；不重复拼接动态 `Active tools` 清单破坏 Prompt Cache；不偷偷转义拦截用户的 `/` 原生命令；不通过超长环境变量传递大段上下文。
 - **优先用 Pi 原语**：持久上下文走 `--session` 与 `session_compact`（不靠宿主手工拼 `transcript`）；可复用流程/脚本走磁盘标准 `SKILL.md` + `scripts/*` + `--skill` 发现（不另建数据库经验表）；运行时门禁与人机确认走 `tool_call` hook 与 `ctx.ui` / `DialogBroker`（不靠提示词声明替代实际约束）。
 - **静态边界靠 CLI flags，不粗暴阉割宿主机生态**：通过 `--offline` / `--no-extensions` / `--no-approve` / `--skill` / `--tools` 控制边界；区分“宿主机管理员维护的 `~/.pi`”（可由 `PA_LOCAL_PI_RESOURCES` 三态按需继承）与“外部托管克隆仓”（保持隔离），避免多租户策略一刀切切断 Pi 生态。
 - **辅助通道宁紧勿松、避免双轨**：无 `DialogBroker` 审批通道的一次性辅助调用（如 `architect-aux`）仅开放只读工具（`read,grep,find,ls`），长期演进应收敛回标准持久会话而非维护平行管道。
