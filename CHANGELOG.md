@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-01
+
+See the [0.9.3 release guide](docs/releases/v0.9.3.md) for downloads and upgrade instructions.
+
 - Accept [P-1004](docs/proposed/p-1004.md) as the `0.10.0` architecture upgrade proposal (unified primary agent, Agent Profile, synchronous/parallel sub-task dispatch, and Skill-driven multi-model collaboration); archive completed [P-0913](docs/proposed/archived/p-0913.md), terminate and archive superseded [P-0910](docs/proposed/archived/p-0910.md), [P-0911](docs/proposed/archived/p-0911.md) and [P-0918](docs/proposed/archived/p-0918.md), and defer [P-0920](docs/proposed/p-0920.md) pending the `0.10.0` simplification.
 
 - Complete P-0921 with a measured comparison of verification coverage, test organization and the limited reductions achieved.
