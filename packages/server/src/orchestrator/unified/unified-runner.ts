@@ -1,0 +1,500 @@
+/** Unified Stage 2 runner (P-1004-B): Main Agent direct path + board collaboration + Pi lightweight budget builders. */
+
+import { type AgentProfileDto, normalizePiTools, projectAgentProfileSummaries } from "@pa/contracts";
+import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
+import { type BoardAddArgs, type BoardPostArgs, UnifiedBoardToolHandler } from "./board-tools.ts";
+import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
+
+/** Pi lightweight context & env budgets from P-1004-B §7. */
+export const UNIFIED_MAIN_PROMPT_BUDGET_CHARS = 4_000;
+export const UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS = 2_000;
+export const UNIFIED_PA_ENV_BUDGET_BYTES = 4_096;
+
+export interface UnifiedPiSpawnConfig {
+	args: string[];
+	env: Record<string, string>;
+	systemPrompt: string;
+	mcpServers: string[];
+	extraExtensions: string[];
+}
+
+/**
+ * Builds a cache-stable, byte-deterministic system prompt for Main Agent or a subagent.
+ * Fixed inputs (profiles / role / profile prompt) always yield identical bytes (Prompt-Cache friendly).
+ * Never injects dynamic `Active tools:` lists or timestamps.
+ */
+export function buildUnifiedSystemPrompt(input: {
+	role: "main" | "subagent";
+	profiles?: readonly AgentProfileDto[];
+	subagentProfile?: AgentProfileDto;
+}): string {
+	if (input.role === "main") {
+		const summaries = projectAgentProfileSummaries(input.profiles ?? []);
+		const lines = [
+			"你是 Personal Agent 的全能通用主 Agent（Main Agent）。",
+			"简单任务直接完成并回复用户；需要并行侦察、规划或分工时，通过 board_add 拉起子 Agent 并用 board_post 协作。",
+			"对用户沟通唯一归口于主对话；子成员阻塞汇报到公告板 @main 后，由你裁决或统一向用户发起澄清。",
+		];
+		if (summaries.length > 0) {
+			lines.push("", "可用子 Agent Profile（按名称排序）：");
+			for (const summary of summaries) {
+				const pinSuffix = summary.modelPinLabel ? ` [pin: ${summary.modelPinLabel}]` : "";
+				lines.push(`- ${summary.name} (${summary.tools.join(",")}): ${summary.description}${pinSuffix}`);
+			}
+		}
+		return lines.join("\n");
+	}
+
+	const profile = input.subagentProfile;
+	const basePrompt = profile?.systemPrompt?.trim() || "你是受控协作子 Agent。";
+	return [
+		basePrompt,
+		"协作规则：通过 board_post 向目标成员（或 @main）汇报结果；遇需用户拍板的阻塞统一 @main，不直接向用户发起澄清。",
+	].join("\n\n");
+}
+
+/**
+ * Builds native Pi CLI spawn config for `unified/` runs.
+ * Enforces P-1004-B §5.4 red lines:
+ * - Exact `--tools` allowlist (never `--tools *`).
+ * - Subagents get zero MCP servers and zero non-essential extensions.
+ * - `PA_*` env vars stay strictly compact (< 4 KiB).
+ */
+export function buildUnifiedPiSpawnConfig(input: {
+	role: "main" | "subagent";
+	tools: readonly string[];
+	sessionFile: string;
+	unifiedBoardExtensionPath?: string;
+	bridgeUrl?: string;
+	bridgeToken?: string;
+	projectId?: string | null;
+	instanceName: string;
+	profiles?: readonly AgentProfileDto[];
+	subagentProfile?: AgentProfileDto;
+	skillDirs?: readonly string[];
+}): UnifiedPiSpawnConfig {
+	const normalizedTools = normalizePiTools([
+		...input.tools,
+		...(input.unifiedBoardExtensionPath
+			? input.role === "main"
+				? ["board_add", "board_post"]
+				: ["board_post"]
+			: []),
+	]);
+	const args: string[] = ["--mode", "rpc", "--no-extensions", "--session", input.sessionFile];
+
+	if (normalizedTools.length > 0) {
+		args.push("--tools", normalizedTools.join(","));
+	} else {
+		args.push("--no-tools");
+	}
+
+	const extraExtensions: string[] = [];
+	if (input.unifiedBoardExtensionPath) {
+		args.push("--extension", input.unifiedBoardExtensionPath);
+		extraExtensions.push(input.unifiedBoardExtensionPath);
+	}
+	for (const skillDir of input.skillDirs ?? []) {
+		args.push("--skill", skillDir);
+	}
+
+	const env: Record<string, string> = {
+		PA_UNIFIED_ROLE: input.role,
+		PA_UNIFIED_INSTANCE: input.instanceName,
+	};
+	if (input.projectId) env.PA_UNIFIED_PROJECT_ID = input.projectId;
+	if (input.bridgeUrl) env.PA_TEAM_BRIDGE_URL = input.bridgeUrl;
+	if (input.bridgeToken) env.PA_TEAM_BRIDGE_TOKEN = input.bridgeToken;
+
+	const systemPrompt = buildUnifiedSystemPrompt({
+		role: input.role,
+		profiles: input.profiles,
+		subagentProfile: input.subagentProfile,
+	});
+
+	return {
+		args,
+		env,
+		systemPrompt,
+		mcpServers: [],
+		extraExtensions,
+	};
+}
+
+/** Computes total UTF-8 byte length of `PA_*` environment variables (budget < 4 KiB). */
+export function measurePaEnvBytes(env: Record<string, string>): number {
+	let total = 0;
+	for (const [key, value] of Object.entries(env)) {
+		if (!key.startsWith("PA_")) continue;
+		total += Buffer.byteLength(`${key}=${value}\n`, "utf8");
+	}
+	return total;
+}
+
+export interface UnifiedTurnTools {
+	boardAdd(args: BoardAddArgs): { memberName: string; postNo: number };
+	boardPost(args: BoardPostArgs): { postNo: number; wakeTargets: string[]; ignoredSelfMention: boolean };
+}
+
+export interface UnifiedTurnExecutionRequest {
+	run: UnifiedTaskRunRecord;
+	role: "main" | "subagent";
+	instanceName: string;
+	tools: string[];
+	systemPrompt: string;
+	prompt: string;
+	unreadPosts: UnifiedBoardPostRecord[];
+	signal: AbortSignal;
+	emitTextDelta(delta: string): void;
+	boardTools: UnifiedTurnTools;
+	markWaitingHuman(): void;
+}
+
+export interface UnifiedTurnExecutionResult {
+	status: "completed" | "failed" | "cancelled" | "waiting_human";
+	finalText?: string;
+	errorMessage?: string;
+}
+
+export type UnifiedTurnExecutor = (request: UnifiedTurnExecutionRequest) => Promise<UnifiedTurnExecutionResult>;
+
+export interface RunUnifiedTurnInput {
+	store: UnifiedRunStore;
+	projectId: string;
+	chatId: string;
+	initiatorUserId: string;
+	orgId?: string | null;
+	userPrompt: string;
+	mainTools?: string[];
+	mainSessionFile?: string;
+	signal?: AbortSignal;
+	limits?: BoardSchedulerLimits;
+	executor: UnifiedTurnExecutor;
+}
+
+export interface RunUnifiedTurnResult {
+	mainRuns: UnifiedTaskRunRecord[];
+	allRuns: UnifiedTaskRunRecord[];
+	boardPosts: UnifiedBoardPostRecord[];
+	finalReply: string;
+	usedBoardCollaboration: boolean;
+	circuitBroken: boolean;
+	circuitBreakReason: string | null;
+	cancelled: boolean;
+	waitingHuman: boolean;
+}
+
+const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
+
+/**
+ * Executes a user prompt through the unified Stage 2 loop:
+ * - Simple tasks finish in a single Main Agent turn with 0 board posts and 0 scheduler overhead.
+ * - Multi-agent tasks dynamically spawn read-only subagents via `board_add`, run them concurrently via
+ *   `UnifiedBoardScheduler`, and settle cleanly back in Main without duplicate final replies.
+ */
+export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUnifiedTurnResult> {
+	const access = input.store.checkProjectAccess({
+		projectId: input.projectId,
+		userId: input.initiatorUserId,
+		orgId: input.orgId,
+		mode: "execute",
+	});
+	if (!access.allowed) {
+		throw new Error(access.reason);
+	}
+
+	const controller = new AbortController();
+	const onExternalAbort = () => controller.abort(input.signal?.reason);
+	if (input.signal) {
+		if (input.signal.aborted) {
+			controller.abort(input.signal.reason);
+		} else {
+			input.signal.addEventListener("abort", onExternalAbort, { once: true });
+		}
+	}
+	const signal = controller.signal;
+
+	const profiles = input.store.listAgentProfiles();
+	const mainTools = input.mainTools ?? DEFAULT_MAIN_TOOLS;
+	const mainSystemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
+
+	let usedBoardCollaboration = false;
+	let mainReadPostNo = input.store.listBoardPosts(input.projectId).at(-1)?.postNo ?? 0;
+	let activeMainRunId: string | null = null;
+	let waitingHuman = false;
+	let circuitBroken = false;
+	let circuitBreakReason: string | null = null;
+	const mainRuns: UnifiedTaskRunRecord[] = [];
+	let finalReply = "";
+
+	let scheduler: UnifiedBoardScheduler | null = null;
+
+	const toolHandler = new UnifiedBoardToolHandler(input.store, {
+		onMemberAdded: (member) => {
+			usedBoardCollaboration = true;
+			scheduler?.enqueue(member.instanceName);
+		},
+		onPostCreated: (_post, wakeTargets) => {
+			if (wakeTargets.some((target) => target !== "main")) {
+				usedBoardCollaboration = true;
+			}
+			for (const target of wakeTargets) {
+				scheduler?.enqueue(target);
+			}
+		},
+	});
+
+	const makeBoardTools = (authorName: string): UnifiedTurnTools => ({
+		boardAdd: (args) => {
+			const res = toolHandler.boardAdd(
+				{
+					projectId: input.projectId,
+					authorName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+				},
+				args,
+			);
+			return { memberName: res.member.instanceName, postNo: res.post.postNo };
+		},
+		boardPost: (args) => {
+			const res = toolHandler.boardPost(
+				{
+					projectId: input.projectId,
+					authorName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+				},
+				args,
+			);
+			return {
+				postNo: res.post.postNo,
+				wakeTargets: res.wakeTargets,
+				ignoredSelfMention: res.ignoredSelfMention,
+			};
+		},
+	});
+
+	scheduler = new UnifiedBoardScheduler({
+		store: input.store,
+		projectId: input.projectId,
+		signal,
+		limits: input.limits,
+		executeSubagentTurn: async (wakeCtx) => {
+			const member = input.store.getBoardMember(input.projectId, wakeCtx.instanceName);
+			if (!member) return { status: "failed", errorMessage: `成员 ${wakeCtx.instanceName} 不存在` };
+			const profile = input.store.getAgentProfileByName(member.profileName);
+			const sessionFile =
+				member.piSessionFile ?? `/tmp/unified-sessions/${input.projectId}-${member.instanceName}.jsonl`;
+			if (!member.piSessionFile) {
+				input.store.updateMemberSessionFile(input.projectId, member.instanceName, sessionFile);
+			}
+
+			const run = input.store.createTaskRun({
+				chatId: input.chatId,
+				projectId: input.projectId,
+				parentRunId: activeMainRunId,
+				instanceName: member.instanceName,
+				profileId: member.profileId,
+				tools: member.tools,
+				initiatorUserId: input.initiatorUserId,
+				triggerPostNo: wakeCtx.maxDeliveredPostNo,
+				piSessionFile: sessionFile,
+			});
+
+			const liveAccess = input.store.checkProjectAccess({
+				projectId: input.projectId,
+				userId: input.initiatorUserId,
+				orgId: input.orgId,
+				mode: "execute",
+			});
+			if (!liveAccess.allowed) {
+				input.store.transitionTaskRunStatus(run.id, "failed", { errorMessage: liveAccess.reason });
+				return { status: "failed", errorMessage: liveAccess.reason };
+			}
+
+			input.store.transitionTaskRunStatus(run.id, "running");
+			const subSystemPrompt = buildUnifiedSystemPrompt({
+				role: "subagent",
+				subagentProfile: profile ?? undefined,
+			});
+			const promptText = wakeCtx.unreadPosts
+				.map((p) => `#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`)
+				.join("\n\n");
+
+			try {
+				const outcome = await input.executor({
+					run: input.store.getTaskRun(run.id) ?? run,
+					role: "subagent",
+					instanceName: member.instanceName,
+					tools: member.tools,
+					systemPrompt: subSystemPrompt,
+					prompt: promptText,
+					unreadPosts: wakeCtx.unreadPosts,
+					signal: wakeCtx.signal,
+					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+					boardTools: makeBoardTools(member.instanceName),
+					markWaitingHuman: () => {
+						throw new Error("子 Agent 禁止直接进入 waiting_human，请通过 board_post(@main) 汇报");
+					},
+				});
+
+				const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
+				const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
+
+				if (wakeCtx.signal.aborted || outcome.status === "cancelled") {
+					input.store.transitionTaskRunStatus(run.id, "cancelled", { outputText: finalOutput });
+					return { status: "cancelled" };
+				}
+				if (outcome.status === "failed") {
+					input.store.transitionTaskRunStatus(run.id, "failed", {
+						errorMessage: outcome.errorMessage ?? "子成员执行失败",
+						outputText: finalOutput,
+					});
+					return { status: "failed", errorMessage: outcome.errorMessage };
+				}
+				input.store.transitionTaskRunStatus(run.id, "completed", { outputText: finalOutput });
+				return { status: "completed" };
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				const status = wakeCtx.signal.aborted ? "cancelled" : "failed";
+				input.store.transitionTaskRunStatus(run.id, status, {
+					errorMessage: status === "failed" ? message : null,
+				});
+				return { status, errorMessage: message };
+			}
+		},
+	});
+
+	try {
+		let nextPrompt = input.userPrompt;
+		let unreadForMain: UnifiedBoardPostRecord[] = [];
+		const maxMainRounds = 8;
+
+		for (let round = 0; round < maxMainRounds; round += 1) {
+			if (signal.aborted) break;
+
+			const run = input.store.createTaskRun({
+				chatId: input.chatId,
+				projectId: input.projectId,
+				parentRunId: null,
+				instanceName: "main",
+				profileId: null,
+				tools: mainTools,
+				initiatorUserId: input.initiatorUserId,
+				triggerPostNo: unreadForMain.at(-1)?.postNo ?? null,
+				piSessionFile: input.mainSessionFile ?? `/tmp/unified-sessions/${input.projectId}-main.jsonl`,
+			});
+			activeMainRunId = run.id;
+			input.store.transitionTaskRunStatus(run.id, "running");
+
+			let roundDispatchedBoard = false;
+			const wrappedMainTools: UnifiedTurnTools = {
+				boardAdd: (args) => {
+					roundDispatchedBoard = true;
+					return makeBoardTools("main").boardAdd(args);
+				},
+				boardPost: (args) => {
+					const res = makeBoardTools("main").boardPost(args);
+					if (res.wakeTargets.some((t) => t !== "main")) {
+						roundDispatchedBoard = true;
+					}
+					return res;
+				},
+			};
+
+			let enteredWaitingHuman = false;
+			const outcome = await input.executor({
+				run: input.store.getTaskRun(run.id) ?? run,
+				role: "main",
+				instanceName: "main",
+				tools: mainTools,
+				systemPrompt: mainSystemPrompt,
+				prompt: nextPrompt,
+				unreadPosts: unreadForMain,
+				signal,
+				emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+				boardTools: wrappedMainTools,
+				markWaitingHuman: () => {
+					enteredWaitingHuman = true;
+					waitingHuman = true;
+					scheduler?.setPausedForHuman(true);
+					input.store.transitionTaskRunStatus(run.id, "waiting_human");
+				},
+			});
+
+			const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
+			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
+
+			if (signal.aborted || outcome.status === "cancelled") {
+				const updated = input.store.transitionTaskRunStatus(run.id, "cancelled", { outputText: finalOutput });
+				mainRuns.push(updated);
+				finalReply = updated.outputText;
+				await scheduler.drain();
+				break;
+			}
+			if (enteredWaitingHuman || outcome.status === "waiting_human") {
+				if (!enteredWaitingHuman) {
+					waitingHuman = true;
+					scheduler.setPausedForHuman(true);
+					input.store.transitionTaskRunStatus(run.id, "waiting_human", { outputText: finalOutput });
+				}
+				const updated = input.store.getTaskRun(run.id) ?? run;
+				mainRuns.push(updated);
+				finalReply = updated.outputText;
+				break;
+			}
+			if (outcome.status === "failed") {
+				const updated = input.store.transitionTaskRunStatus(run.id, "failed", {
+					errorMessage: outcome.errorMessage ?? "Main Agent 执行失败",
+					outputText: finalOutput,
+				});
+				mainRuns.push(updated);
+				finalReply = updated.outputText;
+				break;
+			}
+
+			const completedRun = input.store.transitionTaskRunStatus(run.id, "completed", { outputText: finalOutput });
+			mainRuns.push(completedRun);
+			finalReply = completedRun.outputText;
+
+			if (!roundDispatchedBoard) {
+				// Direct path or final settlement turn: no further subagents dispatched.
+				break;
+			}
+
+			// Wait for all active/coalesced subagents to settle before triggering Main settlement turn.
+			const drainResult = await scheduler.drain();
+			if (drainResult.circuitBroken) {
+				circuitBroken = true;
+				circuitBreakReason = drainResult.circuitBreakReason;
+			}
+			if (signal.aborted || drainResult.cancelled) break;
+
+			unreadForMain = input.store.listBoardPosts(input.projectId, mainReadPostNo);
+			if (unreadForMain.length > 0) {
+				mainReadPostNo = unreadForMain[unreadForMain.length - 1]?.postNo ?? mainReadPostNo;
+			}
+			nextPrompt = [
+				"公告板协作者已全部结算，请汇总以下进展并完成收口回复（如需继续协作可再次调用 board_add / board_post）：",
+				...unreadForMain.map(
+					(p) => `#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`,
+				),
+			].join("\n\n");
+		}
+	} finally {
+		input.signal?.removeEventListener("abort", onExternalAbort);
+	}
+
+	return {
+		mainRuns,
+		allRuns: input.store.listTaskRuns(input.projectId),
+		boardPosts: input.store.listBoardPosts(input.projectId),
+		finalReply,
+		usedBoardCollaboration,
+		circuitBroken,
+		circuitBreakReason,
+		cancelled: signal.aborted,
+		waitingHuman,
+	};
+}

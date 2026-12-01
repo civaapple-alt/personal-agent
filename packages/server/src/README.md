@@ -21,7 +21,7 @@ packages/server/src/
 
 | 行为 | 阅读入口 | 相邻模块 |
 | --- | --- | --- |
-| 负责人、会话范围、内部协作、成果收尾 | [orchestrator](orchestrator/README.md) 和 [单轮派发](orchestrator/execution/matter-dispatch.ts) | 按 `execution/`、`architect/`、`rsi/`、`runtime/` 分领域组织 |
+| 负责人、会话范围、内部协作、成果收尾 | [orchestrator](orchestrator/README.md)、[单轮派发](orchestrator/execution/matter-dispatch.ts) 与 `0.10.0` 隔离 [unified](orchestrator/unified/README.md) | 按 `execution/`、`architect/`、`rsi/`、`runtime/`、`unified/` 分领域组织 |
 | Pi 子进程、协议或模型工具 | [rpc](rpc/README.md) 与 [@pa/pi-rpc](../../pi-rpc/README.md) | 向编排核交回事件和工具调用 |
 | PA 扩展注册表与运行装配 | [extensions](extensions/README.md) | 对接顶层 [pa-extensions](../../../pa-extensions/README.md) |
 | 数据、记忆筛选、版本或执行占用 | [storage](storage/README.md) | 严禁反向依赖 orchestrator/server |

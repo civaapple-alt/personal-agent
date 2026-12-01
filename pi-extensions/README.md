@@ -18,6 +18,7 @@
 | [human-question](human-question/README.md) | `request_clarification`（单选/文本澄清） | [team-bridge-client.ts](shared/team-bridge-client.ts) | 独立模式依赖 `ctx.ui.select` / `ctx.ui.input`；PA 下需 Bridge 与 `PA_HUMAN_QUESTION_ENABLED=true` | 正式执行的 Lead 与受托协作者挂载（PA 内由桥接转成「待你决定」卡片） | `pi -e ./pi-extensions/human-question/index.ts` |
 | [visualize](visualize/README.md)（`pa-visualize`） | `visualize` 工具（Mermaid 图表 / 方案对比 / 文件预览） | 零代码与外部依赖（纯 ESM） | 独立 Pi 文本化呈现；PA 网页端搭配 [pa-extensions/visualize](../pa-extensions/README.md) Web 半边渲染交互卡片 | 非 `Role Architect` 岗位显式挂载 | `pi -e ./pi-extensions/visualize/index.ts` |
 | [next-steps](next-steps/README.md)（`pa-next-steps`） | `suggest_next_steps`（回复末尾 2–4 个下一步建议） | 零代码与外部依赖（纯 ESM） | 独立 Pi 返回文本建议；PA 网页端搭配 [pa-extensions/next-steps](../pa-extensions/README.md) 渲染输入框上方快捷筹码 | Lead 主责岗位显式挂载 | `pi -e ./pi-extensions/next-steps/index.ts` |
+| [unified-board](unified-board/README.md)（`0.10.0` 隔离） | 极简 2 工具公告板：`board_add`（仅 Main）与 `board_post` | [team-bridge-client.ts](shared/team-bridge-client.ts) | 搭配 [orchestrator/unified](../packages/server/src/orchestrator/unified/README.md) 环回 HTTP Bridge | `P-1004` 阶段 2 隔离路径（受 `check:pi-contract` 0 豁免门禁约束） | 由统一运行时按需 `--extension` 加载 |
 
 > 说明：[shared/](shared/team-bridge-client.ts)（[team-bridge-client.ts](shared/team-bridge-client.ts) 与 [local-rpc-worker.ts](shared/local-rpc-worker.ts)）为供 `pi-extensions/*` 与 `pa-extensions/*/pi` 复用的内部共享模块，不是可直接通过 `--extension` 加载的 Pi 扩展。PA 宿主专有的桥接扩展（`worker-runtime`、`space`、`skill-capture`、`workflow` 等）收敛在 [pa-extensions/](../pa-extensions/README.md)。
 

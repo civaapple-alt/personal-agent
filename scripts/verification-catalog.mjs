@@ -51,6 +51,8 @@ export const groups = {
 			"team-tool-bridge",
 			"turn-monitor",
 			"unified-contracts",
+			"unified/unified-stage2",
+			"unified/unified-pi-rpc-protocol",
 		],
 		e2e: [
 			"board-model-pool-admin.spec.ts",
