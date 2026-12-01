@@ -40,7 +40,7 @@
   - `consultMemberIds` 与 `observerMemberIds` 独立。前者为空数组时不允许主责委托，为 `null` 时沿用旧事项全部可用在组成员的行为。
   - 讨论轮次使用独立会话键。未点名时由当前可用的主责或在组角色回复，点名时按提及顺序回复。明确查询当前成员时，服务端按当前事项配置返回共享 AI 名册。每轮模型上下文也以运行时名册为准。讨论保留岗位工具用于查证，宿主关闭成果发布和经验提案。回复保留在事项历史，正式执行会回放同范围内新增的讨论消息。
 - `executeWithWorker`：按事项、成员、工作区 ID/路径及用户/内部/旁听模式恢复确切会话（不用最近会话或无限历史拼接替代恢复），并装配实际能力（含面向主/内部成员的 `propose_skill` 与面向非讨论主责的 `read_team_roles` / `propose_role`，旁听模式禁用）。
-  - Lead 独立核验解析纯 JSON，或附在文字报告末尾的唯一完整 JSON 代码块；多结果、截断、缺证据等仍返回无结论。目标和执行证据仍分别校验，见 [P-0918-D](../../../../docs/proposed/p-0918-d.md)。
+  - Lead 独立核验解析纯 JSON，或附在文字报告末尾的唯一完整 JSON 代码块；多结果、截断、缺证据等仍返回无结论。目标和执行证据仍分别校验，见 [P-0918-D](../../../../docs/proposed/archived/p-0918-d.md)。
   - 会话键包含有效组织 ID。含个人角色上下文时，再按触发用户隔离 Pi 会话；切回已有范围时可续接。详见[数据与会话边界](../../../../docs/reference/runtime-collaboration.md#数据与会话边界)。
   - 旁听模式首次接入事项时仅注入精简阶段摘要、已归档成果标题与最近对话摘录，不回放其他角色完整过程记录或 `internal_collab` 细节。
   - 经 `resolveMemberForOrg` 合并组织级 `organization_ai_roles` 覆盖后，结合工作区 `Organization` 与 `resolveRepoGitUserIdentity(cwd)` 读取目标仓库当前有效 `user.name` / `user.email`。

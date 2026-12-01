@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Accept [P-1004](docs/proposed/p-1004.md) as the `0.10.0` architecture upgrade proposal (unified primary agent, Agent Profile, synchronous/parallel sub-task dispatch, and Skill-driven multi-model collaboration); archive completed [P-0913](docs/proposed/archived/p-0913.md), terminate and archive superseded [P-0910](docs/proposed/archived/p-0910.md), [P-0911](docs/proposed/archived/p-0911.md) and [P-0918](docs/proposed/archived/p-0918.md), and defer [P-0920](docs/proposed/p-0920.md) pending the `0.10.0` simplification.
+
 - Complete P-0921 with a measured comparison of verification coverage, test organization and the limited reductions achieved.
 
 - Complete non-live browser verification recommendations and clarify CI, release and model-cost guidance.
@@ -207,7 +209,7 @@ See the [0.9.2 release guide](docs/releases/v0.9.2.md) for downloads and upgrade
 - Continue P-0909 Board lifecycle verification; isolated tests cover both cancellation and answer orderings, concurrent answers during shutdown draining, Host listener-close request handling, normal shutdown, startup recovery, pending human decisions after restart, real Coordinator retry exhaustion and persisted failure/interruption display after refresh, controlled, production-server and proxy-disconnect SSE reconnection, stale-lease PID identity comparison including same-PID token collisions, saved worker-session reuse across orchestrator reconstruction, and Board Coordinator continuation after PA host SIGKILL with a real Pi process. The full offline suite passed serially, and all 14 no-agent browser E2E tests passed. Pi recovery and failure E2E use local fake model endpoints. Unreadable process identities and external-system side-effect review remain open.
 
 - Extract the proposed Board lifecycle and explicit recovery work into [P-0909](docs/proposed/archived/p-0909.md), with baseline investigation, failure scenarios, and acceptance criteria.
-- Extract proposed Board delivery verification and task slicing work into [P-0910](docs/proposed/p-0910.md) and [P-0911](docs/proposed/p-0911.md).
+- Extract proposed Board delivery verification and task slicing work into [P-0910](docs/proposed/archived/p-0910.md) and [P-0911](docs/proposed/archived/p-0911.md).
 
 ## [0.9.1] - 2026-11-29
 
