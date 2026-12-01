@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Refine [P-1004](docs/proposed/p-1004.md) after architecture review and feasibility grilling: retain unified Board `@mention` collaboration (including member-to-member `@mention` and document-backed handoffs) without mode switching or read-only primary-agent restrictions, define Pi `--tools` concurrency tiers (`read_only` / `verify_exec` / single-writer `write_exec`), require `submit_verdict` for independent verification, enforce a non-empty model pool for spawning, specify fail-closed `0.10.0` database opening with no legacy migration, and reorder implementation into vertical slices.
+
 ## [0.9.3] - 2026-12-01
 
 See the [0.9.3 release guide](docs/releases/v0.9.3.md) for downloads and upgrade instructions.
