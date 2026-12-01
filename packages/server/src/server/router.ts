@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { v } from "@pa/contracts/schemas";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
-import { WorkspaceMutationError } from "../storage/repositories.ts";
+import { UnifiedRepoError, WorkspaceMutationError } from "../storage/repositories.ts";
 import { isSuperAdminActor, type RequestActor } from "./auth.ts";
 import { BASE_SECURITY_HEADERS, HttpRequestError, readJsonBody } from "./http.ts";
 import type { ServerRouteContext } from "./routes/context.ts";
@@ -66,7 +66,11 @@ export function createApiRouter(): Hono<ApiRouterEnv> {
 	});
 
 	app.onError((error) => {
-		if (error instanceof HttpRequestError || error instanceof WorkspaceMutationError) {
+		if (
+			error instanceof HttpRequestError ||
+			error instanceof WorkspaceMutationError ||
+			error instanceof UnifiedRepoError
+		) {
 			return jsonErrorResponse(error.statusCode, error.message);
 		}
 		if (v.isValiError(error)) {

@@ -36,6 +36,7 @@ import { registerRoleDesignRoutes } from "./routes/role-design.ts";
 import { registerSkillTrustRoutes } from "./routes/skill-trust.ts";
 import { registerSpaceRoutes } from "./routes/spaces.ts";
 import { registerTeamRoutes } from "./routes/team.ts";
+import { registerUnifiedRoutes } from "./routes/unified.ts";
 import { registerWebAccessRoutes } from "./routes/web-access.ts";
 import { registerWorkspaceFolderRoutes } from "./routes/workspace-folders.ts";
 import { createSseHub, type SseBroadcastFn } from "./sse.ts";
@@ -237,6 +238,7 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 	registerRoleDesignRoutes(apiRouter);
 	registerSkillTrustRoutes(apiRouter);
 	registerTeamRoutes(apiRouter);
+	registerUnifiedRoutes(apiRouter);
 
 	const server = createServer(async (req, res) => {
 		const url = new URL(req.url ?? "/", "http://127.0.0.1");

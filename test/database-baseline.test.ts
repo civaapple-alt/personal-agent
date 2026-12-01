@@ -59,7 +59,7 @@ test("an older or unrelated database is rejected without altering its contents",
 			"CREATE TABLE original (value TEXT); INSERT INTO original VALUES ('preserved'); PRAGMA user_version = 11",
 		);
 		old.close();
-		assert.throws(() => openPersonalAgentDatabase(path), /not a Personal Agent 0\.7\.0 database/);
+		assert.throws(() => openPersonalAgentDatabase(path), /not a Personal Agent 0\.10\.0 database/);
 		const check = new DatabaseSync(path);
 		assert.equal(check.prepare("SELECT value FROM original").get()?.value, "preserved");
 		assert.equal(check.prepare("PRAGMA user_version").get()?.user_version, 11);

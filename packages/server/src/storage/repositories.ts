@@ -8,6 +8,7 @@ import { OrganizationRepo } from "./repos/organization-repo.ts";
 import { SessionRepo } from "./repos/session-repo.ts";
 import { SkillTrustRepo } from "./repos/skill-trust-repo.ts";
 import { SpaceRepo } from "./repos/space-repo.ts";
+import { UnifiedRepo, UnifiedRepoError } from "./repos/unified-repo.ts";
 import { UserAuthRepo } from "./repos/user-auth-repo.ts";
 import { WorkspaceFolderRepo } from "./repos/workspace-folder-repo.ts";
 import { WorkspaceRepo } from "./repos/workspace-repo.ts";
@@ -22,12 +23,14 @@ export {
 	slugifyOrganizationName,
 	toPublicUser,
 } from "./repos/helpers.ts";
+export { UnifiedRepo, UnifiedRepoError };
 export { WorkspaceMutationError } from "./repos/workspace-repo.ts";
 
 /** Unified SQLite store facade delegating to domain-focused repositories. */
 export class PersonalAgentStore {
 	private readonly db: DatabaseSync;
 	private readonly members: MemberRepo;
+	readonly unified: UnifiedRepo;
 	private readonly orgs: OrganizationRepo;
 	private readonly workspaces: WorkspaceRepo;
 	private readonly matters: MatterRepo;
@@ -45,6 +48,7 @@ export class PersonalAgentStore {
 		this.workspaceFolders = new WorkspaceFolderRepo(db);
 		this.skillTrust = new SkillTrustRepo(db);
 		this.board = new BoardRepo(db);
+		this.unified = new UnifiedRepo(db);
 		this.members = new MemberRepo(db);
 		this.orgs = new OrganizationRepo(db);
 		this.workspaces = new WorkspaceRepo(db, this.orgs);

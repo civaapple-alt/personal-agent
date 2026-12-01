@@ -54,6 +54,7 @@ export const groups = {
 			"unified/unified-stage2",
 			"unified/unified-stage3",
 			"unified/unified-stage4",
+			"unified/stage5-step1-db-and-routes",
 			"unified/unified-pi-rpc-protocol",
 		],
 		e2e: [
