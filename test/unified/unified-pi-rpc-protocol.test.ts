@@ -168,3 +168,125 @@ test(
 		}
 	},
 );
+
+test(
+	"P-1004-C zero-cost real Pi RPC protocol check: reviewer final activeTools exclude edit/write, include bash, and record runtime_ready telemetry",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const tmpRoot = mkdtempSync(join(tmpdir(), "pa-unified-reviewer-rpc-"));
+		const piAgentDir = join(tmpRoot, "pi-agent");
+		const sessionFile = join(tmpRoot, "reviewer.jsonl");
+		mkdirSync(piAgentDir, { recursive: true });
+
+		const db = openUnifiedDatabase(":memory:");
+		const store = new UnifiedRunStore(db);
+		const project = store.createProject({
+			name: "Reviewer Protocol Check",
+			orgId: "org-proto",
+			createdByUserId: "user-proto",
+		});
+
+		let reportedReady: {
+			authorName: string;
+			activeTools: string[];
+			actualModel: { provider: string; model: string; thinkingLevel?: string } | null;
+		} | null = null;
+		let resolveReady: (() => void) | null = null;
+		const readyPromise = new Promise<void>((resolveFn) => {
+			resolveReady = resolveFn;
+		});
+
+		const handler = new UnifiedBoardToolHandler(
+			store,
+			{
+				onWorkerReady: (info) => {
+					reportedReady = info;
+					resolveReady?.();
+				},
+			},
+			{ allowReviewerProfiles: true },
+		);
+
+		const bridge = await startUnifiedBoardBridge({
+			handler,
+			resolveCaller: () => ({
+				projectId: project.id,
+				authorName: "reviewer-proto",
+				initiatorUserId: "user-proto",
+				orgId: "org-proto",
+			}),
+		});
+
+		const reviewerProfile = store.getAgentProfileByName("reviewer");
+		assert.ok(reviewerProfile);
+
+		const spawnConfig = buildUnifiedPiSpawnConfig({
+			role: "subagent",
+			tools: reviewerProfile.tools,
+			sessionFile,
+			unifiedBoardExtensionPath,
+			bridgeUrl: bridge.url,
+			bridgeToken: bridge.token,
+			projectId: project.id,
+			instanceName: "reviewer-proto",
+			subagentProfile: reviewerProfile,
+		});
+
+		const extraArgs: string[] = ["--offline"];
+		for (let i = 0; i < spawnConfig.args.length; i += 1) {
+			const arg = spawnConfig.args[i];
+			if (arg === "--mode" || arg === "--session") {
+				i += 1;
+				continue;
+			}
+			if (arg !== undefined) extraArgs.push(arg);
+		}
+
+		const worker = new PiRpcWorker({
+			cwd: tmpRoot,
+			noSession: true,
+			args: extraArgs,
+			env: {
+				...spawnConfig.env,
+				PI_CODING_AGENT_DIR: piAgentDir,
+			},
+		});
+
+		try {
+			await worker.start();
+			await Promise.race([readyPromise, new Promise((resolveFn) => setTimeout(resolveFn, 5_000))]);
+
+			assert.ok(reportedReady, "expected unified-board extension to report reviewer activeTools via /ready");
+			const readyInfo = reportedReady as {
+				authorName: string;
+				activeTools: string[];
+				actualModel: { provider: string; model: string; thinkingLevel?: string } | null;
+			};
+
+			// Reviewer must have read-only tools + bash + board_post, and strictly NO edit/write/board_add.
+			assert.ok(readyInfo.activeTools.includes("read"));
+			assert.ok(readyInfo.activeTools.includes("grep"));
+			assert.ok(readyInfo.activeTools.includes("find"));
+			assert.ok(readyInfo.activeTools.includes("ls"));
+			assert.ok(readyInfo.activeTools.includes("bash"));
+			assert.ok(readyInfo.activeTools.includes("board_post"));
+			assert.equal(readyInfo.activeTools.includes("edit"), false, "reviewer must not have edit");
+			assert.equal(readyInfo.activeTools.includes("write"), false, "reviewer must not have write");
+			assert.equal(readyInfo.activeTools.includes("board_add"), false, "reviewer must not mount board_add");
+
+			// Verify getState() + /ready actualModel telemetry contract (offline isolated agent dir may have null model when no key is configured).
+			const state = await worker.getState();
+			if (state.model) {
+				assert.equal(readyInfo.actualModel?.provider, state.model.provider);
+				assert.equal(readyInfo.actualModel?.model, state.model.id);
+			} else {
+				assert.equal(readyInfo.actualModel, null);
+			}
+		} finally {
+			await worker.stop();
+			await bridge.close();
+			db.close();
+			rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	},
+);

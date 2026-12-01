@@ -3,7 +3,18 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { isPureReadOnlyPiTools } from "@pa/contracts";
+import {
+	hasBuiltinWriteTools,
+	isPureReadOnlyPiTools,
+	type ModelPoolResolveErrorCode,
+	type ModelSelection,
+	type OrgModelOverridePolicy,
+	parseModelSelection,
+	resolveUnifiedModelPool,
+	type SelectableModel,
+	type TaskRunActualModel,
+} from "@pa/contracts";
+import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { UnifiedBoardMemberRecord, UnifiedBoardPostRecord, UnifiedRunStore } from "./run-state.ts";
 
 export interface BoardAddArgs {
@@ -25,15 +36,31 @@ export interface UnifiedToolCallerContext {
 	orgId?: string | null;
 }
 
+export interface UnifiedModelPolicy {
+	pool: Pick<BoardModelPoolSettings, "models">;
+	mainModel: ModelSelection;
+	/** Optional org-level overrides keyed by profile name. */
+	orgOverrides?: Record<string, OrgModelOverridePolicy>;
+	catalog?: { models: readonly SelectableModel[] } | null;
+}
+
 export interface UnifiedBoardToolCallbacks {
 	onMemberAdded?: (member: UnifiedBoardMemberRecord, post: UnifiedBoardPostRecord) => void;
 	onPostCreated?: (post: UnifiedBoardPostRecord, wakeTargets: string[]) => void;
-	onWorkerReady?: (info: { authorName: string; activeTools: string[] }) => void;
+	onWorkerReady?: (info: {
+		authorName: string;
+		activeTools: string[];
+		actualModel: TaskRunActualModel | null;
+	}) => void;
 }
 
 export interface UnifiedBoardToolOptions {
-	/** Stage 2 defaults to read-only profiles only (`read,grep,find,ls`). */
+	/** Stage 3 allows reviewer profiles (read,grep,find,ls,bash without edit/write) when true. */
+	allowReviewerProfiles?: boolean;
+	/** Stage 2-3 default false; Stage 4 enables builtin write profiles with workspace serial lock. */
 	allowWriteProfiles?: boolean;
+	/** Optional dynamic getter for model pool policy (enforces P-1004-C empty-pool Main fallback & non-empty whitelist). */
+	getModelPolicy?: () => UnifiedModelPolicy | null;
 }
 
 const VALID_INSTANCE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -44,18 +71,22 @@ function normalizeMentionTarget(raw: string): string {
 
 export class UnifiedBoardToolError extends Error {
 	readonly statusCode: number;
+	readonly code?: ModelPoolResolveErrorCode | string;
 
-	constructor(message: string, statusCode = 400) {
+	constructor(message: string, statusCode = 400, code?: ModelPoolResolveErrorCode | string) {
 		super(message);
 		this.name = "UnifiedBoardToolError";
 		this.statusCode = statusCode;
+		this.code = code;
 	}
 }
 
 export class UnifiedBoardToolHandler {
 	private readonly store: UnifiedRunStore;
 	private readonly callbacks: UnifiedBoardToolCallbacks;
+	private readonly allowReviewerProfiles: boolean;
 	private readonly allowWriteProfiles: boolean;
+	private readonly getModelPolicy?: () => UnifiedModelPolicy | null;
 
 	constructor(
 		store: UnifiedRunStore,
@@ -64,7 +95,9 @@ export class UnifiedBoardToolHandler {
 	) {
 		this.store = store;
 		this.callbacks = callbacks;
+		this.allowReviewerProfiles = options.allowReviewerProfiles ?? false;
 		this.allowWriteProfiles = options.allowWriteProfiles ?? false;
+		this.getModelPolicy = options.getModelPolicy;
 	}
 
 	private assertAuthorized(ctx: UnifiedToolCallerContext, mode: "read" | "execute"): void {
@@ -103,11 +136,39 @@ export class UnifiedBoardToolHandler {
 		if (!profile || !profile.enabled) {
 			throw new UnifiedBoardToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
 		}
-		if (!this.allowWriteProfiles && !isPureReadOnlyPiTools(profile.tools)) {
+		const isPureReadOnly = isPureReadOnlyPiTools(profile.tools);
+		const isReviewerAllowed = this.allowReviewerProfiles && !hasBuiltinWriteTools(profile.tools);
+		if (!this.allowWriteProfiles && !isPureReadOnly && !isReviewerAllowed) {
 			throw new UnifiedBoardToolError(
 				`阶段 2 仅开放纯只读 Profile（read,grep,find,ls），暂不允许拉起包含写入或命令工具的 ${profile.name}`,
 				400,
 			);
+		}
+
+		let spawnModel: ModelSelection | null = null;
+		if (args.model !== undefined) {
+			try {
+				spawnModel = parseModelSelection(args.model);
+			} catch (error) {
+				throw new UnifiedBoardToolError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+
+		let assignedModel: ModelSelection | null = spawnModel ?? profile.modelPin;
+		const modelPolicy = this.getModelPolicy?.() ?? null;
+		if (modelPolicy) {
+			const resolved = resolveUnifiedModelPool({
+				pool: modelPolicy.pool,
+				mainModel: modelPolicy.mainModel,
+				orgOverride: modelPolicy.orgOverrides?.[profile.name] ?? null,
+				spawnArg: spawnModel,
+				profilePin: profile.modelPin,
+				catalog: modelPolicy.catalog,
+			});
+			if (!resolved.ok) {
+				throw new UnifiedBoardToolError(resolved.message, 400, resolved.code);
+			}
+			assignedModel = resolved.selection;
 		}
 
 		const result = this.store.addBoardMemberWithInitialPost({
@@ -116,6 +177,7 @@ export class UnifiedBoardToolHandler {
 			profile,
 			authorName: ctx.authorName,
 			brief,
+			assignedModel,
 		});
 		this.callbacks.onMemberAdded?.(result.member, result.post);
 		return result;
@@ -173,9 +235,13 @@ export class UnifiedBoardToolHandler {
 		return { post, wakeTargets, ignoredSelfMention };
 	}
 
-	reportReady(ctx: UnifiedToolCallerContext, activeTools: string[]): { ok: true } {
+	reportReady(
+		ctx: UnifiedToolCallerContext,
+		activeTools: string[],
+		actualModel: TaskRunActualModel | null = null,
+	): { ok: true } {
 		this.assertAuthorized(ctx, "read");
-		this.callbacks.onWorkerReady?.({ authorName: ctx.authorName, activeTools });
+		this.callbacks.onWorkerReady?.({ authorName: ctx.authorName, activeTools, actualModel });
 		return { ok: true };
 	}
 }
@@ -240,7 +306,21 @@ export async function startUnifiedBoardBridge(input: {
 			}
 			if (req.method === "POST" && urlPath === "/ready") {
 				const activeTools = Array.isArray(body.activeTools) ? body.activeTools.map(String) : [];
-				const result = input.handler.reportReady(ctx, activeTools);
+				const rawModel =
+					body.actualModel && typeof body.actualModel === "object"
+						? (body.actualModel as Record<string, unknown>)
+						: null;
+				const actualModel: TaskRunActualModel | null =
+					rawModel && typeof rawModel.provider === "string" && typeof rawModel.model === "string"
+						? {
+								provider: rawModel.provider,
+								model: rawModel.model,
+								...(typeof rawModel.thinkingLevel === "string"
+									? { thinkingLevel: rawModel.thinkingLevel }
+									: {}),
+							}
+						: null;
+				const result = input.handler.reportReady(ctx, activeTools, actualModel);
 				sendJson(res, 200, result);
 				return;
 			}

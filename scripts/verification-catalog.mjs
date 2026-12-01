@@ -52,6 +52,7 @@ export const groups = {
 			"turn-monitor",
 			"unified-contracts",
 			"unified/unified-stage2",
+			"unified/unified-stage3",
 			"unified/unified-pi-rpc-protocol",
 		],
 		e2e: [

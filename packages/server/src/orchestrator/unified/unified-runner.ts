@@ -1,8 +1,28 @@
 /** Unified Stage 2 runner (P-1004-B): Main Agent direct path + board collaboration + Pi lightweight budget builders. */
 
-import { type AgentProfileDto, normalizePiTools, projectAgentProfileSummaries } from "@pa/contracts";
+import {
+	type AgentProfileDto,
+	type ModelSelection,
+	normalizePiTools,
+	projectAgentProfileSummaries,
+	type TaskRunActualModel,
+} from "@pa/contracts";
 import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
-import { type BoardAddArgs, type BoardPostArgs, UnifiedBoardToolHandler } from "./board-tools.ts";
+import {
+	type BoardAddArgs,
+	type BoardPostArgs,
+	UnifiedBoardToolHandler,
+	type UnifiedModelPolicy,
+} from "./board-tools.ts";
+import {
+	captureWorkspaceTargetDigest,
+	evaluateReviewFreshness,
+	evaluateReviewIndependence,
+	isReviewerInstance,
+	type ReviewEvidenceRecord,
+	validateExistingMemberModelForRewake,
+	type WorkspaceTargetDigest,
+} from "./review-evidence.ts";
 import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 
 /** Pi lightweight context & env budgets from P-1004-B §7. */
@@ -154,6 +174,8 @@ export interface UnifiedTurnExecutionResult {
 	status: "completed" | "failed" | "cancelled" | "waiting_human";
 	finalText?: string;
 	errorMessage?: string;
+	/** Actual execution model evidence reported by Pi runtime_ready (P-0919 / P-1004-C). */
+	actualModel?: TaskRunActualModel | null;
 }
 
 export type UnifiedTurnExecutor = (request: UnifiedTurnExecutionRequest) => Promise<UnifiedTurnExecutionResult>;
@@ -167,6 +189,17 @@ export interface RunUnifiedTurnInput {
 	userPrompt: string;
 	mainTools?: string[];
 	mainSessionFile?: string;
+	/** Stage 3: enables reviewer profiles (`read,grep,find,ls,bash`, no `edit`/`write`). */
+	allowReviewerProfiles?: boolean;
+	/** Stage 3: dynamic model pool policy getter (empty pool = Main fallback; non-empty = strict whitelist). */
+	getModelPolicy?: () => UnifiedModelPolicy | null;
+	/** Stage 3: explicit confirmation to fall back to in-pool Main when an existing member's model was removed. */
+	confirmFallbackToMain?: boolean;
+	/** Stage 3: optional workspace dir or custom digest hook for reviewer drift (`stale`) detection. */
+	workspaceDir?: string | null;
+	captureTargetDigest?: () => WorkspaceTargetDigest;
+	/** Stage 3: optional author TaskRun ID being reviewed; null/omitted yields `unconfirmed` independence. */
+	reviewAuthorRunId?: string | null;
 	signal?: AbortSignal;
 	limits?: BoardSchedulerLimits;
 	executor: UnifiedTurnExecutor;
@@ -176,6 +209,7 @@ export interface RunUnifiedTurnResult {
 	mainRuns: UnifiedTaskRunRecord[];
 	allRuns: UnifiedTaskRunRecord[];
 	boardPosts: UnifiedBoardPostRecord[];
+	reviewEvidence: ReviewEvidenceRecord[];
 	finalReply: string;
 	usedBoardCollaboration: boolean;
 	circuitBroken: boolean;
@@ -229,20 +263,27 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 
 	let scheduler: UnifiedBoardScheduler | null = null;
 
-	const toolHandler = new UnifiedBoardToolHandler(input.store, {
-		onMemberAdded: (member) => {
-			usedBoardCollaboration = true;
-			scheduler?.enqueue(member.instanceName);
-		},
-		onPostCreated: (_post, wakeTargets) => {
-			if (wakeTargets.some((target) => target !== "main")) {
+	const toolHandler = new UnifiedBoardToolHandler(
+		input.store,
+		{
+			onMemberAdded: (member) => {
 				usedBoardCollaboration = true;
-			}
-			for (const target of wakeTargets) {
-				scheduler?.enqueue(target);
-			}
+				scheduler?.enqueue(member.instanceName);
+			},
+			onPostCreated: (_post, wakeTargets) => {
+				if (wakeTargets.some((target) => target !== "main")) {
+					usedBoardCollaboration = true;
+				}
+				for (const target of wakeTargets) {
+					scheduler?.enqueue(target);
+				}
+			},
 		},
-	});
+		{
+			allowReviewerProfiles: input.allowReviewerProfiles ?? false,
+			getModelPolicy: input.getModelPolicy,
+		},
+	);
 
 	const makeBoardTools = (authorName: string): UnifiedTurnTools => ({
 		boardAdd: (args) => {
@@ -290,6 +331,34 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				input.store.updateMemberSessionFile(input.projectId, member.instanceName, sessionFile);
 			}
 
+			const currentPolicy = input.getModelPolicy?.() ?? null;
+			let requestedModel: ModelSelection | null = member.assignedModel;
+			if (currentPolicy && member.assignedModel) {
+				const rewakeCheck = validateExistingMemberModelForRewake({
+					assignedModel: member.assignedModel,
+					pool: currentPolicy.pool,
+					mainModel: currentPolicy.mainModel,
+					confirmFallbackToMain: input.confirmFallbackToMain,
+				});
+				if (!rewakeCheck.ok) {
+					const failedRun = input.store.createTaskRun({
+						chatId: input.chatId,
+						projectId: input.projectId,
+						parentRunId: activeMainRunId,
+						instanceName: member.instanceName,
+						profileId: member.profileId,
+						tools: member.tools,
+						initiatorUserId: input.initiatorUserId,
+						triggerPostNo: wakeCtx.maxDeliveredPostNo,
+						requestedModel: member.assignedModel,
+						piSessionFile: sessionFile,
+					});
+					input.store.transitionTaskRunStatus(failedRun.id, "failed", { errorMessage: rewakeCheck.message });
+					return { status: "failed", errorMessage: rewakeCheck.message };
+				}
+				requestedModel = rewakeCheck.selection;
+			}
+
 			const run = input.store.createTaskRun({
 				chatId: input.chatId,
 				projectId: input.projectId,
@@ -299,6 +368,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				tools: member.tools,
 				initiatorUserId: input.initiatorUserId,
 				triggerPostNo: wakeCtx.maxDeliveredPostNo,
+				requestedModel,
 				piSessionFile: sessionFile,
 			});
 
@@ -314,6 +384,37 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			}
 
 			input.store.transitionTaskRunStatus(run.id, "running");
+
+			const captureDigest = () =>
+				input.captureTargetDigest ? input.captureTargetDigest() : captureWorkspaceTargetDigest(input.workspaceDir);
+			const isReviewer = isReviewerInstance(member.profileName, member.tools);
+			let reviewStartDigest: WorkspaceTargetDigest | null = null;
+			if (isReviewer) {
+				reviewStartDigest = captureDigest();
+				const authorRun = input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null;
+				const independenceStatus = evaluateReviewIndependence({
+					reviewerInstanceName: member.instanceName,
+					reviewerSessionFile: sessionFile,
+					authorRun: authorRun
+						? {
+								id: authorRun.id,
+								instanceName: authorRun.instanceName,
+								piSessionFile: authorRun.piSessionFile,
+							}
+						: null,
+				});
+				input.store.recordReviewEvidence({
+					taskRunId: run.id,
+					projectId: input.projectId,
+					reviewerInstanceName: member.instanceName,
+					reviewerSessionFile: sessionFile,
+					authorRunId: authorRun?.id ?? null,
+					authorInstanceName: authorRun?.instanceName ?? null,
+					independenceStatus,
+					startDigest: reviewStartDigest,
+				});
+			}
+
 			const subSystemPrompt = buildUnifiedSystemPrompt({
 				role: "subagent",
 				subagentProfile: profile ?? undefined,
@@ -339,21 +440,34 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					},
 				});
 
+				if (isReviewer && reviewStartDigest) {
+					const endDigest = captureDigest();
+					const freshness = evaluateReviewFreshness(reviewStartDigest, endDigest);
+					input.store.finalizeReviewEvidence(run.id, endDigest, freshness);
+				}
+
 				const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
 				const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
 
 				if (wakeCtx.signal.aborted || outcome.status === "cancelled") {
-					input.store.transitionTaskRunStatus(run.id, "cancelled", { outputText: finalOutput });
+					input.store.transitionTaskRunStatus(run.id, "cancelled", {
+						outputText: finalOutput,
+						actualModel: outcome.actualModel,
+					});
 					return { status: "cancelled" };
 				}
 				if (outcome.status === "failed") {
 					input.store.transitionTaskRunStatus(run.id, "failed", {
 						errorMessage: outcome.errorMessage ?? "子成员执行失败",
 						outputText: finalOutput,
+						actualModel: outcome.actualModel,
 					});
 					return { status: "failed", errorMessage: outcome.errorMessage };
 				}
-				input.store.transitionTaskRunStatus(run.id, "completed", { outputText: finalOutput });
+				input.store.transitionTaskRunStatus(run.id, "completed", {
+					outputText: finalOutput,
+					actualModel: outcome.actualModel,
+				});
 				return { status: "completed" };
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
@@ -391,8 +505,9 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			let roundDispatchedBoard = false;
 			const wrappedMainTools: UnifiedTurnTools = {
 				boardAdd: (args) => {
+					const res = makeBoardTools("main").boardAdd(args);
 					roundDispatchedBoard = true;
-					return makeBoardTools("main").boardAdd(args);
+					return res;
 				},
 				boardPost: (args) => {
 					const res = makeBoardTools("main").boardPost(args);
@@ -490,6 +605,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 		mainRuns,
 		allRuns: input.store.listTaskRuns(input.projectId),
 		boardPosts: input.store.listBoardPosts(input.projectId),
+		reviewEvidence: input.store.listReviewEvidence(input.projectId),
 		finalReply,
 		usedBoardCollaboration,
 		circuitBroken,

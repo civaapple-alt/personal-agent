@@ -8,8 +8,9 @@ interface ToolResult {
 }
 
 export interface UnifiedBoardExtensionApi {
-	on?(event: string, handler: () => Promise<void> | void): void;
+	on?(event: string, handler: (event?: unknown, ctx?: unknown) => Promise<void> | void): void;
 	getActiveTools?(): string[];
+	getThinkingLevel?(): string;
 	registerTool(tool: {
 		name: string;
 		label: string;
@@ -17,6 +18,25 @@ export interface UnifiedBoardExtensionApi {
 		parameters: object;
 		execute(callId: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult>;
 	}): void;
+}
+
+function extractActualModel(
+	pi: UnifiedBoardExtensionApi,
+	ctx: unknown,
+): {
+	provider: string;
+	model: string;
+	thinkingLevel?: string;
+} | null {
+	if (!ctx || typeof ctx !== "object" || !("model" in ctx)) return null;
+	const modelObj = (ctx as { model?: unknown }).model;
+	if (!modelObj || typeof modelObj !== "object") return null;
+	const rec = modelObj as Record<string, unknown>;
+	const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
+	const model = typeof rec.id === "string" ? rec.id.trim() : typeof rec.model === "string" ? rec.model.trim() : "";
+	if (!provider || !model) return null;
+	const thinkingLevel = typeof pi.getThinkingLevel === "function" ? pi.getThinkingLevel() : undefined;
+	return thinkingLevel ? { provider, model, thinkingLevel } : { provider, model };
 }
 
 function formatTextResult(value: unknown): ToolResult {
@@ -38,12 +58,13 @@ export default function unifiedBoardExtension(pi: UnifiedBoardExtensionApi): voi
 		PA_TEAM_BRIDGE_TOKEN: bridgeToken,
 	});
 
-	// Read-only observation of Pi's final active tool list; never calls setActiveTools or getAllTools.
+	// Read-only observation of Pi's final active tool list and runtime_ready model; never calls setActiveTools or getAllTools.
 	if (typeof pi.on === "function") {
-		pi.on("session_start", async () => {
+		pi.on("session_start", async (_event, ctx) => {
 			try {
 				const activeTools = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : [];
-				await post("/ready", { activeTools });
+				const actualModel = extractActualModel(pi, ctx);
+				await post("/ready", { activeTools, actualModel });
 			} catch {
 				// Best-effort readiness telemetry; never block session startup.
 			}
