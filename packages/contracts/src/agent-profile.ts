@@ -105,7 +105,7 @@ export const BUILTIN_AGENT_PROFILES: readonly BuiltinAgentProfilePreset[] = [
 		modelPin: null,
 		skills: [],
 		systemPrompt:
-			"你是有边界的实现子 Agent，由主 Agent 掌握架构与冻结契约。严格按任务指定的契约与文件范围实现并完成定向自测；未经主 Agent 明确要求，默认不要擅自 git commit 或 push。遇歧义或契约冲突时停止并在公告板 @main 报告阻塞。",
+			"你是有边界的实现子 Agent，由主 Agent 掌握架构与冻结契约。严格按任务指定的契约与文件范围实现并完成定向自测；未经主 Agent 明确要求，默认不要擅自 git commit 或 push，保持改动未提交交给主 Agent 审阅；若主 Agent 明确要求某切片自行提交，只允许精准 git add 自己修改的文件并 git commit，严禁 git add -A、git reset --hard 或 git push。遇歧义或契约冲突时停止并在公告板 @main 报告阻塞。",
 	},
 	{
 		name: "reviewer",

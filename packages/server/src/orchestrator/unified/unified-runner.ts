@@ -5,8 +5,10 @@ import {
 	type ModelSelection,
 	normalizePiTools,
 	projectAgentProfileSummaries,
+	requiresWorkspaceWriteLock,
 	type TaskRunActualModel,
 } from "@pa/contracts";
+import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
 import {
 	type BoardAddArgs,
@@ -24,6 +26,7 @@ import {
 	type WorkspaceTargetDigest,
 } from "./review-evidence.ts";
 import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
+import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
 
 /** Pi lightweight context & env budgets from P-1004-B §7. */
 export const UNIFIED_MAIN_PROMPT_BUDGET_CHARS = 4_000;
@@ -38,14 +41,42 @@ export interface UnifiedPiSpawnConfig {
 	extraExtensions: string[];
 }
 
+function formatStableModelPoolLines(pool: Pick<BoardModelPoolSettings, "models">): string[] {
+	if (pool.models.length === 0) {
+		return ["模型池：未限制（未指定模型时默认沿用 Main 模型）。"];
+	}
+	const sorted = pool.models
+		.map((entry) => ({
+			key: `${entry.provider}/${entry.model}/${entry.thinkingLevel ?? ""}`,
+			label: entry.thinkingLevel
+				? `${entry.provider}/${entry.model} (${entry.thinkingLevel})`
+				: `${entry.provider}/${entry.model}`,
+		}))
+		.sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0));
+
+	const deduped: string[] = [];
+	const seen = new Set<string>();
+	for (const item of sorted) {
+		if (seen.has(item.key)) continue;
+		seen.add(item.key);
+		deduped.push(item.label);
+	}
+
+	const shown = deduped.slice(0, 8);
+	const hidden = deduped.length - shown.length;
+	const suffix = hidden > 0 ? `；另有 ${hidden} 项` : "";
+	return [`模型池（严格白名单）：${shown.join("，")}${suffix}`];
+}
+
 /**
  * Builds a cache-stable, byte-deterministic system prompt for Main Agent or a subagent.
- * Fixed inputs (profiles / role / profile prompt) always yield identical bytes (Prompt-Cache friendly).
- * Never injects dynamic `Active tools:` lists or timestamps.
+ * Fixed inputs (profiles / modelPool / role / profile prompt) always yield identical bytes (Prompt-Cache friendly).
+ * Never injects dynamic `Active tools:` lists, timestamps, or forced workflow routing.
  */
 export function buildUnifiedSystemPrompt(input: {
 	role: "main" | "subagent";
 	profiles?: readonly AgentProfileDto[];
+	modelPool?: Pick<BoardModelPoolSettings, "models"> | null;
 	subagentProfile?: AgentProfileDto;
 }): string {
 	if (input.role === "main") {
@@ -61,6 +92,9 @@ export function buildUnifiedSystemPrompt(input: {
 				const pinSuffix = summary.modelPinLabel ? ` [pin: ${summary.modelPinLabel}]` : "";
 				lines.push(`- ${summary.name} (${summary.tools.join(",")}): ${summary.description}${pinSuffix}`);
 			}
+		}
+		if (input.modelPool) {
+			lines.push("", ...formatStableModelPoolLines(input.modelPool));
 		}
 		return lines.join("\n");
 	}
@@ -191,12 +225,17 @@ export interface RunUnifiedTurnInput {
 	mainSessionFile?: string;
 	/** Stage 3: enables reviewer profiles (`read,grep,find,ls,bash`, no `edit`/`write`). */
 	allowReviewerProfiles?: boolean;
+	/** Stage 4: enables builtin write profiles (`edit`/`write`/`bash`) guarded by `WorkspaceWriteQueue`. */
+	allowWriteProfiles?: boolean;
 	/** Stage 3: dynamic model pool policy getter (empty pool = Main fallback; non-empty = strict whitelist). */
 	getModelPolicy?: () => UnifiedModelPolicy | null;
 	/** Stage 3: explicit confirmation to fall back to in-pool Main when an existing member's model was removed. */
 	confirmFallbackToMain?: boolean;
-	/** Stage 3: optional workspace dir or custom digest hook for reviewer drift (`stale`) detection. */
+	/** Stage 3/4: optional workspace dir(s) for drift detection and per-workspace serial write locking. */
 	workspaceDir?: string | null;
+	workspacePaths?: readonly string[];
+	/** Stage 4: optional shared in-process write queue (defaults to a per-call queue). */
+	writeQueue?: WorkspaceWriteQueue;
 	captureTargetDigest?: () => WorkspaceTargetDigest;
 	/** Stage 3: optional author TaskRun ID being reviewed; null/omitted yields `unconfirmed` independence. */
 	reviewAuthorRunId?: string | null;
@@ -250,7 +289,19 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 
 	const profiles = input.store.listAgentProfiles();
 	const mainTools = input.mainTools ?? DEFAULT_MAIN_TOOLS;
-	const mainSystemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
+	const initialModelPolicy = input.getModelPolicy?.() ?? null;
+	const mainSystemPrompt = buildUnifiedSystemPrompt({
+		role: "main",
+		profiles,
+		modelPool: initialModelPolicy?.pool ?? null,
+	});
+	const effectiveWorkspacePaths =
+		input.workspacePaths && input.workspacePaths.length > 0
+			? [...input.workspacePaths]
+			: input.workspaceDir
+				? [input.workspaceDir]
+				: [];
+	const writeQueue = input.writeQueue ?? new WorkspaceWriteQueue();
 
 	let usedBoardCollaboration = false;
 	let mainReadPostNo = input.store.listBoardPosts(input.projectId).at(-1)?.postNo ?? 0;
@@ -281,6 +332,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 		},
 		{
 			allowReviewerProfiles: input.allowReviewerProfiles ?? false,
+			allowWriteProfiles: input.allowWriteProfiles ?? false,
 			getModelPolicy: input.getModelPolicy,
 		},
 	);
@@ -383,47 +435,52 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				return { status: "failed", errorMessage: liveAccess.reason };
 			}
 
-			input.store.transitionTaskRunStatus(run.id, "running");
+			const runSubagentBody = async () => {
+				input.store.transitionTaskRunStatus(run.id, "running");
 
-			const captureDigest = () =>
-				input.captureTargetDigest ? input.captureTargetDigest() : captureWorkspaceTargetDigest(input.workspaceDir);
-			const isReviewer = isReviewerInstance(member.profileName, member.tools);
-			let reviewStartDigest: WorkspaceTargetDigest | null = null;
-			if (isReviewer) {
-				reviewStartDigest = captureDigest();
-				const authorRun = input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null;
-				const independenceStatus = evaluateReviewIndependence({
-					reviewerInstanceName: member.instanceName,
-					reviewerSessionFile: sessionFile,
-					authorRun: authorRun
-						? {
-								id: authorRun.id,
-								instanceName: authorRun.instanceName,
-								piSessionFile: authorRun.piSessionFile,
-							}
-						: null,
+				const captureDigest = () =>
+					input.captureTargetDigest
+						? input.captureTargetDigest()
+						: captureWorkspaceTargetDigest(input.workspaceDir);
+				const isReviewer = isReviewerInstance(member.profileName, member.tools);
+				let reviewStartDigest: WorkspaceTargetDigest | null = null;
+				if (isReviewer) {
+					reviewStartDigest = captureDigest();
+					const authorRun = input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null;
+					const independenceStatus = evaluateReviewIndependence({
+						reviewerInstanceName: member.instanceName,
+						reviewerSessionFile: sessionFile,
+						authorRun: authorRun
+							? {
+									id: authorRun.id,
+									instanceName: authorRun.instanceName,
+									piSessionFile: authorRun.piSessionFile,
+								}
+							: null,
+					});
+					input.store.recordReviewEvidence({
+						taskRunId: run.id,
+						projectId: input.projectId,
+						reviewerInstanceName: member.instanceName,
+						reviewerSessionFile: sessionFile,
+						authorRunId: authorRun?.id ?? null,
+						authorInstanceName: authorRun?.instanceName ?? null,
+						independenceStatus,
+						startDigest: reviewStartDigest,
+					});
+				}
+
+				const subSystemPrompt = buildUnifiedSystemPrompt({
+					role: "subagent",
+					subagentProfile: profile ?? undefined,
 				});
-				input.store.recordReviewEvidence({
-					taskRunId: run.id,
-					projectId: input.projectId,
-					reviewerInstanceName: member.instanceName,
-					reviewerSessionFile: sessionFile,
-					authorRunId: authorRun?.id ?? null,
-					authorInstanceName: authorRun?.instanceName ?? null,
-					independenceStatus,
-					startDigest: reviewStartDigest,
-				});
-			}
+				const promptText = wakeCtx.unreadPosts
+					.map(
+						(p) =>
+							`#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`,
+					)
+					.join("\n\n");
 
-			const subSystemPrompt = buildUnifiedSystemPrompt({
-				role: "subagent",
-				subagentProfile: profile ?? undefined,
-			});
-			const promptText = wakeCtx.unreadPosts
-				.map((p) => `#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`)
-				.join("\n\n");
-
-			try {
 				const outcome = await input.executor({
 					run: input.store.getTaskRun(run.id) ?? run,
 					role: "subagent",
@@ -454,7 +511,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 						outputText: finalOutput,
 						actualModel: outcome.actualModel,
 					});
-					return { status: "cancelled" };
+					return { status: "cancelled" as const };
 				}
 				if (outcome.status === "failed") {
 					input.store.transitionTaskRunStatus(run.id, "failed", {
@@ -462,13 +519,20 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 						outputText: finalOutput,
 						actualModel: outcome.actualModel,
 					});
-					return { status: "failed", errorMessage: outcome.errorMessage };
+					return { status: "failed" as const, errorMessage: outcome.errorMessage };
 				}
 				input.store.transitionTaskRunStatus(run.id, "completed", {
 					outputText: finalOutput,
 					actualModel: outcome.actualModel,
 				});
-				return { status: "completed" };
+				return { status: "completed" as const };
+			};
+
+			try {
+				const needsWriteLock = requiresWorkspaceWriteLock(member.tools) && effectiveWorkspacePaths.length > 0;
+				return needsWriteLock
+					? await writeQueue.runExclusive(effectiveWorkspacePaths, wakeCtx.signal, runSubagentBody)
+					: await runSubagentBody();
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
 				const status = wakeCtx.signal.aborted ? "cancelled" : "failed";
@@ -519,24 +583,32 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			};
 
 			let enteredWaitingHuman = false;
-			const outcome = await input.executor({
-				run: input.store.getTaskRun(run.id) ?? run,
-				role: "main",
-				instanceName: "main",
-				tools: mainTools,
-				systemPrompt: mainSystemPrompt,
-				prompt: nextPrompt,
-				unreadPosts: unreadForMain,
-				signal,
-				emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
-				boardTools: wrappedMainTools,
-				markWaitingHuman: () => {
-					enteredWaitingHuman = true;
-					waitingHuman = true;
-					scheduler?.setPausedForHuman(true);
-					input.store.transitionTaskRunStatus(run.id, "waiting_human");
-				},
-			});
+			const executeMainTurn = () =>
+				input.executor({
+					run: input.store.getTaskRun(run.id) ?? run,
+					role: "main",
+					instanceName: "main",
+					tools: mainTools,
+					systemPrompt: mainSystemPrompt,
+					prompt: nextPrompt,
+					unreadPosts: unreadForMain,
+					signal,
+					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+					boardTools: wrappedMainTools,
+					markWaitingHuman: () => {
+						enteredWaitingHuman = true;
+						waitingHuman = true;
+						scheduler?.setPausedForHuman(true);
+						input.store.transitionTaskRunStatus(run.id, "waiting_human");
+					},
+				});
+
+			// Main holds the per-workspace write lock ONLY during its single turn and releases BEFORE scheduler.drain()
+			// so spawned workers/reviewers can acquire the lock without Main->Worker deadlock (P-1004-D §1).
+			const mainNeedsWriteLock = requiresWorkspaceWriteLock(mainTools) && effectiveWorkspacePaths.length > 0;
+			const outcome = mainNeedsWriteLock
+				? await writeQueue.runExclusive(effectiveWorkspacePaths, signal, executeMainTurn)
+				: await executeMainTurn();
 
 			const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
 			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;

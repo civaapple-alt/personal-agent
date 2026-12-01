@@ -290,3 +290,75 @@ test(
 		}
 	},
 );
+
+test(
+	"P-1004-D zero-cost real Pi RPC skill discovery: builtin example skills, custom user skill, and inherited ~/.pi skill via get_commands",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const tmpRoot = mkdtempSync(join(tmpdir(), "pa-unified-stage4-skills-"));
+		const piAgentDir = join(tmpRoot, "pi-agent");
+		const inheritedSkillDir = join(piAgentDir, "skills", "external-workflow");
+		const customSkillsRoot = join(tmpRoot, "custom-skills");
+		const customSkillDir = join(customSkillsRoot, "custom-collab");
+		const builtinSkillsRoot = resolve(repoRoot, "pi-extensions/unified-board/skills");
+		mkdirSync(inheritedSkillDir, { recursive: true });
+		mkdirSync(customSkillDir, { recursive: true });
+
+		writeFileSync(
+			join(customSkillDir, "SKILL.md"),
+			[
+				"---",
+				"name: custom-collab",
+				"description: User custom collaboration skill",
+				"disable-model-invocation: true",
+				"---",
+				"",
+				"Custom collaboration steps.",
+			].join("\n"),
+			"utf8",
+		);
+		writeFileSync(
+			join(inheritedSkillDir, "SKILL.md"),
+			[
+				"---",
+				"name: external-workflow",
+				"description: External standard Pi workflow package skill inherited from ~/.pi",
+				"disable-model-invocation: true",
+				"---",
+				"",
+				"External workflow steps.",
+			].join("\n"),
+			"utf8",
+		);
+
+		const worker = new PiRpcWorker({
+			cwd: tmpRoot,
+			noSession: true,
+			args: ["--offline", "--no-extensions", "--skill", builtinSkillsRoot, "--skill", customSkillsRoot],
+			env: {
+				PI_CODING_AGENT_DIR: piAgentDir,
+			},
+		});
+
+		try {
+			await worker.start();
+			const commands = await worker.getCommands();
+			const names = new Set(commands.map((c) => c.name));
+
+			for (const expected of [
+				"skill:team-queue",
+				"skill:independent-review",
+				"skill:custom-collab",
+				"skill:external-workflow",
+			]) {
+				assert.ok(
+					names.has(expected) || names.has(expected.replace(/^skill:/, "")),
+					`expected ${expected} in get_commands, got: ${[...names].join(", ")}`,
+				);
+			}
+		} finally {
+			await worker.stop();
+			rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	},
+);

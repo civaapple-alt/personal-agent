@@ -6,3 +6,6 @@
   - 仅在 `PA_UNIFIED_ROLE=main` 时注册 `board_add`（防止子 Agent 递归派生）；
   - 为 `main` 与 `subagent` 注册 `board_post`；
   - 在 `session_start` 仅以只读方式读取 `pi.getActiveTools()` 上报 `/ready`，绝不调用 `setActiveTools(getAllTools())` 或在 `before_agent_start` 拼接动态 `Active tools:`。
+- 内置轻量示例协作 Skill（均声明 `disable-model-invocation: true`，通过 Pi 原生 `get_commands` 按需 `/skill:<name>` 触发）：
+  - [team-queue](skills/team-queue/SKILL.md)
+  - [independent-review](skills/independent-review/SKILL.md)
