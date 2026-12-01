@@ -50,6 +50,7 @@ export const groups = {
 			"prompt-usage",
 			"team-tool-bridge",
 			"turn-monitor",
+			"unified-contracts",
 		],
 		e2e: [
 			"board-model-pool-admin.spec.ts",
@@ -155,6 +156,7 @@ export const groups = {
 			"e2e-live-config",
 			"module-boundaries",
 			"open-source",
+			"pi-contract-gate",
 			"subprocess-and-log",
 			"test-runner",
 			"matter-retrospective",

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Implement [P-1004](docs/proposed/p-1004.md) Stage 1 ([P-1004-A](docs/proposed/p-1004-a.md)): freeze `@pa/contracts` DTOs, Valibot schemas and pure functions for `projects`/`chats`, `AgentProfile` (with 4 model-agnostic builtin presets, name-hijacking guards and Pi native `--tools` concurrency classification), the `TaskRun` state machine and restart recovery, and empty-pool Main-fallback / strict-whitelist model pool resolution; add `scripts/check-pi-contract.mjs` to `npm run check` with 0 exemptions for `unified/`, without altering existing `0.9.x` runtime or database paths.
+
 - Refine [P-1004](docs/proposed/p-1004.md) after architecture review and feasibility grilling: retain unified Board `@mention` collaboration (including member-to-member `@mention` and document-backed handoffs) without mode switching or read-only primary-agent restrictions, define Pi `--tools` concurrency tiers (`read_only` / `verify_exec` / single-writer `write_exec`), require `submit_verdict` for independent verification, enforce a non-empty model pool for spawning, specify fail-closed `0.10.0` database opening with no legacy migration, and reorder implementation into vertical slices.
 
 ## [0.9.3] - 2026-12-01

@@ -9,6 +9,7 @@
 | [check-module-boundaries.mjs](check-module-boundaries.mjs)：`npm run check:boundaries` | 静态检查 `apps/`、`packages/`、`pa-extensions/`、`pi-extensions/` 之间的三环硬边界与双半边隔离，纳入 `npm run check` |
 | [check-css-classes.mjs](check-css-classes.mjs)：`npm run check:css` | 零依赖静态检查 `apps/web/src` 与 `pa-extensions/*/web` 中 TSX 使用的静态 `className` 是否均在样式表中定义，纳入 `npm run check` |
 | [check-file-sizes.mjs](check-file-sizes.mjs)：`npm run check:sizes` | 零依赖源文件行数门禁（全部 `.ts`/`.tsx`/`.css` 源码均须 `<1000` 行，0 豁免，纳入 `npm run check`） |
+| [check-pi-contract.mjs](check-pi-contract.mjs)：`npm run check:pi-contract` | 零依赖 Pi 原生契约静态门禁（禁止 `setActiveTools(getAllTools())`、`--tools *`、`before_agent_start` 动态 `Active tools:`、`<available_skills>` 正则绕过与 `/` 斜杠命令改写；`unified/` 路径 0 豁免，纳入 `npm run check`） |
 | [recommend-verification.mjs](recommend-verification.mjs)：`npm run verify:recommend` | 只读汇总 Git 变更，依据 [verification-catalog.mjs](verification-catalog.mjs) 推荐测试；不执行命令，也不证明依赖分析完整 |
 | [run-tests.mjs](run-tests.mjs)：`npm test` | 在临时 Pi 配置目录运行全部或通过 `--file` 指定的离线测试，剔除继承的 `PA_*` 变量以隔离宿主运行配置；退出时清理目录 |
 | [start-team-sandbox.mjs](start-team-sandbox.mjs)：`npm run start:team:sandbox` | 构建网页并在系统临时目录启动独立团队版沙盒（`PA_REQUIRE_AUTH=1`，默认端口 `4399`，退出自动清理除非传 `--keep` 或 `--dir=`）；预置超级管理员、待审核账号、多组织 RBAC 角色（`org_owner`/`org_admin`/`org_member`/`org_viewer`）、公开与受限仓库及跨组织/多版本/私密/受限交付成果、验收反馈与候选经验，不触碰 `.data/`，登录界面保持标准表单 |
