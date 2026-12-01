@@ -19,6 +19,7 @@ import {
 import { AccountView } from "./AccountView.tsx";
 import { AdminView } from "./AdminView.tsx";
 import { ChatStage } from "./ChatStage.tsx";
+import { CustomizationsView } from "./CustomizationsView.tsx";
 import { DeliverablesView } from "./DeliverablesView.tsx";
 import { MaterialsView } from "./MaterialsView.tsx";
 import { OrganizationsView } from "./OrganizationsView.tsx";
@@ -334,6 +335,17 @@ export function AppStageRouter({
 							setSelectedWorkspaceId(workspaceId);
 							startNewMatter();
 						}}
+					/>
+				</ViewFade>
+			)}
+
+			{activeTab === "customizations" && (
+				<ViewFade>
+					<CustomizationsView
+						orgId={effectiveOrgIdForScope}
+						onOpenSkillsTrust={() => navigateRoute({ tab: "settings", settingsSection: "skills" })}
+						onNotice={(msg) => setNoticeBanner(msg)}
+						onError={(msg) => setErrorBanner(msg)}
 					/>
 				</ViewFade>
 			)}

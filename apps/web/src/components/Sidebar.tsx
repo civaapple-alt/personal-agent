@@ -1,11 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { CollaboratorDto, MatterDto } from "../api.ts";
-import { filterBusinessMembers, isArchitectMember, isSoloMember } from "../architectApi.ts";
 import type { HashRoute } from "../hashRouter.ts";
-import { Badge, BotFaceIcon, IconButton, Input } from "../primitives/index.ts";
+import { Badge, IconButton, Input } from "../primitives/index.ts";
 import { useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
-import { getBotTheme, inferDelegationMood, type RoleMood, stripMarkdownFormatting } from "../utils.ts";
+import { getBotTheme, stripMarkdownFormatting } from "../utils.ts";
 
 type MatterViewMode = "time" | "grouped";
 
@@ -27,7 +26,7 @@ interface SidebarProps {
 	orgEffectiveMemberIds?: string[] | null;
 	runtimeBadge?: string | null;
 	onNavigate: (route: HashRoute) => void;
-	onToggleMember: (memberId: string) => void;
+	onToggleMember?: (memberId: string) => void;
 	onNewMatter: () => void;
 	onToggleArchiveMatter?: (matterId: string, archived: boolean) => Promise<void> | void;
 	onSwitchOrLogout?: () => void;
@@ -39,10 +38,8 @@ export const Sidebar = memo(function Sidebar({
 	authKind = null,
 	requireAuth = null,
 	isSuperAdmin = false,
-	orgEffectiveMemberIds = null,
 	runtimeBadge,
 	onNavigate,
-	onToggleMember,
 	onNewMatter,
 	onToggleArchiveMatter,
 	onSwitchOrLogout,
@@ -54,7 +51,6 @@ export const Sidebar = memo(function Sidebar({
 	const setMobileNavOpen = useWorkbenchStore((s) => s.setMobileNavOpen);
 
 	const bootstrap = useSessionStore((s) => s.bootstrap);
-	const selectedMemberId = useSessionStore((s) => s.selectedMemberId);
 
 	const selectedMatterId = useMatterRuntimeStore((s) => s.selectedMatterId);
 	const progressByMatter = useMatterRuntimeStore((s) => s.progressByMatter);
@@ -73,7 +69,6 @@ export const Sidebar = memo(function Sidebar({
 	const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 	const [busyArchiveId, setBusyArchiveId] = useState<string | null>(null);
 	const [footerMenuOpen, setFooterMenuOpen] = useState(false);
-	const [rosterExpanded, setRosterExpanded] = useState(false);
 	const footerRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -145,27 +140,6 @@ export const Sidebar = memo(function Sidebar({
 		} catch {
 			// Ignore storage errors in restricted contexts.
 		}
-	};
-
-	const allMembers = bootstrap?.members ?? [];
-	const allBusinessMembers = filterBusinessMembers(allMembers);
-	const soloMembers = allMembers.filter((m) => isSoloMember(m));
-	const architectMember = allMembers.find((m) => isArchitectMember(m)) ?? null;
-	const businessMembers = [
-		...(orgEffectiveMemberIds && orgEffectiveMemberIds.length > 0
-			? allBusinessMembers.filter((m) => orgEffectiveMemberIds.includes(m.id) || m.roleScope === "personal")
-			: allBusinessMembers),
-		...soloMembers,
-		...(architectMember ? [architectMember] : []),
-	];
-	const getWorkingMood = (memberId: string): RoleMood => {
-		for (const [mId, prog] of Object.entries(progressByMatter)) {
-			const delegated = prog.activeDelegations?.find((entry) => entry.memberId === memberId);
-			if (delegated) return inferDelegationMood(delegated.stageLabel);
-			const matter = bootstrap?.matters.find((m) => m.id === mId);
-			if (matter?.leadMemberId === memberId) return prog.stage;
-		}
-		return "idle";
 	};
 
 	const runningCount = Object.keys(progressByMatter).length;
@@ -398,74 +372,35 @@ export const Sidebar = memo(function Sidebar({
 				</div>
 			)}
 
-			{(() => {
-				const maxCollapsed = 8;
-				const hasOverflow = businessMembers.length > maxCollapsed;
-				const displayedMembers =
-					hasOverflow && !rosterExpanded ? businessMembers.slice(0, maxCollapsed - 1) : businessMembers;
-				const hiddenCount = businessMembers.length - displayedMembers.length;
-				return (
-					<div
-						className={cn(
-							"px-2 pt-1 pb-2.5 grid grid-cols-4 gap-0.5 border-b border-line shrink-0",
-							rosterExpanded && "max-h-[260px] overflow-y-auto overscroll-contain",
-						)}
-					>
-						{displayedMembers.map((member) => {
-							const idx = allMembers.findIndex((m) => m.id === member.id);
-							const theme = getBotTheme(idx >= 0 ? idx : 0);
-							const isSelected = activeTab === "chats" && !selectedMatterId && selectedMemberId === member.id;
-							const workingMood = getWorkingMood(member.id);
-							const isWorking = workingMood !== "idle";
-							return (
-								<button
-									key={member.id}
-									type="button"
-									className={cn(
-										"border rounded-xl px-1 py-1.5 min-w-0 flex flex-col items-center gap-1 cursor-pointer transition-colors",
-										isSelected
-											? "bg-stage border-line shadow-sm"
-											: "border-transparent bg-transparent hover:bg-hover/70",
-									)}
-									onClick={() => onToggleMember(member.id)}
-									title={`${member.displayName} · ${member.roleTitle}（点击指定该角色发起新事项）`}
-								>
-									<span className="relative inline-flex">
-										<BotFaceIcon bg={theme.bg} tilt={theme.tilt} size="md" mood={workingMood} />
-										{isWorking && (
-											<span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-success-text border-2 border-sidebar" />
-										)}
-									</span>
-									<span
-										className={cn(
-											"text-[10px] leading-tight max-w-full text-center line-clamp-2 break-normal",
-											isSelected ? "text-ink font-semibold" : "text-ink-secondary font-medium",
-										)}
-									>
-										{member.displayName}
-									</span>
-								</button>
-							);
-						})}
-						{hasOverflow && (
-							<button
-								type="button"
-								className="group border border-transparent bg-transparent rounded-xl px-1 py-1.5 min-w-0 flex flex-col items-center gap-1 cursor-pointer hover:bg-hover/70"
-								aria-expanded={rosterExpanded}
-								onClick={() => setRosterExpanded((open) => !open)}
-								title={rosterExpanded ? "收起角色列表" : `展开全部 ${businessMembers.length} 个角色`}
-							>
-								<span className="size-[42px] rounded-xl border border-dashed border-line bg-subtle text-ink-secondary text-xs font-semibold inline-flex items-center justify-center group-hover:border-accent-border group-hover:text-ink transition-colors">
-									{rosterExpanded ? "收起" : `+${hiddenCount}`}
-								</span>
-								<span className="text-micro leading-tight font-medium text-ink-secondary max-w-full text-center line-clamp-2 break-normal">
-									{rosterExpanded ? "收起列表" : "更多角色"}
-								</span>
-							</button>
-						)}
-					</div>
-				);
-			})()}
+			<nav className="px-2.5 pb-2.5 flex flex-col gap-1 border-b border-line shrink-0" aria-label="主导航">
+				<button
+					type="button"
+					className="border border-line rounded-md px-2.5 py-1.5 bg-stage text-ink text-xs font-semibold flex items-center justify-between cursor-pointer hover:border-accent-border hover:bg-subtle transition-colors"
+					onClick={onNewMatter}
+				>
+					<span>+ New Chat</span>
+					<span className="text-micro font-normal text-ink-muted">新建对话</span>
+				</button>
+				<button
+					type="button"
+					className={footerMenuItemClass(activeTab === "customizations")}
+					aria-current={activeTab === "customizations" ? "page" : undefined}
+					onClick={() => onNavigate({ tab: "customizations" })}
+				>
+					<span>自定义（Customizations）</span>
+					<Badge tone={activeTab === "customizations" ? "accent" : "neutral"} size="xs">
+						Agents / Skills
+					</Badge>
+				</button>
+				<button
+					type="button"
+					className={footerMenuItemClass(activeTab === "deliverables")}
+					aria-current={activeTab === "deliverables" ? "page" : undefined}
+					onClick={() => onNavigate({ tab: "deliverables" })}
+				>
+					<span>资料空间（Spaces）</span>
+				</button>
+			</nav>
 
 			<div className="flex-1 overflow-y-auto px-2.5 py-2.5 flex flex-col gap-1 min-h-0">
 				<div className="px-1 pb-1.5 flex items-center justify-between gap-1.5 shrink-0">
@@ -621,17 +556,6 @@ export const Sidebar = memo(function Sidebar({
 							<span>组织</span>
 							<Badge tone={activeTab === "organizations" ? "accent" : "neutral"} size="xs">
 								{bootstrap?.organizations?.length ?? 0}
-							</Badge>
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							className={footerMenuItemClass(activeTab === "team")}
-							onClick={() => navigateFromMenu({ tab: "team" })}
-						>
-							<span>AI 团队</span>
-							<Badge tone={activeTab === "team" ? "accent" : "neutral"} size="xs">
-								{businessMembers.length}
 							</Badge>
 						</button>
 						<button

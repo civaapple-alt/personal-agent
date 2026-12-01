@@ -1,6 +1,7 @@
 export type NavTab =
 	| "deliverables"
 	| "chats"
+	| "customizations"
 	| "team"
 	| "organizations"
 	| "materials"
@@ -44,6 +45,9 @@ export function parseHashRoute(rawHash: string): HashRoute {
 		}
 		return segment1 ? { tab: "chats", matterId: segment1 } : { tab: "chats" };
 	}
+	if (segment0 === "customizations") {
+		return { tab: "customizations" };
+	}
 	if (segment0 === "team") {
 		return { tab: "team" };
 	}
@@ -80,6 +84,9 @@ export function formatHashRoute(route: HashRoute): string {
 				: "#/chats/new";
 		}
 		return route.matterId ? `#/chats/${encodeURIComponent(route.matterId)}` : "#/chats";
+	}
+	if (route.tab === "customizations") {
+		return "#/customizations";
 	}
 	if (route.tab === "team") {
 		return "#/team";
