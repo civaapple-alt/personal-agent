@@ -247,7 +247,7 @@ export async function runObserverSmoke(input: {
 				observerWorkers.length === 3 &&
 				observerWorkers.every(
 					(worker) =>
-						worker.tools.includes("*") &&
+						!worker.tools.includes("*") &&
 						!worker.canSaveSpace &&
 						!worker.canDelegate &&
 						!worker.canExperience &&

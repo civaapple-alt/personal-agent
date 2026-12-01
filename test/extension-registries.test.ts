@@ -18,7 +18,6 @@ test("server and web extension registries stay aligned and resolve declared buil
 		"board",
 		"skill-capture",
 		"human-question",
-		"skill-catalog",
 		"visualize",
 		"next-steps",
 		"web-access",
@@ -60,6 +59,5 @@ test("server and web extension registries stay aligned and resolve declared buil
 	}
 
 	assert.equal(findServerExtension("web-access")?.piPackage, "pi-web-access");
-	assert.equal(getToolDisplay("load_available_skill")?.category, "skill");
 	assert.equal(getToolDisplay("web_search")?.category, "web");
 });

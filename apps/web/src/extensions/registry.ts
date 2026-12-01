@@ -4,7 +4,6 @@ import humanQuestion from "@pa/ext-human-question/web";
 import nextSteps from "@pa/ext-next-steps/web";
 import selfInspect from "@pa/ext-self-inspect/web";
 import skillCapture from "@pa/ext-skill-capture/web";
-import skillCatalog from "@pa/ext-skill-catalog/web";
 import space from "@pa/ext-space/web";
 import visualize from "@pa/ext-visualize/web";
 import webAccess from "@pa/ext-web-access/web";
@@ -20,7 +19,6 @@ export const builtinWebExtensions: readonly PaWebExtension[] = [
 	board,
 	skillCapture,
 	humanQuestion,
-	skillCatalog,
 	visualize,
 	nextSteps,
 	webAccess,

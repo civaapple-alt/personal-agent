@@ -107,8 +107,6 @@ test("tool result guidance preserves structured output and recognizes restored s
 			if (event === "before_agent_start") beforeStart = handler as typeof beforeStart;
 		},
 		getActiveTools: () => [],
-		getAllTools: () => [],
-		setActiveTools() {},
 	});
 	assert.ok(resultHandler);
 	const structuredContent = { responseId: "result", urls: [] };

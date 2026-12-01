@@ -28,8 +28,6 @@ test("managed web search forces direct results and removes per-call proxy overri
 			if (event === "tool_call") onToolCall = handler as typeof onToolCall;
 		},
 		getActiveTools: () => [],
-		getAllTools: () => [],
-		setActiveTools: () => {},
 	});
 	assert.ok(onToolCall);
 	const input = { query: "Pi docs", workflow: "summary-review", includeContent: true, proxy: "http://example.test" };
@@ -72,8 +70,6 @@ test("web search provider resolution follows Exa -> DeepSeek -> Kimi auto priori
 			if (event === "tool_call") onToolCall = handler as typeof onToolCall;
 		},
 		getActiveTools: () => [],
-		getAllTools: () => [],
-		setActiveTools: () => {},
 	});
 	assert.ok(onToolCall);
 	const defaultInput: Record<string, unknown> = { query: "DeepSeek Search" };
@@ -120,7 +116,6 @@ test("capability handshake waits for required tools and retains all registered t
 	const envBefore = { ...process.env };
 	let onStart: (() => Promise<void>) | undefined;
 	let available = ["read", "unrelated_tool", "delegate_to_member", "save_space_page"];
-	let active: string[] = [];
 	Object.assign(process.env, bridge.env, {
 		PA_REQUIRED_TOOLS: JSON.stringify(["read", "delegate_to_member", "save_space_page", "mcp__local__*"]),
 	});
@@ -129,11 +124,7 @@ test("capability handshake waits for required tools and retains all registered t
 			on: (event, handler) => {
 				if (event === "session_start") onStart = handler as () => Promise<void>;
 			},
-			getActiveTools: () => active,
-			getAllTools: () => available.map((name) => ({ name })),
-			setActiveTools: (tools) => {
-				active = tools;
-			},
+			getActiveTools: () => available,
 		};
 		workerRuntimeExtension(api);
 	} finally {
@@ -277,8 +268,6 @@ test("teamExtension isolates before_agent_start contextFiles to the target works
 					if (event === "before_agent_start") beforeStartHandler = handler as typeof beforeStartHandler;
 				},
 				getActiveTools: () => ["read", "write"],
-				getAllTools: () => [],
-				setActiveTools: () => {},
 			});
 		} finally {
 			for (const key of ["PA_TARGET_WORKSPACE_ROOT", "PA_MEMBER_CONTEXT", "PA_TURN_CONTEXT"]) {
@@ -367,8 +356,6 @@ test("worker-runtime injects Pi-style <pa_docs> pointer when PA_INSTALL_ROOT is 
 					if (event === "before_agent_start") handler = fn as typeof handler;
 				},
 				getActiveTools: () => ["read"],
-				getAllTools: () => [{ name: "read" }],
-				setActiveTools: () => {},
 			});
 		} finally {
 			if (prev === undefined) delete process.env.PA_INSTALL_ROOT;
@@ -398,7 +385,6 @@ test("review worker suppresses edit and write even when registered tools are rea
 	let onCall:
 		| ((event: { toolName: string; input: Record<string, unknown> }) => { block: true; reason: string } | undefined)
 		| undefined;
-	let active: string[] = [];
 	Object.assign(process.env, bridge.env, { PA_REQUIRED_TOOLS: '["read","bash"]', PA_BLOCK_EDIT_WRITE: "true" });
 	try {
 		workerRuntimeExtension({
@@ -406,11 +392,7 @@ test("review worker suppresses edit and write even when registered tools are rea
 				if (event === "session_start") onStart = handler as typeof onStart;
 				if (event === "tool_call") onCall = handler as typeof onCall;
 			},
-			getActiveTools: () => active,
-			getAllTools: () => ["read", "bash", "edit", "write", "mcp__lookup"].map((name) => ({ name })),
-			setActiveTools: (names) => {
-				active = names;
-			},
+			getActiveTools: () => ["read", "bash", "edit", "write", "mcp__lookup"],
 		});
 		await onStart?.();
 		assert.deepEqual(await bridge.waitReady(), ["read", "bash", "mcp__lookup"]);

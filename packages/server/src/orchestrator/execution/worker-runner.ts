@@ -4,7 +4,7 @@ import type { SkillProposalItem } from "@pa/contracts/skill-proposal";
 import { resolveBuiltinExtensionPath, resolveRepoAssetPath, resolveRepoRoot } from "../../extensions/builtin-paths.ts";
 import { prepareHumanQuestion } from "../../extensions/human-question/runtime.ts";
 import { prepareTeamExtension } from "../../extensions/team-extension/runtime.ts";
-import { escapeWebAccessSlashCommand, prepareWebAccessForWorker } from "../../extensions/web-access/runtime.ts";
+import { prepareWebAccessForWorker } from "../../extensions/web-access/runtime.ts";
 import type { WorkbenchTopic } from "../../extensions/workbench-help/catalog.ts";
 import { isArchitectRoleTemplate, isSoloRoleTemplate } from "../../roles/role-architect.ts";
 import type { RoleTemplate } from "../../roles/types.ts";
@@ -329,7 +329,6 @@ export async function executeWithWorkerPass(
 			hasDedicatedDefaultWorkspace: Boolean(deps.defaultWorkspaceDir),
 		});
 		for (const entry of teamExtension.entries) args.push("--extension", entry);
-		args.push("--extension", resolveBuiltinExtensionPath("skill-catalog"));
 		args.push("--extension", resolveBuiltinExtensionPath("role-skills"));
 		if (!isArchitect) args.push("--extension", resolveBuiltinExtensionPath("visualize"));
 		if (!isArchitect && sessionMode === "lead") args.push("--extension", resolveBuiltinExtensionPath("next-steps"));
@@ -343,7 +342,6 @@ export async function executeWithWorkerPass(
 		}
 		args.push("--skill", resolveRepoAssetPath("pa-extensions/self-inspect/skills"));
 		for (const path of skillPaths) args.push("--skill", path);
-		args.push("--tools", "*");
 		if (!canUseWriteTools) args.push("--exclude-tools", "edit,write");
 
 		const effectiveMember = activeOrgId ? deps.store.resolveMemberForOrg(activeOrgId, input.member) : input.member;
@@ -673,9 +671,9 @@ export async function executeWithWorkerPass(
 			`Current matter's default space routing: ${matter?.visibility === "private" ? "the creator's personal space" : input.workspace ? "the workspace space" : "the organization space"}; a matter does not get a separate Git repository.`,
 			"[/Current worker startup evidence]",
 		].join("\n");
-		const prompt = escapeWebAccessSlashCommand(
-			[contextBlock, resumeBrief, currentRuntimeBlock, helpBlock, input.taskPrompt].filter(Boolean).join("\n\n"),
-		);
+		const prompt = [contextBlock, resumeBrief, currentRuntimeBlock, helpBlock, input.taskPrompt]
+			.filter(Boolean)
+			.join("\n\n");
 		sessionRecord = deps.store.recordWorkerSession({
 			memberId: input.member.id,
 			matterId: input.matterId,

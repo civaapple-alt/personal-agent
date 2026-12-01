@@ -5,7 +5,6 @@ import humanQuestion from "@pa/ext-human-question/server";
 import nextSteps from "@pa/ext-next-steps/server";
 import selfInspect from "@pa/ext-self-inspect/server";
 import skillCapture from "@pa/ext-skill-capture/server";
-import skillCatalog from "@pa/ext-skill-catalog/server";
 import space from "@pa/ext-space/server";
 import visualize from "@pa/ext-visualize/server";
 import webAccess from "@pa/ext-web-access/server";
@@ -26,7 +25,6 @@ export const builtinServerExtensions: readonly ServerExtensionEntry[] = [
 	{ specifier: "@pa/ext-board/server", extension: board },
 	{ specifier: "@pa/ext-skill-capture/server", extension: skillCapture },
 	{ specifier: "@pa/ext-human-question/server", extension: humanQuestion },
-	{ specifier: "@pa/ext-skill-catalog/server", extension: skillCatalog },
 	{ specifier: "@pa/ext-visualize/server", extension: visualize },
 	{ specifier: "@pa/ext-next-steps/server", extension: nextSteps },
 	{ specifier: "@pa/ext-web-access/server", extension: webAccess },

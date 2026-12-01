@@ -112,7 +112,7 @@ test("team discussion is opt-in, preserves the roster, and uses separate Pi sess
 	);
 	assert.equal(discussionWorkers[1]?.options.sessionFile, undefined);
 	const engineeringArgs = discussionWorkers[1]?.options.args ?? [];
-	assert.equal(engineeringArgs[engineeringArgs.indexOf("--tools") + 1], "*");
+	assert.equal(engineeringArgs.includes("*"), false);
 	assert.match(discussionWorkers[1]?.options.env?.PA_MEMBER_CONTEXT ?? "", /Discussion chat mode/);
 	assert.equal(f.store.getMatter(first.matter.id)?.leadMemberId, "engineering-manager");
 	assert.equal(f.store.getMatter(first.matter.id)?.status, "open");

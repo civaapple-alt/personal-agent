@@ -298,7 +298,6 @@ export async function buildRuntimeOverview(options: {
 	const delegationPath = resolveBuiltinExtensionPath("delegation");
 	const skillCapturePath = resolveBuiltinExtensionPath("skill-capture");
 	const humanQuestionPath = resolveBuiltinExtensionPath("human-question");
-	const skillCatalogPath = resolveBuiltinExtensionPath("skill-catalog");
 	const roleSkillsPath = resolveBuiltinExtensionPath("role-skills");
 
 	const [
@@ -308,7 +307,6 @@ export async function buildRuntimeOverview(options: {
 		delegationFileStatus,
 		skillCaptureFileStatus,
 		humanQuestionFileStatus,
-		skillCatalogFileStatus,
 		roleSkillsFileStatus,
 	] = await Promise.all([
 		probePromise,
@@ -317,7 +315,6 @@ export async function buildRuntimeOverview(options: {
 		checkFileOrDir(delegationPath),
 		checkFileOrDir(skillCapturePath),
 		checkFileOrDir(humanQuestionPath),
-		checkFileOrDir(skillCatalogPath),
 		checkFileOrDir(roleSkillsPath),
 	]);
 
@@ -428,22 +425,6 @@ export async function buildRuntimeOverview(options: {
 		error: skillCaptureFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
-	const skillCatalogItem: RuntimeExtensionItem = {
-		id: "builtin-skill-catalog",
-		name: "skill-catalog",
-		sourceKind: "builtin",
-		status: skillCatalogFileStatus === "present" ? "active" : "error",
-		entryPath: isOwner ? skillCatalogPath : builtinExtensionPaths["skill-catalog"],
-		fileStatus: skillCatalogFileStatus,
-		scopeSummary: "事项岗位与独立角色架构师",
-		description: "发现 Pi 当前可用的 Skills 和插件命令，按需读取方法或提交命令。",
-		registeredTools: ["list_available_skills", "load_available_skill"],
-		hooks: [],
-		declaredByRoles: [],
-		mcpServers: [],
-		error: skillCatalogFileStatus === "missing" ? "未找到扩展入口文件" : null,
-	};
-
 	const roleSkillsItem: RuntimeExtensionItem = {
 		id: "builtin-role-skills",
 		name: "role-skills",
@@ -538,7 +519,6 @@ export async function buildRuntimeOverview(options: {
 		spaceExtensionItem,
 		delegationExtensionItem,
 		skillCaptureItem,
-		skillCatalogItem,
 		roleSkillsItem,
 		humanQuestionItem,
 		mcpExtensionItem,

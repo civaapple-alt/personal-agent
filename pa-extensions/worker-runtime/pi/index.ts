@@ -78,8 +78,6 @@ export interface WorkerRuntimeExtensionApi {
 	): void;
 	registerTool?: PiHostToolExtensionApi["registerTool"];
 	getActiveTools(): string[];
-	getAllTools(): { name: string }[];
-	setActiveTools(names: string[]): void;
 }
 
 function resolveCanonicalPath(target: string): string {
@@ -354,16 +352,15 @@ export default function workerRuntimeExtension(pi: WorkerRuntimeExtensionApi): v
 			const matches = (pattern: string, name: string) =>
 				pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
 			const deadline = Date.now() + 10_000;
-			let available = pi.getAllTools().map((tool) => tool.name);
-			while (
-				!expected.every((pattern) => available.some((name) => matches(pattern, name))) &&
-				Date.now() < deadline
-			) {
+			let active = pi.getActiveTools();
+			while (!expected.every((pattern) => active.some((name) => matches(pattern, name))) && Date.now() < deadline) {
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				available = pi.getAllTools().map((tool) => tool.name);
+				active = pi.getActiveTools();
 			}
-			pi.setActiveTools(available.filter((name) => !blockedWriteTool(name)));
-			await post("/ready", pi.getActiveTools());
+			await post(
+				"/ready",
+				active.filter((name) => !blockedWriteTool(name)),
+			);
 		};
 		void prepare().catch(() => {
 			process.stderr.write("Personal Agent capability handshake failed\n");
@@ -404,13 +401,7 @@ export default function workerRuntimeExtension(pi: WorkerRuntimeExtensionApi): v
 		const paDocsSection = env.PA_INSTALL_ROOT?.trim()
 			? buildPaDocumentationSection(env.PA_INSTALL_ROOT.trim(), deploymentMode)
 			: undefined;
-		const context = [
-			env.PA_MEMBER_CONTEXT,
-			paDocsSection,
-			`Active tools: ${pi.getActiveTools().join(", ")}. Use only active tools. Claim execution only when a tool actually ran.`,
-		]
-			.filter(Boolean)
-			.join("\n\n");
+		const context = [env.PA_MEMBER_CONTEXT, paDocsSection].filter(Boolean).join("\n\n");
 		const snapshot = env.PA_TURN_CONTEXT?.replaceAll(/<\/?pa_runtime_context>/gi, (tag) => tag.replace("<", "&lt;"));
 		const content = snapshot ? `<pa_runtime_context>\n${snapshot}\n</pa_runtime_context>` : undefined;
 		// Inspect the projected history so a snapshot removed by compaction is sent again.

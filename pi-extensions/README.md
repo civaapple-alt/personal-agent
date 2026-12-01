@@ -13,8 +13,7 @@
 | [board](board/README.md)（`pa-board`） | Board 异步协作：`spawn_board_agent`、`post_to_board`、`read_board_post`、`/board` 与工作流 Skill `board-collaboration` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 [roles/loader.ts](roles/loader.ts) | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | Board 模式显式挂载（双后端路由 PA Bridge） | `pi install ./pi-extensions/board` 或 `pi -e ./pi-extensions/board` |
 | [delegation](delegation/README.md)（`pa-delegation`） | Lead 跨岗同步委托：`delegate_to_member`（支持只读独立验收）、`/delegate` 与工作流 Skill `lead-delegation` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 [roles/loader.ts](roles/loader.ts) | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | 具备委托权限的 Lead 岗位挂载（`PA_TEAM_BRIDGE_URL`） | `pi install ./pi-extensions/delegation` 或 `pi -e ./pi-extensions/delegation` |
 | [roles](roles/README.md)（`pa-roles`） | 4 个默认业务岗位定义（单一事实源）与 `list_roles` / `/roles` | 零外部依赖（仅 Node 标准库） | 常与 `delegation`、`board`、`role-skills` 搭配 | PA 宿主通过 [template-loader.ts](../packages/server/src/roles/template-loader.ts) 合并其资产，工具入口自动静默让位于组织花名册 | `pi -e ./pi-extensions/roles/index.ts` |
-| [role-skills](role-skills/README.md)（`pa-role-skills`） | 内置 17 个岗位方法论 `SKILL.md` | 零代码与外部依赖（纯 Skills 包） | 配合 `skill-catalog` 索引检索，配合 `roles` 匹配岗位方法 | 所有岗位与建筑师进程原生挂载 | `pi install ./pi-extensions/role-skills` 或 `pi -e ./pi-extensions/role-skills` |
-| [skill-catalog](skill-catalog/README.md) | 额外/手动 Skill 索引注入、`list_available_skills`、`load_available_skill` | 零外部依赖（仅 Node 标准库） | 依赖 Pi 运行时 `before_agent_start` 与 Skill 发现（如 `role-skills`、`pstack`） | 岗位主程与 `Role Architect` 挂载 | `pi -e ./pi-extensions/skill-catalog/index.ts` |
+| [role-skills](role-skills/README.md)（`pa-role-skills`） | 内置 17 个岗位方法论 `SKILL.md` | 零代码与外部依赖（纯 Skills 包） | 配合 Pi 原生 `get_commands` 与 `roles` 匹配岗位方法 | 所有岗位与建筑师进程原生挂载 | `pi install ./pi-extensions/role-skills` 或 `pi -e ./pi-extensions/role-skills` |
 | [human-question](human-question/README.md) | `request_clarification`（单选/文本澄清） | [team-bridge-client.ts](shared/team-bridge-client.ts) | 独立模式依赖 `ctx.ui.select` / `ctx.ui.input`；PA 下需 Bridge 与 `PA_HUMAN_QUESTION_ENABLED=true` | 正式执行的 Lead 与受托协作者挂载（PA 内由桥接转成「待你决定」卡片） | `pi -e ./pi-extensions/human-question/index.ts` |
 | [visualize](visualize/README.md)（`pa-visualize`） | `visualize` 工具（Mermaid 图表 / 方案对比 / 文件预览） | 零代码与外部依赖（纯 ESM） | 独立 Pi 文本化呈现；PA 网页端搭配 [pa-extensions/visualize](../pa-extensions/README.md) Web 半边渲染交互卡片 | 非 `Role Architect` 岗位显式挂载 | `pi -e ./pi-extensions/visualize/index.ts` |
 | [next-steps](next-steps/README.md)（`pa-next-steps`） | `suggest_next_steps`（回复末尾 2–4 个下一步建议） | 零代码与外部依赖（纯 ESM） | 独立 Pi 返回文本建议；PA 网页端搭配 [pa-extensions/next-steps](../pa-extensions/README.md) 渲染输入框上方快捷筹码 | Lead 主责岗位显式挂载 | `pi -e ./pi-extensions/next-steps/index.ts` |
@@ -39,9 +38,8 @@
 按当前任务复杂度在任意项目根目录从仓库路径（或 `pi install` 永久安装后）按需组合，无需启动 PA Server：
 
 ```bash
-# 1. 单兵增强（工具增强 + 岗位方法 + 按需检索 + 可视化卡片 + 下一步建议）
+# 1. 单兵增强（工具增强 + 岗位方法 + 可视化卡片 + 下一步建议）
 pi -e ./pi-extensions/role-skills \
-   -e ./pi-extensions/skill-catalog/index.ts \
    -e ./pi-extensions/human-question/index.ts \
    -e ./pi-extensions/visualize/index.ts \
    -e ./pi-extensions/next-steps/index.ts

@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Clarification } from "@pa/contracts/human-decision";
-import { resolveBuiltinExtensionPath } from "../../extensions/builtin-paths.ts";
 import { prepareWebAccessForWorker } from "../../extensions/web-access/runtime.ts";
 import { assessRoleCapabilities, listScopedSkillCatalog } from "../../roles/capabilities.ts";
 import {
@@ -679,8 +678,6 @@ export async function runMetaArchitectChat(
 			"--no-approve",
 			"--no-extensions",
 			"--no-context-files",
-			"--extension",
-			resolveBuiltinExtensionPath("skill-catalog"),
 			...methodPaths.flatMap((path) => ["--skill", path]),
 			...(deps.extensions ?? []).flatMap((entry) => ["--extension", entry]),
 			...(webAccess ? ["--extension", webAccess.entry] : []),

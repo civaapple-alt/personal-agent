@@ -70,14 +70,6 @@ export class SessionWorker implements RpcWorkerLike {
 				getActiveTools: () => [
 					...new Set([...JSON.parse(this.options.env?.PA_REQUIRED_TOOLS ?? "[]"), ...this.tools.keys()]),
 				],
-				getAllTools: () =>
-					[
-						...new Set<string>([
-							...JSON.parse(this.options.env?.PA_REQUIRED_TOOLS ?? "[]"),
-							...this.tools.keys(),
-						]),
-					].map((name) => ({ name })),
-				setActiveTools: () => {},
 			});
 			if (this.options.args?.includes(resolveBuiltinExtensionPath("space"))) {
 				spaceExtension({ registerTool });

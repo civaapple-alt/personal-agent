@@ -13,7 +13,6 @@
 | `board` | [pi-extensions/board](../pi-extensions/board/README.md) | `spawn_board_agent`（仅 Coordinator）、`post_to_board`、`read_board_post` 公告板异步协同与按需懒加载（PA 下经 Bridge 接驳，独立 Pi 下本地异步调度） |
 | `skill-capture` | [pa-extensions/skill-capture/pi/index.ts](skill-capture/pi/index.ts) | 统一 `propose_skill` 沉淀入口（步骤 2）与 Pi 原生 `tool_call` 脚本信任门禁（步骤 3 `confirm` 经 `DialogBroker` 确认 / 步骤 4 `autonomous` 自主执行） |
 | `human-question` | [pi-extensions/human-question](../pi-extensions/human-question/README.md) | `request_clarification` 人工澄清与决策提问 |
-| `skill-catalog` | [pi-extensions/skill-catalog](../pi-extensions/skill-catalog/README.md) + [pi-extensions/role-skills](../pi-extensions/role-skills/README.md) | 可用方法检索、按需读取与内置岗位方法包 |
 | `visualize` | [pi-extensions/visualize](../pi-extensions/visualize/README.md) | Mermaid 图表、方案对比与文件预览卡片（注册 `toolRenderers`） |
 | `next-steps` | [pi-extensions/next-steps](../pi-extensions/next-steps/README.md) | 主责回复结束时生成 2–4 个一键可点下一步建议（输入框上方快捷按钮，Shift+点击可编辑） |
 | `web-access` | 原生第三方 Pi 包 `pi-web-access` | 复用原生 Pi 社区搜索包，由 PA 治理供应商优先级与 `.env` 凭据 |

@@ -53,10 +53,3 @@ export async function prepareWebAccessForWorker({
 	}
 	return { entry: installed.entry, tools: PI_WEB_SEARCH_TOOLS, env };
 }
-
-/** Keep these Pi extension commands as matter text. Pi handles slash commands before the model. */
-export function escapeWebAccessSlashCommand(prompt: string): string {
-	return /^\s*\/(?:websearch|curator|search|google-account)(?:\s|$)/.test(prompt)
-		? `User message:\n${prompt}`
-		: prompt;
-}

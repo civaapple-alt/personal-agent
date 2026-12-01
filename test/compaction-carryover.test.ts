@@ -134,8 +134,6 @@ test("workerRuntimeExtension emits non-triggering carryover message on session_c
 				sent.push({ message, options });
 			},
 			getActiveTools: () => [],
-			getAllTools: () => [],
-			setActiveTools: () => {},
 		};
 		workerRuntimeExtension(fakePi);
 		assert.ok(compactHandler);

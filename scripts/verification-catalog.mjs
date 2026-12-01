@@ -147,7 +147,6 @@ export const groups = {
 			"runtime-settings",
 			"scoped-roles-and-skills",
 			"session-insights",
-			"skill-catalog",
 			"skill-proposal",
 			"skill-trust",
 			"visualize-extension",

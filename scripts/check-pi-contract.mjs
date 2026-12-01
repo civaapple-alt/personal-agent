@@ -11,18 +11,10 @@ const EXT_RE = /\.(?:ts|tsx|js|mjs)$/;
 const ZERO_EXEMPTION_RE = /(?:^|\/)unified(?:-[^/]+)?(?:\/|$)/;
 
 /**
- * Explicit temporary allowlist for 0.9.x legacy files scheduled for removal in P-1004 Stage 5.
- * Never add `unified/` or new extension paths here.
+ * Legacy allowlist cleared to 0 exemptions in P-1004 Stage 5.3.
+ * All paths across the entire repository are enforced with 0 exemptions.
  */
-export const LEGACY_PI_CONTRACT_ALLOWLIST = Object.freeze({
-	"pa-extensions/worker-runtime/pi/index.ts": ["no-set-active-tools-get-all", "no-before-agent-start-active-tools"],
-	"packages/server/src/orchestrator/execution/worker-runner.ts": [
-		"no-wildcard-tools-flag",
-		"no-slash-command-rewrite",
-	],
-	"packages/server/src/extensions/web-access/runtime.ts": ["no-slash-command-rewrite"],
-	"pi-extensions/skill-catalog/index.ts": ["no-available-skills-regex"],
-});
+export const LEGACY_PI_CONTRACT_ALLOWLIST = Object.freeze({});
 
 export function isZeroExemptionPath(fileRel) {
 	const normalized = fileRel.replaceAll("\\", "/");

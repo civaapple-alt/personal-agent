@@ -20,7 +20,7 @@
 - **代码与外部依赖**：**零代码依赖**，纯标准 Pi Skills 资源包。
 - **上游归属**：其中 `deliverable-writing` 适配自 pstack 写作方法（独立命名以免与全局 `pstack` 的 `technical-writing` 冲突遮蔽），许可证声明见 [第三方说明](../../THIRD_PARTY_NOTICES.md#pstack-derived-writing-method)。
 - **推荐搭配扩展**：
-  - [../skill-catalog/README.md](../skill-catalog/README.md)：提供紧凑分页目录与 `load_available_skill` 按需阅读，尤其配合禁用自动触发的 Skill 时效果最佳；
+- 如需在原生终端显式调用 `disable-model-invocation: true` 的方法，直接通过 Pi 原生 `/skill:<name>` 触发。
   - [../roles/README.md](../roles/README.md) + [../delegation/README.md](../delegation/README.md) / [../board/README.md](../board/README.md)：角色卡片中的 `skills` 字段与这里的方法名称一一对应。
 
 ---
@@ -32,8 +32,7 @@
 pi install ./pi-extensions/role-skills
 
 # 或单次试用（可与其他便携扩展叠加）
-pi -e ./pi-extensions/role-skills \
-   -e ./pi-extensions/skill-catalog/index.ts
+pi -e ./pi-extensions/role-skills
 ```
 
 ### 在控制台里怎么触发和调用？

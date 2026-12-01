@@ -208,7 +208,7 @@ test("GET /api/runtime reports Pi base, built-in and operator extensions, MCP de
 	assert.equal(roleSkillsPkg.status, "active");
 	assert.equal(roleSkillsPkg.fileStatus, "present");
 
-	assert.equal(ownerPayload.summary.activeCount, 5);
+	assert.equal(ownerPayload.summary.activeCount, 4);
 	assert.equal(
 		ownerPayload.summary.conditionalCount,
 		ownerPayload.extensions.filter((ext) => ext.status === "conditional").length,

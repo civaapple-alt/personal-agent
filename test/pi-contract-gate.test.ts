@@ -10,7 +10,8 @@ import {
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
 
-test("repository satisfies Pi contract static gate with 0 unified/ exemptions", () => {
+test("repository satisfies Pi contract static gate with 0 exemptions across the entire repo", () => {
+	assert.equal(Object.keys(LEGACY_PI_CONTRACT_ALLOWLIST).length, 0, "legacy allowlist must be empty");
 	for (const path of Object.keys(LEGACY_PI_CONTRACT_ALLOWLIST)) {
 		assert.equal(isZeroExemptionPath(path), false, `legacy allowlist must not include unified path: ${path}`);
 	}

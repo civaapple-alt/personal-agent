@@ -288,7 +288,7 @@ test("Tri-state PA_LOCAL_PI_RESOURCES controls native Pi resource inheritance ac
 			assert.equal(worker.args?.includes("--no-skills"), false);
 			assert.ok(worker.args?.includes("--skill"));
 			assert.ok(worker.args?.includes("builtin:mcp"));
-			assert.ok(worker.args?.includes("--tools"));
+			assert.equal(worker.args?.includes("*"), false);
 			assert.equal(worker.cwd, f.root);
 		});
 	}

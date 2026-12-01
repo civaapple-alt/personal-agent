@@ -45,8 +45,6 @@ test("workerRuntimeExtension registers read_team_roles and propose_role only whe
 				registered.push(tool.name);
 			},
 			getActiveTools: () => [],
-			getAllTools: () => [],
-			setActiveTools: () => {},
 		};
 		workerRuntimeExtension(api);
 		return registered;

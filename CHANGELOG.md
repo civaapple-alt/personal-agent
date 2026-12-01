@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Implement [P-1004](docs/proposed/p-1004.md) Stage 5.3 ([P-1004-E](docs/proposed/p-1004-e.md)): remove `pi-extensions/skill-catalog` and `pa-extensions/skill-catalog`, remove legacy `escapeWebAccessSlashCommand`, `--tools *`, and `worker-runtime` `setActiveTools(getAllTools())` / dynamic `Active tools:` patches, and clear `LEGACY_PI_CONTRACT_ALLOWLIST` in `scripts/check-pi-contract.mjs` to enforce 0 exemptions across the entire repository.
+
 - Implement [P-1004](docs/proposed/p-1004.md) Stage 5.2 ([P-1004-E](docs/proposed/p-1004-e.md)): add `apps/web/src/api/unified.ts` and unified `CustomizationsView` (`#/customizations`, global search + 4 collapsible counted groups for Custom Agents, Skills & Rules, Pi Extensions / Plugins, and MCP Servers), converge `Sidebar.tsx` by replacing the fixed-role avatar grid with `+ New Chat`, `自定义（Customizations）`, and `资料空间（Spaces）`, and simplify `ChatBoardStrip.tsx` into a pure observation bar without Lead/Board mode switching.
 
 - Implement [P-1004](docs/proposed/p-1004.md) Stage 5.1 ([P-1004-E](docs/proposed/p-1004-e.md)): switch `openPersonalAgentDatabase` to `0.10.0` `PRAGMA application_id = 0x50413130` (`PA10`) with zero-write fail-closed rejection of `0.9.x` (`PA70`) databases, initialize `0.10.0` tables (`projects`, `project_workspaces`, `project_members`, `chats`, `agent_profiles`, `org_agent_profile_overrides`, `unified_board_*`, `task_runs`, `review_evidence`) with seeded builtin profiles, and add `UnifiedRepo` + HTTP routes (`/api/agent-profiles`, `/api/customizations`, `/api/projects`, `/api/chats`).

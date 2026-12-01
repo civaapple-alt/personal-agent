@@ -1,6 +1,6 @@
 # Pi Skill 目录与读取
 
-PA 的 [skill-catalog 扩展](../../pi-extensions/skill-catalog/README.md)让岗位按任务自主检索并读取 Pi 已发现的 Skills，包括可通过斜杠命令手动调用的方法。pstack 和其他 Skill 包使用相同流程；安装与资源启停由 Pi 管理。 [使用指南](../guides/pstack-runtime.md)
+Pi 原生 Skill 发现机制（自动触发走 `<available_skills>` + `read`，`disable-model-invocation: true` 手动方法走 Pi `get_commands` / `/skill:*`）支持 pstack 和其他 Skill 包；安装与资源启停由 Pi 管理。[使用指南](../guides/pstack-runtime.md)
 
 | 工具 | 输入 | 返回 |
 | --- | --- | --- |
