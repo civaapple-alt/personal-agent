@@ -5,6 +5,7 @@ import { canManageOrganization } from "../acl.ts";
 import { isSuperAdminActor, type RequestActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
+import { parseIncomingFiles, parseIncomingImages } from "../uploads.ts";
 
 function resolveActorUserId(actor: RequestActor | null): string {
 	return actor?.user?.id ?? actor?.collaborator.id ?? "local-owner";
@@ -169,17 +170,29 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 	});
 
 	app.post("/api/projects", async (c) => {
-		const { store } = c.var.routeCtx;
+		const { store, broadcast } = c.var.routeCtx;
 		const actor = c.var.actor;
 		const body = await parseJsonBody(c);
 		const userId = resolveActorUserId(actor);
 		const orgId = typeof body.orgId === "string" ? body.orgId : resolveActorOrgId(actor);
+		const rawName = typeof body.name === "string" ? body.name.trim() : "";
+		if (!rawName) throw new HttpRequestError(400, "Project 名称不能为空");
+		const sharedSpace = store.spaces.createCustomSpace({
+			name: `${rawName.slice(0, 80)} · 资料空间`,
+			description: `Project「${rawName}」共享资料空间`,
+			orgId,
+			ownerUserId: orgId ? null : userId,
+			visibility: orgId ? "org" : "private",
+			createdBy: userId,
+		});
 		const created = store.unified.createProject({
-			name: typeof body.name === "string" ? body.name : "",
+			name: rawName,
 			summary: typeof body.summary === "string" ? body.summary : "",
 			orgId,
+			sharedSpaceId: sharedSpace.id,
 			createdByUserId: userId,
 		});
+		broadcast("space_updated", { spaceId: sharedSpace.id });
 		return c.json(created, 201);
 	});
 
@@ -270,11 +283,21 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			typeof body.prompt === "string" ? body.prompt : typeof body.content === "string" ? body.content : "";
 		const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : null;
 		const confirmFallbackToMain = body.confirmFallbackToMain === true;
+		const parsedImages = parseIncomingImages(body.images);
+		const parsedFiles = parseIncomingFiles(body.files);
 		const started = unifiedRuntime.startTurn({
 			chatId,
 			userId,
 			orgId,
 			prompt,
+			images:
+				parsedImages.length > 0
+					? parsedImages.map((img) => ({ type: "image" as const, data: img.data, mimeType: img.mimeType }))
+					: undefined,
+			files:
+				parsedFiles.length > 0
+					? parsedFiles.map((f) => ({ kind: f.kind, name: f.name, content: f.content }))
+					: undefined,
 			workspaceId,
 			confirmFallbackToMain,
 		});
@@ -300,7 +323,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 	});
 
 	app.get("/api/chats/:chatId/runs", (c) => {
-		const { store, unifiedRuntime } = c.var.routeCtx;
+		const { store, unifiedRuntime, dialogBroker } = c.var.routeCtx;
 		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
 		const actor = c.var.actor;
 		const userId = resolveActorUserId(actor);
@@ -314,11 +337,12 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(403, "无权访问其他用户的个人对话");
 		}
 		const runs = unifiedRuntime.listChatRuns(chatId);
-		return c.json({ chat, runs, running: unifiedRuntime.isRunning(chatId) });
+		const pendingDialogs = dialogBroker.listPending(chatId);
+		return c.json({ chat, runs, running: unifiedRuntime.isRunning(chatId), pendingDialogs });
 	});
 
 	app.get("/api/projects/:id/board", (c) => {
-		const { store, unifiedRuntime } = c.var.routeCtx;
+		const { store, unifiedRuntime, dialogBroker } = c.var.routeCtx;
 		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
 		const actor = c.var.actor;
 		const userId = resolveActorUserId(actor);
@@ -328,8 +352,11 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const project = store.unified.getProject(projectId);
 		if (!project) throw new HttpRequestError(404, "Project 不存在");
 		const members = store.unified.listProjectMembers(projectId);
+		const chats = store.unified.listChatsForUser(userId, projectId);
+		const chatIds = new Set(chats.map((ch) => ch.id));
+		const pendingDialogs = dialogBroker.listPending().filter((dlg) => chatIds.has(dlg.matterId));
 		const board = unifiedRuntime.getProjectBoard(projectId);
-		return c.json({ project, members, ...board });
+		return c.json({ project, members, pendingDialogs, ...board });
 	});
 
 	app.get("/api/projects/:id/runs", (c) => {

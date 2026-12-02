@@ -13,7 +13,14 @@ import {
 	type UnifiedBoardPostDto,
 	type UnifiedTaskRunDto,
 } from "../api/unified.ts";
+import type { PendingDialogDto } from "../api.ts";
+import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
+import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
+import { UnifiedProjectRightPane } from "../components/unified/UnifiedProjectRightPane.tsx";
+import { useComposerDraft } from "../hooks/useComposerDraft.ts";
+import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
+import { shouldFoldPastedText } from "../imageAttachments.ts";
 import { Badge, Banner, Button, FieldGroup, Input, ModalDialog, Select } from "../primitives/index.ts";
 import { cn } from "../utils/cn.ts";
 
@@ -58,11 +65,16 @@ export function UnifiedProjectView({
 	>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
-	const [promptText, setPromptText] = useState("");
+	const [rightPaneTab, setRightPaneTab] = useState<"activity" | "spaces">("activity");
+	const [personalSpacesOpen, setPersonalSpacesOpen] = useState(false);
+	const [spaceRefreshToken, setSpaceRefreshToken] = useState(0);
+	const [pendingDialogs, setPendingDialogs] = useState<PendingDialogDto[]>([]);
+	const [dialogInputs, setDialogInputs] = useState<Record<string, string>>({});
 	const [sending, setSending] = useState(false);
 	const [isRunning, setIsRunning] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
+	const { lightboxImage, setLightboxImage, previewFile, openFilePreview, closeFilePreview } = useAttachmentPreview();
 
 	// + Invite modal state
 	const [inviteOpen, setInviteOpen] = useState(false);
@@ -72,6 +84,27 @@ export function UnifiedProjectView({
 	const [inviteError, setInviteError] = useState<string | null>(null);
 
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const draftKey = `unified:${projectId ?? unifiedChatId ?? "none"}`;
+	const setComposerError = useCallback(
+		(message: string | null) => {
+			if (message) onError?.(message);
+		},
+		[onError],
+	);
+	const {
+		composerText: promptText,
+		setComposerText: setPromptText,
+		composerImages: pendingImages,
+		composerFiles: pendingFiles,
+		clearSentComposer,
+		handleAddComposerAttachments,
+		handleAddPastedText,
+		handleRemoveComposerImage,
+		handleRemoveComposerFile,
+		handleExpandPastedFile,
+	} = useComposerDraft(draftKey, composerRef, setComposerError);
+
 	const {
 		slashState,
 		slashIdx,
@@ -107,6 +140,7 @@ export function UnifiedProjectView({
 				setBoardMembers(board.boardMembers);
 				setBoardPosts(board.posts);
 				setReviewEvidence(board.reviewEvidence);
+				setPendingDialogs(board.pendingDialogs ?? []);
 				setRuns(runsRes.runs);
 				setIsRunning(runsRes.runs.some((r) => r.status === "running" || r.status === "queued"));
 			} else if (unifiedChatId) {
@@ -118,6 +152,7 @@ export function UnifiedProjectView({
 				setBoardMembers([]);
 				setBoardPosts([]);
 				setReviewEvidence([]);
+				setPendingDialogs(res.pendingDialogs ?? []);
 				setRuns(res.runs);
 				setIsRunning(res.running);
 			}
@@ -130,17 +165,120 @@ export function UnifiedProjectView({
 
 	useEffect(() => {
 		setActiveAgentTab("main");
+		setRightPaneTab("activity");
 		void reload();
 	}, [reload]);
 
-	// Poll gently while a run is active so deltas/board updates reflect without requiring manual refresh.
+	// Subscribe directly to `/api/events` unified SSE stream (no 1.2s polling; refreshes snapshot on reconnect).
 	useEffect(() => {
-		if (!isRunning) return;
-		const timer = window.setInterval(() => {
-			void reload();
-		}, 1200);
-		return () => window.clearInterval(timer);
-	}, [isRunning, reload]);
+		const matchesContainer = (evtProjectId: string | null | undefined, evtChatId: string | null | undefined) => {
+			if (projectId && evtProjectId === projectId) return true;
+			if (mainChatId && evtChatId === mainChatId) return true;
+			return false;
+		};
+		return subscribeUnifiedSseEvents({
+			onReconnected: () => {
+				void reload();
+				setSpaceRefreshToken((n) => n + 1);
+			},
+			onUnifiedChatStarted: (ev) => {
+				if (!matchesContainer(ev.projectId, ev.chatId)) return;
+				setIsRunning(true);
+				setRuns((prev) => {
+					if (prev.some((r) => r.id === ev.runId)) {
+						return prev.map((r) => (r.id === ev.runId ? { ...r, status: "running" } : r));
+					}
+					const now = new Date().toISOString();
+					return [
+						...prev,
+						{
+							id: ev.runId,
+							chatId: ev.chatId,
+							projectId: ev.projectId,
+							parentRunId: null,
+							instanceName: ev.instanceName,
+							profileId: null,
+							tools: [],
+							status: "running",
+							initiatorUserId: "",
+							triggerPostNo: null,
+							requestedModel: null,
+							actualModel: null,
+							piSessionFile: null,
+							errorMessage: null,
+							startedAt: now,
+							endedAt: null,
+							createdAt: now,
+							updatedAt: now,
+							outputText: "",
+						},
+					];
+				});
+			},
+			onUnifiedChatDelta: (ev) => {
+				if (!matchesContainer(ev.projectId, ev.chatId)) return;
+				setIsRunning(true);
+				setRuns((prev) => {
+					const idx = prev.findIndex((r) => r.id === ev.runId);
+					if (idx < 0) {
+						const now = new Date().toISOString();
+						return [
+							...prev,
+							{
+								id: ev.runId,
+								chatId: ev.chatId,
+								projectId: ev.projectId,
+								parentRunId: null,
+								instanceName: ev.instanceName,
+								profileId: null,
+								tools: [],
+								status: "running",
+								initiatorUserId: "",
+								triggerPostNo: null,
+								requestedModel: null,
+								actualModel: null,
+								piSessionFile: null,
+								errorMessage: null,
+								startedAt: now,
+								endedAt: null,
+								createdAt: now,
+								updatedAt: now,
+								outputText: ev.delta,
+							},
+						];
+					}
+					const next = [...prev];
+					const target = next[idx]!;
+					next[idx] = { ...target, status: "running", outputText: `${target.outputText}${ev.delta}` };
+					return next;
+				});
+			},
+			onUnifiedBoardUpdated: (ev) => {
+				if (!matchesContainer(ev.projectId, ev.chatId)) return;
+				void reload();
+			},
+			onUnifiedChatSettled: (ev) => {
+				if (!matchesContainer(ev.projectId, ev.chatId)) return;
+				setIsRunning(false);
+				if (ev.errorMessage) {
+					onError?.(ev.errorMessage);
+				}
+				void reload();
+			},
+			onDialogRequested: (ev) => {
+				const dlg = ev.dialog as PendingDialogDto | undefined;
+				if (!mainChatId || !dlg || dlg.matterId !== mainChatId) return;
+				setPendingDialogs((prev) => (prev.some((d) => d.id === dlg.id) ? prev : [...prev, dlg]));
+			},
+			onDialogResolved: (ev) => {
+				if (!mainChatId || ev.matterId !== mainChatId) return;
+				setPendingDialogs((prev) => prev.filter((d) => d.id !== ev.dialogId));
+			},
+			onSpaceUpdated: () => {
+				setSpaceRefreshToken((n) => n + 1);
+			},
+		});
+	}, [projectId, mainChatId, reload, onError]);
 
 	const agentTabs = useMemo(() => {
 		const names = new Set<string>(["main"]);
@@ -172,14 +310,24 @@ export function UnifiedProjectView({
 
 	const handleSend = async () => {
 		const trimmed = promptText.trim();
-		if (!trimmed || !mainChatId || sending) return;
+		const hasAttachments = pendingImages.length > 0 || pendingFiles.length > 0;
+		if ((!trimmed && !hasAttachments) || !mainChatId || sending) return;
 		setSending(true);
 		try {
-			await sendUnifiedChatMessage(mainChatId, { prompt: trimmed });
-			setPromptText("");
+			await sendUnifiedChatMessage(mainChatId, {
+				prompt: trimmed,
+				images:
+					pendingImages.length > 0
+						? pendingImages.map((img) => ({ data: img.data, mimeType: img.mimeType, name: img.name }))
+						: undefined,
+				files:
+					pendingFiles.length > 0
+						? pendingFiles.map((f) => ({ kind: f.kind, name: f.name, mimeType: f.mimeType, content: f.content }))
+						: undefined,
+			});
+			clearSentComposer();
 			closeSlash();
 			setIsRunning(true);
-			await reload();
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
 			onError?.(msg);
@@ -241,8 +389,20 @@ export function UnifiedProjectView({
 					{project && <span className="text-xs text-ink-muted">{projectMembers.length} 位协作者</span>}
 				</div>
 				<div className="flex items-center gap-2 shrink-0">
-					{project?.sharedSpaceId && (
-						<Button size="xs" variant="secondary" onClick={() => onOpenSpace(project.sharedSpaceId ?? undefined)}>
+					{project ? (
+						<Button
+							size="xs"
+							variant={rightPaneTab === "spaces" ? "primary" : "secondary"}
+							onClick={() => setRightPaneTab((t) => (t === "spaces" ? "activity" : "spaces"))}
+						>
+							Spaces 资料空间
+						</Button>
+					) : (
+						<Button
+							size="xs"
+							variant={personalSpacesOpen ? "primary" : "secondary"}
+							onClick={() => setPersonalSpacesOpen((v) => !v)}
+						>
 							Spaces 资料空间
 						</Button>
 					)}
@@ -436,9 +596,121 @@ export function UnifiedProjectView({
 						</section>
 					)}
 
-					{/* Composer with `/` native Pi command autocomplete */}
+					{/* DialogBroker approval & clarification cards */}
+					{pendingDialogs.length > 0 && (
+						<section className="px-4 pb-2 flex flex-col gap-2 shrink-0" aria-label="待处理人工确认与澄清">
+							{pendingDialogs.map((dlg) => (
+								<DialogApprovalCard
+									key={dlg.id}
+									dlg={dlg}
+									isOwner
+									dialogInput={dialogInputs[dlg.id] ?? ""}
+									onChangeInput={(val) => setDialogInputs((prev) => ({ ...prev, [dlg.id]: val }))}
+									onClearInput={() =>
+										setDialogInputs((prev) => {
+											const next = { ...prev };
+											delete next[dlg.id];
+											return next;
+										})
+									}
+								/>
+							))}
+						</section>
+					)}
+
+					{/* Composer with `/` native Pi command autocomplete & image/file attachments */}
 					<div className="px-4 pb-3 pt-1 shrink-0">
-						<div className="relative rounded-xl border border-line bg-stage p-3 flex flex-col gap-2 shadow-sm">
+						<section
+							aria-label="统一对话输入区"
+							className="relative rounded-xl border border-line bg-stage p-3 flex flex-col gap-2 shadow-sm"
+							onDragOver={(e) => {
+								if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+							}}
+							onDrop={(e) => {
+								if (e.dataTransfer.files?.length) {
+									e.preventDefault();
+									void handleAddComposerAttachments(e.dataTransfer.files);
+								}
+							}}
+						>
+							<input
+								ref={fileInputRef}
+								type="file"
+								multiple
+								aria-label="上传图片或文本附件"
+								className="hidden"
+								accept="image/*,.txt,.md,.json,.ts,.tsx,.js,.jsx,.mjs,.cjs,.css,.html,.xml,.yaml,.yml,.toml,.py,.go,.rs,.java,.sql,.sh,.csv,.log"
+								onChange={(e) => {
+									if (e.target.files?.length) {
+										void handleAddComposerAttachments(e.target.files);
+									}
+									e.target.value = "";
+								}}
+							/>
+							{(pendingImages.length > 0 || pendingFiles.length > 0) && (
+								<section className="flex items-center gap-1.5 flex-wrap" aria-label="待发送附件">
+									{pendingImages.map((img) => (
+										<div
+											key={img.id}
+											className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface pl-1 pr-1.5 py-0.5 text-micro text-ink"
+										>
+											<button
+												type="button"
+												className="border-0 bg-transparent p-0 inline-flex items-center gap-1 cursor-pointer text-ink"
+												onClick={() => setLightboxImage({ src: img.previewUrl, alt: img.name })}
+											>
+												<img
+													src={img.previewUrl}
+													alt={img.name}
+													className="w-5 h-5 rounded-sm object-cover shrink-0"
+												/>
+												<span className="max-w-[120px] truncate">{img.name}</span>
+											</button>
+											<button
+												type="button"
+												aria-label={`移除图片 ${img.name}`}
+												className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
+												onClick={() => handleRemoveComposerImage(img.id)}
+											>
+												×
+											</button>
+										</div>
+									))}
+									{pendingFiles.map((file) => (
+										<div
+											key={file.id}
+											className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-micro text-ink"
+										>
+											<button
+												type="button"
+												className="border-0 bg-transparent p-0 inline-flex items-center gap-1 cursor-pointer text-ink"
+												onClick={() =>
+													openFilePreview({
+														id: file.id,
+														kind: file.kind,
+														name: file.name,
+														content: file.content,
+														sizeBytes: file.sizeBytes,
+														lineCount: file.lineCount,
+														charCount: file.charCount,
+													})
+												}
+											>
+												<span className="max-w-[140px] truncate font-mono">{file.name}</span>
+												<span className="text-ink-muted">({file.lineCount} 行)</span>
+											</button>
+											<button
+												type="button"
+												aria-label={`移除文件 ${file.name}`}
+												className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
+												onClick={() => handleRemoveComposerFile(file.id)}
+											>
+												×
+											</button>
+										</div>
+									))}
+								</section>
+							)}
 							{slashState && (
 								<div
 									role="listbox"
@@ -492,6 +764,19 @@ export function UnifiedProjectView({
 									setPromptText(e.target.value);
 									syncSlashFromCursor(e.target.value, e.currentTarget.selectionStart);
 								}}
+								onPaste={(e) => {
+									const files = Array.from(e.clipboardData.files ?? []);
+									if (files.length > 0) {
+										e.preventDefault();
+										void handleAddComposerAttachments(files);
+										return;
+									}
+									const text = e.clipboardData.getData("text/plain");
+									if (text && shouldFoldPastedText(text)) {
+										e.preventDefault();
+										handleAddPastedText(text);
+									}
+								}}
 								onKeyDown={(e) => {
 									if (e.nativeEvent.isComposing) return;
 									if (slashState && e.key === "Escape") {
@@ -524,7 +809,17 @@ export function UnifiedProjectView({
 								}}
 							/>
 							<div className="flex items-center justify-between gap-2">
-								<span className="text-micro text-ink-muted">输入 / 呼出 Pi 原生命令菜单</span>
+								<div className="flex items-center gap-2">
+									<Button
+										size="xs"
+										variant="secondary"
+										title="上传图片或文本/代码文件"
+										onClick={() => fileInputRef.current?.click()}
+									>
+										+ 附件
+									</Button>
+									<span className="text-micro text-ink-muted">支持图片/文件/长粘贴折叠 · 输入 / 呼出命令</span>
+								</div>
 								<div className="flex items-center gap-1.5">
 									{isRunning && (
 										<Button size="xs" variant="secondary" onClick={() => void handleAbort()}>
@@ -534,89 +829,48 @@ export function UnifiedProjectView({
 									<Button
 										size="xs"
 										variant="primary"
-										disabled={sending || !promptText.trim() || !mainChatId}
+										disabled={
+											sending ||
+											(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0) ||
+											!mainChatId
+										}
 										onClick={() => void handleSend()}
 									>
 										{sending ? "发送中…" : "发送"}
 									</Button>
 								</div>
 							</div>
-						</div>
+						</section>
 					</div>
 				</div>
 
-				{/* Right pane: Pure-observation Board Activity (Project mode only) */}
-				{project && (
-					<aside
-						aria-label="Project 纯观察活动面板"
-						className="hidden lg:flex w-[320px] shrink-0 border-l border-line bg-surface flex-col min-h-0 overflow-y-auto p-3.5 gap-4"
-					>
-						<section className="flex flex-col gap-1.5">
-							<div className="flex items-center justify-between">
-								<h2 className="m-0 text-xs font-semibold text-ink">活跃成员（纯观察）</h2>
-								<Badge size="xs" tone="neutral">
-									{boardMembers.length}
-								</Badge>
-							</div>
-							{boardMembers.length === 0 ? (
-								<p className="m-0 text-micro text-ink-muted">暂无子 Agent 实例</p>
-							) : (
-								boardMembers.map((member) => (
-									<button
-										key={member.instanceName}
-										type="button"
-										className="w-full text-left rounded-md border border-line bg-stage px-2.5 py-2 flex flex-col gap-1 hover:border-accent-border cursor-pointer"
-										onClick={() => setActiveAgentTab(member.instanceName)}
-									>
-										<div className="flex items-center justify-between gap-1">
-											<strong className="text-xs text-ink">@{member.instanceName}</strong>
-											<Badge size="xs" tone="neutral">
-												{member.profileName}
-											</Badge>
-										</div>
-										<span className="text-micro text-ink-muted truncate">
-											tools: {member.tools.join(", ")}
-										</span>
-									</button>
-								))
-							)}
-						</section>
-
-						<section className="flex flex-col gap-1.5">
-							<div className="flex items-center justify-between">
-								<h2 className="m-0 text-xs font-semibold text-ink">公告板动态</h2>
-								<Badge size="xs" tone="neutral">
-									{boardPosts.length}
-								</Badge>
-							</div>
-							{boardPosts.length === 0 ? (
-								<p className="m-0 text-micro text-ink-muted">尚无公告板帖子</p>
-							) : (
-								boardPosts.map((post) => (
-									<div
-										key={post.id}
-										className="rounded-md border border-line bg-stage px-2.5 py-2 flex flex-col gap-1"
-									>
-										<div className="flex items-center justify-between gap-1 text-micro">
-											<button
-												type="button"
-												className="border-0 bg-transparent p-0 font-semibold text-accent cursor-pointer"
-												onClick={() => setActiveAgentTab(post.authorName)}
-											>
-												#{post.postNo} @{post.authorName}
-											</button>
-											<span className="text-ink-muted">
-												→ {post.mentions.map((m) => `@${m}`).join(", ")}
-											</span>
-										</div>
-										<p className="m-0 text-xs text-ink whitespace-pre-wrap break-words">{post.message}</p>
-									</div>
-								))
-							)}
-						</section>
-					</aside>
+				{/* Right pane: Pure-observation Board Activity + Git Spaces (Project mode) or Spaces pane (Personal repo chat) */}
+				{(project || personalSpacesOpen) && (
+					<UnifiedProjectRightPane
+						project={project}
+						personalChat={personalChat}
+						rightPaneTab={rightPaneTab}
+						onChangeTab={setRightPaneTab}
+						boardMembers={boardMembers}
+						boardPosts={boardPosts}
+						spaceRefreshToken={spaceRefreshToken}
+						onSelectAgentTab={setActiveAgentTab}
+						onOpenSpace={onOpenSpace}
+					/>
 				)}
 			</div>
+
+			<AttachmentPreviewModals
+				lightboxImage={lightboxImage}
+				onCloseLightbox={() => setLightboxImage(null)}
+				previewFile={previewFile}
+				onCloseFilePreview={closeFilePreview}
+				onExpandPastedFile={(fileId) => {
+					handleExpandPastedFile(fileId);
+					closeFilePreview();
+				}}
+				onNotice={(msg) => onNotice?.(msg)}
+			/>
 
 			{/* + Invite collaborator modal */}
 			<ModalDialog

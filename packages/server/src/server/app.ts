@@ -195,6 +195,7 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 	const unifiedRuntime = new UnifiedChatRuntime({
 		store,
 		broadcast: sse.broadcast,
+		dialogBroker,
 		defaultCwd: options.defaultWorkspacesRoot ?? process.cwd(),
 		sessionsDir: options.dataDir ? resolve(options.dataDir, "unified-sessions") : undefined,
 		executorFactory: options.unifiedExecutorFactory,

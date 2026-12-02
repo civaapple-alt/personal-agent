@@ -324,7 +324,13 @@ export class UnifiedRepo {
 		};
 	}
 
-	createProject(input: { name: string; summary?: string; orgId?: string | null; createdByUserId: string }): {
+	createProject(input: {
+		name: string;
+		summary?: string;
+		orgId?: string | null;
+		sharedSpaceId?: string | null;
+		createdByUserId: string;
+	}): {
 		project: ProjectDto;
 		mainChat: ChatDto;
 	} {
@@ -338,7 +344,7 @@ export class UnifiedRepo {
 				summary: (input.summary ?? "").trim(),
 				status: "open",
 				orgId: input.orgId ?? null,
-				sharedSpaceId: null,
+				sharedSpaceId: input.sharedSpaceId ?? null,
 				createdByUserId: input.createdByUserId,
 				createdAt: now,
 				updatedAt: now,

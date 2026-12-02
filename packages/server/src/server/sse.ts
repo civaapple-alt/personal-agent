@@ -7,6 +7,8 @@ import { isSuperAdminActor, type RequestActor } from "./auth.ts";
 export interface SseBroadcastScope {
 	orgId?: string | null;
 	matterId?: string | null;
+	projectId?: string | null;
+	chatId?: string | null;
 	workspaceId?: string | null;
 	userId?: string | null;
 	adminOnly?: boolean;
@@ -36,6 +38,20 @@ export function createSseHub(store?: PersonalAgentStore) {
 		return user?.status === "active" ? { ...actor, user } : null;
 	};
 
+	const resolveActorUserId = (actor: RequestActor): string => actor.user?.id ?? actor.collaborator.id ?? "local-owner";
+
+	const canAccessUnifiedChat = (actor: RequestActor, chatId: string): boolean => {
+		if (!store) return true;
+		if (isSuperAdminActor(actor)) return true;
+		const chat = store.unified.getChat(chatId);
+		if (!chat) return false;
+		const userId = resolveActorUserId(actor);
+		if (chat.projectId) {
+			return store.unified.getProjectMemberRole(chat.projectId, userId) !== null;
+		}
+		return chat.ownerUserId === userId;
+	};
+
 	const isRecipientAuthorized = (actor: RequestActor, scope?: SseBroadcastScope): boolean => {
 		if (!scope || !store) return true;
 		if (actor.user && actor.user.status !== "active") return false;
@@ -45,8 +61,19 @@ export function createSseHub(store?: PersonalAgentStore) {
 		if (scope.userId) {
 			return Boolean(actor.user && actor.user.id === scope.userId);
 		}
+		if (scope.projectId) {
+			return (
+				isSuperAdminActor(actor) ||
+				store.unified.getProjectMemberRole(scope.projectId, resolveActorUserId(actor)) !== null
+			);
+		}
+		if (scope.chatId) {
+			return canAccessUnifiedChat(actor, scope.chatId);
+		}
 		if (scope.matterId) {
-			return canAccessMatter(store, actor, store.getMatter(scope.matterId));
+			const matter = store.getMatter(scope.matterId);
+			if (matter) return canAccessMatter(store, actor, matter);
+			return canAccessUnifiedChat(actor, scope.matterId);
 		}
 		if (scope.workspaceId) {
 			return canAccessWorkspace(store, actor, store.getWorkspace(scope.workspaceId));
@@ -60,6 +87,17 @@ export function createSseHub(store?: PersonalAgentStore) {
 	const inferScope = (eventName: string, payload: unknown): SseBroadcastScope | undefined => {
 		if (!store || !payload || typeof payload !== "object") return undefined;
 		const obj = payload as Record<string, unknown>;
+		if (eventName === "dialog_requested") {
+			const dialog = obj.dialog as Record<string, unknown> | undefined;
+			if (typeof dialog?.matterId === "string" && dialog.matterId) {
+				return { matterId: dialog.matterId };
+			}
+		}
+		if (eventName.startsWith("unified_")) {
+			const projectId = typeof obj.projectId === "string" && obj.projectId ? obj.projectId : undefined;
+			const chatId = typeof obj.chatId === "string" && obj.chatId ? obj.chatId : undefined;
+			if (projectId || chatId) return { projectId, chatId };
+		}
 		if (typeof obj.matterId === "string" && obj.matterId) {
 			return { matterId: obj.matterId };
 		}

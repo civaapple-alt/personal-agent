@@ -383,4 +383,200 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
+
+	it("P-1005 S2: bridges read_space/save_space_page, DialogBroker approvals, image/file attachments, and SSE deltas", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pa-s2-parity-"));
+		const db = openPersonalAgentDatabase(join(dir, "pa.db"));
+		const store = new PersonalAgentStore(db, { spacesDir: join(dir, "spaces") });
+		const dialogBroker = new DialogBroker();
+		const previewManager = new PreviewManager();
+
+		const capturedImages: Array<unknown> = [];
+		const capturedPrompts: string[] = [];
+		let capturedSpaceDocId = "";
+		let dialogApproved: boolean | undefined;
+
+		const { server } = createPersonalAgentServer({
+			store,
+			orchestrator: {} as never,
+			templates: [],
+			previewManager,
+			dialogBroker,
+			defaultWorkspacesRoot: dir,
+			dataDir: dir,
+			unifiedExecutorFactory: () => async (req) => {
+				capturedPrompts.push(req.prompt);
+				if (req.images) capturedImages.push(...req.images);
+
+				// 1. Stream incremental deltas over SSE
+				req.emitTextDelta("第一段流式输出 · ");
+
+				// 2. Main calls save_space_page + read_space through spaceTools
+				assert.ok(req.spaceTools, "Main turn must mount spaceTools");
+				const saved = (await req.spaceTools.saveSpacePage({
+					title: "S2 架构方案",
+					docType: "plan",
+					content: "# S2 方案\n\n已通过统一底座保存。",
+					changeNote: "初始方案",
+				})) as { page: { id: string; revision: number } };
+				capturedSpaceDocId = saved.page.id;
+				assert.equal(saved.page.revision, 1);
+
+				const listed = (await req.spaceTools.readSpace({ docType: "plan" })) as {
+					pages: Array<{ id: string; title: string }>;
+				};
+				assert.ok(listed.pages.some((p) => p.id === saved.page.id));
+
+				// 3. Request human approval via DialogBroker
+				const response = await dialogBroker.requestApproval({
+					matterId: req.run.chatId,
+					member: { id: req.instanceName, displayName: "Main Agent" },
+					request: {
+						type: "extension_ui_request",
+						id: "dlg_s2_confirm_1",
+						method: "confirm",
+						title: "确认执行受控操作",
+						message: "是否允许继续执行？",
+					},
+				});
+				dialogApproved = "confirmed" in response ? response.confirmed : false;
+
+				req.emitTextDelta(dialogApproved ? "已获批完成" : "已拒绝");
+				return {
+					status: "completed",
+					finalText: `第一段流式输出 · ${dialogApproved ? "已获批完成" : "已拒绝"}`,
+				};
+			},
+		});
+
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+		const port = (server.address() as AddressInfo).port;
+		const baseUrl = `http://127.0.0.1:${port}`;
+
+		try {
+			// Create a Project with its shared Git Space
+			const projRes = await fetch(`${baseUrl}/api/projects`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ name: "S2 Parity Project" }),
+			});
+			assert.equal(projRes.status, 201);
+			const { project, mainChat } = (await projRes.json()) as {
+				project: { id: string; sharedSpaceId: string | null };
+				mainChat: { id: string };
+			};
+			assert.ok(project.sharedSpaceId);
+
+			// Open real SSE stream to verify unified_chat_* and dialog_requested events
+			const sseAbort = new AbortController();
+			const sseEvents: Array<{ event: string; data: unknown }> = [];
+			const sseRes = await fetch(`${baseUrl}/api/events`, { signal: sseAbort.signal });
+			assert.equal(sseRes.status, 200);
+			const reader = sseRes.body!.getReader();
+			const decoder = new TextDecoder();
+			let sseBuf = "";
+			const pumpSse = (async () => {
+				try {
+					while (true) {
+						const { done, value } = await reader.read();
+						if (done) break;
+						sseBuf += decoder.decode(value, { stream: true });
+						let sepIdx = sseBuf.indexOf("\n\n");
+						while (sepIdx >= 0) {
+							const frame = sseBuf.slice(0, sepIdx);
+							sseBuf = sseBuf.slice(sepIdx + 2);
+							let event = "";
+							let dataLine = "";
+							for (const line of frame.split("\n")) {
+								if (line.startsWith("event:")) event = line.slice(6).trim();
+								if (line.startsWith("data:")) dataLine = line.slice(5).trim();
+							}
+							if (event && dataLine) {
+								try {
+									sseEvents.push({ event, data: JSON.parse(dataLine) });
+								} catch {
+									// ignore
+								}
+							}
+							sepIdx = sseBuf.indexOf("\n\n");
+						}
+					}
+				} catch {
+					// closed
+				}
+			})();
+
+			// Send message with 1x1 PNG image + text file attachment
+			const tinyPngBase64 =
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN9sAAAAASUVORK5CYII=";
+			const msgRes = await fetch(`${baseUrl}/api/chats/${mainChat.id}/messages`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					prompt: "请分析附件并保存方案",
+					images: [{ name: "pixel.png", mimeType: "image/png", data: tinyPngBase64 }],
+					files: [{ kind: "file", name: "notes.md", mimeType: "text/markdown", content: "重要上下文 42" }],
+				}),
+			});
+			assert.equal(msgRes.status, 202);
+
+			// Wait until DialogBroker dialog appears in /api/projects/:id/board
+			let pendingDialogs: Array<{ id: string }> = [];
+			for (let i = 0; i < 40; i += 1) {
+				const bRes = await fetch(`${baseUrl}/api/projects/${project.id}/board`);
+				assert.equal(bRes.status, 200);
+				pendingDialogs = ((await bRes.json()) as { pendingDialogs?: Array<{ id: string }> }).pendingDialogs ?? [];
+				if (pendingDialogs.length > 0) break;
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			assert.equal(pendingDialogs.length, 1);
+			assert.equal(pendingDialogs[0]?.id, "dlg_s2_confirm_1");
+
+			// Respond to unified dialog via POST /api/dialogs/:id/respond
+			const respondRes = await fetch(`${baseUrl}/api/dialogs/dlg_s2_confirm_1/respond`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ confirmed: true }),
+			});
+			assert.equal(respondRes.status, 200);
+
+			// Wait for run settlement
+			let settledRun: { status: string; outputText: string } | undefined;
+			for (let i = 0; i < 40; i += 1) {
+				const rRes = await fetch(`${baseUrl}/api/chats/${mainChat.id}/runs`);
+				const rBody = (await rRes.json()) as { runs: Array<{ status: string; outputText: string }> };
+				settledRun = rBody.runs.find((r) => r.status === "completed");
+				if (settledRun) break;
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			assert.ok(settledRun);
+			assert.equal(settledRun.outputText, "第一段流式输出 · 已获批完成");
+			assert.equal(dialogApproved, true);
+
+			// Verify attachments reached executor
+			assert.equal(capturedImages.length, 1);
+			assert.ok(capturedPrompts[0]?.includes('<attached_file name="notes.md">'));
+			assert.ok(capturedPrompts[0]?.includes("重要上下文 42"));
+
+			// Verify Space document persisted in project's Git Space
+			assert.ok(capturedSpaceDocId);
+			const spaceDocs = store.spaces.listDocuments({ spaceId: project.sharedSpaceId! });
+			assert.ok(spaceDocs.some((d) => d.id === capturedSpaceDocId && d.title === "S2 架构方案"));
+
+			// Verify real SSE events arrived
+			assert.ok(sseEvents.some((e) => e.event === "unified_chat_started"));
+			assert.ok(sseEvents.some((e) => e.event === "unified_chat_delta"));
+			assert.ok(sseEvents.some((e) => e.event === "dialog_requested"));
+			assert.ok(sseEvents.some((e) => e.event === "dialog_resolved"));
+			assert.ok(sseEvents.some((e) => e.event === "space_page_updated"));
+			assert.ok(sseEvents.some((e) => e.event === "unified_chat_settled"));
+
+			sseAbort.abort();
+			await pumpSse;
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+			db.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });

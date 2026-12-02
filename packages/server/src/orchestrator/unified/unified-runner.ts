@@ -9,6 +9,7 @@ import {
 	type TaskRunActualModel,
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
+import type { ImageContent } from "@pa/pi-rpc";
 import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
 import {
 	type BoardAddArgs,
@@ -26,6 +27,7 @@ import {
 	type WorkspaceTargetDigest,
 } from "./review-evidence.ts";
 import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
+import type { UnifiedSpaceTools } from "./space-tools.ts";
 import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
 
 /** Pi lightweight context & env budgets from P-1004-B §7. */
@@ -119,6 +121,8 @@ export function buildUnifiedPiSpawnConfig(input: {
 	tools: readonly string[];
 	sessionFile: string;
 	unifiedBoardExtensionPath?: string;
+	spaceExtensionPath?: string;
+	canSaveSpace?: boolean;
 	bridgeUrl?: string;
 	bridgeToken?: string;
 	projectId?: string | null;
@@ -127,6 +131,11 @@ export function buildUnifiedPiSpawnConfig(input: {
 	subagentProfile?: AgentProfileDto;
 	skillDirs?: readonly string[];
 }): UnifiedPiSpawnConfig {
+	const spaceTools = input.spaceExtensionPath
+		? input.canSaveSpace === false
+			? ["read_space"]
+			: ["read_space", "save_space_page"]
+		: [];
 	const normalizedTools = normalizePiTools([
 		...input.tools,
 		...(input.unifiedBoardExtensionPath
@@ -134,6 +143,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 				? ["board_add", "board_post"]
 				: ["board_post"]
 			: []),
+		...spaceTools,
 	]);
 	const args: string[] = ["--mode", "rpc", "--no-extensions", "--session", input.sessionFile];
 
@@ -148,6 +158,10 @@ export function buildUnifiedPiSpawnConfig(input: {
 		args.push("--extension", input.unifiedBoardExtensionPath);
 		extraExtensions.push(input.unifiedBoardExtensionPath);
 	}
+	if (input.spaceExtensionPath) {
+		args.push("--extension", input.spaceExtensionPath);
+		extraExtensions.push(input.spaceExtensionPath);
+	}
 	for (const skillDir of input.skillDirs ?? []) {
 		args.push("--skill", skillDir);
 	}
@@ -156,6 +170,9 @@ export function buildUnifiedPiSpawnConfig(input: {
 		PA_UNIFIED_ROLE: input.role,
 		PA_UNIFIED_INSTANCE: input.instanceName,
 	};
+	if (input.spaceExtensionPath && input.canSaveSpace === false) {
+		env.PA_CAN_SAVE_SPACE = "false";
+	}
 	if (input.projectId) env.PA_UNIFIED_PROJECT_ID = input.projectId;
 	if (input.bridgeUrl) env.PA_TEAM_BRIDGE_URL = input.bridgeUrl;
 	if (input.bridgeToken) env.PA_TEAM_BRIDGE_TOKEN = input.bridgeToken;
@@ -197,10 +214,12 @@ export interface UnifiedTurnExecutionRequest {
 	tools: string[];
 	systemPrompt: string;
 	prompt: string;
+	images?: ImageContent[];
 	unreadPosts: UnifiedBoardPostRecord[];
 	signal: AbortSignal;
 	emitTextDelta(delta: string): void;
 	boardTools: UnifiedTurnTools;
+	spaceTools?: UnifiedSpaceTools;
 	markWaitingHuman(): void;
 }
 
@@ -221,6 +240,12 @@ export interface RunUnifiedTurnInput {
 	initiatorUserId: string;
 	orgId?: string | null;
 	userPrompt: string;
+	images?: ImageContent[];
+	spaceToolsFactory?: (ctx: {
+		role: "main" | "subagent";
+		instanceName: string;
+		tools: readonly string[];
+	}) => UnifiedSpaceTools | undefined;
 	mainTools?: string[];
 	mainSessionFile?: string;
 	/** Stage 3: enables reviewer profiles (`read,grep,find,ls,bash`, no `edit`/`write`). */
@@ -492,6 +517,11 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					signal: wakeCtx.signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
 					boardTools: makeBoardTools(member.instanceName),
+					spaceTools: input.spaceToolsFactory?.({
+						role: "subagent",
+						instanceName: member.instanceName,
+						tools: member.tools,
+					}),
 					markWaitingHuman: () => {
 						throw new Error("子 Agent 禁止直接进入 waiting_human，请通过 board_post(@main) 汇报");
 					},
@@ -591,10 +621,16 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					tools: mainTools,
 					systemPrompt: mainSystemPrompt,
 					prompt: nextPrompt,
+					images: round === 0 ? input.images : undefined,
 					unreadPosts: unreadForMain,
 					signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
 					boardTools: wrappedMainTools,
+					spaceTools: input.spaceToolsFactory?.({
+						role: "main",
+						instanceName: "main",
+						tools: mainTools,
+					}),
 					markWaitingHuman: () => {
 						enteredWaitingHuman = true;
 						waitingHuman = true;

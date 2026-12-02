@@ -9,11 +9,14 @@ import {
 	PiRpcWorker,
 	type PiRpcWorkerOptions,
 	type PromptRunResult,
+	type RpcExtensionUIDialogRequest,
+	type RpcExtensionUIResponsePayload,
 	type RunPromptOptions,
 	type SessionEventListener,
 } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import type { BoardAddArgs, BoardPostArgs } from "./board-tools.ts";
+import type { ReadSpaceArgs, SaveSpacePageArgs, UnifiedSpaceTools } from "./space-tools.ts";
 import {
 	buildUnifiedPiSpawnConfig,
 	type UnifiedTurnExecutionRequest,
@@ -52,8 +55,16 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	executable?: string;
 	/** Path to `pi-extensions/unified-board/index.ts` (defaults to repo builtin). */
 	unifiedBoardExtensionPath?: string;
+	/** Path to `pa-extensions/space/pi/index.ts` (defaults to repo builtin). */
+	spaceExtensionPath?: string;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
+	/** Optional dialog handler (bridges Pi `ctx.ui` / `skill-trust` / clarification dialogs to `DialogBroker`). */
+	onDialog?: (ctx: {
+		chatId: string;
+		instanceName: string;
+		request: RpcExtensionUIDialogRequest;
+	}) => Promise<RpcExtensionUIResponsePayload>;
 	/** Optional custom worker factory (defaults to real `PiRpcWorker`). */
 	workerFactory?: (options: PiRpcWorkerOptions) => UnifiedRpcWorkerLike;
 	/** Optional per-turn timeout in ms (defaults to PiRpcWorker default). */
@@ -71,10 +82,11 @@ function parseActualModel(raw: unknown): TaskRunActualModel | null {
 	return thinkingLevel ? { provider, model, thinkingLevel } : { provider, model };
 }
 
-/** Starts a per-turn loopback HTTP bridge (`127.0.0.1:0`) for `pi-extensions/unified-board/index.ts`. */
+/** Starts a per-turn loopback HTTP bridge (`127.0.0.1:0`) for `pi-extensions/unified-board/index.ts` and `pa-extensions/space/pi/index.ts`. */
 export async function createUnifiedBoardHttpBridge(
 	boardTools: UnifiedTurnTools,
 	signal: AbortSignal,
+	spaceTools?: UnifiedSpaceTools,
 ): Promise<UnifiedBoardHttpBridge> {
 	const token = randomBytes(24).toString("hex");
 	let readyTelemetry: UnifiedReadyTelemetry | null = null;
@@ -120,6 +132,21 @@ export async function createUnifiedBoardHttpBridge(
 					result = boardTools.boardAdd(body as unknown as BoardAddArgs);
 				} else if (req.url === "/board/post") {
 					result = boardTools.boardPost(body as unknown as BoardPostArgs);
+				} else if (req.url === "/tool") {
+					const toolName = typeof body.tool === "string" ? body.tool : "";
+					const toolArgs =
+						body.args && typeof body.args === "object" && !Array.isArray(body.args)
+							? (body.args as Record<string, unknown>)
+							: {};
+					if (toolName === "read_space") {
+						if (!spaceTools) throw new Error("当前 Agent 未挂载资料空间读取工具");
+						result = await spaceTools.readSpace(toolArgs as unknown as ReadSpaceArgs);
+					} else if (toolName === "save_space_page") {
+						if (!spaceTools) throw new Error("当前 Agent 未挂载资料空间写入工具");
+						result = await spaceTools.saveSpacePage(toolArgs as unknown as SaveSpacePageArgs);
+					} else {
+						throw new Error(`Unsupported unified bridge tool: ${toolName || "unknown"}`);
+					}
 				} else {
 					res.writeHead(404, { "Content-Type": "application/json" }).end(
 						JSON.stringify({ error: "Unknown route" }),
@@ -176,6 +203,8 @@ export async function createUnifiedBoardHttpBridge(
 export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOptions): UnifiedTurnExecutor {
 	const extensionPath =
 		options.unifiedBoardExtensionPath ?? resolveRepoAssetPath("pi-extensions/unified-board/index.ts");
+	const defaultSpaceExtensionPath =
+		options.spaceExtensionPath ?? resolveRepoAssetPath("pa-extensions/space/pi/index.ts");
 	const createWorker = options.workerFactory ?? ((workerOpts: PiRpcWorkerOptions) => new PiRpcWorker(workerOpts));
 
 	return async (request: UnifiedTurnExecutionRequest): Promise<UnifiedTurnExecutionResult> => {
@@ -186,12 +215,14 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		const sessionFile = request.run.piSessionFile ?? resolve(options.cwd, `.unified-${request.instanceName}.jsonl`);
 		mkdirSync(dirname(sessionFile), { recursive: true });
 
-		const bridge = await createUnifiedBoardHttpBridge(request.boardTools, request.signal);
+		const bridge = await createUnifiedBoardHttpBridge(request.boardTools, request.signal, request.spaceTools);
 		const spawnConfig = buildUnifiedPiSpawnConfig({
 			role: request.role,
 			tools: request.tools,
 			sessionFile,
 			unifiedBoardExtensionPath: extensionPath,
+			spaceExtensionPath: request.spaceTools ? defaultSpaceExtensionPath : undefined,
+			canSaveSpace: request.spaceTools?.canSaveSpace,
 			bridgeUrl: bridge.url,
 			bridgeToken: bridge.token,
 			projectId: request.run.projectId,
@@ -224,6 +255,14 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			model: request.run.requestedModel?.model,
 			args: extraArgs,
 			env: spawnConfig.env,
+			onDialog: options.onDialog
+				? (dialogRequest) =>
+						options.onDialog!({
+							chatId: request.run.chatId,
+							instanceName: request.instanceName,
+							request: dialogRequest,
+						})
+				: undefined,
 		});
 
 		const streamedChunks: string[] = [];
@@ -246,6 +285,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 
 			let actualModel: TaskRunActualModel | null = bridge.getReadyTelemetry()?.actualModel ?? null;
 			const result = await worker.runPromptAndWait(request.prompt, {
+				images: request.images,
 				signal: request.signal,
 				timeoutMs: options.timeoutMs,
 			});

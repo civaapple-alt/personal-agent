@@ -1,5 +1,10 @@
-import type { DialogContext } from "../orchestrator/team-orchestrator.ts";
 import type { RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "../rpc/types.ts";
+
+export interface DialogApprovalRequest {
+	matterId: string;
+	member: { id: string; displayName: string };
+	request: RpcExtensionUIDialogRequest;
+}
 
 export interface PendingDialogEntry {
 	id: string;
@@ -41,7 +46,7 @@ export class DialogBroker {
 		return matterId ? entries.filter((entry) => entry.matterId === matterId) : entries;
 	}
 
-	requestApproval(ctx: DialogContext): Promise<RpcExtensionUIResponsePayload> {
+	requestApproval(ctx: DialogApprovalRequest): Promise<RpcExtensionUIResponsePayload> {
 		const entry: PendingDialogEntry = {
 			id: ctx.request.id,
 			matterId: ctx.matterId,

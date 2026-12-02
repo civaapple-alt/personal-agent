@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { canProjectMemberExecute } from "@pa/contracts";
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
+import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
@@ -13,6 +14,7 @@ import {
 	UnifiedRunStore,
 	type UnifiedTaskRunRecord,
 } from "./run-state.ts";
+import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
 import {
 	buildUnifiedSystemPrompt,
 	type RunUnifiedTurnResult,
@@ -23,9 +25,19 @@ import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
 
 export type UnifiedSseBroadcastFn = <K extends SseEventName>(eventName: K, payload: SseEventPayloadMap[K]) => void;
 
+export interface UnifiedDialogBrokerLike {
+	requestApproval(ctx: {
+		matterId: string;
+		member: { id: string; displayName: string };
+		request: RpcExtensionUIDialogRequest;
+	}): Promise<RpcExtensionUIResponsePayload>;
+	cancelForMatter(matterId: string): number;
+}
+
 export interface UnifiedChatRuntimeOptions {
 	store: PersonalAgentStore;
 	broadcast: UnifiedSseBroadcastFn;
+	dialogBroker?: UnifiedDialogBrokerLike;
 	defaultCwd?: string;
 	sessionsDir?: string;
 	/** Optional injectable executor factory for offline integration tests. */
@@ -34,13 +46,31 @@ export interface UnifiedChatRuntimeOptions {
 	workerFactory?: (options: import("@pa/pi-rpc").PiRpcWorkerOptions) => UnifiedRpcWorkerLike;
 }
 
+export interface UnifiedFileAttachmentInput {
+	kind: "file" | "pasted_text";
+	name: string;
+	content: string;
+}
+
 export interface StartUnifiedChatTurnInput {
 	chatId: string;
 	userId: string;
 	orgId?: string | null;
 	prompt: string;
+	images?: ImageContent[];
+	files?: UnifiedFileAttachmentInput[];
 	workspaceId?: string | null;
 	confirmFallbackToMain?: boolean;
+}
+
+function composePromptWithFiles(prompt: string, files?: UnifiedFileAttachmentInput[]): string {
+	const trimmed = prompt.trim();
+	if (!files || files.length === 0) return trimmed;
+	const blocks = files.map((file) => {
+		const tag = file.kind === "pasted_text" ? "pasted_text" : "attached_file";
+		return `<${tag} name="${file.name}">\n${file.content}\n</${tag}>`;
+	});
+	return [trimmed || "请结合以下附件内容回复。", ...blocks].join("\n\n");
 }
 
 interface ActiveUnifiedRun {
@@ -55,6 +85,7 @@ export class UnifiedChatRuntime {
 	private readonly store: PersonalAgentStore;
 	private readonly runStore: UnifiedRunStore;
 	private readonly broadcast: UnifiedSseBroadcastFn;
+	private readonly dialogBroker?: UnifiedDialogBrokerLike;
 	private readonly writeQueue = new WorkspaceWriteQueue();
 	private readonly activeRuns = new Map<string, ActiveUnifiedRun>();
 	private readonly defaultCwd: string;
@@ -66,6 +97,7 @@ export class UnifiedChatRuntime {
 		this.store = options.store;
 		this.runStore = new UnifiedRunStore(options.store.getDatabase());
 		this.broadcast = options.broadcast;
+		this.dialogBroker = options.dialogBroker;
 		this.defaultCwd = options.defaultCwd ?? process.cwd();
 		this.sessionsDir = options.sessionsDir ?? resolve(this.defaultCwd, ".unified-sessions");
 		this.executorFactory = options.executorFactory;
@@ -78,10 +110,13 @@ export class UnifiedChatRuntime {
 
 	/** Starts a unified turn asynchronously and broadcasts incremental SSE events (`unified_chat_*`, `unified_board_updated`). */
 	startTurn(input: StartUnifiedChatTurnInput): { chatId: string; projectId: string | null; accepted: true } {
-		const prompt = input.prompt.trim();
-		if (!prompt) {
-			throw new UnifiedRepoError(400, "消息内容不能为空");
+		const hasImages = Boolean(input.images && input.images.length > 0);
+		const hasFiles = Boolean(input.files && input.files.length > 0);
+		const rawPrompt = input.prompt.trim();
+		if (!rawPrompt && !hasImages && !hasFiles) {
+			throw new UnifiedRepoError(400, "消息内容或附件不能为空");
 		}
+		const prompt = composePromptWithFiles(rawPrompt || (hasImages ? "请结合图片附件内容回复。" : ""), input.files);
 		const chat = this.store.unified.getChat(input.chatId);
 		if (!chat) {
 			throw new UnifiedRepoError(404, `未找到对话：${input.chatId}`);
@@ -103,6 +138,38 @@ export class UnifiedChatRuntime {
 		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
 		mkdirSync(this.sessionsDir, { recursive: true });
 
+		const spaceId = resolveUnifiedSpaceId(this.store, {
+			projectId: chat.projectId,
+			workspaceId,
+			userId: input.userId,
+		});
+		const spaceToolsFactory = (ctx: {
+			role: "main" | "subagent";
+			instanceName: string;
+			tools: readonly string[];
+		}): UnifiedSpaceTools | undefined => {
+			const isMain = ctx.role === "main";
+			const explicitRead = ctx.tools.includes("read_space");
+			const explicitSave = ctx.tools.includes("save_space_page");
+			if (!isMain && !explicitRead && !explicitSave) return undefined;
+			return createUnifiedSpaceTools({
+				store: this.store,
+				spaceId,
+				cwd,
+				orgId: input.orgId ?? workspace?.orgId ?? null,
+				workspaceId,
+				actorId: ctx.instanceName,
+				actorName: isMain ? "Main Agent" : `@${ctx.instanceName}`,
+				canSaveSpace: isMain || explicitSave,
+				onSpacePageUpdated: (payload) => {
+					this.broadcast("space_page_updated", {
+						spaceId: payload.spaceId,
+						documentId: payload.documentId,
+					});
+				},
+			});
+		};
+
 		const controller = new AbortController();
 		const baseExecutor =
 			this.executorFactory?.({ cwd, chatId: chat.id, projectId: chat.projectId }) ??
@@ -113,6 +180,17 @@ export class UnifiedChatRuntime {
 					resolveRepoAssetPath("pa-extensions/workflow/skills"),
 					resolveRepoAssetPath("pa-extensions/self-inspect/skills"),
 				],
+				onDialog: this.dialogBroker
+					? (dialogCtx) =>
+							this.dialogBroker!.requestApproval({
+								matterId: dialogCtx.chatId,
+								member: {
+									id: dialogCtx.instanceName,
+									displayName: dialogCtx.instanceName === "main" ? "Main Agent" : `@${dialogCtx.instanceName}`,
+								},
+								request: dialogCtx.request,
+							})
+					: undefined,
 			});
 
 		const broadcastingExecutor: UnifiedTurnExecutor = async (req) => {
@@ -177,6 +255,8 @@ export class UnifiedChatRuntime {
 						initiatorUserId: input.userId,
 						orgId: input.orgId ?? null,
 						userPrompt: prompt,
+						images: input.images,
+						spaceToolsFactory,
 						mainSessionFile: resolve(this.sessionsDir, `project-${chat.projectId}-main.jsonl`),
 						allowReviewerProfiles: true,
 						allowWriteProfiles: true,
@@ -199,6 +279,8 @@ export class UnifiedChatRuntime {
 						chatId: chat.id,
 						userId: input.userId,
 						prompt,
+						images: input.images,
+						spaceTools: spaceToolsFactory({ role: "main", instanceName: "main", tools: DEFAULT_MAIN_TOOLS }),
 						sessionFile: resolve(this.sessionsDir, `chat-${chat.id}-main.jsonl`),
 						signal: controller.signal,
 						executor: broadcastingExecutor,
@@ -228,6 +310,8 @@ export class UnifiedChatRuntime {
 		chatId: string;
 		userId: string;
 		prompt: string;
+		images?: ImageContent[];
+		spaceTools?: UnifiedSpaceTools;
 		sessionFile: string;
 		signal: AbortSignal;
 		executor: UnifiedTurnExecutor;
@@ -253,6 +337,7 @@ export class UnifiedChatRuntime {
 			tools: DEFAULT_MAIN_TOOLS,
 			systemPrompt,
 			prompt: input.prompt,
+			images: input.images,
 			unreadPosts: [],
 			signal: input.signal,
 			emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
@@ -264,6 +349,7 @@ export class UnifiedChatRuntime {
 					throw new Error("个人轻量对话不支持公告板协作，请在 Project 中使用");
 				},
 			},
+			spaceTools: input.spaceTools,
 			markWaitingHuman: () => {
 				this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
 			},
@@ -294,6 +380,7 @@ export class UnifiedChatRuntime {
 	}
 
 	abortTurn(chatId: string): boolean {
+		this.dialogBroker?.cancelForMatter(chatId);
 		const active = this.activeRuns.get(chatId);
 		if (!active) return false;
 		active.controller.abort(new Error("User aborted unified turn"));

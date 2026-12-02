@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Advance [P-1005](docs/proposed/p-1005.md) Stage S2: bring 4 production-parity capabilities to `UnifiedChatRuntime` + `UnifiedProjectView`: (1) real-time SSE streaming (`unified_chat_started`/`delta`/`board_updated`/`settled` with `projectId`/`chatId` ACL in `sse.ts` and `subscribeUnifiedSseEvents`, removing 1.2s polling); (2) Git Spaces bridge (`orchestrator/unified/space-tools.ts` for `read_space`/`save_space_page`, auto-provisioned Project `sharedSpaceId`, and right-pane `UnifiedProjectRightPane` + `UnifiedSpacesPane` reusing `MatterDocSidePane`); (3) `DialogBroker` approval/clarification wiring (`onDialog`, unified dialog ACL on `POST /api/dialogs/:id/respond`, `pendingDialogs` hydration, and `DialogApprovalCard` in `UnifiedProjectView`); and (4) image/file/folded-paste attachment uploads in `POST /api/chats/:chatId/messages` (`ImageContent` pass-through to `PiRpcWorker`) and `UnifiedProjectView`.
+
 - Advance [P-1005](docs/proposed/p-1005.md) Stage S1: delete orphaned frontend team components (`apps/web/src/components/team/*`) and `apps/web/src/hooks/useMatterInitiationState.ts`, strip unused initiation callbacks and dead frontend API/helper exports (`architectApi.ts`, `api/{team,matters,board,organizations}.ts`), and remove unreachable internal barrel files and zero-external-reference exports from `packages/server/src/index.ts`.
 
 ## [0.10.0] - 2026-12-02

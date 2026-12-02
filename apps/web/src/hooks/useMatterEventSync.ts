@@ -21,6 +21,27 @@ export function subscribeBoardSseEvents(subscriber: BoardSseSubscriber): () => v
 	};
 }
 
+export interface UnifiedSseSubscriber {
+	onReconnected?: () => void;
+	onUnifiedChatStarted?: (event: SseEventPayloadMap["unified_chat_started"]) => void;
+	onUnifiedChatDelta?: (event: SseEventPayloadMap["unified_chat_delta"]) => void;
+	onUnifiedBoardUpdated?: (event: SseEventPayloadMap["unified_board_updated"]) => void;
+	onUnifiedChatSettled?: (event: SseEventPayloadMap["unified_chat_settled"]) => void;
+	onDialogRequested?: (event: SseEventPayloadMap["dialog_requested"]) => void;
+	onDialogResolved?: (event: SseEventPayloadMap["dialog_resolved"]) => void;
+	onSpaceUpdated?: () => void;
+}
+
+const unifiedSseSubscribers = new Set<UnifiedSseSubscriber>();
+
+/** Subscribes a caller to unified chat/board/dialog/space SSE events over the single `/api/events` stream. */
+export function subscribeUnifiedSseEvents(subscriber: UnifiedSseSubscriber): () => void {
+	unifiedSseSubscribers.add(subscriber);
+	return () => {
+		unifiedSseSubscribers.delete(subscriber);
+	};
+}
+
 interface UseMatterEventSyncParams {
 	authStatus: "checking" | "authenticated" | "unauthenticated";
 	selectedMatterIdRef: MutableRefObject<string | null>;
@@ -67,6 +88,7 @@ export function useMatterEventSync({
 			if (hasConnected) {
 				handleSync();
 				void workbenchQueryClient.invalidateQueries();
+				for (const sub of unifiedSseSubscribers) sub.onReconnected?.();
 			}
 			hasConnected = true;
 		});
@@ -141,11 +163,60 @@ export function useMatterEventSync({
 			}
 		};
 		for (const evtName of SSE_SYNC_EVENT_NAMES) {
-			es.addEventListener(evtName, () => {
+			es.addEventListener(evtName, (ev) => {
 				handleSync();
 				invalidateDomainQueries(evtName);
+				if (evtName === "space_updated" || evtName === "space_page_updated") {
+					for (const sub of unifiedSseSubscribers) sub.onSpaceUpdated?.();
+				} else if (evtName === "dialog_requested") {
+					try {
+						const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["dialog_requested"];
+						for (const sub of unifiedSseSubscribers) sub.onDialogRequested?.(data);
+					} catch {
+						// Ignore malformed event payloads.
+					}
+				} else if (evtName === "dialog_resolved") {
+					try {
+						const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["dialog_resolved"];
+						for (const sub of unifiedSseSubscribers) sub.onDialogResolved?.(data);
+					} catch {
+						// Ignore malformed event payloads.
+					}
+				}
 			});
 		}
+		es.addEventListener("unified_chat_started", (ev) => {
+			try {
+				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_chat_started"];
+				for (const sub of unifiedSseSubscribers) sub.onUnifiedChatStarted?.(data);
+			} catch {
+				// Ignore malformed event payloads.
+			}
+		});
+		es.addEventListener("unified_chat_delta", (ev) => {
+			try {
+				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_chat_delta"];
+				for (const sub of unifiedSseSubscribers) sub.onUnifiedChatDelta?.(data);
+			} catch {
+				// Ignore malformed event payloads.
+			}
+		});
+		es.addEventListener("unified_board_updated", (ev) => {
+			try {
+				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_board_updated"];
+				for (const sub of unifiedSseSubscribers) sub.onUnifiedBoardUpdated?.(data);
+			} catch {
+				// Ignore malformed event payloads.
+			}
+		});
+		es.addEventListener("unified_chat_settled", (ev) => {
+			try {
+				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_chat_settled"];
+				for (const sub of unifiedSseSubscribers) sub.onUnifiedChatSettled?.(data);
+			} catch {
+				// Ignore malformed event payloads.
+			}
+		});
 		es.addEventListener("board_post_created", (ev) => {
 			try {
 				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["board_post_created"];

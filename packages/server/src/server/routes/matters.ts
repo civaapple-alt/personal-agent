@@ -1,3 +1,4 @@
+import { canProjectMemberExecute } from "@pa/contracts";
 import { DialogRespondSchema } from "@pa/contracts/schemas";
 import type { Hono } from "hono";
 import type { RpcExtensionUIResponsePayload } from "../../rpc/types.ts";
@@ -84,8 +85,20 @@ export function registerMatterRoutes(app: Hono<ApiRouterEnv>): void {
 		const dialogId = c.req.param("dialogId");
 		const pending = dialogBroker.listPending().find((d) => d.id === dialogId);
 		const matter = pending ? store.getMatter(pending.matterId) : null;
+		const unifiedChat = !matter && pending ? store.unified.getChat(pending.matterId) : null;
+		const actorUserId = actor?.user?.id ?? actor?.collaborator.id ?? "local-owner";
+		const canRespondUnified = Boolean(
+			unifiedChat &&
+				(unifiedChat.projectId
+					? (() => {
+							const role = store.unified.getProjectMemberRole(unifiedChat.projectId, actorUserId);
+							return Boolean(role && canProjectMemberExecute(role));
+						})()
+					: unifiedChat.ownerUserId === actorUserId),
+		);
 		const canRespond =
 			isSuperAdminActor(actor) ||
+			canRespondUnified ||
 			(matter &&
 				canAccessMatter(store, actor, matter) &&
 				(canManageOrganization(store, actor, matter.orgId) ||
