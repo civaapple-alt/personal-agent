@@ -614,7 +614,10 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
 
 			if (signal.aborted || outcome.status === "cancelled") {
-				const updated = input.store.transitionTaskRunStatus(run.id, "cancelled", { outputText: finalOutput });
+				const updated = input.store.transitionTaskRunStatus(run.id, "cancelled", {
+					outputText: finalOutput,
+					actualModel: outcome.actualModel,
+				});
 				mainRuns.push(updated);
 				finalReply = updated.outputText;
 				await scheduler.drain();
@@ -624,7 +627,10 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				if (!enteredWaitingHuman) {
 					waitingHuman = true;
 					scheduler.setPausedForHuman(true);
-					input.store.transitionTaskRunStatus(run.id, "waiting_human", { outputText: finalOutput });
+					input.store.transitionTaskRunStatus(run.id, "waiting_human", {
+						outputText: finalOutput,
+						actualModel: outcome.actualModel,
+					});
 				}
 				const updated = input.store.getTaskRun(run.id) ?? run;
 				mainRuns.push(updated);
@@ -635,13 +641,17 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				const updated = input.store.transitionTaskRunStatus(run.id, "failed", {
 					errorMessage: outcome.errorMessage ?? "Main Agent 执行失败",
 					outputText: finalOutput,
+					actualModel: outcome.actualModel,
 				});
 				mainRuns.push(updated);
 				finalReply = updated.outputText;
 				break;
 			}
 
-			const completedRun = input.store.transitionTaskRunStatus(run.id, "completed", { outputText: finalOutput });
+			const completedRun = input.store.transitionTaskRunStatus(run.id, "completed", {
+				outputText: finalOutput,
+				actualModel: outcome.actualModel,
+			});
 			mainRuns.push(completedRun);
 			finalReply = completedRun.outputText;
 
