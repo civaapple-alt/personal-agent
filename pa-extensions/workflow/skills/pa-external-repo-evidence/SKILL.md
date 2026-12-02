@@ -1,27 +1,26 @@
 ---
 name: pa-external-repo-evidence
-description: Personal Agent SOP for honest capability/isolation reporting and external repository or GitHub inspection evidence. Load when answering capability/isolation questions or exploring external repositories.
+description: "Use when reporting PA runtime capabilities/isolation or citing evidence from external repositories, GitHub fetches, or temporary clones. Shared norm — not a standalone workflow."
 ---
 
-# PA Evidence & External Repository Inspection SOP
+# External Repo & Capability Evidence (Concept)
 
-Use this workflow when answering questions about PA runtime capabilities/isolation or when inspecting external repositories (including GitHub fetches).
+Shared honesty bar for capability claims and external repository inspection in Personal Agent.
 
-## 1. Capability & Isolation Reporting
+## Capability & isolation honesty
+
 - Clearly distinguish:
-  1. Role declarations (`roles/*.md`),
-  2. Configured runtime resources,
+  1. Static `AgentProfile` declarations,
+  2. Configured runtime resources (`--tools`, `--skill`, `--extension`),
   3. Tools observed at startup,
-  4. Actually completed tool calls in this turn.
-- Never claim successful search, method application, file inspection, or Git checks without direct evidence.
-- A tool's presence does not prove its upstream provider works; `bash` may modify files even without `write`/`edit`.
-- All role execution modes share the configured runtime tools and are **not** OS-sandboxed.
-- Use current matter space routing facts rather than assuming every matter owns a business Git repository.
+  4. Tool calls actually completed in this turn.
+- Never claim a search, test run, file check, or Git check succeeded without direct tool output.
+- Remember that `bash` can mutate files even without `edit`/`write`, and local Pi processes are **not** OS-sandboxed.
+- Never assume every project has a bound code repository — check whether a code workspace or Git Space is attached.
 
-## 2. External Repository & GitHub Fetch Evidence
-- Always report: the source, actual files inspected, known truncation, and whether the exact revision/commit is known.
-- Never invent file counts or imply source-code inspection beyond observed output.
-- Distinguish temporary clones, API views, and other fetch outputs only when the tool result explicitly supports it.
-- A temporary clone may disappear when a worker process ends even if the conversation resumes; verify before reuse or fetch again.
-- Never claim that no other local copy exists unless you checked.
-- Create or bind a persistent workspace only when the user's task explicitly authorizes it.
+## External repository & fetch evidence
+
+- Always report: the source/URL, exact files inspected, any known truncation, and whether the exact commit/revision is known.
+- Never invent file counts or imply inspection beyond observed tool output.
+- Distinguish temporary clones, API snapshots, and local checkouts explicitly; verify a temporary clone still exists before reusing it across turns.
+- Create or bind a persistent workspace only when explicitly authorized by the user.

@@ -45,6 +45,7 @@ export const groups = {
 			"skill-trust",
 			"spec-graph",
 			"visualize-extension",
+			"workflow-extension",
 		],
 	},
 	tooling: {

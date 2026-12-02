@@ -4,7 +4,7 @@ export default defineServerExtension({
 	name: "workflow",
 	title: "PA 协作与交付 Skills",
 	description:
-		"PA 宿主内置协作/交付/技能沉淀/证据流程 Skills 目录（通过 Pi 原生 --skill 按需发现，不再注入强路由系统提示）。",
+		"PA 宿主内置三角色工作流 Skills（Router / Worker / Concept）与仅对 Main Agent 装配的 3 行 pa-workflow 命名段路由扩展。",
 	kind: "host-bridge",
 	tools: [],
 	workflowSkillDir: "pa-extensions/workflow/skills",

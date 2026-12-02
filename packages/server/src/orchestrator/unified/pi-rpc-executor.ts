@@ -65,6 +65,10 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	specGraphExtensionPath?: string;
 	/** Optional override path to `pi-extensions/spec-graph/skills`. */
 	specGraphSkillDir?: string;
+	/** Optional override path to `pa-extensions/workflow/pi/index.ts` (mounted for `main` only). */
+	workflowExtensionPath?: string;
+	/** Whether to mount the 3-line `pa-workflow` section router on `main` turns (default true). */
+	enableWorkflowRouting?: boolean;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
 	/** Optional dialog handler (bridges Pi `ctx.ui` / `skill-trust` / clarification dialogs to `DialogBroker`). */
@@ -220,6 +224,10 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 	const resolvedSpecGraphSkillDir = shouldMountSpecGraph
 		? (options.specGraphSkillDir ?? resolveRepoAssetPath("pi-extensions/spec-graph/skills"))
 		: undefined;
+	const defaultWorkflowExtensionPath =
+		options.enableWorkflowRouting === false
+			? undefined
+			: (options.workflowExtensionPath ?? resolveRepoAssetPath("pa-extensions/workflow/pi/index.ts"));
 	const createWorker = options.workerFactory ?? ((workerOpts: PiRpcWorkerOptions) => new PiRpcWorker(workerOpts));
 
 	return async (request: UnifiedTurnExecutionRequest): Promise<UnifiedTurnExecutionResult> => {
@@ -241,6 +249,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			specGraphExtensionPath: resolvedSpecGraphExtensionPath,
 			specGraphSkillDir: resolvedSpecGraphSkillDir,
 			canWriteSpecs: options.canWriteSpecs,
+			workflowExtensionPath: request.role === "main" ? defaultWorkflowExtensionPath : undefined,
 			bridgeUrl: bridge.url,
 			bridgeToken: bridge.token,
 			projectId: request.run.projectId,

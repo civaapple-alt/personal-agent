@@ -127,6 +127,8 @@ export function buildUnifiedPiSpawnConfig(input: {
 	specGraphExtensionPath?: string;
 	specGraphSkillDir?: string;
 	canWriteSpecs?: boolean;
+	/** Optional `pa-extensions/workflow/pi/index.ts` path; strictly mounted only for `role === "main"`. */
+	workflowExtensionPath?: string;
 	bridgeUrl?: string;
 	bridgeToken?: string;
 	projectId?: string | null;
@@ -175,6 +177,11 @@ export function buildUnifiedPiSpawnConfig(input: {
 	if (input.specGraphExtensionPath) {
 		args.push("--extension", input.specGraphExtensionPath);
 		extraExtensions.push(input.specGraphExtensionPath);
+	}
+	// Hard boundary (P-1008 S2): workflow router extension is strictly mounted for Main Agent only.
+	if (input.role === "main" && input.workflowExtensionPath) {
+		args.push("--extension", input.workflowExtensionPath);
+		extraExtensions.push(input.workflowExtensionPath);
 	}
 	const combinedSkillDirs = [
 		...(input.skillDirs ?? []),
