@@ -1,20 +1,21 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { runInImmediateTransaction } from "./repos/board-repo.ts";
+import { runInImmediateTransaction } from "./repos/helpers.ts";
 import { SCHEMA_SQL } from "./schema.ts";
 import { seedBuiltinAgentProfiles, UNIFIED_010_SCHEMA_SQL } from "./unified-schema.ts";
 
-/** Legacy 0.7.x-0.9.x database application_id ("PA70"), rejected fail-closed by 0.10.0 with zero writes. */
+/** Legacy 0.7.x-0.9.x database application_id ("PA70"), rejected fail-closed with zero writes. */
 export const LEGACY_09X_APPLICATION_ID = 0x50413730;
-/** 0.10.0 database application_id ("PA10"). */
+/** 0.10.x database application_id ("PA10"). */
 export const DATABASE_APPLICATION_ID = 0x50413130;
-export const DATABASE_USER_VERSION = 1000;
+/** 0.10.1 single-track user_version (rejects 0.10.0 dual-table user_version 1000 fail-closed). */
+export const DATABASE_USER_VERSION = 1001;
 
 /**
- * Open a Personal Agent 0.10.0 database.
- * Fail-closed zero-write guard: detects legacy 0.9.x (PA70) or unrelated databases BEFORE any write
- * transaction or journal_mode change, closes the handle immediately, and throws actionable guidance.
+ * Open a Personal Agent 0.10.1 single-track database.
+ * Fail-closed zero-write guard: detects legacy 0.9.x (PA70), transitional 0.10.0 (user_version 1000),
+ * or unrelated databases BEFORE any write transaction or journal_mode change.
  */
 export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 	if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
@@ -22,16 +23,21 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 	try {
 		// Read header metadata strictly BEFORE any write transaction or PRAGMA journal_mode mutation.
 		const applicationId = Number(db.prepare("PRAGMA application_id").get()?.application_id ?? 0);
+		const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
 		if (applicationId === LEGACY_09X_APPLICATION_ID) {
 			throw new Error(
-				"Personal Agent 0.10.0 不兼容 0.9.x 数据库（application_id = PA70）。请保留现有 .data/ 目录（如需查阅历史数据请使用 v0.9.3 打开），并指定全新的 .data/ 目录启动 0.10.0。",
+				"Personal Agent 0.10.1 不兼容 0.9.x 数据库（application_id = PA70）。请保留现有 .data/ 目录，并指定全新的 .data/ 目录启动 0.10.1。",
+			);
+		}
+		if (applicationId === DATABASE_APPLICATION_ID && version < DATABASE_USER_VERSION) {
+			throw new Error(
+				`Personal Agent 0.10.1 不兼容 0.10.0 过渡双表数据库（user_version = ${version}）。请备份或保留现有 .data/ 目录，并指定全新的 .data/ 目录启动 0.10.1。`,
 			);
 		}
 		if (applicationId !== DATABASE_APPLICATION_ID) {
 			const existing = db.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get();
-			const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
 			if (applicationId !== 0 || version !== 0 || existing) {
-				throw new Error("This database is not a Personal Agent 0.10.0 database. Select a new data directory.");
+				throw new Error("This database is not a Personal Agent 0.10.1 database. Select a new data directory.");
 			}
 		}
 
@@ -46,10 +52,6 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 			} else {
 				db.exec(UNIFIED_010_SCHEMA_SQL);
 				seedBuiltinAgentProfiles(db);
-				const currentVersion = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-				if (currentVersion < DATABASE_USER_VERSION) {
-					db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION}`);
-				}
 			}
 		});
 		if (dbPath !== ":memory:") db.exec("PRAGMA journal_mode = WAL");

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ModelSelection } from "@pa/contracts/model-selection";
-import { loadRoleTemplatesFromDir, openPersonalAgentDatabase, PersonalAgentStore } from "@pa/server";
+import { openPersonalAgentDatabase, PersonalAgentStore } from "@pa/server";
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const DEFAULT_E2E_SANDBOX_PASSWORD = "SandboxPassword123!";
@@ -19,25 +19,12 @@ export interface SandboxSeedAccount {
 }
 
 export interface IsolatedPaServerOptions {
-	/** Reuse a known port when restarting a persistent isolated server. */
 	port?: number;
 	authMode?: "personal" | "team-sandbox";
-	seedBoard?: boolean;
-	/** Seed a Lead-mode matter whose mirrored internal-collab records exercise the participant page. */
-	seedLead?: boolean;
-	/** Leave the seeded working member without a lease so boot recovery can be exercised. */
-	seedInterruptedBoard?: boolean;
-	/** Inherit host `~/.pi` login credentials & omit `PI_OFFLINE=1` for opt-in `@live` tests. */
 	livePi?: boolean;
-	/** Use the isolated PI_CODING_AGENT_DIR while allowing its explicitly configured local test endpoint. */
 	piOffline?: boolean;
-	/** Preserve server DB, spaces, sessions, and server.log inside this `.data-e2e/runs/...` directory. */
 	persistentRunDir?: string;
-	/** Optional initial default model selection saved into platform settings before server start. */
 	defaultModelSelection?: ModelSelection;
-	/** Optional matter-level model override on the seeded Lead matter (next-configuration coverage only). */
-	leadMatterModelSelection?: ModelSelection | null;
-	/** Optional workspace registered in default org before server start. */
 	registerWorkspace?: {
 		name: string;
 		repoPath: string;
@@ -52,8 +39,6 @@ export interface IsolatedPaServer {
 	tempDir: string;
 	persistent: boolean;
 	dbPath: string;
-	seededBoardMatterId: string | null;
-	seededLeadMatterId: string | null;
 	registeredWorkspaceId: string | null;
 	sandboxPassword: string;
 	sandboxAccounts: SandboxSeedAccount[];
@@ -85,32 +70,12 @@ async function prepareDatabasePreBoot(options: {
 	dbPath: string;
 	spacesDir: string;
 	workspacesRoot: string;
-	seedBoard?: boolean;
-	seedLead?: boolean;
-	seedInterruptedBoard?: boolean;
 	defaultModelSelection?: ModelSelection;
-	leadMatterModelSelection?: ModelSelection | null;
 	registerWorkspace?: { name: string; repoPath: string; defaultBranch?: string };
-}): Promise<{
-	seededBoardMatterId: string | null;
-	seededLeadMatterId: string | null;
-	registeredWorkspaceId: string | null;
-}> {
+}): Promise<{ registeredWorkspaceId: string | null }> {
 	const db = openPersonalAgentDatabase(options.dbPath);
 	try {
 		const store = new PersonalAgentStore(db, { spacesDir: options.spacesDir });
-		const templates = await loadRoleTemplatesFromDir(resolve(ROOT_DIR, "roles"));
-		for (const tpl of templates) {
-			store.upsertMember({
-				id: tpl.id,
-				templateId: tpl.id,
-				displayName: tpl.name,
-				roleTitle: tpl.title,
-				isPrimaryContact: tpl.isPrimaryContact,
-				keywords: tpl.keywords,
-			});
-		}
-
 		const resolvedOrgId = store.ensureDefaultOrganization().id;
 
 		if (options.defaultModelSelection) {
@@ -128,356 +93,7 @@ async function prepareDatabasePreBoot(options: {
 			registeredWorkspaceId = ws.id;
 		}
 
-		let seededBoardMatterId: string | null = null;
-		if (options.seedBoard) {
-			const matter = store.createMatter({
-				title: "E2E 0.9.0 团队公告板验证事项",
-				leadMemberId: "product-manager",
-				collaborationMode: "board",
-				coordinatorMemberId: "product-manager",
-				orgId: resolvedOrgId,
-				visibility: "org",
-				modelSelection: { provider: "matter-lead-only", model: "matter-lead-only", thinkingLevel: "low" },
-			});
-			seededBoardMatterId = matter.id;
-
-			store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: "product-manager",
-				sourceMemberId: "product-manager",
-				displayName: "Product Manager",
-				boardRole: "coordinator",
-				status: "waiting",
-				ownedScope: ["docs/plan.md"],
-				lastReadPostNo: 4,
-				metrics: { lastAction: "编排 Round 2 并监督验收进度" },
-			});
-			store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: "builder-ui",
-				sourceMemberId: "engineering-manager",
-				displayName: "Frontend Builder",
-				boardRole: "builder",
-				status: "waiting",
-				ownedScope: ["apps/web/"],
-				lastReadPostNo: 4,
-				metrics: { linesAdded: 128, linesDeleted: 16, lastAction: "已提交 Round 2 前端修复" },
-			});
-			store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: "verifier-qa",
-				sourceMemberId: "qa-manager",
-				displayName: "QA Verifier",
-				boardRole: "verifier",
-				status: "working",
-				ownedScope: ["test/"],
-				lastReadPostNo: 4,
-				activePostNo: 4,
-				metrics: { testsPassed: 22, testsTotal: 24, lastAction: "正在运行端到端回归测试" },
-			});
-			store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: "builder-api",
-				sourceMemberId: "engineering-manager",
-				displayName: "API Builder",
-				boardRole: "builder",
-				status: "stopped",
-				ownedScope: ["packages/server/"],
-				lastReadPostNo: 2,
-				metrics: { lastAction: "等待上游接口确认后继续" },
-			});
-			store.upsertBoardMember({
-				matterId: matter.id,
-				agentId: "contracts-m1",
-				sourceMemberId: "engineering-manager",
-				displayName: "Contracts Round-1",
-				boardRole: "builder",
-				status: "retired",
-				ownedScope: ["packages/contracts/"],
-				lastReadPostNo: 1,
-				metrics: { linesAdded: 64, testsPassed: 8, testsTotal: 8, lastAction: "Round 1 契约完成并已退场" },
-			});
-
-			store.createBoardPost({
-				matterId: matter.id,
-				authorType: "agent",
-				authorId: "product-manager",
-				kind: "assign",
-				mentions: ["contracts-m1", "builder-ui"],
-				summary: "Round 1：分派契约收敛与看板 UI 实现任务",
-				body: "",
-				orgId: resolvedOrgId,
-			});
-			store.createBoardPost({
-				matterId: matter.id,
-				authorType: "agent",
-				authorId: "contracts-m1",
-				kind: "handoff",
-				mentions: ["verifier-qa"],
-				refPostNos: [1],
-				summary: "Round 1 DTO 与迁移完成，请核查兼容性",
-				body: "## Round 1 交付细节\n\n- 统一 `BoardPostDto` 与 `BoardMemberDto`\n- 已补充 SQLite `user_version = 900` 迁移检查",
-				orgId: resolvedOrgId,
-			});
-			store.createBoardPost({
-				matterId: matter.id,
-				authorType: "agent",
-				authorId: "verifier-qa",
-				kind: "verify_rework",
-				mentions: ["builder-ui"],
-				refPostNos: [2],
-				summary: "打回重修：请补充懒加载正文边界与空态测试",
-				body: '### 打回核查清单\n\n1. 正文懒加载失败应显示 `role="alert"`\n2. 空公告板需展示引导文案',
-				verification: { verdict: "rework", checks: ["node --test test/board-ui-utils.test.ts"] },
-				orgId: resolvedOrgId,
-			});
-			store.createBoardPost({
-				matterId: matter.id,
-				authorType: "agent",
-				authorId: "builder-ui",
-				kind: "handoff",
-				mentions: ["verifier-qa"],
-				refPostNos: [3],
-				summary: "已修复懒加载正文异常提示并提交验收",
-				body: "## 修复详情（E2E Lazy Body Marker）\n\n已补全正文字段按需拉取与 Markdown 渲染。",
-				artifacts: {
-					files: [{ path: "apps/web/src/components/chat/MatterBoardPane.tsx", linesAdded: 42, linesDeleted: 6 }],
-					commands: ["npm run check"],
-				},
-				orgId: resolvedOrgId,
-			});
-			store.createBoardPost({
-				matterId: matter.id,
-				authorType: "agent",
-				authorId: "verifier-qa",
-				kind: "verify_pass",
-				mentions: ["product-manager"],
-				refPostNos: [4],
-				summary: "看板正文懒加载与关系图核验通过",
-				body: "",
-				verification: { verdict: "pass", checks: ["npm test"] },
-				orgId: resolvedOrgId,
-			});
-
-			const baseMs = Date.UTC(2026, 10, 27, 9, 0, 0);
-			for (let i = 0; i < 55; i += 1) {
-				const createdAt = new Date(baseMs + i * 1000).toISOString();
-				const isLatestAlert = i === 54;
-				store.appendEvent({
-					matterId: matter.id,
-					runId: "run_e2e_seed",
-					agentId: isLatestAlert ? "verifier-qa" : "builder-ui",
-					boardPostNo: isLatestAlert ? 4 : 1,
-					eventType: isLatestAlert ? "monitor_alert" : i % 2 === 0 ? "tool_start" : "tool_end",
-					payload: isLatestAlert
-						? { silenceMs: 125_000, reason: "E2E Monitor 巡检停滞提醒" }
-						: { toolName: "read", seq: i + 1 },
-					createdAt,
-				});
-			}
-			// A Board override is the strongest next-execution scope for that agent (members exist by now).
-			store.updateBoardMemberState(matter.id, "builder-api", {
-				modelOverride: { provider: "board-provider", model: "board-model", thinkingLevel: "high" },
-			});
-
-			// Actual-model evidence: Board agents key by their own agent id, so two agents of one source
-			// member never share a history; one record predates the agent id and must stay unattributed.
-			const modelEventBase = Date.UTC(2026, 10, 27, 9, 30, 0);
-			const appendRuntimeReady = (input: {
-				index: number;
-				agentId: string;
-				provider: string;
-				model: string;
-				thinkingLevel?: string;
-				boardAgentId?: string;
-				boardRole?: string;
-				sessionMode?: string;
-			}) => {
-				store.appendEvent({
-					matterId: matter.id,
-					runId: "run_e2e_models",
-					agentId: input.agentId,
-					boardPostNo: null,
-					eventType: "capability_ready",
-					payload: {
-						method: "runtime_ready",
-						sessionMode: input.sessionMode ?? "internal",
-						resumed: false,
-						sourceUserMessageId: null,
-						...(input.boardAgentId ? { boardAgentId: input.boardAgentId } : {}),
-						...(input.boardRole ? { boardRole: input.boardRole } : {}),
-						model: {
-							provider: input.provider,
-							model: input.model,
-							...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
-						},
-					},
-					createdAt: new Date(modelEventBase + input.index * 1000).toISOString(),
-				});
-			};
-			appendRuntimeReady({
-				index: 0,
-				agentId: "engineering-manager",
-				boardAgentId: "builder-ui",
-				boardRole: "builder",
-				provider: "opencode-go",
-				model: "model-b",
-				thinkingLevel: "high",
-			});
-			appendRuntimeReady({
-				index: 1,
-				agentId: "qa-manager",
-				boardAgentId: "verifier-qa",
-				boardRole: "verifier",
-				provider: "anthropic",
-				model: "claude-verifier",
-				thinkingLevel: "low",
-			});
-			// Legacy record without `boardAgentId`: it belongs to the member, never to a spawned agent.
-			appendRuntimeReady({ index: 2, agentId: "engineering-manager", provider: "legacy", model: "legacy-model" });
-
-			if (!options.seedInterruptedBoard) {
-				store.acquireMatterLease(matter.id, "e2e-seeded-board-live");
-			}
-		}
-
-		let seededLeadMatterId: string | null = null;
-		if (options.seedLead) {
-			const matter = store.createMatter({
-				title: "E2E Lead 模式协作记录事项",
-				leadMemberId: "product-manager",
-				collaborationMode: "lead",
-				orgId: resolvedOrgId,
-				visibility: "org",
-				aiMemberIds: ["product-manager", "engineering-manager", "qa-manager"],
-				consultMemberIds: ["qa-manager"],
-				collaboratorIds: [],
-				...(options.leadMatterModelSelection ? { modelSelection: options.leadMatterModelSelection } : {}),
-			});
-			seededLeadMatterId = matter.id;
-			// Organisation override for one participant: its next execution must not inherit the matter override.
-			store.setOrgAiRolesBatch(resolvedOrgId, [
-				// Keep the lead enabled so dispatch still passes the org role gate.
-				{ memberId: "product-manager", enabled: true },
-				{
-					memberId: "engineering-manager",
-					enabled: true,
-					providerOverride: "org-provider",
-					modelOverride: "org-model",
-					thinkingLevelOverride: "medium",
-				},
-			]);
-			// One user turn anchors the mirrored records to a round, so the pane's 委托 tab shows real content.
-			const turn = store.appendMessage({
-				matterId: matter.id,
-				channel: "user",
-				senderType: "user",
-				senderId: "user",
-				content: "实现 P-0916 S2/S3：收敛入口并删除协作抽屉。",
-			});
-			const sourceUserMessageId = turn.id;
-			// AppendMessage mirrors internal_collab rows into matter_board_posts with a source message id,
-			// which is exactly how production Lead delegations become pane records.
-			store.appendMessage({
-				matterId: matter.id,
-				channel: "internal_collab",
-				senderType: "member",
-				senderId: "product-manager",
-				content: "@Engineering Manager：请实现 Lead 参与者页并补回归用例。",
-				metadata: {
-					toMemberId: "engineering-manager",
-					delegationNumber: 1,
-					sourceUserMessageId,
-					orgId: resolvedOrgId,
-				},
-			});
-			store.appendMessage({
-				matterId: matter.id,
-				channel: "internal_collab",
-				senderType: "member",
-				senderId: "engineering-manager",
-				content: "S1 已实现：参与者页与镜像记录来源标记就绪。",
-				metadata: {
-					replyToMemberId: "product-manager",
-					delegationNumber: 1,
-					sourceUserMessageId,
-					orgId: resolvedOrgId,
-				},
-			});
-			const leadModelBase = Date.UTC(2026, 10, 29, 9, 30, 0);
-			const appendLeadRuntimeReady = (input: {
-				index: number;
-				agentId: string;
-				sessionMode: string;
-				provider: string;
-				model: string;
-				thinkingLevel?: string;
-			}) => {
-				store.appendEvent({
-					matterId: matter.id,
-					runId: sourceUserMessageId,
-					agentId: input.agentId,
-					boardPostNo: null,
-					eventType: "capability_ready",
-					payload: {
-						method: "runtime_ready",
-						sessionMode: input.sessionMode,
-						resumed: false,
-						sourceUserMessageId,
-						model: {
-							provider: input.provider,
-							model: input.model,
-							...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
-						},
-					},
-					createdAt: new Date(leadModelBase + input.index * 1000).toISOString(),
-				});
-			};
-			// The lead ran twice on this turn: the newest record wins the headline and the older one stays
-			// in the per-turn history, so a later switch never rewrites the earlier evidence.
-			appendLeadRuntimeReady({
-				index: 0,
-				agentId: "product-manager",
-				sessionMode: "lead",
-				provider: "opencode-go",
-				model: "model-a",
-				thinkingLevel: "high",
-			});
-			appendLeadRuntimeReady({
-				index: 1,
-				agentId: "product-manager",
-				sessionMode: "lead",
-				provider: "opencode-go",
-				model: "model-b",
-				thinkingLevel: "low",
-			});
-			// A delegated member keeps its own model instead of inheriting the lead's card.
-			appendLeadRuntimeReady({
-				index: 2,
-				agentId: "engineering-manager",
-				sessionMode: "internal",
-				provider: "anthropic",
-				model: "claude-delegate",
-				thinkingLevel: "medium",
-			});
-
-			store.appendMessage({
-				matterId: matter.id,
-				channel: "internal_collab",
-				senderType: "member",
-				senderId: "qa-manager",
-				content: "S1 核查通过：Lead 参与者页与关系图断言均成立。",
-				metadata: {
-					replyToMemberId: "product-manager",
-					delegationNumber: 2,
-					verification: { verdict: "passed", target: "apps/web/src/components/chat/BoardParticipantsTab.tsx" },
-					sourceUserMessageId,
-					orgId: resolvedOrgId,
-				},
-			});
-		}
-
-		return { seededBoardMatterId, seededLeadMatterId, registeredWorkspaceId };
+		return { registeredWorkspaceId };
 	} finally {
 		db.close();
 	}
@@ -565,29 +181,15 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 			sandboxAccounts = parsed.accounts ?? [];
 		}
 
-		let seededBoardMatterId: string | null = null;
-		let seededLeadMatterId: string | null = null;
 		let registeredWorkspaceId: string | null = null;
-		if (
-			options.seedBoard ||
-			options.seedLead ||
-			options.seedInterruptedBoard ||
-			options.defaultModelSelection ||
-			options.registerWorkspace
-		) {
+		if (options.defaultModelSelection || options.registerWorkspace) {
 			const prep = await prepareDatabasePreBoot({
 				dbPath,
 				spacesDir,
 				workspacesRoot: sandboxWorkspacesRoot,
-				seedBoard: options.seedBoard,
-				seedLead: options.seedLead,
-				leadMatterModelSelection: options.leadMatterModelSelection,
-				seedInterruptedBoard: options.seedInterruptedBoard,
 				defaultModelSelection: options.defaultModelSelection,
 				registerWorkspace: options.registerWorkspace,
 			});
-			seededBoardMatterId = prep.seededBoardMatterId;
-			seededLeadMatterId = prep.seededLeadMatterId;
 			registeredWorkspaceId = prep.registeredWorkspaceId;
 		}
 
@@ -603,7 +205,6 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 		};
 
 		if (options.livePi) {
-			// Inherit host `~/.pi` login state (kimi-coding, opencode-go, etc.) for explicit `@live` runs.
 			childEnv.PA_LOCAL_PI_RESOURCES = "1";
 			delete childEnv.PI_OFFLINE;
 		} else {
@@ -675,8 +276,6 @@ export async function startIsolatedPaServer(options: IsolatedPaServerOptions = {
 			tempDir,
 			persistent,
 			dbPath,
-			seededBoardMatterId,
-			seededLeadMatterId,
 			registeredWorkspaceId,
 			sandboxPassword,
 			sandboxAccounts,

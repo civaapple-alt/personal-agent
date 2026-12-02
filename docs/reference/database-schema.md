@@ -244,7 +244,7 @@ erDiagram
 ### 3.3 AI 角色与技能信任（3 张）
 
 #### `team_members`
-- **仓储**：[member-repo.ts](../../packages/server/src/storage/repos/member-repo.ts)
+- **仓储**：`member-repo.ts`
 - **主键**：`PRIMARY KEY (id)`
 - **说明**：AI 岗位运行态成员记录，对应磁盘角色 Markdown 模板，承载作用域隔离及私有 Git 署名信息。
 
@@ -266,7 +266,7 @@ erDiagram
 | `updated_at` | `TEXT NOT NULL` | ISO-8601 更新时间 |
 
 #### `removed_role_templates`
-- **仓储**：[member-repo.ts](../../packages/server/src/storage/repos/member-repo.ts)
+- **仓储**：`member-repo.ts`
 - **主键**：`PRIMARY KEY (template_id)`
 - **说明**：记录用户主动删除过的内置角色模板 ID，防止服务重启时再次自动同步回填；重新创建或导入同名模板时清除该记录。
 
@@ -349,7 +349,7 @@ erDiagram
 ### 3.5 事项、消息、公告板、事件与执行租约（8 张）
 
 #### `matters`
-- **仓储**：[matter-repo.ts](../../packages/server/src/storage/repos/matter-repo.ts)
+- **仓储**：`matter-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (id)`；`lead_member_id REFERENCES team_members(id)`；`coordinator_member_id REFERENCES team_members(id)`；`workspace_id REFERENCES workspace_links(id)`；`org_id REFERENCES organizations(id) ON DELETE SET NULL`
 - **说明**：事项（Matter）主记录，统一承接用户与 AI 团队的协作配置、模型选择和可见性范围。
 
@@ -377,7 +377,7 @@ erDiagram
 | `model_selection_json` | `TEXT` | 事项级模型与 thinking 覆盖配置 JSON |
 
 #### `matter_messages`
-- **仓储**：[matter-repo.ts](../../packages/server/src/storage/repos/matter-repo.ts)
+- **仓储**：`matter-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
 - **说明**：正式事项对话与决策流。新 `notice` / `internal_collab` 写入分别直接进入 `matter_events` / `matter_board_posts`；旧通道行只作为升级后的历史记录保留。
 
@@ -397,7 +397,7 @@ erDiagram
 | `created_at` | `TEXT NOT NULL` | ISO-8601 创建时间 |
 
 #### `matter_events`
-- **仓储**：[board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)
+- **仓储**：`board-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
 - **说明**：拆分承接高频工具执行日志、能力就绪事件与巡检告警，支持按 `(matter_id, cursor, limit)` 分页懒加载及按 `run_id` / `agent_id` / `event_type` / `board_post_no` 过滤。载荷中可保存供运行时隔离筛选使用的来源作用域元数据；HTTP 事件接口会剥离该内部字段。
 
@@ -413,7 +413,7 @@ erDiagram
 | `created_at` | `TEXT NOT NULL` | ISO-8601 创建时间 |
 
 #### `matter_board_posts`
-- **仓储**：[board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)
+- **仓储**：`board-repo.ts`
 - **主键 / 唯一约束 / 外键**：`PRIMARY KEY (id)`；`UNIQUE (matter_id, post_no)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
 - **说明**：事项共享公告板时间线（同时承接 `internal_collab` 委托/汇报镜像），以事项内单调自增 `post_no` 支持摘要列表与长正文懒加载。
 
@@ -440,7 +440,7 @@ erDiagram
 Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageId` 按原消息 ID 定位并懒加载；该入口与按 `post_no` 读取使用相同事项 ACL。
 
 #### `matter_board_members`
-- **仓储**：[board-repo.ts](../../packages/server/src/storage/repos/board-repo.ts)
+- **仓储**：`board-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (matter_id, agent_id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`；`source_member_id REFERENCES team_members(id) ON DELETE SET NULL`
 - **说明**：事项级动态公告板成员名册与状态游标（`source_member_id` 可为空以支持按任务临时定制成员）。
 
@@ -464,7 +464,7 @@ Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageI
 | `updated_at` | `TEXT NOT NULL` | ISO-8601 更新时间 |
 
 #### `matter_execution_leases`
-- **仓储**：[session-repo.ts](../../packages/server/src/storage/repos/session-repo.ts)
+- **仓储**：`session-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (matter_id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`
 - **说明**：单机防并发执行占用表，保证同一事项同一时间仅运行一轮 AI 执行。
 
@@ -476,7 +476,7 @@ Lead 镜像可通过 `GET /api/matters/:id/board/posts/by-source/:sourceMessageI
 | `owner_process_start_token` | `TEXT` | 宿主进程启动标记；为空时按旧租约规则保守视为存活 |
 
 #### `worker_sessions`
-- **仓储**：[session-repo.ts](../../packages/server/src/storage/repos/session-repo.ts)
+- **仓储**：`session-repo.ts`
 - **主键 / 外键**：`PRIMARY KEY (id)`；`member_id REFERENCES team_members(id)`；`matter_id REFERENCES matters(id) ON DELETE CASCADE`；`workspace_id REFERENCES workspace_links(id)`
 - **说明**：将 `(matter_id, member_id, context_key, workspace_id)` 映射至确切 Pi `--session` 文件。
 

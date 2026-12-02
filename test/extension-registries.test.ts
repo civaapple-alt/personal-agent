@@ -12,10 +12,7 @@ import {
 test("server and web extension registries stay aligned and resolve declared built-in Pi assets", () => {
 	const summaries = listServerExtensionSummaries();
 	const expectedNames = [
-		"worker-runtime",
 		"space",
-		"delegation",
-		"board",
 		"skill-capture",
 		"human-question",
 		"visualize",

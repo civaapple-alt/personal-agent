@@ -4,15 +4,11 @@ import {
 	type CollaboratorDto,
 	createOrganization,
 	joinOrganizationByInvite,
-	type OrganizationAiRoleConfigDto,
 	type OrganizationDto,
 	type OrganizationMemberDto,
-	type RoleTemplateDto,
-	type TeamMemberDto,
 	updateOrganization,
 	type WorkspaceDto,
 } from "../api.ts";
-import { filterBusinessMembers } from "../architectApi.ts";
 import { ORG_ROLE_LABEL, OrganizationDetailPanel } from "../components/OrganizationDetailPanel.tsx";
 import {
 	Button,
@@ -32,13 +28,7 @@ interface OrganizationsViewProps {
 	isSuperAdmin?: boolean;
 	organizations: OrganizationDto[];
 	workspaces: WorkspaceDto[];
-	members: TeamMemberDto[];
-	templateByRoleId: Map<string, RoleTemplateDto>;
 	orgMembersByOrgId?: Record<string, OrganizationMemberDto[]>;
-	orgAiRolesByOrgId?: Record<
-		string,
-		{ configured: boolean; configs: OrganizationAiRoleConfigDto[]; effectiveMemberIds: string[] }
-	>;
 	selectedOrgId?: string | null;
 	onOpenSpace?: (spaceId: string) => void;
 	onOpenWorkspaces?: () => void;
@@ -54,10 +44,7 @@ export function OrganizationsView({
 	isSuperAdmin = false,
 	organizations,
 	workspaces,
-	members,
-	templateByRoleId,
 	orgMembersByOrgId = {},
-	orgAiRolesByOrgId = {},
 	selectedOrgId = null,
 	onOpenSpace,
 	onOpenWorkspaces,
@@ -67,7 +54,6 @@ export function OrganizationsView({
 }: OrganizationsViewProps) {
 	const isOwner = isSuperAdmin || (!accountUser && currentUser?.permissionRole !== "collaborator");
 	const canCreateOrg = isSuperAdmin || (accountUser ? accountUser.status === "active" : isOwner);
-	const businessMembers = useMemo(() => filterBusinessMembers(members, templateByRoleId), [members, templateByRoleId]);
 
 	const defaultOrgId = selectedOrgId || organizations.find((o) => o.isDefault)?.id || organizations[0]?.id || "";
 	const [activeOrgId, setActiveOrgId] = useState<string>(defaultOrgId);
@@ -90,7 +76,6 @@ export function OrganizationsView({
 	const [orgDomainInput, setOrgDomainInput] = useState("");
 	const [orgUseRoleGitInput, setOrgUseRoleGitInput] = useState(false);
 	const [orgDescInput, setOrgDescInput] = useState("");
-	const [initialAiMemberIds, setInitialAiMemberIds] = useState<string[]>([]);
 	const [saving, setSaving] = useState(false);
 
 	// Join by invite modal
@@ -104,7 +89,6 @@ export function OrganizationsView({
 		setOrgDomainInput("");
 		setOrgUseRoleGitInput(false);
 		setOrgDescInput("");
-		setInitialAiMemberIds(businessMembers.map((m) => m.id));
 		setShowOrgForm(true);
 	};
 
@@ -141,7 +125,6 @@ export function OrganizationsView({
 					gitEmailDomain: orgDomainInput.trim(),
 					useRoleGitIdentity: orgUseRoleGitInput,
 					description: orgDescInput.trim(),
-					...(businessMembers.length > 0 ? { aiMemberIds: initialAiMemberIds } : {}),
 				});
 				if (created?.organization?.id) {
 					setActiveOrgId(created.organization.id);
@@ -237,9 +220,7 @@ export function OrganizationsView({
 					<OrganizationDetailPanel
 						organization={activeOrg}
 						workspaces={workspaces}
-						businessMembers={businessMembers}
 						orgMembers={orgMembersByOrgId[activeOrg.id] ?? []}
-						orgAiRoles={orgAiRolesByOrgId[activeOrg.id]}
 						isOwner={isOwner}
 						isSuperAdmin={isSuperAdmin}
 						accountUser={accountUser}

@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
-import type { ComposerFileAttachment, ComposerImageAttachment } from "../api/matters.ts";
+import type { ComposerFileAttachment, ComposerImageAttachment } from "../api/unified.ts";
 import {
 	createPastedTextAttachment,
 	isSupportedImageFile,

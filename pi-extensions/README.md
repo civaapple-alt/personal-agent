@@ -10,10 +10,10 @@
 
 | 扩展（Pi 包名） | 核心能力与工具 | 内部代码依赖 | 运行时依赖与推荐搭配 | PA 宿主加载范围 | 原生 `pi` 独立用法 |
 | --- | --- | --- | --- | --- | --- |
-| [board](board/README.md)（`pa-board`） | Board 异步协作：`spawn_board_agent`、`post_to_board`、`read_board_post`、`/board` 与工作流 Skill `board-collaboration` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 [roles/loader.ts](roles/loader.ts) | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | Board 模式显式挂载（双后端路由 PA Bridge） | `pi install ./pi-extensions/board` 或 `pi -e ./pi-extensions/board` |
-| [delegation](delegation/README.md)（`pa-delegation`） | Lead 跨岗同步委托：`delegate_to_member`（支持只读独立验收）、`/delegate` 与工作流 Skill `lead-delegation` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 [roles/loader.ts](roles/loader.ts) | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | 具备委托权限的 Lead 岗位挂载（`PA_TEAM_BRIDGE_URL`） | `pi install ./pi-extensions/delegation` 或 `pi -e ./pi-extensions/delegation` |
-| [roles](roles/README.md)（`pa-roles`） | 4 个默认业务岗位定义（单一事实源）与 `list_roles` / `/roles` | 零外部依赖（仅 Node 标准库） | 常与 `delegation`、`board`、`role-skills` 搭配 | PA 宿主通过 [template-loader.ts](../packages/server/src/roles/template-loader.ts) 合并其资产，工具入口自动静默让位于组织花名册 | `pi -e ./pi-extensions/roles/index.ts` |
-| [role-skills](role-skills/README.md)（`pa-role-skills`） | 内置 17 个岗位方法论 `SKILL.md` | 零代码与外部依赖（纯 Skills 包） | 配合 Pi 原生 `get_commands` 与 `roles` 匹配岗位方法 | 所有岗位与建筑师进程原生挂载 | `pi install ./pi-extensions/role-skills` 或 `pi -e ./pi-extensions/role-skills` |
+| `board`（`pa-board`） | Board 异步协作：`spawn_board_agent`、`post_to_board`、`read_board_post`、`/board` 与工作流 Skill `board-collaboration` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 `roles/loader.ts` | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | Board 模式显式挂载（双后端路由 PA Bridge） | `pi install ./pi-extensions/board` 或 `pi -e ./pi-extensions/board` |
+| `delegation`（`pa-delegation`） | Lead 跨岗同步委托：`delegate_to_member`（支持只读独立验收）、`/delegate` 与工作流 Skill `lead-delegation` | [team-bridge-client.ts](shared/team-bridge-client.ts)、[local-rpc-worker.ts](shared/local-rpc-worker.ts)、可选 `roles/loader.ts` | 独立模式需本机 `pi` CLI；推荐搭配 `roles` + `role-skills` + `human-question` | 具备委托权限的 Lead 岗位挂载（`PA_TEAM_BRIDGE_URL`） | `pi install ./pi-extensions/delegation` 或 `pi -e ./pi-extensions/delegation` |
+| `roles`（`pa-roles`） | 4 个默认业务岗位定义（单一事实源）与 `list_roles` / `/roles` | 零外部依赖（仅 Node 标准库） | 常与 `delegation`、`board`、`role-skills` 搭配 | PA 宿主通过 `template-loader.ts` 合并其资产，工具入口自动静默让位于组织花名册 | `pi -e ./pi-extensions/roles/index.ts` |
+| `role-skills`（`pa-role-skills`） | 内置 17 个岗位方法论 `SKILL.md` | 零代码与外部依赖（纯 Skills 包） | 配合 Pi 原生 `get_commands` 与 `roles` 匹配岗位方法 | 所有岗位与建筑师进程原生挂载 | `pi install ./pi-extensions/role-skills` 或 `pi -e ./pi-extensions/role-skills` |
 | [human-question](human-question/README.md) | `request_clarification`（单选/文本澄清） | [team-bridge-client.ts](shared/team-bridge-client.ts) | 独立模式依赖 `ctx.ui.select` / `ctx.ui.input`；PA 下需 Bridge 与 `PA_HUMAN_QUESTION_ENABLED=true` | 正式执行的 Lead 与受托协作者挂载（PA 内由桥接转成「待你决定」卡片） | `pi -e ./pi-extensions/human-question/index.ts` |
 | [visualize](visualize/README.md)（`pa-visualize`） | `visualize` 工具（Mermaid 图表 / 方案对比 / 文件预览） | 零代码与外部依赖（纯 ESM） | 独立 Pi 文本化呈现；PA 网页端搭配 [pa-extensions/visualize](../pa-extensions/README.md) Web 半边渲染交互卡片 | 非 `Role Architect` 岗位显式挂载 | `pi -e ./pi-extensions/visualize/index.ts` |
 | [next-steps](next-steps/README.md)（`pa-next-steps`） | `suggest_next_steps`（回复末尾 2–4 个下一步建议） | 零代码与外部依赖（纯 ESM） | 独立 Pi 返回文本建议；PA 网页端搭配 [pa-extensions/next-steps](../pa-extensions/README.md) 渲染输入框上方快捷筹码 | Lead 主责岗位显式挂载 | `pi -e ./pi-extensions/next-steps/index.ts` |
@@ -28,10 +28,10 @@
 在终端 `pi` 中使用这些扩展时，用户无需在对话里刻意点名内部工具名，扩展支持两种直观触发方式：
 
 - **方式 A：斜杠命令直接触发（带参数即可启动任务或查状态）**：
-  - `/board <目标>`（[board](board/README.md)）：把 `<目标>` 交给总控发起多 Agent 协作；不带参数或 `/board status` / `posts` / `new <id>` 为本地查板与切板（不调模型）；
-  - `/delegate <自然语言任务>`（[delegation](delegation/README.md)）：自然语言发起跨岗委托（无需指定精确 `memberId` 或 `--verify` 参数，由模型根据喂养的角色清单自行决定委托人选与只读验收阶段）；
-  - `/roles`（[roles](roles/README.md)）：本地打印可用岗位列表；
-  - `/skill:<name>`（[role-skills](role-skills/README.md)）：显式加载某个方法。
+  - `/board <目标>`（`board`）：把 `<目标>` 交给总控发起多 Agent 协作；不带参数或 `/board status` / `posts` / `new <id>` 为本地查板与切板（不调模型）；
+  - `/delegate <自然语言任务>`（`delegation`）：自然语言发起跨岗委托（无需指定精确 `memberId` 或 `--verify` 参数，由模型根据喂养的角色清单自行决定委托人选与只读验收阶段）；
+  - `/roles`（`roles`）：本地打印可用岗位列表；
+  - `/skill:<name>`（`role-skills`）：显式加载某个方法。
 - **方式 B：普通自然语言对话（模型通过扩展内置的 `promptGuidelines` 自主调用）**：
   - 例如直接说「把这个模块拆分实现，并安排独立测试角色复核」会触发 Board 团队协作；「让 QA 角色只读复核这份改动」会触发跨岗委托；「给我对比两个方案」「如果有歧义先让我选一下」「最后给下一步建议」会分别触发可视化、人工澄清与下一步建议。
 
@@ -65,4 +65,4 @@ pi -e ./pi-extensions/board \
 2. **双后端无缝切换**：`board`、`delegation`、`human-question` 等扩展通过检测 `PA_TEAM_BRIDGE_URL` 自动识别宿主环境——在 PA 中切向环回 HTTP Bridge（受多租户 ACL、SQLite 拆表、SSE 推流、Trust Gate 与 CoE 审计监管）；离开 PA 则自动切换为本机原生模式。
 3. **扩展间依赖约定**：
    - **代码依赖**：只能导入标准库或 `pi-extensions/` 内部模块，严禁逆向依赖 `@pa/*`、`packages/*`、`apps/*` 或 `pa-extensions/*`。
-   - **运行时能力核查**：在 PA 宿主启动子进程时，由 [worker-runtime](../pa-extensions/worker-runtime/pi/index.ts) 核对 `PA_REQUIRED_TOOLS` 与实际注册工具清单；在原生终端使用时，缺失可选搭配扩展（如无 `roles` 时的 `delegation`）应优雅降级而非报错。
+   - **运行时能力核查**：在 PA 宿主启动子进程时，由 `worker-runtime` 核对 `PA_REQUIRED_TOOLS` 与实际注册工具清单；在原生终端使用时，缺失可选搭配扩展（如无 `roles` 时的 `delegation`）应优雅降级而非报错。

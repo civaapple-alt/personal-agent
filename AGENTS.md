@@ -15,7 +15,6 @@
 | 网页工作台交互与展示 | [apps/web/README.md](apps/web/README.md) → [前端源码](apps/web/src/README.md)；UI 规范见 [UI 设计系统与组件规范](docs/reference/ui-design-system.md) |
 | CLI 薄启动器 | [apps/cli/README.md](apps/cli/README.md) |
 | 宿主扩展与便携 Pi 扩展 | [pa-extensions/README.md](pa-extensions/README.md)、[pi-extensions/README.md](pi-extensions/README.md) |
-| 角色定义或 Skill | [roles/README.md](roles/README.md)、[pi-extensions/role-skills/README.md](pi-extensions/role-skills/README.md)；解析代码在 [packages/server/src/roles/](packages/server/src/roles/README.md) |
 | 测试、脚本或实机验证 | [test/README.md](test/README.md)、[e2e/README.md](e2e/README.md)、[scripts/README.md](scripts/README.md)、[demo](packages/server/src/demo/README.md) |
 | 产品、架构或历史依据 | 先读 [docs/README.md](docs/README.md) 的分类与任务入口，再只打开相关说明 |
 | 复盘事项、角色执行与 PA 架构 | [事项与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
@@ -28,7 +27,7 @@
 - 日常开发先按受影响行为选择测试，可用 `npm run verify:recommend` 获取只读建议；提交前运行 `npm run check`、`npm run build` 和 `npm test`。验证层级、浏览器与发布门禁见[开发指南](docs/guides/development.md#选择验证范围)。
 - `npm run check:startup` 需要已有构建，使用临时数据库检查源码入口（`apps/cli/src/main.ts`）和预构建入口（`apps/cli/dist/main.js`），不调用真实模型。
 - 文档改动使用 `npm run check:docs`；无需因此重跑整套应用测试或真实模型。
-- `demo:rpc`、`demo:team`、`demo:team:capabilities`、`demo:space`、`demo:rsi`、`demo:pi-native`、`demo:solo`、`demo:review`、`demo:observer`、`demo:architect`、`demo:roles`、`demo:decision`、`demo:pstack`、`demo:pstack:selection` 会调用本机 Pi 与真实模型，按 [demo 说明](packages/server/src/demo/README.md)选择，不能把离线 fixture 通过当作真实岗位能力证明。
+- `demo:rpc`、`demo:unified` 会调用本机 Pi 与真实模型，按 [demo 说明](packages/server/src/demo/README.md)选择，不能把离线 fixture 通过当作真实岗位能力证明。
 
 ## 顺着 Pi 纹理生长
 

@@ -1,4 +1,7 @@
-import { createTeamBridgeClient, type PiHostToolExtensionApi } from "../../worker-runtime/pi/bridge-client.ts";
+import {
+	createTeamBridgeClient,
+	type PiHostToolExtensionApi,
+} from "../../../pi-extensions/shared/team-bridge-client.ts";
 
 export default function spaceExtension(pi: PiHostToolExtensionApi): void {
 	const env = { ...process.env };

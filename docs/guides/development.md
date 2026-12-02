@@ -48,8 +48,8 @@ npm run start:team:sandbox
 | 数据模式、历史记录、资料空间与信任策略 | [存储](../../packages/server/src/storage/README.md) |
 | HTTP 路由（Hono）与边界校验、SSE、邀请、文件/图片与预览 | [服务](../../packages/server/src/server/README.md)、[router.ts](../../packages/server/src/server/router.ts)、[契约 Schema](../../packages/contracts/src/schemas/index.ts) |
 | 页面与 API 消费 | [网页](../../apps/web/README.md) → [源码](../../apps/web/src/README.md) |
-| 岗位及方法资产 | [roles](../../roles/README.md)、[role-skills](../../pi-extensions/role-skills/README.md) |
-| 定义解析、序列化与能力目录 | [角色解析](../../packages/server/src/roles/README.md) |
+| 岗位及方法资产 | `roles`、`role-skills` |
+| 定义解析、序列化与能力目录 | `角色解析` |
 
 后端使用 TypeScript、Node.js 自带的 SQLite 与 Hono 路由（入参由 `@pa/contracts/schemas` 的 Valibot Schema 校验），前端用 React、Tailwind v4、Zustand、TanStack Query 和 esbuild 构建。修改源码后重新构建。`apps/cli/dist/main.js` 和 `apps/web/dist/` 会由构建生成。命令和依赖见 [package.json](../../package.json)。
 
@@ -88,7 +88,7 @@ CI 的 Unix 开源检查额外使用 `--public` 审核待处理的参考素材�
 安装本机 Pi CLI 并配置任务所用岗位的模型后，从[演示命令](../../packages/server/src/demo/README.md)中选择与改动对应的场景，或通过 `npm run e2e:live -- --list` / `npm run e2e:live -- --scenario board --dry-run` 统一调度。以下命令验证真实委托、服务重启后接续会话及成果发布。
 
 ```bash
-npm run demo:team
+npm(0.9.x) run demo:team
 ```
 
 命令使用本机 Pi 和模型额度，在系统临时目录保留合成仓库、会话与观察结果。需要核对成果正文时，请独立检查产物。

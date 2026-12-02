@@ -1,15 +1,12 @@
 import { JoinOrgSchema } from "@pa/contracts/schemas";
 import type { Hono } from "hono";
 import { buildRuntimeOverview } from "../../orchestrator/runtime/runtime-info.ts";
-import { buildSessionInsightsReport, type SessionInsightSource } from "../../orchestrator/runtime/session-insights.ts";
-import { isThinkingLevel } from "../../rpc/model-selection.ts";
+import { buildSessionInsightsReport } from "../../orchestrator/runtime/session-insights.ts";
 import { toPublicUser } from "../../storage/repositories.ts";
 import type { OrgMemberRole } from "../../storage/types.ts";
 import {
-	canAccessMatter,
 	canAccessOrganization,
 	canAccessWorkspace,
-	canActorUseMember,
 	canManageOrganization,
 	getActorOrgRole,
 	requireOrgAccess,
@@ -19,7 +16,6 @@ import { isSuperAdminActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { auditActorAction, formatWorkspaceForActor } from "./context.ts";
-import { validateModelSelection } from "./model-settings.ts";
 
 function parseOrgMemberRole(raw: unknown): OrgMemberRole | null {
 	if (raw === "org_owner" || raw === "org_admin" || raw === "org_member" || raw === "org_viewer") {
@@ -28,15 +24,14 @@ function parseOrgMemberRole(raw: unknown): OrgMemberRole | null {
 	return null;
 }
 
-/** Register `/api/bootstrap`, `/api/runtime`, and per-org member/invite/AI-role routes. */
+/** Register `/api/bootstrap`, `/api/runtime`, and per-org member/invite routes. */
 export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>): void {
 	app.get("/api/bootstrap", (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, orchestrator, dialogBroker, previewManager, activeRuns } = ctx;
+		const { store, dialogBroker, previewManager } = ctx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
-		const liveTemplates = orchestrator.listTemplates();
 		const settings = store.getPlatformSettings(ctx.defaultWorkspacesRoot);
 		const scopedOrgs = store
 			.listOrganizations()
@@ -49,42 +44,21 @@ export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>):
 			.listWorkspaces()
 			.filter((ws) => canAccessWorkspace(store, actor, ws))
 			.map((ws) => formatWorkspaceForActor(store, ws, actor));
-		const scopedMatters = store.listMatters().filter((matter) => canAccessMatter(store, actor, matter));
-		const allowedMatterIds = new Set(scopedMatters.map((m) => m.id));
-		const scopedPendingDialogs = dialogBroker.listPending().filter((d) => allowedMatterIds.has(d.matterId));
-		const scopedPreviews = previewManager
-			.listPreviews()
-			.filter((preview) => (preview.matterId ? allowedMatterIds.has(preview.matterId) : isSuperAdminActor(actor)));
-		const scopedActiveRuns = Object.fromEntries(
-			[...activeRuns.entries()]
-				.filter(([matterId]) => allowedMatterIds.has(matterId))
-				.map(([matterId, run]) => [matterId, { ...run.progress, matterId, startedAt: run.startedAt }]),
-		);
+		const isAdmin = isSuperAdminActor(actor);
+		const scopedPendingDialogs = dialogBroker.listPending().filter((d) => {
+			if (isAdmin) return true;
+			const chat = store.unified.getChat(d.matterId);
+			const project = chat?.projectId
+				? store.unified.getProject(chat.projectId)
+				: store.unified.getProject(d.matterId);
+			return project ? canAccessOrganization(store, actor, project.orgId) : false;
+		});
+		const scopedPreviews = previewManager.listPreviews().filter(() => isAdmin);
 
 		const orgMembersByOrgId: Record<string, ReturnType<typeof store.listOrgMembers>> = {};
-		const orgAiRolesByOrgId: Record<
-			string,
-			{
-				configured: boolean;
-				configs: ReturnType<typeof store.listOrgAiRoleConfigs>;
-				effectiveMemberIds: string[];
-			}
-		> = {};
 		for (const org of scopedOrgs) {
 			orgMembersByOrgId[org.id] = store.listOrgMembers(org.id);
-			const configured = store.hasOrgAiRolesConfigured(org.id);
-			const configs = store.listOrgAiRoleConfigs(org.id);
-			const effectiveMembers = store.resolveEffectiveOrgMembers(org.id);
-			orgAiRolesByOrgId[org.id] = {
-				configured,
-				configs,
-				effectiveMemberIds: effectiveMembers.map((m) => m.id),
-			};
 		}
-
-		const isAdmin = isSuperAdminActor(actor);
-		const visibleMembers = store.listMembers().filter((m) => canActorUseMember(store, actor, m));
-		const visibleTemplateIds = new Set(visibleMembers.map((m) => m.templateId));
 
 		return c.json({
 			unifiedConversation: true,
@@ -97,48 +71,36 @@ export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>):
 				allowLocalWorkspacePath: settings.allowLocalWorkspacePath || isAdmin,
 				allowCommandPreviews: settings.allowCommandPreviews || isAdmin,
 			},
-			members: visibleMembers,
-			templates: liveTemplates
-				.filter((t) => t.roleKind === "architect" || visibleTemplateIds.has(t.id))
-				.map((t) => ({
-					id: t.id,
-					name: t.name,
-					title: t.title,
-					roleKind: t.roleKind ?? (t.id === "role-architect" ? "architect" : "business"),
-					roleScope: t.roleScope ?? "global",
-					ownerOrgId: t.ownerOrgId ?? null,
-					ownerUserId: t.ownerUserId ?? null,
-					version: t.version,
-					skills: t.skills,
-					mcpDependencies: t.mcpDependencies,
-					tools: t.tools,
-					keywords: t.keywords,
-					shareable: t.shareable,
-					antiJobs: t.antiJobs ?? [],
-					responsibilities: t.sections.responsibilitiesAndBoundaries,
-				})),
 			workspaces: scopedWorkspaces,
 			organizations: scopedOrgs,
 			orgMembersByOrgId,
-			orgAiRolesByOrgId,
-			matters: scopedMatters,
 			pendingDialogs: scopedPendingDialogs,
 			previews: scopedPreviews,
-			activeRuns: scopedActiveRuns,
 		});
 	});
 
 	app.get("/api/runtime", async (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, orchestrator } = ctx;
+		const { store } = ctx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
-		const visibleMembers = store.listMembers().filter((m) => canActorUseMember(store, actor, m));
+		const settings = store.getPlatformSettings(ctx.defaultWorkspacesRoot);
+		const rawExtensions = (process.env.PA_PI_EXTENSIONS ?? "")
+			.split(",")
+			.map((s) => s.trim())
+			.filter(Boolean);
 		const overview = await buildRuntimeOverview({
-			config: orchestrator.getRuntimeConfig(),
+			config: {
+				defaultCwd: ctx.defaultCwd,
+				sessionDir: ctx.dataDir ? `${ctx.dataDir}/unified-sessions` : null,
+				noSession: false,
+				extensions: rawExtensions,
+				webSearchProvider: settings.webSearchProvider,
+				systemOneEnabled: false,
+			},
 			serverConfig: ctx.getServerRuntimeConfig?.(),
-			activeMembers: visibleMembers,
+			activeProfileNames: store.unified.listAgentProfiles().map((p) => p.name),
 			isOwner: isSuperAdminActor(actor),
 			probePiCli: ctx.probePiCli,
 		});
@@ -146,55 +108,12 @@ export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>):
 	});
 
 	app.get("/api/runtime/insights", (c) => {
-		const { store } = c.var.routeCtx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
-		const matterIdParam = c.req.query("matterId")?.trim() || undefined;
-		const memberIdParam = c.req.query("memberId")?.trim() || undefined;
-		const limitParam = Number(c.req.query("limit") ?? "40");
-		const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, Math.floor(limitParam))) : 40;
-
-		if (matterIdParam) {
-			const matter = store.getMatter(matterIdParam);
-			if (!matter) {
-				throw new HttpRequestError(404, `Matter not found: ${matterIdParam}`);
-			}
-			if (!canAccessMatter(store, actor, matter)) {
-				throw new HttpRequestError(403, "无权访问该事项");
-			}
-		}
-
-		const membersById = new Map(store.listMembers().map((m) => [m.id, m.displayName]));
-		const matterAccessCache = new Map<string, boolean>();
-		const rawSessions = store.listWorkerSessions({
-			matterId: matterIdParam,
-			memberId: memberIdParam,
-			limit: limit * 2,
-		});
-		const sources: SessionInsightSource[] = [];
-		for (const session of rawSessions) {
-			if (!session.sessionFile) continue;
-			let allowed = matterAccessCache.get(session.matterId);
-			if (allowed === undefined) {
-				const matter = store.getMatter(session.matterId);
-				allowed = matter ? canAccessMatter(store, actor, matter) : false;
-				matterAccessCache.set(session.matterId, allowed);
-			}
-			if (!allowed) continue;
-			sources.push({
-				sessionFile: session.sessionFile,
-				sessionId: session.piSessionId ?? session.id,
-				matterId: session.matterId,
-				memberId: session.memberId,
-				memberName: membersById.get(session.memberId) ?? session.memberId,
-				updatedAt: session.lastActiveAt,
-			});
-			if (sources.length >= limit) break;
-		}
-		const report = buildSessionInsightsReport(sources, {
-			matterId: matterIdParam ?? null,
-			memberId: memberIdParam ?? null,
+		const report = buildSessionInsightsReport([], {
+			matterId: null,
+			memberId: null,
 		});
 		return c.json(report);
 	});
@@ -438,147 +357,5 @@ export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>):
 			orgId,
 		});
 		return c.json({ ok: true, inviteId });
-	});
-
-	app.get("/api/organizations/:orgId/ai-roles", (c) => {
-		const { store } = c.var.routeCtx;
-		const actor = c.var.actor;
-		const res = c.var.nodeRes!;
-		const orgId = c.req.param("orgId");
-		if (!store.getOrganization(orgId)) {
-			throw new HttpRequestError(404, `Organization not found: ${orgId}`);
-		}
-		if (!requireOrgAccess(res, store, actor, orgId)) return c.body(null);
-		return c.json({
-			configured: store.hasOrgAiRolesConfigured(orgId),
-			configs: store.listOrgAiRoleConfigs(orgId),
-			effectiveMembers: store.resolveEffectiveOrgMembers(orgId),
-		});
-	});
-
-	app.patch("/api/organizations/:orgId/ai-roles", async (c) => {
-		const ctx = c.var.routeCtx;
-		const { store, broadcast } = ctx;
-		const actor = c.var.actor;
-		const req = c.var.nodeReq!;
-		const res = c.var.nodeRes!;
-		const orgId = c.req.param("orgId");
-		if (!store.getOrganization(orgId)) {
-			throw new HttpRequestError(404, `Organization not found: ${orgId}`);
-		}
-		if (!requireOrgAdmin(res, store, actor, orgId)) return c.body(null);
-		const body = await parseJsonBody(c);
-		const memberId = typeof body.primaryMemberId === "string" ? body.primaryMemberId.trim() : "";
-		if (!memberId || !store.setOrgAiPrimaryContact(orgId, memberId)) {
-			throw new HttpRequestError(400, "请选择本组织已启用的业务 AI 角色");
-		}
-		auditActorAction(ctx, req, actor, {
-			action: "org.update_ai_primary",
-			targetType: "organization",
-			targetId: orgId,
-			orgId,
-			detail: { memberId },
-		});
-		broadcast("team_updated", { orgId }, { orgId });
-		return c.json({ primaryMemberId: memberId });
-	});
-
-	app.put("/api/organizations/:orgId/ai-roles", async (c) => {
-		const ctx = c.var.routeCtx;
-		const { store, broadcast } = ctx;
-		const actor = c.var.actor;
-		const req = c.var.nodeReq!;
-		const res = c.var.nodeRes!;
-		const orgId = c.req.param("orgId");
-		if (!store.getOrganization(orgId)) {
-			throw new HttpRequestError(404, `Organization not found: ${orgId}`);
-		}
-		if (!requireOrgAdmin(res, store, actor, orgId)) return c.body(null);
-		const body = await parseJsonBody(c);
-		if (
-			!Array.isArray(body.roles) ||
-			body.roles.some((item) => !item || typeof item !== "object" || typeof item.enabled !== "boolean")
-		) {
-			throw new HttpRequestError(400, "roles 必须是包含启用状态的角色配置数组");
-		}
-		const parsedRoles = await Promise.all(
-			body.roles
-				.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-				.map(async (item) => {
-					const selection = Object.hasOwn(item, "modelSelection")
-						? await validateModelSelection(ctx, item.modelSelection)
-						: undefined;
-					return {
-						memberId: typeof item.memberId === "string" ? item.memberId.trim() : "",
-						enabled: Boolean(item.enabled),
-						isPrimaryContact: Boolean(item.isPrimaryContact),
-						displayNameOverride:
-							typeof item.displayNameOverride === "string" ? item.displayNameOverride.trim() || null : null,
-						providerOverride:
-							selection !== undefined
-								? (selection?.provider ?? null)
-								: typeof item.providerOverride === "string"
-									? item.providerOverride.trim() || null
-									: null,
-						modelOverride:
-							selection !== undefined
-								? (selection?.model ?? null)
-								: typeof item.modelOverride === "string"
-									? item.modelOverride.trim() || null
-									: null,
-						thinkingLevelOverride:
-							selection !== undefined
-								? (selection?.thinkingLevel ?? null)
-								: isThinkingLevel(item.thinkingLevelOverride)
-									? item.thinkingLevelOverride
-									: null,
-						gitNameOverride:
-							typeof item.gitNameOverride === "string" ? item.gitNameOverride.trim() || null : null,
-						gitEmailOverride:
-							typeof item.gitEmailOverride === "string" ? item.gitEmailOverride.trim() || null : null,
-					};
-				}),
-		);
-		if (new Set(parsedRoles.map((role) => role.memberId)).size !== parsedRoles.length) {
-			throw new HttpRequestError(400, "每个角色只能配置一次");
-		}
-		if (!parsedRoles.some((role) => role.enabled)) {
-			throw new HttpRequestError(400, "每个组织至少需要启用 1 位 AI 角色");
-		}
-		for (const role of parsedRoles) {
-			const target = store.getMember(role.memberId);
-			if (!target) {
-				throw new HttpRequestError(400, "角色配置包含不存在的成员");
-			}
-			if (target.roleScope === "personal") {
-				throw new HttpRequestError(400, "个人私有 AI 角色不能加入组织共享角色配置");
-			}
-			if (target.roleScope === "org" && target.ownerOrgId !== orgId) {
-				throw new HttpRequestError(403, `角色 ${target.displayName} 属于其他组织，无法在本组织启用`);
-			}
-		}
-		const useRoleGitIdentity = typeof body.useRoleGitIdentity === "boolean" ? body.useRoleGitIdentity : undefined;
-		const configs = store.setOrgAiRolesBatch(orgId, parsedRoles, useRoleGitIdentity);
-		const updatedOrganization = useRoleGitIdentity === undefined ? null : store.getOrganization(orgId);
-		const effectiveMembers = store.resolveEffectiveOrgMembers(orgId);
-		auditActorAction(ctx, req, actor, {
-			action: "org.update_ai_roles",
-			targetType: "organization",
-			targetId: orgId,
-			orgId,
-			detail: {
-				enabledMemberIds: effectiveMembers.map((m) => m.id),
-				...(typeof body.useRoleGitIdentity === "boolean" ? { useRoleGitIdentity: body.useRoleGitIdentity } : {}),
-			},
-		});
-		if (updatedOrganization) {
-			broadcast("organization_updated", { organization: updatedOrganization }, { orgId });
-		}
-		broadcast("team_updated", { orgId }, { orgId });
-		return c.json({
-			...(updatedOrganization ? { organization: updatedOrganization } : {}),
-			configs,
-			effectiveMembers,
-		});
 	});
 }

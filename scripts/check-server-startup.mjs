@@ -1,7 +1,7 @@
 // Exercise the selected entry points with disposable databases and no model requests.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -48,7 +48,6 @@ try {
 		await new Promise((resolve) => probe.close(resolve));
 		const cwd = join(directory, String(port));
 		await mkdir(join(cwd, "apps/web"), { recursive: true });
-		await cp(resolve("roles"), join(cwd, "roles"), { recursive: true });
 		await symlink(
 			resolve("apps/web/dist"),
 			join(cwd, "apps/web/dist"),
@@ -57,6 +56,11 @@ try {
 		await symlink(
 			resolve("pi-extensions"),
 			join(cwd, "pi-extensions"),
+			process.platform === "win32" ? "junction" : "dir",
+		);
+		await symlink(
+			resolve("pa-extensions"),
+			join(cwd, "pa-extensions"),
 			process.platform === "win32" ? "junction" : "dir",
 		);
 		const child = spawn(process.execPath, [resolve(entry)], {
@@ -89,27 +93,19 @@ try {
 			const base = `http://127.0.0.1:${port}`;
 			const bootstrap = await (await fetch(`${base}/api/bootstrap`)).json();
 			assert.match(output, /Pi CLI (?:startup check failed:|[^\n]+\()/);
-			assert.equal(bootstrap.members.filter((m) => m.id !== "role-architect" && m.id !== "pi-default").length, 4);
-			assert.ok(bootstrap.members.some((m) => m.id === "pi-default"));
-			assert.ok(bootstrap.members.some((m) => m.id === "role-architect"));
-			assert.equal(bootstrap.matters.length, 0);
 			assert.equal(bootstrap.authKind, "loopback");
 			assert.ok(bootstrap.accountUser?.id);
+			assert.equal("matters" in bootstrap, false);
+			assert.equal("members" in bootstrap, false);
 			assert.equal("deliverables" in bootstrap, false);
 			assert.equal("collaborators" in bootstrap, false);
+			const profiles = await (await fetch(`${base}/api/agent-profiles`)).json();
+			assert.ok(Array.isArray(profiles.profiles));
+			const projects = await (await fetch(`${base}/api/projects`)).json();
+			assert.ok(Array.isArray(projects.projects));
 			const recent = await (await fetch(`${base}/api/spaces/recent`)).json();
 			assert.deepEqual(recent.documents, []);
-			assert.equal("innerDemoAvailable" in bootstrap, false);
-			assert.equal((await fetch(`${base}/api/demos/inner-matter`, { method: "POST" })).status, 404);
-			if (memory) {
-				const memberResponse = await fetch(`${base}/api/members`, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ id: "startup-probe", name: "启动验证", title: "Startup probe", tools: [] }),
-				});
-				assert.equal(memberResponse.status, 201);
-				await assert.rejects(lstat(join(cwd, "roles/startup-probe.md")), { code: "ENOENT" });
-			}
+			assert.equal((await fetch(`${base}/api/matters`)).status, 404);
 			assert.equal((await fetch(base)).status, 200);
 			const shutdownViaIpc = process.platform === "win32" || memory;
 			if (shutdownViaIpc) {

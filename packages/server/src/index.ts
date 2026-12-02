@@ -6,42 +6,6 @@ export {
 	type ServerExtensionEntry,
 } from "./extensions/registry.ts";
 export {
-	assessMatterInitiation,
-	assessMatterInitiationWithModel,
-	type CollaborationPresetMode,
-	type DecisionConfidence,
-	type InitiationAssessmentSource,
-	type MatterInitiationAssessment,
-	type MatterInitiationCandidate,
-	type RoleFitStatus,
-	type RoleGapSuggestion,
-	validateInitiationModelDecision,
-} from "./orchestrator/architect/matter-initiation.ts";
-export {
-	collectTeamFrictionDigest,
-	type MetaArchitectBlueprintProposal,
-	type MetaArchitectChatInput,
-	type MetaArchitectChatResult,
-	type MetaArchitectFormationSuggestion,
-	type MetaArchitectHealthFinding,
-	type MetaArchitectMessage,
-	type MetaArchitectRoleAdjustment,
-	parseMetaArchitectResponse,
-	type RoleProposalPayload,
-} from "./orchestrator/architect/meta-architect.ts";
-export {
-	PiDecisionError,
-	type PiDecisionErrorKind,
-	type PiDecisionResult,
-	type PiDecisionSpec,
-	runTypedPiDecision,
-} from "./orchestrator/architect/pi-decision.ts";
-export {
-	designRoleDraftWithModel,
-	type RoleDesignDecisionPayload,
-	validateRoleDesignDecision,
-} from "./orchestrator/architect/role-design-decision.ts";
-export {
 	buildRuntimeOverview,
 	type OrchestratorRuntimeConfig,
 	type PiCliProbeResult,
@@ -57,40 +21,7 @@ export {
 	type RuntimeOverviewPayload,
 	type ServerRuntimeConfig,
 } from "./orchestrator/runtime/runtime-info.ts";
-export {
-	type DelegateInput,
-	type DelegateResult,
-	type DialogContext,
-	type DispatchMatterInput,
-	type DispatchMatterResult,
-	type DispatchProgressEvent,
-	type OrchestratorDialogHandler,
-	type ProgressSnapshot,
-	type PromptFileAttachment,
-	type PromptImageAttachment,
-	type RpcWorkerLike,
-	TeamOrchestrator,
-	type TeamOrchestratorOptions,
-	type WorkerFactory,
-} from "./orchestrator/team-orchestrator.ts";
-export {
-	applyRoleTemplatePatch,
-	BUILTIN_ROLE_ARCHITECT_TEMPLATE,
-	buildRoleDesignDraft,
-	ROLE_ARCHITECT_MEMBER_ID,
-	type RoleArchitectDraft,
-	type RoleDesignBriefInput,
-	type RoleInteractionStyle,
-	type RoleTemplatePatch,
-	type RoleWorkspaceScope,
-} from "./roles/role-architect.ts";
-export {
-	loadRoleTemplatesFromDir,
-	loadRoleTemplatesWithCustomDir,
-	parseRoleTemplateMarkdown,
-	serializeRoleTemplateMarkdown,
-} from "./roles/template-loader.ts";
-export type { RoleTemplate, RoleTemplateSections } from "./roles/types.ts";
+export * from "./orchestrator/unified/index.ts";
 export { attachJsonlLineReader, serializeJsonLine } from "./rpc/jsonl.ts";
 export {
 	type DialogInteractionRecord,
@@ -119,6 +50,7 @@ export {
 	isUsableLanIpv4,
 } from "./server/boot.ts";
 export {
+	type DialogApprovalRequest,
 	DialogBroker,
 	type DialogEventListener,
 	type PendingDialogEntry,
@@ -129,8 +61,5 @@ export {
 	type StartPreviewInput,
 } from "./server/preview-manager.ts";
 export { openPersonalAgentDatabase } from "./storage/database.ts";
-export {
-	defaultMemberGitName,
-	PersonalAgentStore,
-} from "./storage/repositories.ts";
+export { PersonalAgentStore } from "./storage/repositories.ts";
 export type * from "./storage/types.ts";

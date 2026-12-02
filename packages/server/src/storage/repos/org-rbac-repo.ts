@@ -1,18 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { ROLE_ARCHITECT_MEMBER_ID } from "../../roles/role-architect.ts";
-import type { ThinkingLevel } from "../../rpc/types.ts";
-import type {
-	Organization,
-	OrganizationAiRoleConfig,
-	OrganizationInvite,
-	OrganizationMember,
-	OrgMemberRole,
-	TeamMember,
-	UploadRecord,
-} from "../types.ts";
-import { mapMemberRow, mapOrganizationRow, nowIso } from "./helpers.ts";
-import type { MemberRepo } from "./member-repo.ts";
+import type { Organization, OrganizationInvite, OrganizationMember, OrgMemberRole, UploadRecord } from "../types.ts";
+import { mapOrganizationRow, nowIso } from "./helpers.ts";
 import { generateOpaqueToken, hashOpaqueToken } from "./user-auth-repo.ts";
 
 function normalizeOrgRole(raw: unknown): OrgMemberRole {
@@ -20,31 +9,6 @@ function normalizeOrgRole(raw: unknown): OrgMemberRole {
 		return raw;
 	}
 	return "org_member";
-}
-
-function mapOrgAiRoleRow(row: Record<string, unknown>): OrganizationAiRoleConfig {
-	return {
-		orgId: String(row.org_id),
-		memberId: String(row.member_id),
-		enabled: Boolean(row.enabled),
-		isPrimaryContact: Boolean(row.is_primary_contact),
-		displayNameOverride: row.display_name_override ? String(row.display_name_override) : null,
-		providerOverride: row.provider_override ? String(row.provider_override) : null,
-		modelOverride: row.model_override ? String(row.model_override) : null,
-		thinkingLevelOverride: row.thinking_level_override
-			? (String(row.thinking_level_override) as ThinkingLevel)
-			: null,
-		gitNameOverride:
-			typeof row.git_name_override === "string" && row.git_name_override.trim()
-				? row.git_name_override.trim()
-				: null,
-		gitEmailOverride:
-			typeof row.git_email_override === "string" && row.git_email_override.trim()
-				? row.git_email_override.trim()
-				: null,
-		createdAt: String(row.created_at),
-		updatedAt: String(row.updated_at),
-	};
 }
 
 function mapOrgInviteRow(row: Record<string, unknown>): OrganizationInvite {
@@ -64,11 +28,9 @@ function mapOrgInviteRow(row: Record<string, unknown>): OrganizationInvite {
 /** Manages organization memberships, invites, per-org AI role enablement/overrides, project ACL, and upload ACLs. */
 export class OrgRbacRepo {
 	private readonly db: DatabaseSync;
-	private readonly memberRepo: MemberRepo;
 
-	constructor(db: DatabaseSync, memberRepo: MemberRepo) {
+	constructor(db: DatabaseSync) {
 		this.db = db;
-		this.memberRepo = memberRepo;
 	}
 
 	// ---- Organization Memberships ----
@@ -294,174 +256,6 @@ export class OrgRbacRepo {
 			this.db.exec("ROLLBACK");
 			throw err;
 		}
-	}
-
-	// ---- Organization AI Roles ----
-	hasOrgAiRolesConfigured(orgId: string): boolean {
-		const row = this.db.prepare("SELECT 1 FROM organization_ai_roles WHERE org_id = ? LIMIT 1").get(orgId);
-		return Boolean(row);
-	}
-
-	listOrgAiRoleConfigs(orgId: string): OrganizationAiRoleConfig[] {
-		const rows = this.db
-			.prepare("SELECT * FROM organization_ai_roles WHERE org_id = ? ORDER BY created_at ASC")
-			.all(orgId) as Record<string, unknown>[];
-		return rows.map(mapOrgAiRoleRow);
-	}
-
-	setOrgAiPrimaryContact(orgId: string, memberId: string): boolean {
-		this.db.exec("BEGIN IMMEDIATE");
-		try {
-			const enabled = this.resolveEffectiveOrgMembers(orgId).filter(
-				(member) => member.id !== ROLE_ARCHITECT_MEMBER_ID,
-			);
-			if (!enabled.some((member) => member.id === memberId)) {
-				this.db.exec("ROLLBACK");
-				return false;
-			}
-			const timestamp = nowIso();
-			const insert = this.db.prepare(
-				`INSERT INTO organization_ai_roles (org_id, member_id, enabled, is_primary_contact, created_at, updated_at)
-				 VALUES (?, ?, 1, 0, ?, ?) ON CONFLICT(org_id, member_id) DO NOTHING`,
-			);
-			const memberIds = this.hasOrgAiRolesConfigured(orgId) ? [memberId] : enabled.map((member) => member.id);
-			for (const id of memberIds) insert.run(orgId, id, timestamp, timestamp);
-			this.db
-				.prepare(
-					`UPDATE organization_ai_roles SET is_primary_contact = (member_id = ?), updated_at = ?
-					 WHERE org_id = ? AND is_primary_contact <> (member_id = ?)`,
-				)
-				.run(memberId, timestamp, orgId, memberId);
-			this.db.exec("COMMIT");
-			return true;
-		} catch (error) {
-			this.db.exec("ROLLBACK");
-			throw error;
-		}
-	}
-
-	setOrgAiRolesBatch(
-		orgId: string,
-		roles: Array<{
-			memberId: string;
-			enabled: boolean;
-			isPrimaryContact?: boolean;
-			displayNameOverride?: string | null;
-			providerOverride?: string | null;
-			modelOverride?: string | null;
-			thinkingLevelOverride?: ThinkingLevel | null;
-			gitNameOverride?: string | null;
-			gitEmailOverride?: string | null;
-		}>,
-		useRoleGitIdentity?: boolean,
-	): OrganizationAiRoleConfig[] {
-		const timestamp = nowIso();
-		const primaryId =
-			roles.find((r) => r.enabled && r.isPrimaryContact)?.memberId ?? roles.find((r) => r.enabled)?.memberId ?? null;
-		this.db.exec("BEGIN IMMEDIATE");
-		try {
-			this.db.prepare("DELETE FROM organization_ai_roles WHERE org_id = ?").run(orgId);
-			const stmt = this.db.prepare(
-				`INSERT INTO organization_ai_roles (
-					org_id, member_id, enabled, is_primary_contact,
-					display_name_override, provider_override, model_override, thinking_level_override,
-					git_name_override, git_email_override, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			);
-			for (const role of roles) {
-				const member = this.memberRepo.getMember(role.memberId);
-				if (!member) continue;
-				if (member.roleScope === "personal") continue;
-				if (member.roleScope === "org" && member.ownerOrgId !== orgId) continue;
-				stmt.run(
-					orgId,
-					role.memberId,
-					role.enabled ? 1 : 0,
-					primaryId === role.memberId ? 1 : 0,
-					role.displayNameOverride?.trim() || null,
-					role.providerOverride?.trim() || null,
-					role.modelOverride?.trim() || null,
-					role.thinkingLevelOverride ?? null,
-					role.gitNameOverride?.trim() || null,
-					role.gitEmailOverride?.trim() || null,
-					timestamp,
-					timestamp,
-				);
-			}
-			if (useRoleGitIdentity !== undefined) {
-				this.db
-					.prepare("UPDATE organizations SET use_role_git_identity = ?, updated_at = ? WHERE id = ?")
-					.run(useRoleGitIdentity ? 1 : 0, timestamp, orgId);
-			}
-			this.db.exec("COMMIT");
-		} catch (err) {
-			this.db.exec("ROLLBACK");
-			throw err;
-		}
-		return this.listOrgAiRoleConfigs(orgId);
-	}
-
-	resolveEffectiveOrgMembers(orgId: string): TeamMember[] {
-		const allRows = this.db
-			.prepare(
-				`SELECT * FROM team_members
-				 WHERE role_scope = 'global' OR (role_scope = 'org' AND owner_org_id = ?)
-				 ORDER BY created_at ASC`,
-			)
-			.all(orgId) as Record<string, unknown>[];
-		const baseMembers = allRows.map(mapMemberRow);
-		const configs = this.listOrgAiRoleConfigs(orgId);
-		if (configs.length === 0) {
-			return baseMembers;
-		}
-		const configMap = new Map(configs.map((c) => [c.memberId, c]));
-		const hasPrimaryOverride = configs.some((c) => c.enabled && c.isPrimaryContact);
-		return baseMembers
-			.filter((member) => {
-				const cfg = configMap.get(member.id);
-				return cfg ? cfg.enabled : member.roleScope === "org" && member.ownerOrgId === orgId;
-			})
-			.map((member) => {
-				const cfg = configMap.get(member.id);
-				if (!cfg) return hasPrimaryOverride ? { ...member, isPrimaryContact: false } : member;
-				return {
-					...member,
-					displayName: cfg.displayNameOverride ?? member.displayName,
-					gitName: cfg.gitNameOverride?.trim() || member.gitName,
-					gitEmail: cfg.gitEmailOverride?.trim() || member.gitEmail,
-					isPrimaryContact: hasPrimaryOverride ? cfg.isPrimaryContact : member.isPrimaryContact,
-				};
-			});
-	}
-
-	enableNewGlobalRolesForOrg(orgId: string, memberIds: string[]): void {
-		if (memberIds.length === 0) return;
-		const timestamp = nowIso();
-		const insert =
-			this.db.prepare(`INSERT INTO organization_ai_roles (org_id, member_id, enabled, is_primary_contact, created_at, updated_at)
-			VALUES (?, ?, 1, 0, ?, ?) ON CONFLICT(org_id, member_id) DO NOTHING`);
-		for (const memberId of memberIds) insert.run(orgId, memberId, timestamp, timestamp);
-	}
-
-	resolveMemberForOrg(orgId: string | null | undefined, member: TeamMember): TeamMember {
-		if (!orgId || member.roleScope === "personal") return member;
-		const resolved = this.resolveEffectiveOrgMembers(orgId).find((m) => m.id === member.id);
-		return resolved ?? member;
-	}
-
-	resolveEffectiveOrgMembersForUser(orgId: string, userId?: string | null): TeamMember[] {
-		const shared = this.resolveEffectiveOrgMembers(orgId);
-		if (!userId) return shared;
-		const personalRows = this.db
-			.prepare(
-				`SELECT * FROM team_members
-				 WHERE role_scope = 'personal' AND owner_user_id = ?
-				 ORDER BY created_at ASC`,
-			)
-			.all(userId) as Record<string, unknown>[];
-		if (personalRows.length === 0) return shared;
-		const seen = new Set(shared.map((m) => m.id));
-		return [...shared, ...personalRows.map(mapMemberRow).filter((m) => !seen.has(m.id))];
 	}
 
 	// ---- Upload ACL Index ----

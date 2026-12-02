@@ -2,11 +2,8 @@ import { readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { UpdateWorkspaceFolderSchema, UpdateWorkspacePiTrustSchema } from "@pa/contracts/schemas";
 import type { Hono } from "hono";
-import {
-	readPiProjectTrustState,
-	writePiProjectTrustDecision,
-} from "../../orchestrator/execution/execution-context.ts";
 import { buildWorkspaceCustomizations } from "../../orchestrator/runtime/workspace-customizations.ts";
+import { readPiProjectTrustState, writePiProjectTrustDecision } from "../../rpc/pi-trust.ts";
 import {
 	canAccessWorkspace,
 	canManageOrganization,

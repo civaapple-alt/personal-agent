@@ -21,12 +21,12 @@ packages/server/src/
 
 | 行为 | 阅读入口 | 相邻模块 |
 | --- | --- | --- |
-| 负责人、会话范围、内部协作、成果收尾 | [orchestrator](orchestrator/README.md)、[单轮派发](orchestrator/execution/matter-dispatch.ts) 与 `0.10.0` 隔离 [unified](orchestrator/unified/README.md) | 按 `execution/`、`architect/`、`rsi/`、`runtime/`、`unified/` 分领域组织 |
+| 负责人、会话范围、内部协作、成果收尾 | [orchestrator](orchestrator/README.md)、`单轮派发` 与 `0.10.0` 隔离 [unified](orchestrator/unified/README.md) | 按 `execution/`、`architect/`、`rsi/`、`runtime/`、`unified/` 分领域组织 |
 | Pi 子进程、协议或模型工具 | [rpc](rpc/README.md) 与 [@pa/pi-rpc](../../pi-rpc/README.md) | 向编排核交回事件和工具调用 |
 | PA 扩展注册表与运行装配 | [extensions](extensions/README.md) | 对接顶层 [pa-extensions](../../../pa-extensions/README.md) |
 | 数据、记忆筛选、版本或执行占用 | [storage](storage/README.md) | 严禁反向依赖 orchestrator/server |
 | HTTP/SSE、Hono 路由与边界校验、对话卡片、预览服务 | [server](server/README.md)、[router.ts](server/router.ts) 与 [业务路由](server/README.md#业务路由) | 组合根，消费 [@pa/contracts/schemas](../../contracts/src/schemas/index.ts)，对接编排核与 [网页](../../../apps/web/README.md) |
-| 角色文件解析和序列化 | [roles](roles/README.md) | 读取顶层 [roles 资产](../../../roles/README.md) |
+| 角色文件解析和序列化 | `roles` | 读取顶层 `roles 资产` |
 | 手工真实模型验证 | [demo](demo/README.md) | 与离线 test 区分 |
 
 先在拥有行为的模块修改，再沿调用关系核对契约；例如委托策略在编排核，HTTP 入参 Schema 与路由中间件在 [@pa/contracts/schemas](../../contracts/src/schemas/index.ts) 与 [router.ts](server/router.ts)，网络参数校验在 bridge，JSONL 分帧在 RPC。不要通过修改本机 Pi 上游绕过本项目的问题。

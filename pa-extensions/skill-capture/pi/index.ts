@@ -1,4 +1,7 @@
-import { createTeamBridgeClient, type PiHostToolExtensionApi } from "../../worker-runtime/pi/bridge-client.ts";
+import {
+	createTeamBridgeClient,
+	type PiHostToolExtensionApi,
+} from "../../../pi-extensions/shared/team-bridge-client.ts";
 import { matchManagedSkillScriptCall, parseManagedSkillRoots, parseSkillTrustPolicies } from "./skill-trust-gate.ts";
 
 const CHOICE_ALLOW_ONCE = "仅本次允许执行";

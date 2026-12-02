@@ -210,25 +210,6 @@ export class SpaceRepo {
 		for (const user of users) {
 			this.ensureUserSpace({ id: user.id, displayName: user.display_name });
 		}
-
-		const members = this.db
-			.prepare("SELECT id, display_name, role_scope, owner_org_id, owner_user_id FROM team_members")
-			.all() as Array<{
-			id: string;
-			display_name: string;
-			role_scope: string;
-			owner_org_id: string | null;
-			owner_user_id: string | null;
-		}>;
-		for (const member of members) {
-			this.ensureMemberSpace({
-				id: member.id,
-				name: member.display_name,
-				roleScope: member.role_scope,
-				ownerOrgId: member.owner_org_id,
-				ownerUserId: member.owner_user_id,
-			});
-		}
 	}
 
 	createCustomSpace(input: {

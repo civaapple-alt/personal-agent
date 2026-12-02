@@ -8,66 +8,20 @@ import test from "node:test";
 import {
 	createPersonalAgentServer,
 	DialogBroker,
-	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-	TeamOrchestrator,
 } from "../../packages/server/src/index.ts";
 
-import { extractSessionCookie, MultiTenantTestWorker } from "./multi-tenant-fixture.ts";
+import { extractSessionCookie } from "./multi-tenant-fixture.ts";
 
-test("Space documents enforce org, restricted workspace, private visibility, org_viewer, and RSI access boundaries", async () => {
+test("Space documents enforce org, restricted workspace, and org_viewer access boundaries", async () => {
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
-	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
-	const orchestrator = new TeamOrchestrator({
-		store,
-		templates,
-		noSession: true,
-		defaultCwd: process.cwd(),
-		workerFactory: (opts) => {
-			if (opts.args?.includes("--tools") && opts.args[opts.args.indexOf("--tools") + 1] === "") {
-				const baseWorker = new MultiTenantTestWorker(opts);
-				return {
-					start: async () => {},
-					stop: () => baseWorker.stop(),
-					getState: () => baseWorker.getState(),
-					onNotice: () => baseWorker.onNotice(),
-					setDialogHandler: () => baseWorker.setDialogHandler(),
-					onEvent: () => baseWorker.onEvent(),
-					options: baseWorker.options,
-					runPromptAndWait: async () => ({
-						disposition: "started",
-						aborted: false,
-						assistantText: JSON.stringify({
-							candidates: [
-								{
-									memberId: "product-manager",
-									scope: "company_private",
-									category: "domain_constraint",
-									content: "Alpha org deliverables must record acceptance criteria.",
-									rationale: "Verified from orgA review",
-								},
-							],
-						}),
-						assistantMessages: [],
-						toolExecutions: [],
-						notices: [],
-						dialogs: [],
-						events: [],
-					}),
-				};
-			}
-			return new MultiTenantTestWorker(opts);
-		},
-	});
 	const previewManager = new PreviewManager();
 	const dialogBroker = new DialogBroker();
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager,
 		dialogBroker,
 		requireAuth: true,
@@ -139,46 +93,12 @@ test("Space documents enforce org, restricted workspace, private visibility, org
 			visibility: "org",
 		});
 
-		const mAOpen = store.createMatter({
-			title: "Alpha Shared",
-			leadMemberId: "product-manager",
-			orgId: orgA.id,
-			workspaceId: wsAOpen.id,
-			createdByUserId: memberA.id,
-			visibility: "org",
-		});
-		const mAPrivate = store.createMatter({
-			title: "Alpha Private",
-			leadMemberId: "product-manager",
-			orgId: orgA.id,
-			workspaceId: wsAOpen.id,
-			createdByUserId: memberA.id,
-			visibility: "private",
-		});
-		const mARestricted = store.createMatter({
-			title: "Alpha Restricted Matter",
-			leadMemberId: "product-manager",
-			orgId: orgA.id,
-			workspaceId: wsARestricted.id,
-			createdByUserId: memberA.id,
-			visibility: "org",
-		});
-		const mBOpen = store.createMatter({
-			title: "Beta Shared",
-			leadMemberId: "product-manager",
-			orgId: orgB.id,
-			workspaceId: wsBOpen.id,
-			createdByUserId: ownerB.id,
-			visibility: "org",
-		});
-
 		store.spaces.ensureAllDefaultSpaces();
-		const makeDoc = (matterId: string, workspaceId: string, title: string, actorId: string) =>
-			store.spaces.createDocument({ spaceId: `spc_ws_${workspaceId}`, matterId, title, content: title, actorId });
-		const dAOpen = await makeDoc(mAOpen.id, wsAOpen.id, "Alpha Open Spec", memberA.id);
-		const dAPrivate = await makeDoc(mAPrivate.id, wsAOpen.id, "Alpha Secret Spec", memberA.id);
-		const dARestricted = await makeDoc(mARestricted.id, wsARestricted.id, "Alpha Restricted Spec", memberA.id);
-		const dBOpen = await makeDoc(mBOpen.id, wsBOpen.id, "Beta Open Spec", ownerB.id);
+		const makeDoc = (workspaceId: string, title: string, actorId: string) =>
+			store.spaces.createDocument({ spaceId: `spc_ws_${workspaceId}`, title, content: title, actorId });
+		const dAOpen = await makeDoc(wsAOpen.id, "Alpha Open Spec", memberA.id);
+		const dARestricted = await makeDoc(wsARestricted.id, "Alpha Restricted Spec", memberA.id);
+		const dBOpen = await makeDoc(wsBOpen.id, "Beta Open Spec", ownerB.id);
 
 		const ownerACookie = `pa_session=${store.createSession(ownerA.id).rawToken}`;
 		const memberACookie = `pa_session=${store.createSession(memberA.id).rawToken}`;
@@ -191,7 +111,7 @@ test("Space documents enforce org, restricted workspace, private visibility, org
 		const createPage = await fetch(`${base}/api/spaces/${spaceId}/documents`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Cookie: memberACookie },
-			body: JSON.stringify({ matterId: mAOpen.id, title: "Working plan", content: "Draft" }),
+			body: JSON.stringify({ title: "Working plan", content: "Draft" }),
 		});
 		assert.equal(createPage.status, 201);
 		const spacePage = (
@@ -245,51 +165,17 @@ test("Space documents enforce org, restricted workspace, private visibility, org
 		};
 		assert.deepEqual(
 			(await recentIds(ownerACookie)).sort(),
-			[dAOpen.id, dAPrivate.id, dARestricted.id, dBOpen.id, spacePage.id].sort(),
+			[dAOpen.id, dARestricted.id, dBOpen.id, spacePage.id].sort(),
 		);
 		assert.deepEqual((await recentIds(peerACookie)).sort(), [dAOpen.id, spacePage.id].sort());
-		for (const doc of [dAPrivate, dARestricted, dBOpen]) {
+		for (const doc of [dARestricted, dBOpen]) {
 			assert.equal(
 				(await fetch(`${base}/api/spaces/documents/${doc.id}`, { headers: { Cookie: peerACookie } })).status,
 				403,
 			);
 		}
-
-		// 3. Creator MemberA tightens the matter from org -> private; PeerA immediately loses visibility
-		const tightenRes = await fetch(`${base}/api/matters/${mAOpen.id}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json", Cookie: memberACookie },
-			body: JSON.stringify({ visibility: "private" }),
-		});
-		assert.equal(tightenRes.status, 200);
-		assert.equal(
-			(await fetch(`${base}/api/spaces/documents/${spacePage.id}`, { headers: { Cookie: peerACookie } })).status,
-			403,
-		);
-		const peerSpace = (await (
-			await fetch(`${base}/api/spaces/${spaceId}/documents`, { headers: { Cookie: peerACookie } })
-		).json()) as { documents: Array<{ id: string }> };
-		assert.ok(!peerSpace.documents.some((page) => page.id === spacePage.id));
-		assert.ok(!(await recentIds(peerACookie)).includes(dAOpen.id));
-		assert.equal(
-			(await fetch(`${base}/api/spaces/documents/${dAOpen.id}`, { headers: { Cookie: peerACookie } })).status,
-			403,
-		);
-
-		// Re-open mAOpen to org for viewer/feedback/distill tests
-		assert.equal(
-			(
-				await fetch(`${base}/api/matters/${mAOpen.id}`, {
-					method: "PATCH",
-					headers: { "Content-Type": "application/json", Cookie: memberACookie },
-					body: JSON.stringify({ visibility: "org" }),
-				})
-			).status,
-			200,
-		);
 	} finally {
 		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-		await orchestrator.shutdown();
 		db.close();
 	}
 });
@@ -436,18 +322,8 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 
 	const db = openPersonalAgentDatabase(join(tmpDir, "pa.db"));
 	const store = new PersonalAgentStore(db, { spacesDir: join(tmpDir, "spaces") });
-	const templates = await loadRoleTemplatesFromDir(resolve("roles"));
-	const orchestrator = new TeamOrchestrator({
-		store,
-		templates,
-		defaultCwd: tmpDir,
-		noSession: true,
-		workerFactory: (options) => new MultiTenantTestWorker(options),
-	});
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager: new PreviewManager(),
 		dialogBroker: new DialogBroker(),
 		requireAuth: true,
@@ -478,30 +354,8 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 		store.upsertOrgMember({ orgId: orgB.id, userId: adminUser.id, orgRole: "org_owner" });
 
 		const wsA1 = store.upsertWorkspace({ orgId: orgA.id, name: "ws-a1", repoPath: repoA1, sourceType: "local" });
-		const wsA2 = store.upsertWorkspace({ orgId: orgA.id, name: "ws-a2", repoPath: repoA2, sourceType: "local" });
+		store.upsertWorkspace({ orgId: orgA.id, name: "ws-a2", repoPath: repoA2, sourceType: "local" });
 		const wsB1 = store.upsertWorkspace({ orgId: orgB.id, name: "ws-b1", repoPath: repoB1, sourceType: "local" });
-
-		const matterA1 = store.createMatter({
-			title: "Matter A1",
-			orgId: orgA.id,
-			workspaceId: wsA1.id,
-			leadMemberId: "product-manager",
-			createdByUserId: adminUser.id,
-		});
-		const matterA2 = store.createMatter({
-			title: "Matter A2",
-			orgId: orgA.id,
-			workspaceId: wsA2.id,
-			leadMemberId: "product-manager",
-			createdByUserId: adminUser.id,
-		});
-		const matterB1 = store.createMatter({
-			title: "Matter B1",
-			orgId: orgB.id,
-			workspaceId: wsB1.id,
-			leadMemberId: "product-manager",
-			createdByUserId: adminUser.id,
-		});
 
 		// 1. Default read-only token inherits user's own org & workspace scope.
 		const createDefaultRes = await fetch(`${base}/api/auth/tokens`, {
@@ -520,8 +374,8 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 
 		const defaultBootstrap = (await (
 			await fetch(`${base}/api/bootstrap`, { headers: { Authorization: `Bearer ${defaultCreated.rawToken}` } })
-		).json()) as { matters: Array<{ id: string }> };
-		assert.equal(defaultBootstrap.matters.length, 3);
+		).json()) as { workspaces: Array<{ id: string }> };
+		assert.equal(defaultBootstrap.workspaces.length, 3);
 
 		// Read-only token is blocked on mutating API calls.
 		const blockedPost = await fetch(`${base}/api/organizations`, {
@@ -544,7 +398,7 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 		});
 		assert.equal(invalidScopeRes.status, 400);
 
-		// 3. Narrowed org + workspace token only sees orgA / wsA1 / matterA1.
+		// 3. Narrowed org + workspace token only sees orgA / wsA1.
 		const createScopedRes = await fetch(`${base}/api/auth/tokens`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Cookie: adminCookie },
@@ -567,7 +421,6 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 		const scopedBootstrap = (await (await fetch(`${base}/api/bootstrap`, { headers: scopedHeaders })).json()) as {
 			organizations: Array<{ id: string }>;
 			workspaces: Array<{ id: string }>;
-			matters: Array<{ id: string }>;
 		};
 		assert.deepEqual(
 			scopedBootstrap.organizations.map((o) => o.id),
@@ -577,14 +430,6 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 			scopedBootstrap.workspaces.map((w) => w.id),
 			[wsA1.id],
 		);
-		assert.deepEqual(
-			scopedBootstrap.matters.map((m) => m.id),
-			[matterA1.id],
-		);
-
-		assert.equal((await fetch(`${base}/api/matters/${matterA1.id}`, { headers: scopedHeaders })).status, 200);
-		assert.equal((await fetch(`${base}/api/matters/${matterA2.id}`, { headers: scopedHeaders })).status, 403);
-		assert.equal((await fetch(`${base}/api/matters/${matterB1.id}`, { headers: scopedHeaders })).status, 403);
 
 		// Even a full PAT cannot mint or revoke another PAT.
 		const mintFromPat = await fetch(`${base}/api/auth/tokens`, {
@@ -600,7 +445,7 @@ test("Personal Access Tokens enforce read-only scope, narrowed org/workspace acc
 			headers: { Cookie: adminCookie },
 		});
 		assert.equal(revokeRes.status, 200);
-		assert.equal((await fetch(`${base}/api/matters/${matterA1.id}`, { headers: scopedHeaders })).status, 401);
+		assert.equal((await fetch(`${base}/api/bootstrap`, { headers: scopedHeaders })).status, 401);
 	} finally {
 		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
 		db.close();

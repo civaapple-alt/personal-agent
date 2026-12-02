@@ -1,7 +1,6 @@
 import type { Hono } from "hono";
 import type { WorkspaceVisibility } from "../../storage/types.ts";
 import {
-	canAccessMatter,
 	canAccessOrganization,
 	canManageOrganization,
 	isGlobalUnscopedActor,
@@ -14,10 +13,8 @@ import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { auditActorAction, formatWorkspaceForActor, type ServerRouteContext } from "./context.ts";
 
-function workspaceHasActiveTurn(ctx: ServerRouteContext, workspaceId: string): boolean {
-	return ctx.store
-		.listMatters()
-		.some((matter) => matter.workspaceId === workspaceId && ctx.orchestrator.isMatterRunning(matter.id));
+function workspaceHasActiveTurn(_ctx: ServerRouteContext, _workspaceId: string): boolean {
+	return false;
 }
 
 function parseUserIdList(raw: unknown): string[] {
@@ -87,24 +84,6 @@ export function registerDeliverableOrgPreviewRoutes(app: Hono<ApiRouterEnv>): vo
 				orgRole: "org_owner",
 				roleTitle: "组织所有者",
 			});
-		}
-		if (Array.isArray(body.aiMemberIds)) {
-			const enabledSet = new Set(parseUserIdList(body.aiMemberIds));
-			const allMembers = store
-				.listMembers()
-				.filter((m) => m.roleScope === "global" || (m.roleScope === "org" && m.ownerOrgId === orgWithDir.id));
-			const primaryId =
-				typeof body.primaryAiMemberId === "string" && enabledSet.has(body.primaryAiMemberId)
-					? body.primaryAiMemberId
-					: null;
-			const configs = allMembers.map((m) => ({
-				memberId: m.id,
-				enabled: enabledSet.has(m.id),
-				isPrimaryContact: primaryId ? m.id === primaryId : Boolean(m.isPrimaryContact && enabledSet.has(m.id)),
-			}));
-			if (configs.some((cfg) => cfg.enabled)) {
-				store.setOrgAiRolesBatch(orgWithDir.id, configs);
-			}
 		}
 		auditActorAction(ctx, req, actor, {
 			action: "org.create",
@@ -335,22 +314,18 @@ export function registerDeliverableOrgPreviewRoutes(app: Hono<ApiRouterEnv>): vo
 	});
 
 	app.get("/api/previews", (c) => {
-		const { store, previewManager } = c.var.routeCtx;
+		const { previewManager } = c.var.routeCtx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
 		const isAdmin = isSuperAdminActor(actor);
-		const previews = previewManager.listPreviews().filter((preview) => {
-			if (!preview.matterId) return isAdmin;
-			const matter = store.getMatter(preview.matterId);
-			return matter ? canAccessMatter(store, actor, matter) : isAdmin;
-		});
+		const previews = previewManager.listPreviews().filter(() => isAdmin);
 		return c.json({ previews });
 	});
 
 	app.post("/api/previews", async (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, previewManager, broadcast } = ctx;
+		const { previewManager, broadcast } = ctx;
 		const actor = c.var.actor;
 		const req = c.var.nodeReq!;
 		const res = c.var.nodeRes!;
@@ -358,20 +333,10 @@ export function registerDeliverableOrgPreviewRoutes(app: Hono<ApiRouterEnv>): vo
 		const body = await parseJsonBody(c);
 		const title = typeof body.title === "string" ? body.title.trim() : "独立预览服务";
 		const matterId = typeof body.matterId === "string" && body.matterId.trim() ? body.matterId.trim() : null;
-		const matter = matterId ? store.getMatter(matterId) : null;
-		if (matterId && !matter) {
-			throw new HttpRequestError(404, `Matter not found: ${matterId}`);
-		}
 
 		if (typeof body.url === "string" && body.url.trim().length > 0) {
 			if (!isSuperAdminActor(actor)) {
-				if (
-					!matter ||
-					!canAccessMatter(store, actor, matter) ||
-					!canManageOrganization(store, actor, matter.orgId)
-				) {
-					throw new HttpRequestError(403, "仅所有者（Owner）或对应组织管理员可登记预览链接");
-				}
+				throw new HttpRequestError(403, "仅所有者（Owner）或超级管理员可登记预览链接");
 			}
 			const info = previewManager.registerExternalPreview({
 				title,
@@ -410,7 +375,7 @@ export function registerDeliverableOrgPreviewRoutes(app: Hono<ApiRouterEnv>): vo
 	});
 
 	app.post("/api/previews/:previewId/stop", async (c) => {
-		const { store, previewManager, broadcast } = c.var.routeCtx;
+		const { previewManager, broadcast } = c.var.routeCtx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
@@ -420,14 +385,7 @@ export function registerDeliverableOrgPreviewRoutes(app: Hono<ApiRouterEnv>): vo
 			throw new HttpRequestError(404, `Preview not found: ${previewId}`);
 		}
 		if (!(isGlobalUnscopedActor(actor) || isSuperAdminActor(actor))) {
-			const linkedMatter = existingPreview.matterId ? store.getMatter(existingPreview.matterId) : null;
-			if (
-				!linkedMatter ||
-				!canAccessMatter(store, actor, linkedMatter) ||
-				!canManageOrganization(store, actor, linkedMatter.orgId)
-			) {
-				throw new HttpRequestError(403, "仅所有者或对应组织管理员可停止该预览服务");
-			}
+			throw new HttpRequestError(403, "仅所有者或超级管理员可停止该预览服务");
 		}
 		const info = await previewManager.stopPreview(previewId);
 		if (!info) {

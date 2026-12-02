@@ -47,7 +47,7 @@ Personal Agent 采用**三环硬边界多包架构**（由 [check-module-boundar
 | 运行与语言 | Node.js ≥ 22.19、严格 TypeScript、npm workspaces | `apps/cli/src/main.ts` 可由 Node 原生运行，也可通过 `npm run build:cli` 打包为自包含 `apps/cli/dist/main.js` |
 | 前端 | React、esbuild、原生 CSS | 双栏工作台，使用 `HashRouter`、`MarkdownView`；含「团队委托 / 过程事件 / 经验复盘」浮层、进度快照卡片与「本版重点 + 过程脉络」精简成果视图；未集成早期设想的 Pi UI 组件或 Mermaid 消息渲染 |
 | 用户通信 | Node HTTP API 与 SSE | HTTP 发起消息、停止（含运行停止与提炼取消）、旁听调整和配置操作；SSE 推送文本、进度、对话卡片、旁听插话与收尾事件；`GET /api/bootstrap` 与 `/api/matters/:id` 附带进行中运行快照以支持刷新恢复；没有 WebSocket |
-| 编排 | `TeamOrchestrator` | 负责事项范围、成员选择、执行所有权、`Lead` 委托树 / `Board` 公告板异步协同（[board-runner.ts](../../packages/server/src/orchestrator/execution/board-runner.ts)）、同事项 `Lead ↔ Board` 交接（[mode-handoff.ts](../../packages/server/src/orchestrator/execution/mode-handoff.ts)）、旁听评估与成果收尾 |
+| 编排 | `TeamOrchestrator` | 负责事项范围、成员选择、执行所有权、`Lead` 委托树 / `Board` 公告板异步协同（`board-runner.ts`）、同事项 `Lead ↔ Board` 交接（`mode-handoff.ts`）、旁听评估与成果收尾 |
 | 执行 | 本机 `pi --mode rpc` | 主成员、内部成员与旁听评估按需启动独立 Pi 进程，通过确切 `--session` 恢复；类型化决策与 `architect-aux` 使用无状态 `noSession` 只读执行 |
 | 模型工具桥接 | Pi 扩展与每个执行专属的 loopback HTTP bridge | 扩展向模型注册团队工具，bridge 校验 bearer token 并把调用交给编排核 |
 | 持久状态 | `node:sqlite` 与 Pi JSONL 会话文件 | SQLite 保存领域记录、会话映射和事项执行占用；模型历史在 Pi 会话文件中 |
@@ -130,14 +130,14 @@ flowchart TB
 
 | 源码入口 | 负责的事实与行为 |
 | --- | --- |
-| [`packages/server/src/server/app.ts`](../../packages/server/src/server/app.ts)、[`main.ts`](../../apps/cli/src/main.ts) | 装配服务与退出顺序；鉴权、SSE、上传、派发及路由分别由 [auth](../../packages/server/src/server/auth.ts)、[sse](../../packages/server/src/server/sse.ts)、[uploads](../../packages/server/src/server/uploads.ts)、[dispatch-runner](../../packages/server/src/server/dispatch-runner.ts) 与 [业务路由](../../packages/server/src/server/README.md#业务路由) 维护 |
-| [`team-orchestrator.ts`](../../packages/server/src/orchestrator/team-orchestrator.ts) | 装配事项执行，管理运行、中止及退出。[matter-dispatch](../../packages/server/src/orchestrator/execution/matter-dispatch.ts) 持有单轮执行占用并在非纯讨论场景下按 `collaborationMode` 分流至 `Lead` 路径或 `Board` 路径；[board-runner](../../packages/server/src/orchestrator/execution/board-runner.ts)、[mode-handoff](../../packages/server/src/orchestrator/execution/mode-handoff.ts)、[worker-runner](../../packages/server/src/orchestrator/execution/worker-runner.ts)、[delegation-runner](../../packages/server/src/orchestrator/execution/delegation-runner.ts) 与 [observer-runner](../../packages/server/src/orchestrator/execution/observer-runner.ts) 分别拥有公告板协同、模式交接、单轮执行、同步委托与旁听路径 |
-| [`matter-initiation.ts`](../../packages/server/src/orchestrator/architect/matter-initiation.ts)、[`pi-decision.ts`](../../packages/server/src/orchestrator/architect/pi-decision.ts)、[`meta-architect.ts`](../../packages/server/src/orchestrator/architect/meta-architect.ts)、[`role-architect.ts`](../../packages/server/src/roles/role-architect.ts) | 立项适配评估与职责缺口诊断（实时本地规则 + 类型化 Pi LLM 决策模型 `runTypedPiDecision`）；无工具只读 Meta-Bot 角色架构师（按工作流建队、团队协作体检与事项中途介入补人提案）；离线规则快速角色设计 |
-| [`execution-context.ts`](../../packages/server/src/orchestrator/execution/execution-context.ts)、[`matter-context.ts`](../../packages/server/src/orchestrator/runtime/matter-context.ts) | 前者处理 Skill/会话/成果文件校验；后者按组织、工作区和路径筛选证据及有来源关联的成果，供旁听与复盘使用 |
-| [`pa-extensions/*`](../../pa-extensions/README.md) | PA 宿主专有按需挂载扩展（`worker-runtime`、`space`、`delegation`（复用 [pi-extensions/delegation](../../pi-extensions/delegation/index.ts)）、`board`（复用 [pi-extensions/board](../../pi-extensions/board/index.ts)）、`skill-capture`、`human-question`、`next-steps`、`visualize`、`skill-catalog`） |
-| [`team-tool-bridge.ts`](../../packages/server/src/rpc/team-tool-bridge.ts) | bridge 鉴权、请求解析、调用 ID 去重、连接取消和清理 |
+| [`packages/server/src/server/app.ts`](../../packages/server/src/server/app.ts)、[`main.ts`](../../apps/cli/src/main.ts) | 装配服务与退出顺序；鉴权、SSE、上传、派发及路由分别由 [auth](../../packages/server/src/server/auth.ts)、[sse](../../packages/server/src/server/sse.ts)、[uploads](../../packages/server/src/server/uploads.ts)、`dispatch-runner` 与 [业务路由](../../packages/server/src/server/README.md#业务路由) 维护 |
+| `team-orchestrator.ts` | 装配事项执行，管理运行、中止及退出。`matter-dispatch` 持有单轮执行占用并在非纯讨论场景下按 `collaborationMode` 分流至 `Lead` 路径或 `Board` 路径；`board-runner`、`mode-handoff`、`worker-runner`、`delegation-runner` 与 `observer-runner` 分别拥有公告板协同、模式交接、单轮执行、同步委托与旁听路径 |
+| `matter-initiation.ts`、`pi-decision.ts`、`meta-architect.ts`、`role-architect.ts` | 立项适配评估与职责缺口诊断（实时本地规则 + 类型化 Pi LLM 决策模型 `runTypedPiDecision`）；无工具只读 Meta-Bot 角色架构师（按工作流建队、团队协作体检与事项中途介入补人提案）；离线规则快速角色设计 |
+| `execution-context.ts`、`matter-context.ts` | 前者处理 Skill/会话/成果文件校验；后者按组织、工作区和路径筛选证据及有来源关联的成果，供旁听与复盘使用 |
+| [`pa-extensions/*`](../../pa-extensions/README.md) | PA 宿主专有按需挂载扩展（`worker-runtime`、`space`、`delegation`（复用 `pi-extensions/delegation`）、`board`（复用 `pi-extensions/board`）、`skill-capture`、`human-question`、`next-steps`、`visualize`、`skill-catalog`） |
+| `team-tool-bridge.ts` | bridge 鉴权、请求解析、调用 ID 去重、连接取消和清理 |
 | [`pi-rpc-worker.ts`](../../packages/server/src/rpc/pi-rpc-worker.ts)、[`jsonl.ts`](../../packages/server/src/rpc/jsonl.ts) | 子进程、LF 分帧 RPC、确切 session 参数、事件、对话回写与 settled 等待 |
-| [`storage/`](../../packages/server/src/storage) | `PersonalAgentStore` 门面委托各域 [repos](../../packages/server/src/storage/repos/matter-repo.ts) 与 [board-repo](../../packages/server/src/storage/repos/board-repo.ts)，拥有记录、四表拆表存储（`matter_messages` / `matter_events` / `matter_board_posts` / `matter_board_members`）、提请原子状态转换与单机执行占用 |
+| [`storage/`](../../packages/server/src/storage) | `PersonalAgentStore` 门面委托各域 `repos` 与 `board-repo`，拥有记录、四表拆表存储（`matter_messages` / `matter_events` / `matter_board_posts` / `matter_board_members`）、提请原子状态转换与单机执行占用 |
 | [`dialog-broker.ts`](../../packages/server/src/server/dialog-broker.ts)、[`preview-manager.ts`](../../packages/server/src/server/preview-manager.ts) | 分别管理内存中的待答对话和预览服务，不是持久后台调度器 |
 
 历史文件拆分与源码规模门禁的完成记录保留在[已完成的 P-0902](../proposed/archived/p-0902.md)。当前模块职责见下表和[后端源码地图](../../packages/server/src/README.md)、[前端源码说明](../../apps/web/src/README.md)。
@@ -216,10 +216,10 @@ flowchart TB
 | 机制 | 两种模式下的表现 |
 | --- | --- |
 | 事项与权限 | 同一 `matters`、同一 ACL、同一租约与生命周期 |
-| 协作身份 | 都关联岗位成员；升级到 Board 时 `coordinatorMemberId` 写当前主责，总控权限还要求 `isMatterLead`（[runtime.ts](../../packages/server/src/extensions/team-extension/runtime.ts)）。Board 动态 Agent 有独立的执行身份，一个来源岗位可派生多个 Agent |
+| 协作身份 | 都关联岗位成员；升级到 Board 时 `coordinatorMemberId` 写当前主责，总控权限还要求 `isMatterLead`（`runtime.ts`）。Board 动态 Agent 有独立的执行身份，一个来源岗位可派生多个 Agent |
 | 协作记录 | Lead 的 `internal_collab` 委托消息可镜像为板帖；Board 也产生原生板帖与事件，需保留各自来源 |
 | 板帖视图 | Lead 的镜像记录和 Board 帖子可在公告板中查看；板帖号是展示和引用的主编号 |
-| 停滞监测 | 都由 `createTurnMonitor` 检测静默并写 `turn_stalled`（[turn-monitor.ts](../../packages/server/src/orchestrator/execution/turn-monitor.ts)） |
+| 停滞监测 | 都由 `createTurnMonitor` 检测静默并写 `turn_stalled`（`turn-monitor.ts`） |
 | Pi 会话 | 会话复用、压缩与恢复对两种模式一致 |
 
 真正的结构性差异只有四条：
@@ -235,15 +235,15 @@ flowchart TB
 
 ### 4.2 `Lead` 模式同步委托与成果数据流
 
-1. HTTP 接收请求（[matter-messages.ts](../../packages/server/src/server/routes/matter-messages.ts)）：
+1. HTTP 接收请求（`matter-messages.ts`）：
    - 新事项优先使用显式成员，否则按关键词初始路由，未命中时使用主要联系人；后续消息默认保留事项负责人和工作区，除非明确变更。
-   - 当事项从 `Board` 切回 `Lead` 时，[mode-handoff.ts](../../packages/server/src/orchestrator/execution/mode-handoff.ts) 提取有界的 `[Board -> Lead Handoff Context]`（看板成员、关键交接/验收帖与 Space 文档）注入本轮上下文。
+   - 当事项从 `Board` 切回 `Lead` 时，`mode-handoff.ts` 提取有界的 `[Board -> Lead Handoff Context]`（看板成员、关键交接/验收帖与 Space 文档）注入本轮上下文。
 2. 编排核取得事项执行占用，记录带工作区范围的用户消息；已有同事项执行时拒绝重叠消息或工作区切换，HTTP 返回 409。
 3. 执行范围与会话恢复：
    - 由事项、成员、有效组织 ID、工作区 ID、绝对路径和主/内部/旁听模式共同确定。
    - 找到历史映射时校验 Pi 文件首行的 session ID 与真实 `cwd`，再用确切 `--session` 路径启动；没有映射才建立新会话。
 4. 能力与上下文注入：
-   - 显式加载角色 Skills（内置岗位方法包 `pi-extensions/role-skills`，含通用成果写作规范 [deliverable-writing](../../pi-extensions/role-skills/skills/deliverable-writing/SKILL.md)）、团队扩展和批准的扩展，核查实际注册的普通工具及 MCP 依赖。
+   - 显式加载角色 Skills（内置岗位方法包 `pi-extensions/role-skills`，含通用成果写作规范 `deliverable-writing`）、团队扩展和批准的扩展，核查实际注册的普通工具及 MCP 依赖。
    - 当前岗位五段定义、作用域 Skills 与团队信息进入系统上下文；若上次同作用域执行曾中止或失败，宿主一次性注入结构化的中断状态简报（停滞阶段、未完成委托及最近关键步骤）辅助续接。
    - 主要历史由 Pi 原生会话承接，宿主只补充有界的新交流。
 5. 主成员需要其他岗位工作时调用 `delegate_to_member`：

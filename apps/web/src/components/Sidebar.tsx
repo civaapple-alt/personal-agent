@@ -1,39 +1,23 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { CollaboratorDto, MatterDto } from "../api.ts";
+import { memo, useEffect, useRef, useState } from "react";
+import type { CollaboratorDto } from "../api.ts";
 import type { HashRoute } from "../hashRouter.ts";
 import { Badge, IconButton, Input } from "../primitives/index.ts";
-import { useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
+import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
-import { getBotTheme, stripMarkdownFormatting } from "../utils.ts";
 import { SidebarContainersSection } from "./SidebarContainersSection.tsx";
-
-type MatterViewMode = "time" | "grouped";
-
-const SIDEBAR_VIEW_STORAGE_KEY = "pa_sidebar_matter_view";
-
-function readInitialViewMode(): MatterViewMode {
-	try {
-		return window.localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY) === "grouped" ? "grouped" : "time";
-	} catch {
-		return "time";
-	}
-}
 
 interface SidebarProps {
 	currentUser?: CollaboratorDto | null;
 	authKind?: "session" | "loopback" | null;
 	requireAuth?: boolean | null;
 	isSuperAdmin?: boolean;
-	orgEffectiveMemberIds?: string[] | null;
 	runtimeBadge?: string | null;
 	onNavigate: (route: HashRoute) => void;
-	onToggleMember?: (memberId: string) => void;
-	onNewMatter: () => void;
-	onToggleArchiveMatter?: (matterId: string, archived: boolean) => Promise<void> | void;
+	onNewChat: () => void;
 	onSwitchOrLogout?: () => void;
 }
 
-/** Memoized so streamed text deltas and run timers in the workbench do not re-render the navigation tree. */
+/** Memoized navigation sidebar for the single-track Projects + Chats workbench. */
 export const Sidebar = memo(function Sidebar({
 	currentUser,
 	authKind = null,
@@ -41,8 +25,7 @@ export const Sidebar = memo(function Sidebar({
 	isSuperAdmin = false,
 	runtimeBadge,
 	onNavigate,
-	onNewMatter,
-	onToggleArchiveMatter,
+	onNewChat,
 	onSwitchOrLogout,
 }: SidebarProps) {
 	const activeTab = useWorkbenchStore((s) => s.activeTab);
@@ -55,22 +38,7 @@ export const Sidebar = memo(function Sidebar({
 
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 
-	const selectedMatterId = useMatterRuntimeStore((s) => s.selectedMatterId);
-	const progressByMatter = useMatterRuntimeStore((s) => s.progressByMatter);
-	const sseConnected = useMatterRuntimeStore((s) => s.sseConnected);
-
-	const filteredMatters = useMemo(() => {
-		const list = bootstrap?.matters ?? [];
-		const q = searchQuery.trim().toLowerCase();
-		if (!q) return list;
-		return list.filter((m) => m.title.toLowerCase().includes(q) || m.summary.toLowerCase().includes(q));
-	}, [bootstrap?.matters, searchQuery]);
-
 	const [searchOpen, setSearchOpen] = useState(false);
-	const [viewMode, setViewMode] = useState<MatterViewMode>(readInitialViewMode);
-	const [showArchived, setShowArchived] = useState(false);
-	const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-	const [busyArchiveId, setBusyArchiveId] = useState<string | null>(null);
 	const [footerMenuOpen, setFooterMenuOpen] = useState(false);
 	const footerRef = useRef<HTMLDivElement>(null);
 
@@ -92,60 +60,6 @@ export const Sidebar = memo(function Sidebar({
 		};
 	}, [footerMenuOpen]);
 
-	const workspaces = bootstrap?.workspaces;
-	const organizations = bootstrap?.organizations;
-	const workspaceById = useMemo(
-		() => new Map(workspaces?.map((workspace) => [workspace.id, workspace])),
-		[workspaces],
-	);
-	const organizationById = useMemo(() => new Map(organizations?.map((org) => [org.id, org.name])), [organizations]);
-
-	const activeMatters = useMemo(
-		() => filteredMatters.filter((matter) => matter.status !== "archived"),
-		[filteredMatters],
-	);
-	const archivedMatters = useMemo(
-		() => filteredMatters.filter((matter) => matter.status === "archived"),
-		[filteredMatters],
-	);
-	const visibleMatters = showArchived ? archivedMatters : activeMatters;
-
-	const groupedMatters = useMemo(() => {
-		const groups = new Map<
-			string,
-			{
-				key: string;
-				orgLabel: string;
-				workspaceLabel: string;
-				items: MatterDto[];
-			}
-		>();
-		for (const matter of visibleMatters) {
-			const workspace = matter.workspaceId ? workspaceById.get(matter.workspaceId) : undefined;
-			const orgId = matter.orgId === undefined ? workspace?.orgId : matter.orgId;
-			const orgLabel = orgId ? (organizationById.get(orgId) ?? "不可见") : "独立";
-			const workspaceLabel = matter.workspaceId ? (workspace?.name ?? "不可见") : "未绑定仓库";
-			const key = `${orgId ?? "__none__"}::${matter.workspaceId ?? "__none__"}`;
-			const existing = groups.get(key);
-			if (existing) {
-				existing.items.push(matter);
-			} else {
-				groups.set(key, { key, orgLabel, workspaceLabel, items: [matter] });
-			}
-		}
-		return [...groups.values()];
-	}, [visibleMatters, workspaceById, organizationById]);
-
-	const setAndPersistViewMode = (next: MatterViewMode) => {
-		setViewMode(next);
-		try {
-			window.localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, next);
-		} catch {
-			// Ignore storage errors in restricted contexts.
-		}
-	};
-
-	const runningCount = Object.keys(progressByMatter).length;
 	const userLabel =
 		authKind === "session" && bootstrap?.accountUser
 			? `${bootstrap.accountUser.displayName} · ${bootstrap.accountUser.platformRole === "super_admin" ? "超管" : "成员"}`
@@ -153,129 +67,7 @@ export const Sidebar = memo(function Sidebar({
 				? `${currentUser.name} · 本机所有者`
 				: "Pi RPC";
 	const accountActionLabel = authKind === "loopback" ? "切换账号" : "退出登录";
-	const hasSecondaryTabActive = activeTab !== "chats" && activeTab !== "account";
-
-	const handleArchiveClick = async (matter: MatterDto) => {
-		if (!onToggleArchiveMatter || busyArchiveId) return;
-		setBusyArchiveId(matter.id);
-		try {
-			await onToggleArchiveMatter(matter.id, matter.status !== "archived");
-		} finally {
-			setBusyArchiveId(null);
-		}
-	};
-
-	const renderMatterRow = (matter: MatterDto) => {
-		const prog = progressByMatter[matter.id];
-		const workspace = matter.workspaceId ? workspaceById.get(matter.workspaceId) : undefined;
-		const orgId = matter.orgId === undefined ? workspace?.orgId : matter.orgId;
-		const orgLabel = orgId ? (organizationById.get(orgId) ?? "不可见") : "独立";
-		const workspaceLabel = matter.workspaceId ? (workspace?.name ?? "不可见") : "未绑定";
-		const leadIdx = bootstrap?.members.findIndex((m) => m.id === matter.leadMemberId) ?? 0;
-		const theme = getBotTheme(leadIdx >= 0 ? leadIdx : 0);
-		const isActive = activeTab === "chats" && selectedMatterId === matter.id;
-		const isArchived = matter.status === "archived";
-		const isWaitingUser = !prog && matter.status === "waiting_user";
-		const statusLabel = prog
-			? stripMarkdownFormatting(prog.label) || "运行中"
-			: isWaitingUser
-				? "等待你的确认"
-				: matter.status === "archived"
-					? "已归档"
-					: null;
-		const tooltip = statusLabel
-			? `${matter.title}\n组织：${orgLabel} · 仓库：${workspaceLabel}\n状态：${statusLabel}`
-			: `${matter.title}\n组织：${orgLabel} · 仓库：${workspaceLabel}`;
-
-		return (
-			<div
-				key={matter.id}
-				className={cn(
-					"group relative flex items-center border rounded-md transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_34px] focus-visible:[content-visibility:visible] focus-within:[content-visibility:visible]",
-					isActive ? "bg-stage border-line shadow-sm" : "border-transparent hover:bg-hover/70",
-					isArchived && "opacity-80",
-				)}
-			>
-				<button
-					type="button"
-					className="flex-1 min-w-0 border-0 bg-transparent rounded-md px-2 py-1.5 flex items-center gap-2 text-left cursor-pointer"
-					title={tooltip}
-					onClick={() => onNavigate({ tab: "chats", matterId: matter.id })}
-				>
-					<span
-						className={cn("size-2.5 rounded-full shrink-0 relative", isWaitingUser && "ring-2 ring-warn-border")}
-						style={{ background: theme.bg }}
-					>
-						{prog && (
-							<span
-								className="absolute -inset-[3px] rounded-full border-[1.5px] animate-ping opacity-75 motion-reduce:animate-none"
-								style={{ borderColor: theme.bg }}
-							/>
-						)}
-					</span>
-					<span
-						className={cn("flex-1 min-w-0 text-xs text-ink truncate", isActive ? "font-semibold" : "font-medium")}
-					>
-						{matter.title}
-					</span>
-					{prog ? (
-						<Badge tone="success" size="xs" className="shrink-0">
-							运行中
-						</Badge>
-					) : isWaitingUser ? (
-						<Badge tone="warn" size="xs" className="shrink-0">
-							待确认
-						</Badge>
-					) : null}
-				</button>
-				{onToggleArchiveMatter && (
-					<button
-						type="button"
-						className={cn(
-							"shrink-0 size-6 mr-1 border-0 rounded-sm bg-transparent text-ink-muted inline-flex items-center justify-center cursor-pointer transition-opacity hover:enabled:bg-subtle hover:enabled:text-ink disabled:opacity-35 disabled:cursor-not-allowed",
-							isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-						)}
-						disabled={busyArchiveId === matter.id || (!isArchived && Boolean(prog))}
-						aria-label={isArchived ? `取消归档：${matter.title}` : `归档事项：${matter.title}`}
-						title={
-							!isArchived && prog ? "运行中的事项请先停止再归档" : isArchived ? "恢复至最近事项" : "归档事项"
-						}
-						onClick={() => void handleArchiveClick(matter)}
-					>
-						{isArchived ? (
-							<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-								<path
-									d="M3.5 6.5L6.5 3.5L9.5 6.5M6.5 4V10.5C6.5 11.6 7.4 12.5 8.5 12.5H12.5"
-									stroke="currentColor"
-									strokeWidth="1.5"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								/>
-							</svg>
-						) : (
-							<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-								<rect
-									x="2.25"
-									y="2.75"
-									width="11.5"
-									height="2.75"
-									rx="0.9"
-									stroke="currentColor"
-									strokeWidth="1.35"
-								/>
-								<path
-									d="M3.25 5.5V12C3.25 12.7 3.8 13.25 4.5 13.25H11.5C12.2 13.25 12.75 12.7 12.75 12V5.5"
-									stroke="currentColor"
-									strokeWidth="1.35"
-								/>
-								<path d="M6.25 8.5H9.75" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-							</svg>
-						)}
-					</button>
-				)}
-			</div>
-		);
-	};
+	const hasSecondaryTabActive = activeTab !== "projects" && activeTab !== "chats" && activeTab !== "account";
 
 	const navigateFromMenu = (route: HashRoute) => {
 		setFooterMenuOpen(false);
@@ -304,7 +96,7 @@ export const Sidebar = memo(function Sidebar({
 					<button
 						type="button"
 						className="border-0 bg-transparent inline-flex items-center gap-1.5 min-w-0 text-sm font-semibold text-ink cursor-pointer px-0.5 py-1 rounded-sm hover:opacity-85"
-						onClick={() => onNavigate({ tab: "chats", matterId: selectedMatterId ?? undefined })}
+						onClick={() => onNavigate({ tab: "projects" })}
 					>
 						<span className="size-6 rounded-sm bg-cta text-stage grid place-items-center shrink-0 text-micro font-bold">
 							PA
@@ -327,7 +119,7 @@ export const Sidebar = memo(function Sidebar({
 						variant="secondary"
 						active={searchOpen}
 						className="rounded-full"
-						aria-label="搜索事项与交付"
+						aria-label="搜索项目与对话"
 						onClick={() => {
 							const next = !searchOpen;
 							setSearchOpen(next);
@@ -343,8 +135,8 @@ export const Sidebar = memo(function Sidebar({
 						size="sm"
 						variant="secondary"
 						className="rounded-full"
-						aria-label="新建事项"
-						onClick={onNewMatter}
+						aria-label="新建对话"
+						onClick={onNewChat}
 					>
 						<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
 							<path d="M10 4.5v11M4.5 10h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -368,7 +160,7 @@ export const Sidebar = memo(function Sidebar({
 				<div className="px-3 pb-2.5">
 					<Input
 						size="sm"
-						placeholder="搜索事项或交付标题…"
+						placeholder="搜索项目或对话标题…"
 						value={searchQuery}
 						onChange={(e) => setSearchQuery(e.target.value)}
 					/>
@@ -379,7 +171,7 @@ export const Sidebar = memo(function Sidebar({
 				<button
 					type="button"
 					className="border border-line rounded-md px-2.5 py-1.5 bg-stage text-ink text-xs font-semibold flex items-center justify-between cursor-pointer hover:border-accent-border hover:bg-subtle transition-colors"
-					onClick={onNewMatter}
+					onClick={onNewChat}
 				>
 					<span>+ New Chat</span>
 					<span className="text-micro font-normal text-ink-muted">新建对话</span>
@@ -405,132 +197,15 @@ export const Sidebar = memo(function Sidebar({
 				</button>
 			</nav>
 
-			<SidebarContainersSection
-				workspaces={bootstrap?.workspaces ?? []}
-				activeTab={activeTab}
-				activeProjectId={activeProjectId}
-				activeUnifiedChatId={activeUnifiedChatId}
-				searchQuery={searchQuery}
-				onNavigate={onNavigate}
-			/>
-
-			<div className="flex-1 overflow-y-auto px-2.5 py-2.5 flex flex-col gap-1 min-h-0">
-				<div className="px-1 pb-1.5 flex items-center justify-between gap-1.5 shrink-0">
-					<div
-						className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-subtle"
-						role="tablist"
-						aria-label="事项范围"
-					>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={!showArchived}
-							className={cn(
-								"border-0 rounded-xs px-1.5 py-0.5 text-micro cursor-pointer inline-flex items-center gap-1 transition-colors",
-								!showArchived
-									? "bg-stage text-ink font-semibold shadow-sm"
-									: "bg-transparent text-ink-secondary font-medium hover:text-ink",
-							)}
-							onClick={() => setShowArchived(false)}
-						>
-							最近 <span className="text-ink-muted font-medium">{activeMatters.length}</span>
-						</button>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={showArchived}
-							className={cn(
-								"border-0 rounded-xs px-1.5 py-0.5 text-micro cursor-pointer inline-flex items-center gap-1 transition-colors",
-								showArchived
-									? "bg-stage text-ink font-semibold shadow-sm"
-									: "bg-transparent text-ink-secondary font-medium hover:text-ink",
-							)}
-							onClick={() => setShowArchived(true)}
-						>
-							归档 <span className="text-ink-muted font-medium">{archivedMatters.length}</span>
-						</button>
-					</div>
-					<fieldset
-						className="inline-flex items-center gap-0.5 p-0.5 m-0 border-0 rounded-md bg-subtle"
-						aria-label="事项排列方式"
-					>
-						<button
-							type="button"
-							className={cn(
-								"border-0 rounded-xs px-1.5 py-0.5 text-micro cursor-pointer inline-flex items-center gap-1 transition-colors",
-								viewMode === "time"
-									? "bg-stage text-ink font-semibold shadow-sm"
-									: "bg-transparent text-ink-secondary font-medium hover:text-ink",
-							)}
-							aria-pressed={viewMode === "time"}
-							title="按更新时间倒序"
-							onClick={() => setAndPersistViewMode("time")}
-						>
-							时间
-						</button>
-						<button
-							type="button"
-							className={cn(
-								"border-0 rounded-xs px-1.5 py-0.5 text-micro cursor-pointer inline-flex items-center gap-1 transition-colors",
-								viewMode === "grouped"
-									? "bg-stage text-ink font-semibold shadow-sm"
-									: "bg-transparent text-ink-secondary font-medium hover:text-ink",
-							)}
-							aria-pressed={viewMode === "grouped"}
-							title="按组织和仓库分类"
-							onClick={() => setAndPersistViewMode("grouped")}
-						>
-							分组
-						</button>
-					</fieldset>
-				</div>
-
-				{visibleMatters.length === 0 ? (
-					<div className="px-2.5 py-4 text-xs text-ink-muted text-center">
-						{showArchived ? "暂无已归档事项" : "暂无事项，可在右侧直接布置任务"}
-					</div>
-				) : viewMode === "time" ? (
-					visibleMatters.map((matter) => renderMatterRow(matter))
-				) : (
-					groupedMatters.map((group) => {
-						const collapsed = Boolean(collapsedGroups[group.key]);
-						return (
-							<section key={group.key} className="flex flex-col gap-0.5 mb-1">
-								<button
-									type="button"
-									className="w-full border-0 bg-transparent rounded-md px-1.5 py-1 flex items-center gap-1 text-micro text-ink-secondary cursor-pointer text-left hover:bg-hover/70 hover:text-ink"
-									aria-expanded={!collapsed}
-									onClick={() =>
-										setCollapsedGroups((prev) => ({
-											...prev,
-											[group.key]: !prev[group.key],
-										}))
-									}
-								>
-									<span className="w-2.5 shrink-0 text-ink-muted" aria-hidden="true">
-										{collapsed ? "▸" : "▾"}
-									</span>
-									<span
-										className="flex-1 min-w-0 inline-flex items-center gap-1 overflow-hidden"
-										title={`${group.orgLabel} / ${group.workspaceLabel}`}
-									>
-										<span className="text-accent font-semibold truncate">{group.orgLabel}</span>
-										<span className="text-ink-muted shrink-0" aria-hidden="true">
-											/
-										</span>
-										<span className="text-ink font-semibold truncate">{group.workspaceLabel}</span>
-									</span>
-									<span className="shrink-0 text-micro text-ink-muted">{group.items.length}</span>
-								</button>
-								{!collapsed && (
-									<div className="flex flex-col gap-0.5 pl-1.5">
-										{group.items.map((matter) => renderMatterRow(matter))}
-									</div>
-								)}
-							</section>
-						);
-					})
-				)}
+			<div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+				<SidebarContainersSection
+					workspaces={bootstrap?.workspaces ?? []}
+					activeTab={activeTab}
+					activeProjectId={activeProjectId}
+					activeUnifiedChatId={activeUnifiedChatId}
+					searchQuery={searchQuery}
+					onNavigate={onNavigate}
+				/>
 			</div>
 
 			<div className="relative border-t border-line px-2.5 py-2 shrink-0" ref={footerRef}>
@@ -592,17 +267,6 @@ export const Sidebar = memo(function Sidebar({
 								四步
 							</Badge>
 						</button>
-						<button
-							type="button"
-							role="menuitem"
-							className={footerMenuItemClass(false)}
-							onClick={() => navigateFromMenu({ tab: "settings", settingsSection: "insights" })}
-						>
-							<span>运行洞察</span>
-							<Badge tone="neutral" size="xs">
-								本地
-							</Badge>
-						</button>
 						{isSuperAdmin && (
 							<button
 								type="button"
@@ -652,25 +316,6 @@ export const Sidebar = memo(function Sidebar({
 					>
 						{userLabel}
 					</button>
-					<span
-						className={cn(
-							"pill inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill bg-subtle text-xs text-ink-secondary shrink-0 whitespace-nowrap",
-							sseConnected && "live",
-						)}
-						title={
-							!sseConnected
-								? "实时连接断开，正在重连"
-								: runningCount > 0
-									? `实时已连接 · 当前 ${runningCount} 个事项运行中`
-									: "实时已连接"
-						}
-					>
-						<span
-							className={cn("size-1.5 rounded-full shrink-0", sseConnected ? "bg-success-text" : "bg-warn-text")}
-							aria-hidden="true"
-						/>
-						{!sseConnected ? "重连" : runningCount > 0 ? `运行 ${runningCount}` : "实时"}
-					</span>
 					<button
 						type="button"
 						className={cn(

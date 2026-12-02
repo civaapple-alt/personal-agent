@@ -4,40 +4,56 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { openPersonalAgentDatabase } from "../packages/server/src/storage/database.ts";
+import {
+	DATABASE_APPLICATION_ID,
+	DATABASE_USER_VERSION,
+	openPersonalAgentDatabase,
+} from "../packages/server/src/storage/database.ts";
 
-test("a fresh database can be reopened with its data and complete schema", () => {
+test("a fresh 0.10.1 database can be reopened with its data and clean single-track schema", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pa-baseline-"));
 	const path = join(dir, "data.db");
 	try {
 		const db = openPersonalAgentDatabase(path);
+		assert.equal(Number(db.prepare("PRAGMA application_id").get()?.application_id), DATABASE_APPLICATION_ID);
+		assert.equal(Number(db.prepare("PRAGMA user_version").get()?.user_version), DATABASE_USER_VERSION);
 		db.prepare("INSERT INTO platform_settings VALUES (?, ?, ?)").run("test", "true", "2026-01-01");
-		assert.ok(
-			db
-				.prepare("PRAGMA table_info(matters)")
-				.all()
-				.some((column) => column.name === "model_selection_json"),
-		);
 		assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
 			.all()
-			.map((row) => row.name);
-		assert.ok(!tables.includes("member_memories"));
-		assert.ok(!tables.includes("memory_applications"));
-		assert.ok(!tables.includes("space_document_memory_applications"));
-		assert.ok(!tables.includes("space_document_memory_votes"));
-		assert.ok(!tables.includes("deliverables"));
-		assert.ok(!tables.includes("collaborators"));
-		assert.throws(
-			() =>
-				db
-					.prepare("INSERT INTO matters (id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
-					.run("old", "Old", "delivered", "now", "now"),
-			/CHECK constraint/,
-		);
-		assert.ok(!tables.includes("deliverable_memory_applications"));
-		assert.ok(!tables.includes("memory_feedback_votes"));
+			.map((row) => String(row.name));
+		for (const required of [
+			"users",
+			"organizations",
+			"organization_members",
+			"workspace_links",
+			"spaces",
+			"space_documents",
+			"projects",
+			"chats",
+			"agent_profiles",
+			"unified_board_posts",
+			"task_runs",
+			"review_evidence",
+			"platform_settings",
+		]) {
+			assert.ok(tables.includes(required), `Missing required table: ${required}`);
+		}
+		for (const removed of [
+			"matters",
+			"matter_messages",
+			"matter_execution_leases",
+			"matter_events",
+			"matter_board_posts",
+			"matter_board_members",
+			"team_members",
+			"organization_ai_roles",
+			"removed_role_templates",
+			"worker_sessions",
+		]) {
+			assert.ok(!tables.includes(removed), `Legacy table must not exist in 0.10.1: ${removed}`);
+		}
 		db.close();
 		const reopened = openPersonalAgentDatabase(path);
 		assert.equal(
@@ -50,20 +66,31 @@ test("a fresh database can be reopened with its data and complete schema", () =>
 	}
 });
 
-test("an older or unrelated database is rejected without altering its contents", () => {
+test("an older 0.10.0 or unrelated database is rejected fail-closed without altering its contents", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pa-old-database-"));
-	const path = join(dir, "data.db");
+	const unrelatedPath = join(dir, "unrelated.db");
+	const v0100Path = join(dir, "v0100.db");
 	try {
-		const old = new DatabaseSync(path);
+		const old = new DatabaseSync(unrelatedPath);
 		old.exec(
 			"CREATE TABLE original (value TEXT); INSERT INTO original VALUES ('preserved'); PRAGMA user_version = 11",
 		);
 		old.close();
-		assert.throws(() => openPersonalAgentDatabase(path), /not a Personal Agent 0\.10\.0 database/);
-		const check = new DatabaseSync(path);
+		assert.throws(() => openPersonalAgentDatabase(unrelatedPath), /not a Personal Agent 0\.10\.1 database/);
+		const check = new DatabaseSync(unrelatedPath);
 		assert.equal(check.prepare("SELECT value FROM original").get()?.value, "preserved");
 		assert.equal(check.prepare("PRAGMA user_version").get()?.user_version, 11);
 		check.close();
+
+		const prev0100 = new DatabaseSync(v0100Path);
+		prev0100.exec(
+			`CREATE TABLE projects (id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p1'); PRAGMA application_id = ${DATABASE_APPLICATION_ID}; PRAGMA user_version = 1000;`,
+		);
+		prev0100.close();
+		assert.throws(() => openPersonalAgentDatabase(v0100Path), /0\.10\.1/);
+		const check0100 = new DatabaseSync(v0100Path);
+		assert.equal(check0100.prepare("PRAGMA user_version").get()?.user_version, 1000);
+		check0100.close();
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

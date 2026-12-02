@@ -56,7 +56,6 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 			authMode: "personal",
 			persistentRunDir: persistentDir,
 			piOffline: false,
-			seedBoard: true,
 		});
 		const host = server;
 		await page.goto(host.baseUrl);

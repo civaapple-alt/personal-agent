@@ -5,8 +5,6 @@ import { isThinkingLevel } from "@pa/contracts/model-selection";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { ThinkingLevel } from "@pa/contracts/thinking-levels";
 import type { Hono } from "hono";
-import { readDotEnvMap, resolveEnvFilePath } from "../../extensions/env-credentials.ts";
-import { createSystemOneClassifier } from "../../orchestrator/architect/system-one.ts";
 import { toPublicUser } from "../../storage/repositories.ts";
 import type { PlatformRole, RegistrationMode, UserStatus } from "../../storage/types.ts";
 import { canAccessOrganization, canAccessWorkspace } from "../acl.ts";
@@ -535,7 +533,7 @@ export function registerPublicAuthRoutes(app: Hono<ApiRouterEnv>): void {
 export function registerAdminRoutes(app: Hono<ApiRouterEnv>): void {
 	app.get("/api/admin/overview", requireSuperAdminMiddleware, (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, activeRuns } = ctx;
+		const { store } = ctx;
 		const settings = store.getPlatformSettings(ctx.defaultWorkspacesRoot);
 		const users = store.listUsers().map((u) => ({
 			...toPublicUser(u),
@@ -547,31 +545,19 @@ export function registerAdminRoutes(app: Hono<ApiRouterEnv>): void {
 			})),
 		}));
 		const allWorkspaces = store.listWorkspaces();
-		const allMatters = store.listMatters();
+		const allProjects = store.unified.listAllProjects();
 		const organizations = store.listOrganizations().map((org) => ({
 			...org,
 			memberCount: store.listOrgMembers(org.id).length,
 			workspaceCount: allWorkspaces.filter((w) => w.orgId === org.id).length,
-			matterCount: allMatters.filter((m) => m.orgId === org.id).length,
+			projectCount: allProjects.filter((p) => p.orgId === org.id).length,
 		}));
-		const runs = [...activeRuns.entries()].map(([matterId, run]) => {
-			const matter = store.getMatter(matterId);
-			return {
-				matterId,
-				matterTitle: matter?.title ?? matterId,
-				orgId: matter?.orgId ?? run.orgId ?? null,
-				startedByUserId: run.startedByUserId ?? null,
-				stage: run.progress.stage,
-				label: run.progress.label,
-				startedAt: run.startedAt,
-			};
-		});
 		const auditLogs = store.listAuditLogs({ limit: 80 });
 		return c.json({
 			settings,
 			users,
 			organizations,
-			activeRuns: runs,
+			activeRuns: [],
 			auditLogs,
 		});
 	});
@@ -639,19 +625,6 @@ export function registerAdminRoutes(app: Hono<ApiRouterEnv>): void {
 			},
 			ctx.defaultWorkspacesRoot,
 		);
-		if (typeof body.systemOneEnabled === "boolean") {
-			if (!updated.systemOneEnabled) {
-				ctx.orchestrator.setClassifier(undefined);
-			} else {
-				const envKey = process.env.TYPESAFE_API_KEY?.trim();
-				const fileKey = envKey
-					? envKey
-					: (
-							await readDotEnvMap(resolveEnvFilePath(ctx.orchestrator.getRuntimeConfig().defaultCwd))
-						).TYPESAFE_API_KEY?.trim();
-				ctx.orchestrator.setClassifier(fileKey ? createSystemOneClassifier(fileKey) : undefined);
-			}
-		}
 		auditActorAction(ctx, req, actor, {
 			action: "admin.update_settings",
 			targetType: "platform_settings",
@@ -723,26 +696,5 @@ export function registerAdminRoutes(app: Hono<ApiRouterEnv>): void {
 	app.get("/api/admin/audit", requireSuperAdminMiddleware, (c) => {
 		const { store } = c.var.routeCtx;
 		return c.json({ auditLogs: store.listAuditLogs({ limit: 200 }) });
-	});
-
-	app.post("/api/admin/matters/:matterId/abort", requireSuperAdminMiddleware, async (c) => {
-		const ctx = c.var.routeCtx;
-		const { store, orchestrator, dialogBroker, broadcast } = ctx;
-		const req = c.var.nodeReq!;
-		const actor = c.var.actor;
-		const matterId = c.req.param("matterId");
-		if (!store.getMatter(matterId)) {
-			throw new HttpRequestError(404, `Matter not found: ${matterId}`);
-		}
-		dialogBroker.cancelForMatter(matterId);
-		const aborted = await orchestrator.abortMatter(matterId);
-		broadcast("matter_aborted", { matterId, aborted }, { matterId });
-		auditActorAction(ctx, req, actor, {
-			action: "admin.abort_matter",
-			targetType: "matter",
-			targetId: matterId,
-			detail: { aborted },
-		});
-		return c.json({ ok: true, aborted });
 	});
 }

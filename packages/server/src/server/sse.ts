@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
 import type { PersonalAgentStore } from "../storage/repositories.ts";
-import { canAccessMatter, canAccessOrganization, canAccessWorkspace } from "./acl.ts";
+import { canAccessOrganization, canAccessWorkspace } from "./acl.ts";
 import { isSuperAdminActor, type RequestActor } from "./auth.ts";
 
 export interface SseBroadcastScope {
@@ -71,8 +71,6 @@ export function createSseHub(store?: PersonalAgentStore) {
 			return canAccessUnifiedChat(actor, scope.chatId);
 		}
 		if (scope.matterId) {
-			const matter = store.getMatter(scope.matterId);
-			if (matter) return canAccessMatter(store, actor, matter);
 			return canAccessUnifiedChat(actor, scope.matterId);
 		}
 		if (scope.workspaceId) {

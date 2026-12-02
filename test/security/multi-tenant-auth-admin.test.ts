@@ -6,15 +6,13 @@ import test from "node:test";
 import {
 	createPersonalAgentServer,
 	DialogBroker,
-	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-	TeamOrchestrator,
 } from "../../packages/server/src/index.ts";
 import { validateCloneUrl } from "../../packages/server/src/server/git-clone.ts";
 
-import { extractSessionCookie, MultiTenantTestWorker, startBareGitHttpServer } from "./multi-tenant-fixture.ts";
+import { extractSessionCookie, startBareGitHttpServer } from "./multi-tenant-fixture.ts";
 
 test("Multi-tenant security: admin bootstrap, open registration/review, org isolation, clone root & member AI dispatch", async () => {
 	// Unit checks on validateCloneUrl
@@ -40,20 +38,11 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 	const gitHttp = await startBareGitHttpServer(tempDir);
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
-	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
 	const dialogBroker = new DialogBroker();
 	const previewManager = new PreviewManager();
-	const orchestrator = new TeamOrchestrator({
-		store,
-		templates,
-		onDialog: (ctx) => dialogBroker.requestApproval(ctx),
-		workerFactory: (options) => new MultiTenantTestWorker(options),
-	});
 
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager,
 		dialogBroker,
 		requireAuth: true,
@@ -181,28 +170,6 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 			(await fetch(`${baseUrl}/api/admin/overview`, { headers: { Cookie: aliceFreshCookie } })).status,
 			403,
 		);
-
-		// Per-org AI role filtering enforced: Product Manager is disabled in orgA
-		const assessA = (await (
-			await fetch(`${baseUrl}/api/matters/assess`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json", Cookie: aliceFreshCookie },
-				body: JSON.stringify({ orgId: orgA.id, prompt: "请规划产品路线图和代码验收测试" }),
-			})
-		).json()) as { candidates: Array<{ memberId: string }> };
-		assert.ok(assessA.candidates.every((c) => c.memberId !== "product-manager"));
-
-		const disabledRoleRes = await fetch(`${baseUrl}/api/matters`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: aliceFreshCookie },
-			body: JSON.stringify({
-				orgId: orgA.id,
-				mode: "discussion",
-				prompt: "尝试调用被本组织禁用的产品经理",
-				preferredMemberId: "product-manager",
-			}),
-		});
-		assert.equal(disabledRoleRes.status, 403);
 
 		// 4. Super admin configures local path allowlist & tests git clone + local path boundary
 		const adminSettingsPatch = await fetch(`${baseUrl}/api/admin/settings`, {
@@ -337,81 +304,16 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 		});
 		assert.equal(quotaExceededOrg.status, 403);
 
-		// 6. Cross-org + private matter + upload ACL + SSE isolation
-		const aliceUploadMatter = await fetch(`${baseUrl}/api/matters`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: aliceFreshCookie },
-			body: JSON.stringify({
-				orgId: orgA.id,
-				mode: "discussion",
-				visibility: "private",
-				prompt: "Alice 的私密事项",
-				files: [{ kind: "pasted_text", name: "secret.txt", mimeType: "text/plain", content: "top-secret-alice" }],
-			}),
-		});
-		assert.equal(aliceUploadMatter.status, 201);
-		const aliceCreated = (await aliceUploadMatter.json()) as {
-			matter: { id: string; visibility: string };
-			message: { metadata?: { files?: Array<{ url?: string }> } };
-		};
-		assert.equal(aliceCreated.matter.visibility, "private");
-		const uploadUrl = aliceCreated.message.metadata?.files?.[0]?.url;
-		assert.ok(uploadUrl);
-
-		// Bob cannot view Alice's matter, uploaded file, or restricted workspace
-		assert.equal(
-			(await fetch(`${baseUrl}/api/matters/${aliceCreated.matter.id}`, { headers: { Cookie: bobCookie } })).status,
-			403,
-		);
-		assert.equal((await fetch(`${baseUrl}${uploadUrl}`, { headers: { Cookie: bobCookie } })).status, 403);
-		assert.equal((await fetch(`${baseUrl}${uploadUrl}`, { headers: { Cookie: aliceFreshCookie } })).status, 200);
-
-		// An unindexed upload cannot be accessed by account users, even if a message references it.
-		db.prepare("DELETE FROM uploads_index WHERE filename = ?").run(uploadUrl.split("/").at(-1)!);
-		assert.equal((await fetch(`${baseUrl}${uploadUrl}`, { headers: { Cookie: bobCookie } })).status, 403);
-		assert.equal((await fetch(`${baseUrl}${uploadUrl}`, { headers: { Cookie: aliceFreshCookie } })).status, 403);
+		// 6. Unindexed upload cannot be accessed by account users
+		mkdirSync(join(tempDir, "uploads"), { recursive: true });
 		writeFileSync(join(tempDir, "uploads", "unreferenced.txt"), "An orphaned upload");
 		assert.equal(
 			(await fetch(`${baseUrl}/api/uploads/unreferenced.txt`, { headers: { Cookie: aliceFreshCookie } })).status,
 			403,
 		);
 
-		// Open SSE for Bob and create a matter in orgA -> Bob must NOT receive orgA SSE event
-		const bobSseAbort = new AbortController();
-		const bobSseRes = await fetch(`${baseUrl}/api/events`, {
-			headers: { Cookie: bobCookie },
-			signal: bobSseAbort.signal,
-		});
-		assert.equal(bobSseRes.status, 200);
-		const bobSseReader = bobSseRes.body!.getReader();
-		const bobSseChunks: string[] = [];
-		const bobReadTask = (async () => {
-			const decoder = new TextDecoder();
-			while (true) {
-				const { done, value } = await bobSseReader.read();
-				if (done) break;
-				bobSseChunks.push(decoder.decode(value, { stream: true }));
-			}
-		})().catch(() => {});
-
-		await fetch(`${baseUrl}/api/matters`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: aliceFreshCookie },
-			body: JSON.stringify({
-				orgId: orgA.id,
-				mode: "discussion",
-				visibility: "org",
-				prompt: "orgA 公开组织讨论，不应推送给 Bob",
-			}),
-		});
-		await new Promise((r) => setTimeout(r, 60));
-		bobSseAbort.abort();
-		await bobReadTask;
-		assert.equal(bobSseChunks.join("").includes("不应推送给 Bob"), false);
-
 		// 7. Invite Bob into Team Alpha as org_member:
-		// Bob sees orgA matters with visibility='org', CAN dispatch AI directly,
-		// CANNOT read Alice's visibility='private' matter or Alice's 'restricted' clonedWs!
+		// Bob sees orgA but CANNOT read Alice's 'restricted' clonedWs!
 		const inviteCreate = await fetch(`${baseUrl}/api/organizations/${orgA.id}/invites`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Cookie: aliceFreshCookie },
@@ -471,54 +373,8 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 			bobAfterJoinBoot.workspaces.some((w) => w.id === clonedWs.id),
 			false,
 		);
-		// Private matter still hidden from Bob
-		assert.equal(
-			bobAfterJoinBoot.matters.some((m) => m.id === aliceCreated.matter.id),
-			false,
-		);
 
-		const sharedMatter = store.createMatter({
-			title: "Shared discussion",
-			leadMemberId: "product-manager",
-			orgId: orgA.id,
-			createdByUserId: bobRegBody.accountUser.id,
-		});
-		const mismatchedWorkspace = await fetch(`${baseUrl}/api/matters/${sharedMatter.id}/messages`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: bobCookie },
-			body: JSON.stringify({ workspaceId: clonedWs.id, prompt: "Follow up within the current matter" }),
-		});
-		assert.equal(mismatchedWorkspace.status, 409);
-		assert.equal(store.getMatter(sharedMatter.id)?.workspaceId, null);
-		assert.equal(store.listMessages(sharedMatter.id).length, 0);
-
-		// Ordinary org_member Bob CAN trigger AI directly inside orgA!
-		const bobDispatch = await fetch(`${baseUrl}/api/matters`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: bobCookie },
-			body: JSON.stringify({
-				orgId: orgA.id,
-				mode: "dispatch",
-				prompt: "Bob 作为普通组织成员直接触发 AI 分析",
-			}),
-		});
-		assert.equal(bobDispatch.status, 202);
-		const { matter: bobMatter } = (await bobDispatch.json()) as { matter: { id: string } };
-		for (let i = 0; i < 40; i++) {
-			const detail = (await (
-				await fetch(`${baseUrl}/api/matters/${bobMatter.id}`, { headers: { Cookie: bobCookie } })
-			).json()) as { userMessages: Array<{ senderType: string; content: string }> };
-			if (detail.userMessages.some((m) => m.senderType === "member")) {
-				assert.match(
-					detail.userMessages.find((m) => m.senderType === "member")?.content ?? "",
-					/成员直接触发 AI 成功/,
-				);
-				break;
-			}
-			await new Promise((r) => setTimeout(r, 20));
-		}
-
-		// Demote Bob to org_viewer -> blocked from dispatch
+		// Demote Bob to org_viewer -> blocked from directory browser
 		const bobViewerPatch = await fetch(
 			`${baseUrl}/api/organizations/${orgA.id}/members/${bobRegBody.accountUser.id}`,
 			{
@@ -537,12 +393,6 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 			).status,
 			403,
 		);
-		const viewerDispatch = await fetch(`${baseUrl}/api/matters`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: bobCookie },
-			body: JSON.stringify({ orgId: orgA.id, mode: "dispatch", prompt: "只读访客尝试派发 AI" }),
-		});
-		assert.equal(viewerDispatch.status, 403);
 
 		// 8. Admin overview + audit logs + login brute-force rate limit
 		const adminOverview = (await (

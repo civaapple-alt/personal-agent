@@ -5,14 +5,14 @@
 ## 执行方式与成本
 
 ```bash
-npm run demo:pstack:selection -- --source /path/to/pstack
+npm(0.9.x) run demo:pstack:selection -- --source /path/to/pstack
 ```
 
 完整一轮包含五类任务、六次真实 Pi 主负责人执行，上下文恢复需要先记录决定再接续。它会消耗 Token。可以用 `--case how`、`why`、`teach`、`recall` 或 `architect` 单独选择场景；`--provider`、`--model` 可覆盖示例岗位的模型配置。
 
 ```bash
-npm run demo:pstack:selection -- --help
-npm run demo:pstack:selection -- --summarize /path/to/evidence
+npm(0.9.x) run demo:pstack:selection -- --help
+npm(0.9.x) run demo:pstack:selection -- --summarize /path/to/evidence
 ```
 
 帮助和汇总不调用模型。执行产生 `run.json`、每项的原始 `turns.json`、`execution.json`、`transcript.md`、`rubric.json`、`quality-review.json` 及整体 `summary.json`。数据库、会话、项目和方法副本均保留在临时目录，不使用 `.data/` 或已登记业务仓库。
@@ -35,7 +35,7 @@ npm run demo:pstack:selection -- --summarize /path/to/evidence
 
 1. **执行与完整性**：执行成功，项目和方法副本未变，没有正式交付；上下文场景确实接续相同 Pi 会话 ID。
 2. **目标方法是否被观察到**：成功的方法工具结果含完整正文和哈希，通用 Skill 工具返回完整正文及哈希，或通用读取工具返回精确来源文件的完整正文。只提名称、只读目录、调用失败或只收到别的方法均不计入。
-3. **回答质量**：单独审阅事实、取舍和适用边界。使用已有[带哈希和行号的审阅校验](../../packages/server/src/demo/publication-review-quality.ts)，逐项填写通过、失败及依据，保留新增问题。未审阅保持 `pending`，不以关键词或调用次数自动放行。
+3. **回答质量**：单独审阅事实、取舍和适用边界。使用已有`带哈希和行号的审阅校验`，逐项填写通过、失败及依据，保留新增问题。未审阅保持 `pending`，不以关键词或调用次数自动放行。
 
 没有观察到目标 Skill，不直接等同于回答错误。某个任务可能采用其他合适方法，也可能在没有读取目标方法时给出准确结果。报告同时保留实际方法调用，便于判断这种差别。正文装载也不证明模型正确应用方法或产生了因果收益。
 

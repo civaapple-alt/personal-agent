@@ -124,7 +124,7 @@ CI 的 Unix 矩阵运行完整离线套件、构建、启动、文档、开源�
 | `demo:architect`、`demo:roles`、`demo:decision`、`demo:pstack`、`demo:pstack:selection` | **保留**。前两者虽共用脚本，但固定场景参数不同；其余分别检查立项、指定方法装载和自然任务的方法选择。 |
 | `demo:board:session-recovery` 与浏览器宿主强杀恢复 | **保留**。前者强杀 Pi 子进程后续接同一 JSONL；后者强杀 PA 宿主并检查浏览器及运行时恢复；均使用本地假模型，但故障位置不同。 |
 
-实际核对原始和现存命令字符串，确认剩余命令未改变；`npm run demo:rsi -- --help`、`npm run e2e:live -- --list` 和 7 项 live 配置及 Board 离线测试通过。真实模型未运行：本轮仅删除等价别名及更新帮助，不修改模型、会话或工具路径。历史记录中对旧别名的引用表示当时使用的命令，不代表当前仍可执行。
+实际核对原始和现存命令字符串，确认剩余命令未改变；`npm(0.9.x) run demo:rsi -- --help`、`npm run e2e:live -- --list` 和 7 项 live 配置及 Board 离线测试通过。真实模型未运行：本轮仅删除等价别名及更新帮助，不修改模型、会话或工具路径。历史记录中对旧别名的引用表示当时使用的命令，不代表当前仍可执行。
 
 提交前验证：`npm run check`、`npm run build`、完整 `npm test`（425 项）及 `npm run check:docs` 均通过。未重新运行浏览器 E2E；本切片没有修改浏览器或场景执行逻辑。
 

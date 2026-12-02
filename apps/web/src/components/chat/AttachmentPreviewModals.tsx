@@ -2,7 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { copyTextToClipboard } from "../../clipboard.ts";
 import { Button, ModalDialog } from "../../primitives/index.ts";
 import { formatByteSize } from "../../utils/formatters.ts";
-import type { PreviewableTextAttachment } from "./ComposerDock.tsx";
+
+export interface PreviewableTextAttachment {
+	id?: string;
+	pendingPastedId?: string;
+	kind: "file" | "pasted_text";
+	name: string;
+	mimeType?: string;
+	sizeBytes: number;
+	lineCount: number;
+	charCount: number;
+	previewText?: string;
+	content?: string;
+	url?: string;
+}
 
 export interface PreviewFileState {
 	file: PreviewableTextAttachment;

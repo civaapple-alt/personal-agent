@@ -37,12 +37,12 @@ stateDiagram-v2
    - **平时休眠、信任授权**：只要 `builder` 与 `verifier` 在板上通过 `@verifier` / `@<builder>` 闭环返工，且 `mentions` 不含 `coordinator`，**`Coordinator` 始终保持 `waiting`**，既不截留沟通带宽，也不消耗任何模型 Token。
    - **三种异常/边界唤醒**：
      1. 成员显式 `@coordinator`（验收全通过请求收尾、需求冲突、连续返工超限需要裁决）；
-     2. **`@monitor`（升级版 [turn-monitor.ts](../../../../packages/server/src/orchestrator/execution/turn-monitor.ts)）**：除保留单 Worker 180 秒无活动心跳提醒外，新增板级扫描——当 `matter` 处于 `board` 模式且未闭环、所有成员均为 `waiting` 且无待决用户提问超过阈值（如 30 秒无新 `@mention` 派发）时，自动写入一条 `author_type = 'monitor'` 的板帖点名 `@coordinator`（或唯一卡点成员）解卡；
+     2. **`@monitor`（升级版 `turn-monitor.ts`）**：除保留单 Worker 180 秒无活动心跳提醒外，新增板级扫描——当 `matter` 处于 `board` 模式且未闭环、所有成员均为 `waiting` 且无待决用户提问超过阈值（如 30 秒无新 `@mention` 派发）时，自动写入一条 `author_type = 'monitor'` 的板帖点名 `@coordinator`（或唯一卡点成员）解卡；
      3. **用户随时插话**：用户向主对话发消息时，唤醒休眠的 `Coordinator`（读取增量板帖后立即掌握全局并调整指令）。
 4. **定制 Verifier、`ownedScope` 写门禁、返工熔断与故障治理（0.9.1 硬化）**：
    - **CoE 底座 + 任务级定制**：`verifier` 可选复用 `qa-manager` 等 CoE 模板或由 `Coordinator` 现场定制，重点在于由 `Coordinator` 注入本次任务专属的 `acceptance_criteria` 与 `owned_scope`（验证命令、核查清单），且宿主对其工具集按只读/测试边界约束，禁止其直接修改业务源码。
-   - **Pi 原生 `ownedScope` 写边界门禁**：[pi-extensions/board/scope-guard.ts](../../../../pi-extensions/board/scope-guard.ts) 在 PA 宿主与独立模式共用 `PA_BOARD_OWNED_SCOPE` 注册 Pi `tool_call` Hook，当 `builder` 试图通过 `write`/`edit` 修改超出其 `ownedScope` 的文件（含路径穿越）时直接阻断（不限制只读检查）。
-   - **同仓库 Builder 写串行化**：[board-runner.ts](../../../../packages/server/src/orchestrator/execution/board-runner.ts) 在共享同一本地 `repoPath`（无独立 `worktreePath`）时自动将多个 `builder` 的写轮次串行调度，只读 `verifier` 仍可并行运行不互相阻塞，并在 `matter_board_members.worktree_path` 预留字段供后续按需演进 `git worktree` 真并行写入。
+   - **Pi 原生 `ownedScope` 写边界门禁**：`pi-extensions/board/scope-guard.ts` 在 PA 宿主与独立模式共用 `PA_BOARD_OWNED_SCOPE` 注册 Pi `tool_call` Hook，当 `builder` 试图通过 `write`/`edit` 修改超出其 `ownedScope` 的文件（含路径穿越）时直接阻断（不限制只读检查）。
+   - **同仓库 Builder 写串行化**：`board-runner.ts` 在共享同一本地 `repoPath`（无独立 `worktreePath`）时自动将多个 `builder` 的写轮次串行调度，只读 `verifier` 仍可并行运行不互相阻塞，并在 `matter_board_members.worktree_path` 预留字段供后续按需演进 `git worktree` 真并行写入。
    - **`verify_rework` 连续返工熔断**：同一 `builder` 连续收到 `verify_rework` 达到阈值（默认 `3` 次，支持 `PA_BOARD_MAX_REWORK_ROUNDS` / `boardMaxReworkRounds`；便携 `LocalBoardEngine` 同口径支持 `maxReworkRounds`）时自动停止继续派发返工，写入 `monitor_alert`（`rework_limit_exceeded`）并由 `@monitor` 发 `escalate` 帖交由 `@coordinator` 裁决。
    - **总控与成员故障治理**：`builder`/`verifier` 执行抛错时标记为 `stopped`、写入 `monitor_alert`（`worker_execution_failed`）并由 `@monitor` 升级至 `@coordinator`；`coordinator` 首次异常自动重试 1 次（`coordinator_retry`），若仍持续失败则标记 `stopped` 并向主对话写入 `outcome: "failed"` 的显式错误回报，消除静默 `"已完成本轮看板协同。"` 假完成。
 

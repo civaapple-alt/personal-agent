@@ -29,35 +29,30 @@ test("recommendation covers staged, unstaged, untracked, renames, deletions and 
 		run(dir, "git", ["mv", "docs/guide.md", "docs/renamed.md"]);
 		run(dir, "git", ["rm", "-q", "packages/pi-rpc/src/worker.ts"]);
 		put(dir, "apps/web/src/view.ts", "changed");
-		put(dir, "packages/server/src/orchestrator/execution/board-runner.ts", "changed");
+		put(dir, "packages/server/src/orchestrator/unified/unified-runtime.ts", "changed");
 		const output = run(dir, process.execPath, [script]);
 		for (const value of [
 			"docs/guide.md",
 			"docs/renamed.md",
 			"packages/pi-rpc/src/worker.ts",
 			"apps/web/src/view.ts",
-			"board-runner.ts",
-			"test/board/board-orchestration-m2.test.ts",
-			"test/board/board-orchestration-delivery.test.ts",
-			"test/board/board-orchestration-interruptions.test.ts",
-			"test/board/board-orchestration-recovery.test.ts",
+			"unified-runtime.ts",
+			"test/unified/unified-stage2.test.ts",
+			"test/unified/unified-stage3.test.ts",
+			"test/unified/unified-stage4.test.ts",
+			"test/unified-f2-runtime.test.ts",
 			"pi-rpc-worker.test.ts",
 			"npm run check:docs",
-			"workbench-personal.spec.ts",
-			"board-ui.spec.ts",
-			"board-failures.spec.ts",
-			"board-sse.spec.ts",
-			"board-recovery.spec.ts",
-			"lead-collaboration-records.spec.ts",
-			"matter-side-pane.spec.ts",
-			"org-role-model-inherit.spec.ts",
+			"unified-projects.spec.ts",
+			"customizations.spec.ts",
+			"board-model-pool-admin.spec.ts",
 		])
 			assert.ok(output.includes(value), value);
 		run(dir, "git", ["add", "."]);
 		run(dir, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "changes"]);
 		const baseOutput = run(dir, process.execPath, [script, "--base", "HEAD~1"]);
 		assert.match(baseOutput, /docs\/guide\.md/);
-		assert.match(baseOutput, /board-orchestration-m2\.test\.ts/);
+		assert.match(baseOutput, /unified-stage2\.test\.ts/);
 		put(dir, "test/board/example.test.ts", "// nested test");
 		const nested = run(dir, process.execPath, [script]);
 		assert.ok(nested.includes("--file test/board/example.test.ts"));
@@ -131,10 +126,7 @@ test("module fixtures recommend their affected test groups", () => {
 		run(dir, "git", ["add", "."]);
 		run(dir, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "baseline"]);
 		for (const [fixture, expected] of [
-			["test/board/board-orchestration-fixture.ts", "test/board/board-orchestration-m2.test.ts"],
-			["test/runtime/continuity-fixture.ts", "test/runtime/continuity-delegation.test.ts"],
 			["test/security/multi-tenant-fixture.ts", "test/security/multi-tenant-access.test.ts"],
-			["test/storage/storage-board-fixture.ts", "test/storage/storage-board-transactions.test.ts"],
 		] as const) {
 			put(dir, fixture, "// fixture");
 			const output = run(dir, process.execPath, [script]);

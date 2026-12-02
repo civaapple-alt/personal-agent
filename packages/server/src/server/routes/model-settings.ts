@@ -21,7 +21,7 @@ export async function validateModelSelection(
 		throw new HttpRequestError(400, error instanceof Error ? error.message : String(error));
 	}
 	if (!selection) return null;
-	const { models } = await ctx.orchestrator.getPiModels().catch(() => {
+	const { models } = await ctx.getPiModels().catch(() => {
 		throw new HttpRequestError(503, "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi");
 	});
 	const model = models.find((item) => item.provider === selection.provider && item.model === selection.model);
@@ -54,7 +54,7 @@ export function registerModelSettingsRoutes(app: Hono<ApiRouterEnv>): void {
 						{ reason: "level-probe" },
 					)
 				: null;
-		const catalog = await ctx.orchestrator.getPiModels(selection ?? undefined).catch(() => {
+		const catalog = await ctx.getPiModels(selection ?? undefined).catch(() => {
 			throw new HttpRequestError(503, "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi");
 		});
 		if (selection) {

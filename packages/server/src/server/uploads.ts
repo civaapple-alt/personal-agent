@@ -3,9 +3,28 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { basename, extname, join, resolve } from "node:path";
-import type { PromptFileAttachment, PromptImageAttachment } from "../orchestrator/team-orchestrator.ts";
 import type { PersonalAgentStore } from "../storage/repositories.ts";
 import { HttpRequestError, MIME_TYPES, sendError } from "./http.ts";
+
+export interface PromptImageAttachment {
+	data: string;
+	mimeType: string;
+	name: string;
+	url: string;
+	sizeBytes: number;
+}
+
+export interface PromptFileAttachment {
+	kind: "file" | "pasted_text";
+	name: string;
+	mimeType: string;
+	content: string;
+	url: string;
+	sizeBytes: number;
+	lineCount: number;
+	charCount: number;
+	previewText: string;
+}
 
 const MAX_UPLOAD_IMAGES = 6;
 const MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -188,11 +207,11 @@ export async function persistUploadedImages(
 		const filename = `${Date.now()}-${randomUUID().slice(0, 8)}${ext}`;
 		await persistUploadBytes(filename, item.buffer, item.mimeType, uploadsDir, memoryUploads);
 		stored.push({
-			type: "image",
 			data: item.data,
 			mimeType: item.mimeType,
 			name: item.name,
 			url: `/api/uploads/${filename}`,
+			sizeBytes: item.buffer.byteLength,
 		});
 	}
 	return stored;
@@ -210,7 +229,6 @@ export async function persistUploadedFiles(
 		const filename = `${Date.now()}-${randomUUID().slice(0, 8)}.txt`;
 		await persistUploadBytes(filename, item.buffer, "text/plain; charset=utf-8", uploadsDir, memoryUploads);
 		stored.push({
-			type: "file",
 			kind: item.kind,
 			name: item.name,
 			mimeType: item.mimeType,
@@ -290,15 +308,15 @@ export async function loadStoredImagesFromRefs(
 		const record = item as Record<string, unknown>;
 		const url = typeof record.url === "string" ? record.url.trim() : "";
 		const mimeType = typeof record.mimeType === "string" ? record.mimeType.trim() : "image/png";
-		const name = typeof record.name === "string" ? record.name.trim() : undefined;
+		const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : "image.png";
 		const buffer = await readStoredUploadBuffer(url, uploadsDir, memoryUploads);
 		if (!buffer) continue;
 		loaded.push({
-			type: "image",
 			data: buffer.toString("base64"),
 			mimeType,
 			name,
 			url,
+			sizeBytes: buffer.byteLength,
 		});
 	}
 	return loaded;
@@ -322,7 +340,6 @@ export async function loadStoredFilesFromRefs(
 		if (!buffer) continue;
 		const content = buffer.toString("utf8");
 		loaded.push({
-			type: "file",
 			kind,
 			name,
 			mimeType,

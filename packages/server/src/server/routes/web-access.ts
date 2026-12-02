@@ -2,7 +2,6 @@ import type { Hono } from "hono";
 import {
 	isManagedEnvKey,
 	type ManagedEnvKey,
-	readDotEnvMap,
 	readWebAccessEnvFromDotEnv,
 	resolveEnvFilePath,
 	updateManagedDotEnv,
@@ -11,17 +10,33 @@ import {
 	isWebSearchProviderPreference,
 	resolveEffectiveWebSearchProvider,
 } from "../../extensions/web-access/runtime.ts";
-import { choice, createSystemOneClassifier } from "../../orchestrator/architect/system-one.ts";
 import { buildRuntimeOverview } from "../../orchestrator/runtime/runtime-info.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody, requireSuperAdminMiddleware } from "../router.ts";
 import { auditActorAction, type ServerRouteContext } from "./context.ts";
 
-async function buildAdminRuntimeOverview(ctx: ServerRouteContext) {
+function buildServerOrchestratorConfig(ctx: ServerRouteContext) {
+	const settings = ctx.store.getPlatformSettings(ctx.defaultWorkspacesRoot);
+	const rawExtensions = (process.env.PA_PI_EXTENSIONS ?? "")
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean);
+	return {
+		defaultCwd: ctx.defaultCwd,
+		sessionDir: ctx.dataDir ? `${ctx.dataDir}/unified-sessions` : null,
+		noSession: false,
+		extensions: rawExtensions,
+		webSearchProvider: settings.webSearchProvider,
+		systemOneEnabled: false,
+	};
+}
+
+export async function buildAdminRuntimeOverview(ctx: ServerRouteContext) {
+	const profiles = ctx.store.unified.listAgentProfiles();
 	return buildRuntimeOverview({
-		config: ctx.orchestrator.getRuntimeConfig(),
+		config: buildServerOrchestratorConfig(ctx),
 		serverConfig: ctx.getServerRuntimeConfig?.(),
-		activeMembers: ctx.store.listMembers(),
+		activeProfileNames: profiles.map((p) => p.name),
 		isOwner: true,
 		probePiCli: ctx.probePiCli,
 	});
@@ -31,7 +46,7 @@ async function buildAdminRuntimeOverview(ctx: ServerRouteContext) {
 export function registerWebAccessRoutes(app: Hono<ApiRouterEnv>): void {
 	app.post("/api/admin/runtime/web-access/test", requireSuperAdminMiddleware, async (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, orchestrator } = ctx;
+		const { store } = ctx;
 		const body = await parseJsonBody(c);
 		const query =
 			typeof body.query === "string" && body.query.trim() ? body.query.trim().slice(0, 120) : "DeepSeek API";
@@ -39,7 +54,7 @@ export function registerWebAccessRoutes(app: Hono<ApiRouterEnv>): void {
 		const requestedProvider = isWebSearchProviderPreference(body.provider)
 			? body.provider
 			: settings.webSearchProvider;
-		const envPath = resolveEnvFilePath(orchestrator.getRuntimeConfig().defaultCwd);
+		const envPath = resolveEnvFilePath(ctx.defaultCwd);
 		const dotEnvWeb = await readWebAccessEnvFromDotEnv(envPath);
 		const provider = resolveEffectiveWebSearchProvider(requestedProvider, dotEnvWeb);
 		const startedAt = Date.now();
@@ -162,53 +177,8 @@ export function registerWebAccessRoutes(app: Hono<ApiRouterEnv>): void {
 		}
 	});
 
-	app.post("/api/admin/runtime/system-one/test", requireSuperAdminMiddleware, async (c) => {
-		const ctx = c.var.routeCtx;
-		const { store, orchestrator } = ctx;
-		const settings = store.getPlatformSettings(ctx.defaultWorkspacesRoot);
-		const envPath = resolveEnvFilePath(orchestrator.getRuntimeConfig().defaultCwd);
-		const dotEnv = await readDotEnvMap(envPath);
-		const apiKey = process.env.TYPESAFE_API_KEY?.trim() || dotEnv.TYPESAFE_API_KEY?.trim() || "";
-		const startedAt = Date.now();
-		if (!apiKey) {
-			return c.json({
-				ok: false,
-				enabled: settings.systemOneEnabled,
-				latencyMs: Date.now() - startedAt,
-				error: "未配置 TYPESAFE_API_KEY，请先保存密钥再测试",
-			});
-		}
-		try {
-			const classifier = createSystemOneClassifier(apiKey);
-			const answers = await classifier.evaluate(
-				{
-					state: { prompt: "ping" },
-					questions: {
-						ping: choice("Select ok for connectivity check.", { ok: "Health check ok" }),
-					},
-				},
-				AbortSignal.timeout(10_000),
-			);
-			const picked = answers.ping?.type === "choice" ? answers.ping.choice : "ok";
-			return c.json({
-				ok: true,
-				enabled: settings.systemOneEnabled,
-				latencyMs: Date.now() - startedAt,
-				answer: picked,
-			});
-		} catch (error) {
-			return c.json({
-				ok: false,
-				enabled: settings.systemOneEnabled,
-				latencyMs: Date.now() - startedAt,
-				error: error instanceof Error ? error.message : String(error),
-			});
-		}
-	});
-
 	app.patch("/api/admin/runtime/env", requireSuperAdminMiddleware, async (c) => {
 		const ctx = c.var.routeCtx;
-		const { store, orchestrator } = ctx;
 		const actor = c.var.actor;
 		const req = c.var.nodeReq!;
 		const body = await parseJsonBody(c);
@@ -235,14 +205,8 @@ export function registerWebAccessRoutes(app: Hono<ApiRouterEnv>): void {
 		if (Object.keys(updates).length === 0) {
 			throw new HttpRequestError(400, "未提供需要更新的配置项");
 		}
-		const envPath = resolveEnvFilePath(orchestrator.getRuntimeConfig().defaultCwd);
+		const envPath = resolveEnvFilePath(ctx.defaultCwd);
 		await updateManagedDotEnv(envPath, updates);
-		if (Object.hasOwn(updates, "TYPESAFE_API_KEY") && process.env.TYPESAFE_API_KEY === undefined) {
-			const refreshed = await readDotEnvMap(envPath);
-			const key = refreshed.TYPESAFE_API_KEY?.trim();
-			const enabled = store.getPlatformSettings(ctx.defaultWorkspacesRoot).systemOneEnabled;
-			orchestrator.setClassifier(enabled && key ? createSystemOneClassifier(key) : undefined);
-		}
 		auditActorAction(ctx, req, actor, {
 			action: "admin.env_credentials_update",
 			targetType: "runtime_env",

@@ -10,8 +10,6 @@ import {
 	formatSessionInsightsMarkdown,
 	redactInsightText,
 } from "../packages/server/src/orchestrator/runtime/session-insights.ts";
-import { TeamOrchestrator } from "../packages/server/src/orchestrator/team-orchestrator.ts";
-import { loadRoleTemplatesFromDir } from "../packages/server/src/roles/template-loader.ts";
 import { createPersonalAgentServer } from "../packages/server/src/server/app.ts";
 import { DialogBroker } from "../packages/server/src/server/dialog-broker.ts";
 import { PreviewManager } from "../packages/server/src/server/preview-manager.ts";
@@ -172,19 +170,14 @@ test("session-insights detects failing commands, unused skills, rework, repeated
 	}
 });
 
-test("GET /api/runtime/insights enforces matter ACL and returns scoped deterministic report", async () => {
+test("GET /api/runtime/insights returns deterministic report", async () => {
 	const tmp = mkdtempSync(join(tmpdir(), "pa-insights-http-"));
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
-	const templates = await loadRoleTemplatesFromDir(resolve("roles"));
-	const orchestrator = new TeamOrchestrator({ store, templates, sessionDir: join(tmp, "sessions") });
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager: new PreviewManager(),
 		dialogBroker: new DialogBroker(),
-		rolesDir: resolve("roles"),
 		webDistDir: join(tmp, "web-dist"),
 		requireAuth: false,
 	});
@@ -194,44 +187,12 @@ test("GET /api/runtime/insights enforces matter ACL and returns scoped determini
 	const baseUrl = `http://127.0.0.1:${addr.port}`;
 
 	try {
-		const org = store.ensureDefaultOrganization();
-		const matter = store.createMatter({ title: "Insights HTTP test", orgId: org.id });
-		const sessionFile = join(tmp, "pi-http-1.jsonl");
-		writeJsonl(sessionFile, [
-			{ type: "session", id: "pi-http-1", timestamp: "2026-11-24T12:00:00Z" },
-			{ type: "message", message: { role: "user", content: "Inspect runtime behavior" } },
-			{
-				type: "message",
-				message: {
-					role: "assistant",
-					provider: "anthropic",
-					model: "claude-sonnet",
-					usage: { input: 500, output: 100, cacheRead: 0, cacheWrite: 0, cost: { total: 0.02 } },
-					content: [{ type: "text", text: "All good." }],
-				},
-			},
-		]);
-		store.recordWorkerSession({
-			memberId: "engineering-manager",
-			matterId: matter.id,
-			workspaceId: null,
-			piSessionId: "pi-http-1",
-			sessionFile,
-			status: "idle",
-		});
-
-		const res = await fetch(`${baseUrl}/api/runtime/insights?matterId=${encodeURIComponent(matter.id)}`);
+		const res = await fetch(`${baseUrl}/api/runtime/insights`);
 		assert.equal(res.status, 200);
 		const body = (await res.json()) as SessionInsightsReport;
-		assert.equal(body.scope.matterId, matter.id);
-		assert.equal(body.usage.sessions, 1);
-		assert.equal(body.recentSessions[0]?.memberId, "engineering-manager");
-
-		const notFound = await fetch(`${baseUrl}/api/runtime/insights?matterId=mat_missing`);
-		assert.equal(notFound.status, 404);
+		assert.equal(body.usage.sessions, 0);
 	} finally {
 		await new Promise<void>((r) => server.close(() => r()));
-		await orchestrator.shutdown();
 		db.close();
 		rmSync(tmp, { recursive: true, force: true });
 	}

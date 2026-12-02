@@ -4,7 +4,7 @@
 
 ## 团队扩展
 
-按岗位权限选择团队工具，并向 Pi 提供桥接地址、所需工具和运行上下文。 [team-extension 维护入口](team-extension/README.md)
+按岗位权限选择团队工具，并向 Pi 提供桥接地址、所需工具和运行上下文。 `team-extension 维护入口`
 
 ## Web Access
 
@@ -12,11 +12,11 @@
 
 ## Human Question
 
-为正式执行的岗位装配澄清工具，保留委托来源并把问题交给直接委托者或人类。 [human-question 维护入口](human-question/README.md)
+为正式执行的岗位装配澄清工具，保留委托来源并把问题交给直接委托者或人类。 `human-question 维护入口`
 
 ## 共用入口
 
-- 工作台速查的主题白名单和随版本发布的文档读取见 [workbench-help](workbench-help/README.md)。当前事项的实际数据由[编排模块](../orchestrator/runtime/workbench-context.ts)提供。
+- 工作台速查的主题白名单和随版本发布的文档读取见 [workbench-help](workbench-help/README.md)。当前事项的实际数据由`编排模块`提供。
 - 源码启动和预构建入口共用内置 Pi 扩展路径解析。 [builtin-paths.ts](builtin-paths.ts)
-- 扩展安装和检测复用 Pi 命令。团队工具经每次执行专用的本机桥接传输。 [Pi 包命令](../rpc/pi-packages.ts) [团队桥接](../rpc/team-tool-bridge.ts)
-- 岗位运行器合并工具清单，启动 Pi 后通过桥接核对实际可用工具。设置页从运行概览读取扩展状态。 [岗位运行器](../orchestrator/execution/worker-runner.ts) [运行概览](../orchestrator/runtime/runtime-info.ts)
+- 扩展安装和检测复用 Pi 命令。团队工具经每次执行专用的本机桥接传输。 [Pi 包命令](../rpc/pi-packages.ts) `团队桥接`
+- 岗位运行器合并工具清单，启动 Pi 后通过桥接核对实际可用工具。设置页从运行概览读取扩展状态。 `岗位运行器` [运行概览](../orchestrator/runtime/runtime-info.ts)

@@ -9,7 +9,6 @@ import {
 	readWebAccessEnvFromDotEnv,
 	resolveEnvFilePath,
 } from "../../extensions/env-credentials.ts";
-import { HUMAN_QUESTION_TOOL } from "../../extensions/human-question/runtime.ts";
 import { findInstalledPiWebAccess } from "../../extensions/web-access/package.ts";
 import {
 	PI_WEB_SEARCH_TOOLS,
@@ -17,10 +16,9 @@ import {
 	resolveEffectiveWebSearchProvider,
 	type WebSearchProviderPreference,
 } from "../../extensions/web-access/runtime.ts";
-import type { RoleTemplate } from "../../roles/types.ts";
 import { listPiPackages } from "../../rpc/pi-packages.ts";
-import type { TeamMember } from "../../storage/types.ts";
-import { resolveTurnTimeoutMs } from "../types.ts";
+
+const HUMAN_QUESTION_TOOL = "ask_human";
 
 const execFileAsync = promisify(execFile);
 
@@ -31,7 +29,6 @@ export interface OrchestratorRuntimeConfig {
 	extensions: string[];
 	webSearchProvider?: WebSearchProviderPreference;
 	systemOneEnabled?: boolean;
-	templates: RoleTemplate[];
 }
 
 export type LocalPiResourcesPolicy = "auto" | "always" | "off";
@@ -258,27 +255,11 @@ export async function probePiCli(executable = "pi"): Promise<PiCliProbeResult> {
 const ISOLATION_MODES: RuntimeIsolationMode[] = [
 	{
 		id: "worker",
-		label: "业务岗位执行",
-		usage: "主责 / 内部委托 / 旁听 / 独立验收 / 事项内角色架构师",
-		sessionStrategy: "按事项、成员与作用域持久化 Pi 会话（支持 session_compact 续接）",
-		extensionsPolicy: "--no-extensions 显式装配 PA 扩展；按租户作用域挂载 --skill",
-		toolsPolicy: "Pi 原生工具 + 扩展门禁（内部成员禁发布；受管 Skill 脚本按信任四步确认）",
-	},
-	{
-		id: "decision",
-		label: "无状态结构化决策",
-		usage: "立项阵型评估 / 快速角色草案 / 意图路由",
-		sessionStrategy: "无持久 Pi 会话（--no-session）",
-		extensionsPolicy: "--no-extensions --no-skills --no-mcp --no-context-files",
-		toolsPolicy: '默认无工具（--tools ""）；查仓时仅开放 read',
-	},
-	{
-		id: "architect-aux",
-		label: "独立角色架构师弹窗",
-		usage: "团队协作体检 / 角色规划对话",
-		sessionStrategy: "无持久 Pi 会话（--no-session）；传入对话上下文",
-		extensionsPolicy: "--no-extensions --no-context-files；显式加载角色 Skill 与 MCP",
-		toolsPolicy: "仅只读工具（read, grep, find, ls）；提案须经人类确认",
+		label: "单轨 UnifiedChatRuntime 执行",
+		usage: "项目会话（1 人或多人协作）与自主跟进",
+		sessionStrategy: "按 Project / Chat 持久化 Pi 会话（支持 session_compact 续接）",
+		extensionsPolicy: "--no-extensions 显式装配 PA 扩展；按项目/租户作用域挂载 --skill",
+		toolsPolicy: "Pi 原生工具 + 扩展门禁（unified-board 协作看板、Spaces 读写、受管 Skill 脚本审批）",
 	},
 ];
 
@@ -286,36 +267,36 @@ const ISOLATION_MODES: RuntimeIsolationMode[] = [
 export async function buildRuntimeOverview(options: {
 	config: OrchestratorRuntimeConfig;
 	serverConfig?: ServerRuntimeConfig;
-	activeMembers: TeamMember[];
+	activeProfileNames?: string[];
 	isOwner: boolean;
 	probePiCli?: () => Promise<PiCliProbeResult>;
 	listPiPackages?: typeof listPiPackages;
 }): Promise<RuntimeOverviewPayload> {
-	const { config, serverConfig, activeMembers, isOwner } = options;
+	const { config, serverConfig, activeProfileNames = [], isOwner } = options;
 	const probePromise = (options.probePiCli ?? (() => probePiCli()))();
-	const workerRuntimePath = resolveBuiltinExtensionPath("worker-runtime");
+	const unifiedBoardPath = resolveBuiltinExtensionPath("unified-board");
 	const spacePath = resolveBuiltinExtensionPath("space");
-	const delegationPath = resolveBuiltinExtensionPath("delegation");
 	const skillCapturePath = resolveBuiltinExtensionPath("skill-capture");
 	const humanQuestionPath = resolveBuiltinExtensionPath("human-question");
-	const roleSkillsPath = resolveBuiltinExtensionPath("role-skills");
+	const workflowPath = resolveBuiltinExtensionPath("workflow");
+	const visualizePath = resolveBuiltinExtensionPath("visualize");
 
 	const [
 		piProbe,
-		workerRuntimeFileStatus,
+		unifiedBoardFileStatus,
 		spaceFileStatus,
-		delegationFileStatus,
 		skillCaptureFileStatus,
 		humanQuestionFileStatus,
-		roleSkillsFileStatus,
+		workflowFileStatus,
+		visualizeFileStatus,
 	] = await Promise.all([
 		probePromise,
-		checkFileOrDir(workerRuntimePath),
+		checkFileOrDir(unifiedBoardPath),
 		checkFileOrDir(spacePath),
-		checkFileOrDir(delegationPath),
 		checkFileOrDir(skillCapturePath),
 		checkFileOrDir(humanQuestionPath),
-		checkFileOrDir(roleSkillsPath),
+		checkFileOrDir(workflowPath),
+		checkFileOrDir(visualizePath),
 	]);
 
 	let packageListing: Promise<string> | undefined;
@@ -326,10 +307,9 @@ export async function buildRuntimeOverview(options: {
 	const webAccessPackage =
 		isOwner && piProbe.available ? await findInstalledPiWebAccess(piProbe.executable, readPackages) : null;
 
-	const templateById = new Map(config.templates.map((tpl) => [tpl.id, tpl]));
-	const webAccessRoles = activeMembers.map((member) => ({
-		id: member.id,
-		name: member.displayName,
+	const webAccessRoles = activeProfileNames.map((name, idx) => ({
+		id: `profile-${idx + 1}`,
+		name,
 		enabled: Boolean(webAccessPackage),
 	}));
 	const webAccessEnabledRoles = webAccessRoles.filter((role) => role.enabled);
@@ -340,7 +320,7 @@ export async function buildRuntimeOverview(options: {
 		status: webAccessEnabledRoles.length === 0 ? "inactive" : isOwner && !webAccessPackage ? "error" : "conditional",
 		entryPath: webAccessPackage?.entry ?? null,
 		fileStatus: webAccessPackage ? "present" : "unknown",
-		scopeSummary: "所有岗位执行，包括旁听与独立验收",
+		scopeSummary: "所有 Agent Profile 执行会话",
 		description: "搜索公开网页并读取已保存的搜索结果。",
 		registeredTools: [...PI_WEB_SEARCH_TOOLS],
 		hooks: ["session_start 工具握手"],
@@ -348,65 +328,38 @@ export async function buildRuntimeOverview(options: {
 		mcpServers: [],
 		error: isOwner && webAccessEnabledRoles.length > 0 && !webAccessPackage ? "已授权岗位，但 Pi 安装不可用" : null,
 	};
-	const mcpServersSet = new Set<string>();
-	const mcpDeclaringRoles: string[] = [];
-	for (const member of activeMembers) {
-		const tpl = templateById.get(member.templateId);
-		const deps = tpl?.mcpDependencies ?? [];
-		if (deps.length > 0) {
-			mcpDeclaringRoles.push(member.displayName);
-			for (const dep of deps) mcpServersSet.add(dep);
-		}
-	}
-	const mcpServers = [...mcpServersSet].sort();
 
-	const workerRuntimeItem: RuntimeExtensionItem = {
-		id: "builtin-worker-runtime",
-		name: "worker-runtime",
+	const unifiedBoardItem: RuntimeExtensionItem = {
+		id: "builtin-unified-board",
+		name: "unified-board",
 		sourceKind: "builtin",
-		status: workerRuntimeFileStatus === "present" ? "active" : "error",
-		entryPath: isOwner ? workerRuntimePath : builtinExtensionPaths["worker-runtime"],
-		fileStatus: workerRuntimeFileStatus,
-		scopeSummary: "所有 PA 宿主岗位启动时加载",
+		status: unifiedBoardFileStatus === "present" ? "active" : "error",
+		entryPath: isOwner ? unifiedBoardPath : builtinExtensionPaths["unified-board"],
+		fileStatus: unifiedBoardFileStatus,
+		scopeSummary: "所有统一项目会话（多人协作看板）",
 		description:
-			"隔离目标工作区 AGENTS.md、注入成员与轮次上下文、核查工具握手、标注外部检索证据，并为非讨论主责提供团队角色读取与提案工具。",
-		registeredTools: ["read_team_roles", "propose_role"],
-		hooks: ["session_start", "before_agent_start", "tool_call", "tool_result"],
+			"提供 board_list、board_post、board_create_task、board_update_task、board_record_evidence 与异步协作唤醒。",
+		registeredTools: ["board_list", "board_post", "board_create_task", "board_update_task", "board_record_evidence"],
+		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],
-		error: workerRuntimeFileStatus === "missing" ? "未找到扩展入口文件" : null,
+		error: unifiedBoardFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
 	const spaceExtensionItem: RuntimeExtensionItem = {
 		id: "builtin-space",
 		name: "space",
 		sourceKind: "builtin",
-		status: spaceFileStatus === "present" ? "conditional" : "error",
+		status: spaceFileStatus === "present" ? "active" : "error",
 		entryPath: isOwner ? spacePath : builtinExtensionPaths.space,
 		fileStatus: spaceFileStatus,
-		scopeSummary: "非架构师主责与受托岗位（仅主责非讨论模式可写）",
+		scopeSummary: "项目绑定的 Git 资料空间",
 		description: "通过本机桥接读写 Git 资料空间与版本化成果。",
 		registeredTools: ["read_space", "save_space_page"],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],
 		error: spaceFileStatus === "missing" ? "未找到扩展入口文件" : null,
-	};
-
-	const delegationExtensionItem: RuntimeExtensionItem = {
-		id: "builtin-delegation",
-		name: "delegation",
-		sourceKind: "builtin",
-		status: delegationFileStatus === "present" ? "conditional" : "error",
-		entryPath: isOwner ? delegationPath : builtinExtensionPaths.delegation,
-		fileStatus: delegationFileStatus,
-		scopeSummary: "具备可委托同事的主责或内部协作者",
-		description: "通过本机桥接委托团队成员执行专业任务或独立验收。",
-		registeredTools: ["delegate_to_member"],
-		hooks: [],
-		declaredByRoles: [],
-		mcpServers: [],
-		error: delegationFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
 	const skillCaptureItem: RuntimeExtensionItem = {
@@ -416,7 +369,7 @@ export async function buildRuntimeOverview(options: {
 		status: skillCaptureFileStatus === "present" ? "conditional" : "error",
 		entryPath: isOwner ? skillCapturePath : builtinExtensionPaths["skill-capture"],
 		fileStatus: skillCaptureFileStatus,
-		scopeSummary: "正式执行的主责或内部协作者（经人工确认后写入磁盘）",
+		scopeSummary: "正式执行会话（经人工确认后写入磁盘）",
 		description: "对应信任四步第二步：提议将可复用方法与脚本存为标准 Pi Skill（SKILL.md + scripts/*）。",
 		registeredTools: ["propose_skill"],
 		hooks: ["extension_ui"],
@@ -425,20 +378,36 @@ export async function buildRuntimeOverview(options: {
 		error: skillCaptureFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
-	const roleSkillsItem: RuntimeExtensionItem = {
-		id: "builtin-role-skills",
-		name: "role-skills",
+	const workflowItem: RuntimeExtensionItem = {
+		id: "builtin-workflow",
+		name: "workflow",
 		sourceKind: "builtin",
-		status: roleSkillsFileStatus === "present" ? "active" : "error",
-		entryPath: isOwner ? roleSkillsPath : builtinExtensionPaths["role-skills"],
-		fileStatus: roleSkillsFileStatus,
-		scopeSummary: "内置岗位方法 Skill 包（支持终端 pi install）",
-		description: "提供产品、研发、测试与增长岗位的内置方法论 Skills，作为标准 Pi Package 加载。",
+		status: workflowFileStatus === "present" ? "active" : "error",
+		entryPath: isOwner ? workflowPath : builtinExtensionPaths.workflow,
+		fileStatus: workflowFileStatus,
+		scopeSummary: "内置工作流编排与方法论 Skill",
+		description: "提供结构化步骤流转与可复用工作流 Skills。",
 		registeredTools: [],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],
-		error: roleSkillsFileStatus === "missing" ? "未找到内置角色 Skill 包目录" : null,
+		error: workflowFileStatus === "missing" ? "未找到扩展入口文件" : null,
+	};
+
+	const visualizeItem: RuntimeExtensionItem = {
+		id: "builtin-visualize",
+		name: "visualize",
+		sourceKind: "builtin",
+		status: visualizeFileStatus === "present" ? "active" : "error",
+		entryPath: isOwner ? visualizePath : builtinExtensionPaths.visualize,
+		fileStatus: visualizeFileStatus,
+		scopeSummary: "图表与可视化产物渲染",
+		description: "支持 Mermaid / 图表可视化输出与预览。",
+		registeredTools: [],
+		hooks: [],
+		declaredByRoles: [],
+		mcpServers: [],
+		error: visualizeFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
 	const humanQuestionItem: RuntimeExtensionItem = {
@@ -448,8 +417,8 @@ export async function buildRuntimeOverview(options: {
 		status: humanQuestionFileStatus === "present" ? "conditional" : "error",
 		entryPath: isOwner ? humanQuestionPath : builtinExtensionPaths["human-question"],
 		fileStatus: humanQuestionFileStatus,
-		scopeSummary: "正式执行的主责与内部委托",
-		description: "主责提请人工决定，协作者将澄清问题交回直接委托者。",
+		scopeSummary: "需要人工决策或澄清的会话",
+		description: "通过 DialogBroker 提请人工确认或澄清决策。",
 		registeredTools: [HUMAN_QUESTION_TOOL],
 		hooks: [],
 		declaredByRoles: [],
@@ -464,12 +433,12 @@ export async function buildRuntimeOverview(options: {
 		status: "conditional",
 		entryPath: "builtin:mcp",
 		fileStatus: "builtin",
-		scopeSummary: "所有岗位可使用已配置的 Pi MCP 服务",
-		description: "接入 Pi 已配置的 MCP 服务；角色声明仅供参考。",
-		registeredTools: mcpServers.map((server) => `mcp__${server}__*`),
+		scopeSummary: "所有会话可使用已配置的 Pi MCP 服务",
+		description: "接入 Pi 已配置的 MCP 服务。",
+		registeredTools: [],
 		hooks: ["session_start 工具握手"],
-		declaredByRoles: mcpDeclaringRoles,
-		mcpServers,
+		declaredByRoles: [],
+		mcpServers: [],
 		error: null,
 	};
 
@@ -485,7 +454,7 @@ export async function buildRuntimeOverview(options: {
 					status: "active",
 					entryPath: trimmed,
 					fileStatus: "builtin",
-					scopeSummary: "随常规岗位 --extension 传入",
+					scopeSummary: "随常规会话 --extension 传入",
 					description: "PA_PI_EXTENSIONS 指定的 Pi 内置扩展。",
 					registeredTools: [],
 					hooks: [],
@@ -503,7 +472,7 @@ export async function buildRuntimeOverview(options: {
 				status: fileStatus === "present" ? "active" : "error",
 				entryPath: isOwner ? resolved : basename(resolved) || trimmed,
 				fileStatus,
-				scopeSummary: "随常规岗位 --extension 传入",
+				scopeSummary: "随常规会话 --extension 传入",
 				description: "PA_PI_EXTENSIONS 批准加载的外部扩展。",
 				registeredTools: [],
 				hooks: [],
@@ -515,11 +484,11 @@ export async function buildRuntimeOverview(options: {
 	);
 
 	const extensions: RuntimeExtensionItem[] = [
-		workerRuntimeItem,
+		unifiedBoardItem,
 		spaceExtensionItem,
-		delegationExtensionItem,
 		skillCaptureItem,
-		roleSkillsItem,
+		workflowItem,
+		visualizeItem,
 		humanQuestionItem,
 		mcpExtensionItem,
 		webAccessExtensionItem,
@@ -534,7 +503,7 @@ export async function buildRuntimeOverview(options: {
 		errorCount: extensions.filter((item) => item.status === "error").length,
 	};
 
-	const turnTimeoutMs = resolveTurnTimeoutMs();
+	const turnTimeoutMs = parseNonNegativeTimeoutMs(process.env.PA_TURN_TIMEOUT_MS, 0);
 	const promptTimeoutMs = parseNonNegativeTimeoutMs(process.env.PA_PROMPT_TIMEOUT_MS, 0);
 	const idleTimeoutMs = parseNonNegativeTimeoutMs(process.env.PA_IDLE_TIMEOUT_MS, 900_000);
 	const effectiveHost = serverConfig?.host ?? (process.env.PA_HOST?.trim() || "127.0.0.1");

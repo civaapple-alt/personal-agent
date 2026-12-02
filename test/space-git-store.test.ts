@@ -4,10 +4,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-	encodePiSessionCwdDir,
-	resolveScopedPiSessionDir,
-} from "../packages/server/src/orchestrator/execution/execution-context.ts";
 import { canAccessSpace, canWriteSpace } from "../packages/server/src/server/acl.ts";
 import { userToCollaboratorView } from "../packages/server/src/server/auth.ts";
 import { persistUploadedFiles, resolveUploadMonthBucket } from "../packages/server/src/server/uploads.ts";
@@ -62,21 +58,11 @@ test("SpaceRepo initializes 5 space kinds, routes private matters to user space,
 			repoPath: spacesDir,
 			visibility: "org",
 		});
-		store.upsertMember({
-			id: "product-manager",
-			templateId: "product-manager",
-			displayName: "Product Manager",
-			roleTitle: "产品经理",
-			isPrimaryContact: true,
-			keywords: [],
-		});
-
 		store.spaces.ensureAllDefaultSpaces();
 		const spaces = store.spaces.listSpaces();
 		assert.ok(spaces.some((s) => s.id === orgSpaceId(org.id) && s.kind === "org"));
 		assert.ok(spaces.some((s) => s.id === workspaceSpaceId(ws.id) && s.kind === "workspace"));
 		assert.ok(spaces.some((s) => s.id === userSpaceId(admin.id) && s.kind === "user"));
-		assert.ok(spaces.some((s) => s.id === memberSpaceId("product-manager") && s.kind === "member"));
 
 		// Matter routing: private -> user space, workspace-bound -> workspace space, org-only -> org space
 		const privateSpace = store.spaces.resolveMatterDefaultSpace({
@@ -187,15 +173,14 @@ test("SpaceRepo initializes 5 space kinds, routes private matters to user space,
 		assert.match(detail.content ?? "", /新增 Git 空间约定/);
 
 		// Document can optionally link to an organization, workspace, and relative file path
-		const matter = store.createMatter({
-			title: "记录项目",
+		const { project } = store.unified.createProject({
+			name: "记录项目",
 			orgId: org.id,
-			workspaceId: ws.id,
-			leadMemberId: "product-manager",
+			createdByUserId: admin.id,
 		});
 		const linkedDoc = await store.spaces.createDocument({
 			spaceId: wsSpace.id,
-			matterId: matter.id,
+			matterId: project.id,
 			title: "仓库说明草案",
 			content: "# how-to\n",
 			linkedOrgId: org.id,
@@ -270,13 +255,6 @@ test("SpaceRepo initializes 5 space kinds, routes private matters to user space,
 		assert.equal(canWriteSpace(store, superAdminActor, bobSpace), false);
 		assert.equal(canAccessSpace(store, bobActor, bobSpace), true);
 		assert.equal(canWriteSpace(store, bobActor, bobSpace), true);
-
-		// Pi session directory encoding matches native ~/.pi/agent/sessions/--<path>--/
-		assert.equal(encodePiSessionCwdDir("/Users/cch/code/how-to"), "--Users-cch-code-how-to--");
-		assert.equal(
-			resolveScopedPiSessionDir("/tmp/pi-sessions", "/Users/cch/code/how-to"),
-			"/tmp/pi-sessions/--Users-cch-code-how-to--",
-		);
 
 		// Uploads persist into YYYY-MM buckets while keeping flat URL format
 		const uploadsDir = await mkdtemp(join(tmpdir(), "pa-uploads-bucket-"));

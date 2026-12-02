@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import skillCaptureExtension from "../pa-extensions/skill-capture/pi/index.ts";
 import { matchManagedSkillScriptCall } from "../pa-extensions/skill-capture/pi/skill-trust-gate.ts";
 import {
 	createPersonalAgentServer,
 	DialogBroker,
-	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-	TeamOrchestrator,
 } from "../packages/server/src/index.ts";
 
 test("matchManagedSkillScriptCall detects scripts under workspace/org/personal Skill roots and ignores unrelated bash commands", () => {
@@ -154,10 +152,8 @@ test("GET/PATCH /api/skills/trust lists scoped disk Skills and enforces trust po
 	const repoDir = join(dir, "repo");
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
-	const templates = await loadRoleTemplatesFromDir(resolve("roles"));
 	const previewManager = new PreviewManager();
 	const dialogBroker = new DialogBroker();
-	const orchestrator = new TeamOrchestrator({ store, templates, skillsDir, defaultCwd: repoDir, noSession: true });
 
 	const org = store.ensureDefaultOrganization();
 	const admin = store.ensureLocalBootstrapAdmin("Owner");
@@ -186,8 +182,6 @@ test("GET/PATCH /api/skills/trust lists scoped disk Skills and enforces trust po
 
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager,
 		dialogBroker,
 		skillsDir,
@@ -315,7 +309,6 @@ test("GET/PATCH /api/skills/trust lists scoped disk Skills and enforces trust po
 	} finally {
 		await previewManager.stopAll();
 		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-		await orchestrator.shutdown();
 		db.close();
 		rmSync(dir, { recursive: true, force: true });
 	}

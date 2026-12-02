@@ -3,15 +3,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const builtinExtensionPaths = {
-	"worker-runtime": "pa-extensions/worker-runtime/pi/index.ts",
 	space: "pa-extensions/space/pi/index.ts",
-	delegation: "pi-extensions/delegation/index.ts",
-	board: "pi-extensions/board/index.ts",
 	"unified-board": "pi-extensions/unified-board/index.ts",
 	"skill-capture": "pa-extensions/skill-capture/pi/index.ts",
 	workflow: "pa-extensions/workflow/pi/index.ts",
 	"human-question": "pi-extensions/human-question/index.ts",
-	"role-skills": "pi-extensions/role-skills",
 	visualize: "pi-extensions/visualize/index.ts",
 	"next-steps": "pi-extensions/next-steps/index.ts",
 } as const;
@@ -27,13 +23,10 @@ export const PA_RUNTIME_ASSET_MANIFEST = {
 	agentsNavPath: "AGENTS.md",
 	docsDir: "docs",
 	examplesDir: "examples",
-	rolesDir: "roles",
 	webDistDir: "apps/web/dist",
 	legacyWebDistDir: "web/dist",
 	workflowSkillsDir: "pa-extensions/workflow/skills",
 	selfInspectSkillsDir: "pa-extensions/self-inspect/skills",
-	portableRolesDir: "pi-extensions/roles/roles",
-	builtinSkillsDir: "pi-extensions/role-skills/skills",
 	builtinExtensions: builtinExtensionPaths,
 } as const;
 
@@ -77,6 +70,5 @@ export function resolvePaDocumentationPaths(fromUrl: string = import.meta.url) {
 		examplesDir: resolve(installRoot, PA_RUNTIME_ASSET_MANIFEST.examplesDir),
 		paExtensionsDir: resolve(installRoot, "pa-extensions"),
 		piExtensionsDir: resolve(installRoot, "pi-extensions"),
-		rolesDir: resolve(installRoot, PA_RUNTIME_ASSET_MANIFEST.rolesDir),
 	};
 }

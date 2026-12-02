@@ -1,14 +1,14 @@
-import type { MatterProgressDto, TeamMemberDto } from "../api.ts";
-
 export const STATUS_LABELS: Record<string, string> = {
 	open: "推进中",
 	waiting_user: "待你确认",
 	archived: "已归档",
 };
 
-export const STAGE_ORDER: MatterProgressDto["stage"][] = ["starting", "thinking", "tool", "waiting_user", "finalizing"];
+export type ProgressStage = "starting" | "thinking" | "tool" | "waiting_user" | "finalizing";
 
-export const STAGE_LABELS: Record<MatterProgressDto["stage"], string> = {
+export const STAGE_ORDER: ProgressStage[] = ["starting", "thinking", "tool", "waiting_user", "finalizing"];
+
+export const STAGE_LABELS: Record<ProgressStage, string> = {
 	starting: "准备中",
 	thinking: "思考规划",
 	tool: "查看/执行",
@@ -16,7 +16,7 @@ export const STAGE_LABELS: Record<MatterProgressDto["stage"], string> = {
 	finalizing: "整理交付",
 };
 
-export const SHORT_STAGE_LABELS: Record<MatterProgressDto["stage"], string> = {
+export const SHORT_STAGE_LABELS: Record<ProgressStage, string> = {
 	starting: "准备",
 	thinking: "思考",
 	tool: "执行",
@@ -49,16 +49,7 @@ export function getBotTheme(index: number): { bg: string; tilt: string } {
 	return BOT_PALETTE[index % BOT_PALETTE.length] ?? { bg: "#35b49b", tilt: "0deg" };
 }
 
-export function getMemberThemeById(
-	members: TeamMemberDto[] | undefined,
-	memberId: string | null | undefined,
-): { bg: string; tilt: string } {
-	if (!members || !memberId) return getBotTheme(0);
-	const idx = members.findIndex((m) => m.id === memberId);
-	return idx >= 0 ? getBotTheme(idx) : getBotTheme(0);
-}
-
-export type RoleMood = MatterProgressDto["stage"] | "idle";
+export type RoleMood = ProgressStage | "idle";
 
 export function inferDelegationMood(stageLabel: string): RoleMood {
 	if (/撰写|整理|完成/.test(stageLabel)) return "finalizing";

@@ -4,17 +4,17 @@
 默认端口 4310、`PA_HOST` 默认 `127.0.0.1`，`PORT`、`PA_HOST`、`PA_DB_PATH`、`PA_PI_EXTENSIONS` 读取以此文件为准；
 启动时探测 Pi CLI 并记录版本或失败原因。日常启动会接触用户数据库，绑定 `0.0.0.0` 时打印局域网地址供同事通过邀请链接加入。
 
-[app.ts](app.ts) 装配 HTTP 服务，通过 [router.ts](router.ts)（基于 `hono` 的 `/api/*` 声明式路由、Node `dispatchHonoRequest` 适配、`requireAuthMiddleware`、`requireSuperAdminMiddleware`、`parseJsonBody` 与 `@pa/contracts/schemas` 边界校验）及 [http.ts](http.ts)（`HttpRequestError` 与 `WeakMap` 记忆化 `readRawBody`）挂载全部 15 个 `register*Routes` 路由模块；[http-lifecycle.ts](http-lifecycle.ts) 统一停止接收 HTTP 请求并断开现有连接，供 Host 关机使用。其余由 [auth.ts](auth.ts)、[acl.ts](acl.ts)、[git-clone.ts](git-clone.ts)、[sse.ts](sse.ts)、[uploads.ts](uploads.ts)、[dispatch-runner.ts](dispatch-runner.ts) 与 [routes/](routes/context.ts) 分担鉴权与 CSRF/限流、组织/工作区/事项 ACL、Git 地址协议安全检验与组织主目录克隆、作用域隔离 SSE 推送、上传权限索引、后台派发与超级管理员/认证/业务路由。消息异步派发，事件交给 [web/src](../../../../apps/web/src/README.md) 消费。
+[app.ts](app.ts) 装配 HTTP 服务，通过 [router.ts](router.ts)（基于 `hono` 的 `/api/*` 声明式路由、Node `dispatchHonoRequest` 适配、`requireAuthMiddleware`、`requireSuperAdminMiddleware`、`parseJsonBody` 与 `@pa/contracts/schemas` 边界校验）及 [http.ts](http.ts)（`HttpRequestError` 与 `WeakMap` 记忆化 `readRawBody`）挂载全部 15 个 `register*Routes` 路由模块；[http-lifecycle.ts](http-lifecycle.ts) 统一停止接收 HTTP 请求并断开现有连接，供 Host 关机使用。其余由 [auth.ts](auth.ts)、[acl.ts](acl.ts)、[git-clone.ts](git-clone.ts)、[sse.ts](sse.ts)、[uploads.ts](uploads.ts)、`dispatch-runner.ts` 与 [routes/](routes/context.ts) 分担鉴权与 CSRF/限流、组织/工作区/事项 ACL、Git 地址协议安全检验与组织主目录克隆、作用域隔离 SSE 推送、上传权限索引、后台派发与超级管理员/认证/业务路由。消息异步派发，事件交给 [web/src](../../../../apps/web/src/README.md) 消费。
 
 ## 业务路由
 
 | 变更范围 | 维护入口 |
 | --- | --- |
-| 事项详情、停止执行和交互应答 | [matters.ts](routes/matters.ts) |
-| 立项评估、创建、发送消息和确认 AI 提请 | [matter-messages.ts](routes/matter-messages.ts) |
-| 事项工作区、访问范围、协作配置与角色校验 | [matter-settings.ts](routes/matter-settings.ts)、[matter-roster.ts](routes/matter-roster.ts) |
-| 成员管理、角色包导入和应用角色提案 | [team.ts](routes/team.ts)、[role-packages.ts](routes/role-packages.ts) |
-| 角色设计、架构师对话及请求取消 | [role-design.ts](routes/role-design.ts) |
+| 事项详情、停止执行和交互应答 | `matters.ts` |
+| 立项评估、创建、发送消息和确认 AI 提请 | `matter-messages.ts` |
+| 事项工作区、访问范围、协作配置与角色校验 | `matter-settings.ts`、`matter-roster.ts` |
+| 成员管理、角色包导入和应用角色提案 | `team.ts`、`role-packages.ts` |
+| 角色设计、架构师对话及请求取消 | `role-design.ts` |
 | 组织、工作区与预览服务 | [deliverables-orgs.ts](routes/deliverables-orgs.ts) |
 | Git 资料空间与文档提交/Diff | [spaces.ts](routes/spaces.ts)（[acl.ts](acl.ts) 提供 `canAccessSpace` / `canWriteSpace`） |
 | 多目录工作区、Rules/Skills 预算明细与 Pi 目录信任切换（`PATCH /api/workspaces/:id/pi-trust`） | [workspace-folders.ts](routes/workspace-folders.ts) |
@@ -74,7 +74,7 @@
 - [preview-manager.ts](preview-manager.ts) 启停本地命令或登记外部服务链接；索引在内存中，不是部署系统，也不会因成果登记自动创建预览。
 - 退出时先停止接收请求，再取消对话、清理执行树和预览，最后关闭数据库。
 
-从仓库根先运行 `npm run build:web`，再运行 `node --test test/phase3-server.test.ts`。
+从仓库根先运行 `npm run build:web`，再运行 `node(0.9.x) --test test/phase3-server.test.ts`。
 验证完整启动入口则先 `npm run build`，再 `npm run check:startup`（使用临时数据库且不发模型请求）。不要为验证重启用户现有服务或把模型任务送进业务工作区。
 
 更多执行约束在 [orchestrator](../orchestrator/README.md)，整体服务关系见[当前架构](../../../../docs/concepts/architecture.md)。

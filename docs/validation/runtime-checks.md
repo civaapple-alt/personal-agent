@@ -25,11 +25,11 @@ npm run check:startup
 实机脚本使用服务账号的 Pi 配置调用模型，默认选择 Pi 已配置的模型。
 
 ```bash
-npm run demo:team
+npm(0.9.x) run demo:team
 # 或验证构建后的扩展路径与产物
-node dist/demo/team-smoke.js
+node(0.9.x) dist/demo/team-smoke.js
 # 单独验证实际 Skill 沉淀提案与信任四步闭环
-npm run demo:rsi
+npm(0.9.x) run demo:rsi
 ```
 
 脚本验证过程与局限如下：
@@ -44,7 +44,7 @@ npm run demo:rsi
 ### 0.7.0 资料空间验证
 
 ```bash
-npm run demo:space
+npm(0.9.x) run demo:space
 ```
 
 脚本使用独立临时数据库、空间 Git 仓库和工作区，创建合成组织及三个账号并通过 HTTP 登录。真实模型通过正常事项接口保存文档，同组织成员读取并反馈，创建者修改后检查版本差异、原版本内容、原提交反馈和过期编辑冲突；组织外账号不得读取。另创建私密事项关联的目录资料，核对静态预览与 CSP，以及同组织非参与者不得读取和预览。证据目录保留 `proof.db`、`spaces/`、`sessions/` 和 `evidence.json`。
@@ -67,14 +67,14 @@ npm run demo:space
 
 修正后再次运行脚本，主责识别出本轮已加载 `web_search`，没有把它当作成功调用；对未加载的 pstack 及其他成员当前工具保持未知。它直接给出角色职责和边界，没有启动试探委托。证据在 `pa-team-capability-check-Rw6FXq`。这是一轮合成场景，不证明所有模型和问题均能稳定作出相同判断。
 
-可运行 `npm run demo:team:capabilities` 重建这一合成场景，并审阅输出的 `result.json`、启动记录和模型回复。脚本使用当前角色定义和模型配置，不保证每次产生相同回答；它不验证搜索供应商或实际方法调用，也不能证明长期稳定性。
+可运行 `npm(0.9.x) run demo:team:capabilities` 重建这一合成场景，并审阅输出的 `result.json`、启动记录和模型回复。脚本使用当前角色定义和模型配置，不保证每次产生相同回答；它不验证搜索供应商或实际方法调用，也不能证明长期稳定性。
 
 ### 2026-11-23：0.7.0 团队与经验复测
 
 使用 Pi 1.6.0、本机默认模型及隔离数据重新运行当前脚本。`demo:team` 两个宿主进程通过真实委托、研发文件证据、同一 Pi 会话接续和空间文档保存检查；`demo:rsi` 通过经验提案、文档提交、原提交负评改正评以及无工具复盘检查。证据分别位于临时目录 `personal-agent-team-smoke-TkrHKG` 和 `personal-agent-rsi-smoke-kO3LHr`，可随系统清理；两者的 `spaces/` 与数据库现保存在同一证据目录。结果仅覆盖各自一次合成任务，不证明长期学习效果或输出质量。
 
 
-- 2026-11-15 使用 Node v26.10.0、Pi 1.5.2 和本机已有的 `kimi-coding / kimi-for-coding` 配置，运行构建产物 `node dist/demo/team-smoke.js` 成功：
+- 2026-11-15 使用 Node v26.10.0、Pi 1.5.2 和本机已有的 `kimi-coding / kimi-for-coding` 配置，运行构建产物 `node(0.9.x) dist/demo/team-smoke.js` 成功：
   - 主成员三轮使用相同 Pi session ID `01a1dca7-2f74-735a-80e8-406b7679fe46`，最后一轮来自新宿主进程。
   - 前两轮无交付，最后只归档一个 V1，包含 `changeNote` 的交付依据；结束后无遗留事项占用。
 - 证据目录为 `/var/folders/nq/4dbss1_n7n5g160x6_x9_gn40000gn/T/personal-agent-team-smoke-WUkO8P`：
@@ -88,16 +88,16 @@ npm run demo:space
 
 ### 本轮 RSI 最小实机验证
 
-- 在独立临时工作区运行 `npm run demo:rsi`，实际模型调用 `propose_experience` 与 `publish_deliverable`，候选仅在主执行成功后保存。
+- 在独立临时工作区运行 `npm(0.9.x) run demo:rsi`，实际模型调用 `propose_experience` 与 `publish_deliverable`，候选仅在主执行成功后保存。
   - 随后实际无工具复盘产出绑定该临时工作区、含测试标识的 `project_private` 候选。
 - 版本反馈从负改正后，种子经验仅保留一票正向贡献：
   - 证据位于 `/var/folders/nq/4dbss1_n7n5g160x6_x9_gn40000gn/T/personal-agent-rsi-smoke-ymEJHj/evidence.json` 及同目录 `proof.db`，不包含用户业务数据。
 - 这只验证一次有限的真实工具/复盘链路，没有用真实模型复测全部旁听、超时、崩溃或长期学习场景；这些边界分别由离线回归或后续专项验证负责。
-- 临时证据可能被系统清理，长期复现入口是 [rsi-smoke.ts](../../packages/server/src/demo/rsi-smoke.ts)。
+- 临时证据可能被系统清理，长期复现入口是 `rsi-smoke.ts`。
 
 ### 2026-11-16 发布前复核对照
 
-`npm run demo:review` 使用同一合成问题、相同模型配置和独立新会话，对照基线与新增负责人复核方法。两组 V1/V2 都是标注的测试输入，实际模型各生成一个 V3；历史文件和索引保留，正文与发布内容一致，执行结束无占用。当前方法组在发布前取得研发与测试的真实回复，基线组没有咨询。
+`npm(0.9.x) run demo:review` 使用同一合成问题、相同模型配置和独立新会话，对照基线与新增负责人复核方法。两组 V1/V2 都是标注的测试输入，实际模型各生成一个 V3；历史文件和索引保留，正文与发布内容一致，执行结束无占用。当前方法组在发布前取得研发与测试的真实回复，基线组没有咨询。
 
 独立阅读完整产物后，当前组仍存在组合状态路径、迁移校验与验收不一致的问题；未将机械检查通过判成质量验收通过。首轮结果、反例与原始证据位置见[发布前复核验证](publication-review.md#2026-11-16-首轮结果咨询发生质量尚未达标)。本次离线检查、构建、91 项测试和源码/编译入口启动通过；没有改写用户演示成果，也没有验证业务应用实现或长期质量提升。
 

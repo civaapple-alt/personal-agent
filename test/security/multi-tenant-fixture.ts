@@ -3,41 +3,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { join, resolve } from "node:path";
-import type { PiRpcWorkerOptions, PromptRunResult, RpcWorkerLike } from "../../packages/server/src/index.ts";
-import { reportReady } from "../worker-helpers.ts";
-
-export class MultiTenantTestWorker implements RpcWorkerLike {
-	readonly options: PiRpcWorkerOptions;
-	constructor(options: PiRpcWorkerOptions) {
-		this.options = options;
-	}
-	async start(): Promise<void> {
-		await reportReady(this.options);
-	}
-	async stop(): Promise<void> {}
-	async getState(): Promise<{ sessionId: string; sessionFile?: string }> {
-		return { sessionId: "mt-session" };
-	}
-	onNotice(): () => void {
-		return () => {};
-	}
-	setDialogHandler(): void {}
-	onEvent(): () => void {
-		return () => {};
-	}
-	async runPromptAndWait(_message: string): Promise<PromptRunResult> {
-		return {
-			disposition: "started",
-			aborted: false,
-			assistantText: "# 多租户测试响应\n\n- 成员直接触发 AI 成功完成",
-			assistantMessages: [],
-			toolExecutions: [],
-			notices: [],
-			dialogs: [],
-			events: [],
-		};
-	}
-}
 
 export function extractSessionCookie(res: Response): string {
 	const raw = res.headers.get("set-cookie") ?? "";

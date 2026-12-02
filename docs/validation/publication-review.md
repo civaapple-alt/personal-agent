@@ -34,13 +34,13 @@
 命令在仓库根运行。执行场景会使用本机 Pi 发出真实模型请求并消耗 token，不属于离线测试；查看帮助和离线汇总不调用模型。
 
 ```bash
-npm run demo:review
-npm run demo:review -- --scenario required
-npm run demo:review -- --scenario solo
-npm run demo:review -- --scenario all
-npm run demo:review -- --scenario autonomous --repeat 3
-npm run demo:review -- --timeout-seconds 480
-npm run demo:review -- --help
+npm(0.9.x) run demo:review
+npm(0.9.x) run demo:review -- --scenario required
+npm(0.9.x) run demo:review -- --scenario solo
+npm(0.9.x) run demo:review -- --scenario all
+npm(0.9.x) run demo:review -- --scenario autonomous --repeat 3
+npm(0.9.x) run demo:review -- --timeout-seconds 480
+npm(0.9.x) run demo:review -- --help
 ```
 
 默认只运行 `autonomous` 的一组基线/当前方法配对，每轮总限时 240 秒；`--timeout-seconds` 可调整为 60–1200 秒，并写入证据与配置哈希。`--repeat` 支持 1–10，每次使用全新的数据库、工作区和会话；同一场景相邻重复轮次交换两种方法的先后顺序。`all --repeat 3` 会执行三个场景的三次配对，即 18 轮主任务，额外同事调用按场景和模型决策发生。控制台在执行前打印主任务数量。
@@ -78,7 +78,7 @@ V1/V2 是明确标注的合成输入，不属于本次模型产出。每轮将�
 完成独立审阅后运行离线汇总，仅刷新汇总文件，保留正文、执行证据和审阅输入：
 
 ```bash
-npm run demo:review -- --summarize <证据目录>
+npm(0.9.x) run demo:review -- --summarize <证据目录>
 ```
 
 汇总会验证审阅对应最终正文哈希、每项标准恰好出现一次、结论有解释且引用行与原文完全匹配。旧正文的审阅、缺项、无效引用和改动过的发布快照均不能得到质量通过。这些校验确认记录来源和完整性，不自动证明审阅者的语义判断正确。
@@ -89,9 +89,9 @@ npm run demo:review -- --summarize <证据目录>
 
 ## 当前实现边界
 
-[负责人复核方法](../../packages/server/src/orchestrator/execution/publication-review.ts) 只进入主负责人的系统上下文，不增加专用审批状态、强制固定岗位参与或语义自动验收。宿主现有的权限、文件校验与成功收尾规则继续生效。是否真正改进，需要上述运行与独立审阅证据。
+`负责人复核方法` 只进入主负责人的系统上下文，不增加专用审批状态、强制固定岗位参与或语义自动验收。宿主现有的权限、文件校验与成功收尾规则继续生效。是否真正改进，需要上述运行与独立审阅证据。
 
-验证输入和审阅标准在 [publication-review-case.ts](../../packages/server/src/demo/publication-review-case.ts)，真实执行入口在 [publication-review-smoke.ts](../../packages/server/src/demo/publication-review-smoke.ts)。参数与重复计划、审阅记录校验及离线汇总分别在 [options](../../packages/server/src/demo/publication-review-options.ts)、[quality](../../packages/server/src/demo/publication-review-quality.ts)、[report](../../packages/server/src/demo/publication-review-report.ts)。工具时序与完整评估反例见 [publication-review.test.ts](../../test/publication-review.test.ts)、[publication-review-evaluation.test.ts](../../test/publication-review-evaluation.test.ts)。
+验证输入和审阅标准在 `publication-review-case.ts`，真实执行入口在 `publication-review-smoke.ts`。参数与重复计划、审阅记录校验及离线汇总分别在 `options`、`quality`、`report`。工具时序与完整评估反例见 `publication-review.test.ts`、`publication-review-evaluation.test.ts`。
 
 以下保留早期脚本的原始结果；当时把所有场景统一要求两位同事参与，退出码也只反映机械检查。新版本采用上述场景标准与三层结果，不改写旧证据。
 

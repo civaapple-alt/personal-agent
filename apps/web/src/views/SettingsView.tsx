@@ -11,7 +11,6 @@ import type {
 } from "../api.ts";
 import { SessionInsightsPanel } from "../components/SessionInsightsPanel.tsx";
 import { SkillsTrustPanel } from "../components/SkillsTrustPanel.tsx";
-import { SystemOneSettings } from "../components/SystemOneSettings.tsx";
 import { WebAccessSettings } from "../components/WebAccessSettings.tsx";
 import type { SettingsSection } from "../hashRouter.ts";
 import {
@@ -365,16 +364,6 @@ export function SettingsView({
 											)}
 										</Card>
 									))
-								)}
-								{isSuperAdmin && base && (
-									<SystemOneSettings
-										base={base}
-										envItems={(overview?.envCredentials ?? []).filter((item) => item.scope === "classifier")}
-										onRefresh={onRefresh}
-										onOverviewChange={onOverviewChange}
-										onNotice={onNotice}
-										onError={onError}
-									/>
 								)}
 							</div>
 

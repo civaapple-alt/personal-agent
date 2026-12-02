@@ -4,7 +4,7 @@ Personal Agent's original code, role definitions and documentation are licensed 
 
 ## pstack-derived writing method
 
-[pi-extensions/role-skills/skills/deliverable-writing/SKILL.md](pi-extensions/role-skills/skills/deliverable-writing/SKILL.md) adapts the writing method from [pstack](https://github.com/cursor/plugins/tree/main/pstack), including its concise writing and Diátaxis guidance, with project-specific deliverable conventions. Preserve the upstream MIT notice below when redistributing this adaptation.
+`pi-extensions/role-skills/skills/deliverable-writing/SKILL.md` adapts the writing method from [pstack](https://github.com/cursor/plugins/tree/main/pstack), including its concise writing and Diátaxis guidance, with project-specific deliverable conventions. Preserve the upstream MIT notice below when redistributing this adaptation.
 
 The optional Pi integration reads an operator-provided method pack, such as [backnotprop/pstack](https://github.com/backnotprop/pstack). Personal Agent does not bundle that external pack; its license and any additional notices remain with it.
 
@@ -66,7 +66,7 @@ The prebuilt server bundles the MIT-licensed `@typesafe-ai/sdk` from the version
 
 ## ThinkRail `@thinkrail/pi-visualize`, `@thinkrail/pi-next-steps`, `@thinkrail/pi-session-insights`, and `skillCarryover`
 
-The `visualize` tool schema, validation rules, and card presentation in [pi-extensions/visualize](pi-extensions/visualize/README.md) and [pa-extensions/visualize](pa-extensions/README.md), the `suggest_next_steps` portable extension and Web chip flow in [pi-extensions/next-steps](pi-extensions/next-steps/README.md) and [pa-extensions/next-steps](pa-extensions/README.md), the post-compaction Skill carryover design in [pa-extensions/worker-runtime/pi/compaction-carryover.ts](pa-extensions/worker-runtime/pi/compaction-carryover.ts), as well as the deterministic local session-insights rules and privacy-redaction design in [packages/server/src/orchestrator/runtime/session-insights.ts](packages/server/src/orchestrator/runtime/session-insights.ts) and [pa-extensions/self-inspect](pa-extensions/README.md), are adapted from JetBrains ThinkRail (`https://github.com/JetBrains/thinkrail`), licensed under the Apache License, Version 2.0.
+The `visualize` tool schema, validation rules, and card presentation in [pi-extensions/visualize](pi-extensions/visualize/README.md) and [pa-extensions/visualize](pa-extensions/README.md), the `suggest_next_steps` portable extension and Web chip flow in [pi-extensions/next-steps](pi-extensions/next-steps/README.md) and [pa-extensions/next-steps](pa-extensions/README.md), the post-compaction Skill carryover design in `pa-extensions/worker-runtime/pi/compaction-carryover.ts`, as well as the deterministic local session-insights rules and privacy-redaction design in [packages/server/src/orchestrator/runtime/session-insights.ts](packages/server/src/orchestrator/runtime/session-insights.ts) and [pa-extensions/self-inspect](pa-extensions/README.md), are adapted from JetBrains ThinkRail (`https://github.com/JetBrains/thinkrail`), licensed under the Apache License, Version 2.0.
 
 ## Reference images and external products
 

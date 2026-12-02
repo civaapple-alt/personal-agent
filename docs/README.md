@@ -7,7 +7,7 @@
 | 从预构建包启动个人工作台并发送第一条提问 | [安装与首次运行](tutorials/getting-started.md) |
 | 加入组织、安排事项、审阅成果或调整岗位模型 | [在工作台安排事项与验收成果](guides/user-guide.md) |
 | 按功能查阅工作台行为 | [工作台功能速查](reference/workbench-quick-reference.md) · [English](reference/workbench-quick-reference.en.md) |
-| 下载已发布版本；了解升级要求与 0.8.x LTS 基线 | [0.10.0 发布说明](releases/v0.10.0.md) · [0.9.3 发布说明](releases/v0.9.3.md) · [0.9.2 发布说明](releases/v0.9.2.md) · [0.9.1 发布说明](releases/v0.9.1.md) · [0.8.x LTS 候选基线](releases/v0.8-lts-baseline.md) · [0.9.0 发布说明](releases/v0.9.0.md) · [0.8.3 发布说明](releases/v0.8.3.md) · [0.8.2 发布说明](releases/v0.8.2.md) · [0.8.1 发布说明](releases/v0.8.1.md) · [0.8.0 发布说明](releases/v0.8.0.md) · [0.7.1 发布说明](releases/v0.7.1.md) · [0.7.0 发布说明](releases/v0.7.0.md) |
+| 下载已发布版本；了解升级要求与 0.8.x LTS 基线 | [0.10.1 发布说明](releases/v0.10.1.md) · [0.10.0 发布说明](releases/v0.10.0.md) · [0.9.3 发布说明](releases/v0.9.3.md) · [0.9.2 发布说明](releases/v0.9.2.md) · [0.9.1 发布说明](releases/v0.9.1.md) · [0.8.x LTS 候选基线](releases/v0.8-lts-baseline.md) · [0.9.0 发布说明](releases/v0.9.0.md) · [0.8.3 发布说明](releases/v0.8.3.md) · [0.8.2 发布说明](releases/v0.8.2.md) · [0.8.1 发布说明](releases/v0.8.1.md) · [0.8.0 发布说明](releases/v0.8.0.md) · [0.7.1 发布说明](releases/v0.7.1.md) · [0.7.0 发布说明](releases/v0.7.0.md) |
 
 ## 部署与管理团队
 
@@ -31,7 +31,7 @@
 | Git 资料空间、五类空间、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
 | SQLite 26 张表结构、索引、约束与存储边界 | [SQLite 库表设计参考](reference/database-schema.md) |
 | 会话范围、委托、取消、成果归档与经验生命周期 | [运行与协作参考](reference/runtime-collaboration.md) |
-| 内置岗位的职责、能力报告与角色作用域 | [内置角色与能力参考](reference/role-design.md)、[单兵模式与团队协作模式](concepts/solo-and-team-modes.md)、[便携 Pi 协作扩展提案](proposed/archived/p-0907.md)、[角色定义](../roles/README.md)、[内置岗位 Skills 包](../pi-extensions/role-skills/README.md) |
+| 内置岗位的职责、能力报告与角色作用域 | [内置角色与能力参考](reference/role-design.md)、[单兵模式与团队协作模式](concepts/solo-and-team-modes.md)、[便携 Pi 协作扩展提案](proposed/archived/p-0907.md) |
 | Pi Skill 目录工具的参数与使用范围 | [pstack 方法工具参考](reference/pstack-tools.md) |
 
 ## 复核实现与证据

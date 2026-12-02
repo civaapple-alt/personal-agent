@@ -100,7 +100,7 @@ export const useSessionStore = create<SessionStoreState>((set) => ({
 }));
 
 export function selectMemberName(bootstrap: BootstrapPayload | null, id: string): string {
-	return bootstrap?.members.find((m) => m.id === id)?.displayName ?? id;
+	return bootstrap?.members?.find((m) => m.id === id)?.displayName ?? id;
 }
 
 export function selectWorkspaceName(bootstrap: BootstrapPayload | null, id: string | null): string | null {

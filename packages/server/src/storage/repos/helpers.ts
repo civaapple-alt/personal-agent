@@ -1,15 +1,8 @@
-import { readStoredModelSelection } from "../../rpc/model-selection.ts";
+import type { DatabaseSync } from "node:sqlite";
 import type {
-	Matter,
-	MatterMessage,
-	MatterMessageChannel,
-	MatterMessageSenderType,
-	MatterStatus,
-	MatterVisibility,
 	Organization,
 	PlatformUser,
 	PublicPlatformUser,
-	TeamMember,
 	WorkspaceLink,
 	WorkspaceSourceType,
 	WorkspaceVisibility,
@@ -19,10 +12,24 @@ export const DEFAULT_ORGANIZATION_ID = "org-default";
 export const DEFAULT_ORGANIZATION_NAME = "默认组织";
 export const DEFAULT_LOCAL_ADMIN_USER_ID = "usr_local_owner";
 
-const ASCII_PRINTABLE_RE = /^[\x20-\x7E]+$/;
-
 export function nowIso(): string {
 	return new Date().toISOString();
+}
+
+export function runInImmediateTransaction<T>(db: DatabaseSync, fn: () => T): T {
+	db.exec("BEGIN IMMEDIATE");
+	try {
+		const result = fn();
+		db.exec("COMMIT");
+		return result;
+	} catch (err) {
+		try {
+			db.exec("ROLLBACK");
+		} catch {
+			// Ignore rollback error if transaction was already closed.
+		}
+		throw err;
+	}
 }
 
 export function toPublicUser(user: PlatformUser): PublicPlatformUser {
@@ -38,26 +45,6 @@ export function slugifyOrganizationName(name: string, fallbackId: string): strin
 		.slice(0, 32);
 	if (ascii) return ascii;
 	return fallbackId.replace(/[^a-z0-9_-]/gi, "").slice(0, 32) || "org";
-}
-
-export function defaultMemberGitName(member: { id: string; displayName?: string; roleTitle?: string }): string {
-	const displayName = member.displayName?.trim() ?? "";
-	if (displayName && ASCII_PRINTABLE_RE.test(displayName)) return displayName;
-	const roleTitle = member.roleTitle?.trim() ?? "";
-	if (roleTitle && ASCII_PRINTABLE_RE.test(roleTitle)) return roleTitle;
-	return member.id.trim() || roleTitle || displayName || "team-member";
-}
-
-export function resolveEffectiveGitIdentity(
-	member: Pick<TeamMember, "id" | "displayName" | "gitName" | "gitEmail"> & { roleTitle?: string },
-	organization?: Pick<Organization, "gitEmailDomain"> | null,
-): { gitName: string; gitEmail: string } {
-	const gitName = member.gitName.trim() || defaultMemberGitName(member);
-	const rawEmail = member.gitEmail.trim();
-	const domain = organization?.gitEmailDomain.trim().replace(/^@+/, "") ?? "";
-	const isDefaultEmail = !rawEmail || rawEmail === `${member.id}@team.local`;
-	const gitEmail = isDefaultEmail && domain ? `${member.id}@${domain}` : rawEmail || `${member.id}@team.local`;
-	return { gitName, gitEmail };
 }
 
 export function normalizeUniqueIds(ids?: string[]): string[] {
@@ -108,41 +95,6 @@ export function mapOrganizationRow(row: Record<string, unknown>): Organization {
 	};
 }
 
-export function mapMemberRow(row: Record<string, unknown>): TeamMember {
-	const id = String(row.id);
-	const displayName = String(row.display_name);
-	const roleTitle = String(row.role_title);
-	const rawGitName = typeof row.git_name === "string" ? row.git_name.trim() : "";
-	const rawGitEmail = typeof row.git_email === "string" ? row.git_email.trim() : "";
-	const ownerOrgId =
-		typeof row.owner_org_id === "string" && row.owner_org_id.trim() ? row.owner_org_id.trim() : undefined;
-	const ownerUserId =
-		typeof row.owner_user_id === "string" && row.owner_user_id.trim() ? row.owner_user_id.trim() : undefined;
-	const rawScope = row.role_scope;
-	const roleScope =
-		rawScope === "personal" || ownerUserId
-			? ("personal" as const)
-			: rawScope === "org" || ownerOrgId
-				? ("org" as const)
-				: ("global" as const);
-	return {
-		id,
-		templateId: String(row.template_id),
-		displayName,
-		roleTitle,
-		isPrimaryContact: roleScope === "global" ? Boolean(row.is_primary_contact) : false,
-		keywords: JSON.parse(String(row.keywords_json)) as string[],
-		gitName: rawGitName || defaultMemberGitName({ id, displayName, roleTitle }),
-		gitEmail: rawGitEmail || `${id}@team.local`,
-		identitySummary: typeof row.identity_summary === "string" ? row.identity_summary : "",
-		roleScope,
-		...(ownerOrgId ? { ownerOrgId } : {}),
-		...(ownerUserId ? { ownerUserId } : {}),
-		createdAt: String(row.created_at),
-		updatedAt: String(row.updated_at),
-	};
-}
-
 export function mapWorkspaceRow(row: Record<string, unknown>): WorkspaceLink {
 	const sourceType: WorkspaceSourceType | undefined = row.source_type === "cloned" ? "cloned" : undefined;
 	const cloneUrl = typeof row.clone_url === "string" && row.clone_url.trim() ? row.clone_url.trim() : undefined;
@@ -158,60 +110,5 @@ export function mapWorkspaceRow(row: Record<string, unknown>): WorkspaceLink {
 		...(cloneUrl ? { cloneUrl } : {}),
 		...(visibility ? { visibility } : {}),
 		createdAt: String(row.created_at),
-	};
-}
-
-export function mapMessageRow(row: Record<string, unknown>): MatterMessage {
-	return {
-		id: String(row.id),
-		matterId: String(row.matter_id),
-		channel: row.channel as MatterMessageChannel,
-		senderType: row.sender_type as MatterMessageSenderType,
-		senderId: String(row.sender_id),
-		content: String(row.content),
-		metadata: row.metadata_json ? (JSON.parse(String(row.metadata_json)) as Record<string, unknown>) : null,
-		createdAt: String(row.created_at),
-	};
-}
-
-export function mapMatterRow(row: Record<string, unknown>): Matter {
-	const observerMemberIds = parseUniqueIds(row.observer_ids_json);
-	const createdByUserId =
-		typeof row.created_by_user_id === "string" && row.created_by_user_id.trim()
-			? row.created_by_user_id.trim()
-			: undefined;
-	const visibility: MatterVisibility | undefined = row.visibility === "private" ? "private" : undefined;
-	return {
-		id: String(row.id),
-		title: String(row.title),
-		summary: String(row.summary),
-		status: row.status as MatterStatus,
-		leadMemberId: row.lead_member_id ? String(row.lead_member_id) : null,
-		collaborationMode: row.collaboration_mode === "board" ? "board" : "lead",
-		coordinatorMemberId:
-			typeof row.coordinator_member_id === "string" && row.coordinator_member_id.trim()
-				? row.coordinator_member_id.trim()
-				: null,
-		workspaceId: row.workspace_id ? String(row.workspace_id) : null,
-		orgId: row.org_id ? String(row.org_id) : null,
-		...(createdByUserId ? { createdByUserId } : {}),
-		...(visibility ? { visibility } : {}),
-		aiMemberIds:
-			row.ai_member_ids_json === null || row.ai_member_ids_json === undefined
-				? null
-				: parseUniqueIds(row.ai_member_ids_json),
-		consultMemberIds:
-			row.consult_member_ids_json === null || row.consult_member_ids_json === undefined
-				? null
-				: parseUniqueIds(row.consult_member_ids_json),
-		observersEnabled: Boolean(row.observers_enabled),
-		observerMemberIds,
-		discussionAiEnabled: Boolean(row.discussion_ai_enabled),
-		modelSelection: readStoredModelSelection(
-			row.model_selection_json ? JSON.parse(String(row.model_selection_json)) : null,
-		),
-		collaboratorIds: parseUniqueIds(row.collaborator_ids_json),
-		createdAt: String(row.created_at),
-		updatedAt: String(row.updated_at),
 	};
 }

@@ -12,7 +12,7 @@
 | [pa-extensions/*](../../../../pa-extensions/README.md) | PA 按权限按需挂载 `worker-runtime`、`space`、`delegation`、`skill-capture` 等宿主扩展，通过当轮桥接调用 PA 并核查实际工具 |
 | [human-question](../../../../pi-extensions/human-question/README.md) | 注册 `request_clarification` 并使用同一桥接。独立 Pi 会话使用原生问答交互 |
 | [unified-board](../../../../pi-extensions/unified-board/README.md) | `0.10.0` 极简 2 工具公告板扩展（`board_add` / `board_post`） |
-| [team-tool-bridge.ts](team-tool-bridge.ts) | 每轮执行专用的 loopback HTTP、bearer token、参数校验、调用 ID 去重和取消。宿主校验 `delegate_to_member`（含 `handoffDocumentIds` 预检）、`read_space`/`save_space_page`、`propose_skill`、`read_team_roles`/`propose_role` 与 `request_clarification` 的权限与边界，并拒绝内部成员发布及旁听模式提案 |
+| `team-tool-bridge.ts` | 每轮执行专用的 loopback HTTP、bearer token、参数校验、调用 ID 去重和取消。宿主校验 `delegate_to_member`（含 `handoffDocumentIds` 预检）、`read_space`/`save_space_page`、`propose_skill`、`read_team_roles`/`propose_role` 与 `request_clarification` 的权限与边界，并拒绝内部成员发布及旁听模式提案 |
 
 `agent_settled` 表示执行收尾，不能据此自动生成交付；`disposition: handled` 不等待 settled。
 RPC 的 `steer` 等方法也不代表网页已有运行中插话。模型错误不能伪装为空正文成功。
@@ -23,5 +23,5 @@ RPC 的 `steer` 等方法也不代表网页已有运行中插话。模型错误�
 
 常规本机任务由 Pi 发现已启用的用户资源，以及可信工作区的项目资源。宿主通过 HTTP 调用者和监听范围选择资源策略，并让两种策略使用独立的 Pi 会话。 [资源装配策略](../../../../docs/reference/configuration.md#cli-启动与能力装配)
 
-从仓库根运行 `node --test test/pi-rpc-worker.test.ts test/team-tool-bridge.test.ts`。
+从仓库根运行 `node(0.9.x) --test test/pi-rpc-worker.test.ts test/team-tool-bridge.test.ts`。
 它们使用本地受控进程/扩展，不消耗真实模型；整条生产委托路径还需 [continuity 测试](../../../../test/README.md)，有限真实 Pi 验证见 [demo](../demo/README.md)。

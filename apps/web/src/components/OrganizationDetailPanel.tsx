@@ -1,13 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { ModelSelection } from "../api/models.ts";
-import { organizationRoleModel } from "../api/organizations.ts";
 import {
 	type AccountUserDto,
 	addOrgMember,
 	createOrgInvite,
 	fetchOrgInvites,
-	type OrganizationAiRoleConfigDto,
 	type OrganizationDto,
 	type OrganizationInviteDto,
 	type OrganizationMemberDto,
@@ -15,16 +12,12 @@ import {
 	removeOrgMember,
 	revokeOrgInvite,
 	setDefaultOrganization,
-	type TeamMemberDto,
-	updateOrgAiRoles,
 	updateOrgMember,
 	type WorkspaceDto,
 } from "../api.ts";
 import { copyTextToClipboard } from "../clipboard.ts";
 import { Badge, Button, Card, EmptyState, Input, Select, Tabs } from "../primitives/index.ts";
 import { queryKeys } from "../queries/index.ts";
-import { formatMemberGitIdentity } from "../utils.ts";
-import { ModelPicker, useModelCatalog } from "./ModelPicker.tsx";
 
 const EMPTY_INVITES: OrganizationInviteDto[] = [];
 
@@ -38,9 +31,7 @@ export const ORG_ROLE_LABEL: Record<OrgMemberRole, string> = {
 interface OrganizationDetailPanelProps {
 	organization: OrganizationDto;
 	workspaces: WorkspaceDto[];
-	businessMembers: TeamMemberDto[];
 	orgMembers: OrganizationMemberDto[];
-	orgAiRoles?: { configured: boolean; configs: OrganizationAiRoleConfigDto[]; effectiveMemberIds: string[] };
 	isOwner: boolean;
 	isSuperAdmin: boolean;
 	accountUser: AccountUserDto | null;
@@ -52,13 +43,11 @@ interface OrganizationDetailPanelProps {
 	onError: (message: string) => void;
 }
 
-/** Inline detail panel for a single organization: human members & invites, AI role activation & primary contact, and linked workspaces. */
+/** Inline detail panel for a single organization: human members & invites and linked workspaces. */
 export function OrganizationDetailPanel({
 	organization,
 	workspaces,
-	businessMembers,
 	orgMembers,
-	orgAiRoles,
 	isOwner,
 	isSuperAdmin,
 	accountUser,
@@ -70,11 +59,7 @@ export function OrganizationDetailPanel({
 	onError,
 }: OrganizationDetailPanelProps) {
 	const queryClient = useQueryClient();
-	const [subTab, setSubTab] = useState<"members" | "roles" | "workspaces">("members");
-	// Role templates carry no supplier/model field, so an "inherit" role falls back to the platform default and
-	// then Pi's default. Show that resolved value instead of implying a hidden role default model.
-	const { catalog: modelCatalog } = useModelCatalog();
-	const inheritedDefaultModel = modelCatalog?.platformDefault ?? modelCatalog?.defaultModel ?? null;
+	const [subTab, setSubTab] = useState<"members" | "workspaces">("members");
 
 	// Human members & invites state
 	const [addMemberEmail, setAddMemberEmail] = useState("");
@@ -83,25 +68,6 @@ export function OrganizationDetailPanel({
 	const [newInviteRole, setNewInviteRole] = useState<OrgMemberRole>("org_member");
 	const [latestInviteToken, setLatestInviteToken] = useState<string | null>(null);
 	const [memberBusy, setMemberBusy] = useState(false);
-
-	// AI roles & primary contact state
-	const eligibleAiMembers = useMemo(
-		() =>
-			businessMembers.filter(
-				(m) => m.roleScope !== "personal" && (m.roleScope !== "org" || m.ownerOrgId === organization.id),
-			),
-		[businessMembers, organization.id],
-	);
-
-	const [draftEnabledAiIds, setDraftEnabledAiIds] = useState<string[]>([]);
-	const [draftPrimaryAiId, setDraftPrimaryAiId] = useState<string>("");
-	const [draftUseRoleGitIdentity, setDraftUseRoleGitIdentity] = useState(false);
-	const [draftGitByMemberId, setDraftGitByMemberId] = useState<Record<string, { gitName: string; gitEmail: string }>>(
-		{},
-	);
-	const [modelEdits, setModelEdits] = useState<Record<string, ModelSelection | null>>({});
-	const [savingAiRoles, setSavingAiRoles] = useState(false);
-	const [dirtyAiRoles, setDirtyAiRoles] = useState(false);
 
 	const canManageOrg =
 		isSuperAdmin ||
@@ -125,27 +91,6 @@ export function OrganizationDetailPanel({
 	useEffect(() => {
 		setLatestInviteToken(null);
 	}, [organization.id]);
-
-	useEffect(() => {
-		const enabledIds = orgAiRoles ? orgAiRoles.effectiveMemberIds : eligibleAiMembers.map((m) => m.id);
-		const primaryConfig = orgAiRoles?.configs.find((c) => c.enabled && c.isPrimaryContact);
-		const fallbackPrimary =
-			eligibleAiMembers.find((m) => enabledIds.includes(m.id) && m.isPrimaryContact)?.id ?? enabledIds[0] ?? "";
-		const gitDrafts: Record<string, { gitName: string; gitEmail: string }> = {};
-		for (const m of eligibleAiMembers) {
-			const cfg = orgAiRoles?.configs.find((c) => c.memberId === m.id);
-			gitDrafts[m.id] = {
-				gitName: cfg?.gitNameOverride ?? "",
-				gitEmail: cfg?.gitEmailOverride ?? "",
-			};
-		}
-		setDraftEnabledAiIds(enabledIds);
-		setDraftPrimaryAiId(primaryConfig?.memberId ?? fallbackPrimary);
-		setDraftUseRoleGitIdentity(Boolean(organization.useRoleGitIdentity));
-		setDraftGitByMemberId(gitDrafts);
-		setModelEdits({});
-		setDirtyAiRoles(false);
-	}, [organization.useRoleGitIdentity, orgAiRoles, eligibleAiMembers]);
 
 	const handleSetDefault = async () => {
 		try {
@@ -196,40 +141,6 @@ export function OrganizationDetailPanel({
 		}
 	};
 
-	const handleSaveAiRoles = async () => {
-		if (savingAiRoles) return;
-		const configByMemberId = new Map((orgAiRoles?.configs ?? []).map((c) => [c.memberId, c]));
-		setSavingAiRoles(true);
-		try {
-			const payload = eligibleAiMembers.map((m) => {
-				const existingCfg = configByMemberId.get(m.id);
-				const draftGit = draftGitByMemberId[m.id];
-				return {
-					memberId: m.id,
-					enabled: draftEnabledAiIds.includes(m.id),
-					isPrimaryContact: draftEnabledAiIds.includes(m.id) && draftPrimaryAiId === m.id,
-					displayNameOverride: existingCfg?.displayNameOverride ?? null,
-					providerOverride: existingCfg?.providerOverride ?? null,
-					modelOverride: existingCfg?.modelOverride ?? null,
-					thinkingLevelOverride: existingCfg?.thinkingLevelOverride ?? null,
-					modelSelection: modelEdits[m.id],
-					gitNameOverride: draftGit?.gitName.trim() || null,
-					gitEmailOverride: draftGit?.gitEmail.trim() || null,
-				};
-			});
-			await updateOrgAiRoles(organization.id, payload, { useRoleGitIdentity: draftUseRoleGitIdentity });
-			setDirtyAiRoles(false);
-			onNotice(`已保存「${organization.name}」的 AI 角色与主联系人配置`);
-			await onRefresh();
-		} catch (err: unknown) {
-			onError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setSavingAiRoles(false);
-		}
-	};
-
-	const enabledCount = orgAiRoles ? orgAiRoles.effectiveMemberIds.length : eligibleAiMembers.length;
-
 	return (
 		<div className="flex flex-col gap-4 min-w-0">
 			<div className="flex items-start justify-between gap-3 flex-wrap pb-3 border-b border-line">
@@ -244,7 +155,7 @@ export function OrganizationDetailPanel({
 						{organization.orgRole && <Badge tone="neutral">{ORG_ROLE_LABEL[organization.orgRole]}</Badge>}
 					</div>
 					<div className="mt-1 text-xs text-ink-secondary leading-normal">
-						{organization.description || "同组织工作区与事项共享组织级资料空间与经验记忆"}
+						{organization.description || "同组织工作区与项目共享组织级资料空间与定制配置"}
 						{" · "}
 						Git 署名：
 						{organization.useRoleGitIdentity
@@ -276,10 +187,9 @@ export function OrganizationDetailPanel({
 				size="sm"
 				ariaLabel="组织内容标签"
 				value={subTab}
-				onChange={(id) => setSubTab(id as "members" | "roles" | "workspaces")}
+				onChange={(id) => setSubTab(id as "members" | "workspaces")}
 				items={[
 					{ id: "members", label: `成员与邀请（${orgMembers.length}）` },
-					{ id: "roles", label: `AI 角色与主联系人（${enabledCount}）` },
 					{ id: "workspaces", label: `关联工作区（${orgWorkspaces.length}）` },
 				]}
 			/>
@@ -509,167 +419,6 @@ export function OrganizationDetailPanel({
 							</Card>
 						</section>
 					)}
-				</div>
-			)}
-
-			{subTab === "roles" && (
-				<div className="flex flex-col gap-4">
-					<section className="flex flex-col gap-2">
-						<div className="flex items-center justify-between gap-2 flex-wrap">
-							<h3 className="m-0 text-sm font-semibold text-ink">主联系人与启用角色</h3>
-							<span className="text-xs text-ink-muted">新事项或未点名对话默认由本组织主联系人首接响应</span>
-						</div>
-						<Card padding="sm" className="flex flex-col gap-2.5">
-							<div className="flex items-center justify-between gap-3 flex-wrap">
-								<span className="text-xs font-medium text-ink">组织默认主联系人</span>
-								<Select
-									aria-label="选择组织默认主联系人"
-									size="sm"
-									className="w-auto min-w-[200px]"
-									disabled={!canManageOrg}
-									value={draftPrimaryAiId}
-									onChange={(e) => {
-										setDraftPrimaryAiId(e.target.value);
-										setDirtyAiRoles(true);
-									}}
-								>
-									{eligibleAiMembers
-										.filter((m) => draftEnabledAiIds.includes(m.id))
-										.map((m) => (
-											<option key={m.id} value={m.id}>
-												{m.displayName}（{m.roleTitle}）
-											</option>
-										))}
-								</Select>
-							</div>
-							<label className="inline-flex items-start gap-2 text-xs text-ink cursor-pointer leading-normal">
-								<input
-									type="checkbox"
-									className="mt-0.5 accent-accent"
-									disabled={!canManageOrg}
-									checked={draftUseRoleGitIdentity}
-									onChange={(e) => {
-										setDraftUseRoleGitIdentity(e.target.checked);
-										setDirtyAiRoles(true);
-									}}
-								/>
-								<span>
-									在本组织仓库执行 Git 提交时启用 AI 角色署名（Author），同时保留真实仓库用户作 Committer
-								</span>
-							</label>
-						</Card>
-					</section>
-
-					<section className="flex flex-col gap-2">
-						<div className="flex items-center justify-between gap-2 flex-wrap">
-							<h3 className="m-0 text-sm font-semibold text-ink">
-								AI 角色名册（已启用 {draftEnabledAiIds.length} / {eligibleAiMembers.length}）
-							</h3>
-							{canManageOrg && (
-								<Button
-									variant="primary"
-									size="xs"
-									disabled={savingAiRoles || !dirtyAiRoles}
-									onClick={() => void handleSaveAiRoles()}
-								>
-									{savingAiRoles ? "保存中…" : dirtyAiRoles ? "保存角色配置" : "已同步"}
-								</Button>
-							)}
-						</div>
-						<div className="flex flex-col gap-2">
-							{eligibleAiMembers.map((member) => {
-								const enabled = draftEnabledAiIds.includes(member.id);
-								const isPrimary = enabled && draftPrimaryAiId === member.id;
-								const cfg = orgAiRoles?.configs.find((c) => c.memberId === member.id);
-								const resolvedModel =
-									modelEdits[member.id] !== undefined ? modelEdits[member.id] : organizationRoleModel(cfg);
-								const gitIdentity = formatMemberGitIdentity(member, organization);
-								const gitDraft = draftGitByMemberId[member.id] ?? { gitName: "", gitEmail: "" };
-								return (
-									<div
-										key={member.id}
-										className="flex items-start justify-between gap-3 flex-wrap px-3 py-2.5 border border-line rounded-md bg-stage"
-									>
-										<div className="min-w-0 flex-1 flex flex-col gap-2">
-											<div className="flex items-center gap-2 flex-wrap">
-												<input
-													type="checkbox"
-													className="accent-accent cursor-pointer"
-													disabled={!canManageOrg}
-													checked={enabled}
-													onChange={(e) => {
-														const checked = e.target.checked;
-														setDraftEnabledAiIds((prev) => {
-															const next = checked
-																? Array.from(new Set([...prev, member.id]))
-																: prev.filter((id) => id !== member.id);
-															if (!checked && draftPrimaryAiId === member.id) {
-																setDraftPrimaryAiId(next[0] ?? "");
-															} else if (checked && !draftPrimaryAiId) {
-																setDraftPrimaryAiId(member.id);
-															}
-															return next;
-														});
-														setDirtyAiRoles(true);
-													}}
-												/>
-												<strong className="text-sm font-medium text-ink">{member.displayName}</strong>
-												{member.roleTitle !== member.displayName && (
-													<span className="text-micro text-ink-muted">{member.roleTitle}</span>
-												)}
-												{isPrimary && (
-													<Badge tone="accent" dot>
-														主联系人
-													</Badge>
-												)}
-											</div>
-											{enabled && draftUseRoleGitIdentity && canManageOrg && (
-												<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-													<Input
-														size="sm"
-														placeholder={`Git Name（默认 ${gitIdentity.gitName}）`}
-														value={gitDraft.gitName}
-														onChange={(e) => {
-															setDraftGitByMemberId((prev) => ({
-																...prev,
-																[member.id]: { ...gitDraft, gitName: e.target.value },
-															}));
-															setDirtyAiRoles(true);
-														}}
-													/>
-													<Input
-														size="sm"
-														placeholder={`Git Email（默认 ${gitIdentity.gitEmail}）`}
-														value={gitDraft.gitEmail}
-														onChange={(e) => {
-															setDraftGitByMemberId((prev) => ({
-																...prev,
-																[member.id]: { ...gitDraft, gitEmail: e.target.value },
-															}));
-															setDirtyAiRoles(true);
-														}}
-													/>
-												</div>
-											)}
-										</div>
-										{enabled && canManageOrg && (
-											<div className="shrink-0">
-												<ModelPicker
-													value={resolvedModel ?? null}
-													inheritLabel="沿用默认配置"
-													inheritModel={inheritedDefaultModel}
-													onChange={(next) => {
-														setModelEdits((prev) => ({ ...prev, [member.id]: next }));
-														setDirtyAiRoles(true);
-													}}
-												/>
-											</div>
-										)}
-									</div>
-								);
-							})}
-						</div>
-					</section>
 				</div>
 			)}
 

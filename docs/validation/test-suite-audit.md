@@ -9,7 +9,7 @@
 | 离线测试 | `test/*.test.ts`，Node 测试、受控 Worker、临时数据库、HTTP 或本地子进程，不调用外部模型。完整清单与所属模块见离线测试说明。 | 按模块选择用于日常开发，提交和 Unix CI 全量运行。保留现有用例；大小不是删除依据。 |
 | 静态检查 | `check` 包含 lint、类型、架构边界、CSS、文件大小；`check:docs` 和 `check:opensource` 分别检查文档和开源材料。 | 文档检查用于文档改动，`check` 用于代码提交；发布按开发指南执行全套。保留，各检查职责不同。 |
 | 构建与启动 | `build` 生成 CLI 和网页；`check:startup` 检查源码、预构建入口及关闭。 | 提交前构建；入口与打包改动和发布时检查启动。保留，构建通过不证明入口能启动。 |
-| 无外部模型浏览器 | [E2E 场景](../../e2e/README.md#真实浏览器测试用例e2espects)，Playwright、隔离服务；部分场景启动真实 Pi 并连接本地假模型端点。 | 交互改动按场景运行，发布全量运行。保留，DOM、SSE 和真实进程恢复不能由离线测试完全替代。 |
+| 无外部模型浏览器 | [E2E 场景](../../e2e/README.md)，Playwright、隔离服务；部分场景启动真实 Pi 并连接本地假模型端点。 | 交互改动按场景运行，发布全量运行。保留，DOM、SSE 和真实进程恢复不能由离线测试完全替代。 |
 | 真实 Pi 与模型 | [demo 清单](../../packages/server/src/demo/README.md)及 `e2e:live` 场景。模型场景消耗额度，运行目录和审阅要求按场景不同；`demo:board:session-recovery` 使用本地假模型，不消耗外部模型。 | 按被改行为选择，不作为常规全跑。当时保留场景；重复别名 `demo:trust` 后续已按 [P-0921 审计](../proposed/archived/p-0921-baseline.md#q23-demo-与专项审查)移除，使用 `demo:rsi`。 |
 | 发布包与开源材料 | `check:opensource` 和 `package:release` 使用 Git 历史或隔离构建快照；打包会构建并检查入口。 | CI 保留预览与平台差异；发布前执行正式包检查。保留，分别覆盖历史材料和实际归档。 |
 

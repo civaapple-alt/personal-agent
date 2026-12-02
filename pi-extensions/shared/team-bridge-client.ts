@@ -1,5 +1,21 @@
 import { request as httpRequest } from "node:http";
 
+export interface PiHostToolExtensionApi {
+	registerTool(tool: {
+		name: string;
+		label: string;
+		description: string;
+		promptSnippet?: string;
+		promptGuidelines?: string[];
+		parameters: object;
+		execute(
+			callId: string,
+			args: Record<string, unknown>,
+			signal?: AbortSignal,
+		): Promise<{ content: { type: "text"; text: string }[]; details: unknown }>;
+	}): void;
+}
+
 export function createTeamBridgeClient(env: { PA_TEAM_BRIDGE_URL?: string; PA_TEAM_BRIDGE_TOKEN?: string }) {
 	return async function post(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
 		signal?.throwIfAborted();

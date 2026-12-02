@@ -9,8 +9,8 @@
 在仓库根运行：
 
 ```bash
-npm run demo:observer
-npm run demo:observer -- --help
+npm(0.9.x) run demo:observer
+npm(0.9.x) run demo:observer -- --help
 ```
 
 默认创建系统临时工作区、数据库和会话，不读取或改写 `.data/`、已登记业务仓库及原有演示事项。主负责人为产品经理，只选择测试经理旁听；研发经理在事项 AI 成员中，但本场景未被选中旁听，也未被要求委托。
@@ -48,20 +48,20 @@ npm run demo:observer -- --help
 独立审阅沿用[复核演示的记录格式](publication-review.md#查看证据)：保留正文哈希，填写审阅者、各标准 `pass/fail`、解释与行号原文引用，并记录新增阻塞问题。随后可离线刷新：
 
 ```bash
-npm run demo:observer -- --summarize <证据目录>
+npm(0.9.x) run demo:observer -- --summarize <证据目录>
 ```
 
 帮助和离线汇总不调用模型。退出码 `0` 表示运行、行为及有效独立审阅均通过；`1` 表示运行/行为失败、审阅无效或质量失败；`2` 表示前两层通过但质量尚未审阅。模板未填写时返回 `2`，不会自动给岗位能力打分。
 
 ## 代码入口与验证边界
 
-- [observer-case.ts](../../packages/server/src/demo/observer-case.ts)：虚构输入、五个阶段及独立审阅标准。
-- [observer-runner.ts](../../packages/server/src/demo/observer-runner.ts)：隔离资源、真实执行与证据记录；不是生产旁听实现。
-- [observer-evidence.ts](../../packages/server/src/demo/observer-evidence.ts)：运行/行为检查与离线审阅汇总。
-- [observer-smoke.ts](../../packages/server/src/demo/observer-smoke.ts)：CLI 入口。
-- [observer-demo.test.ts](../../test/observer-demo.test.ts)：替换模型但保留编排、桥接、SQLite 和会话文件，检查接续、权限、静默与失败区分。
+- `observer-case.ts`：虚构输入、五个阶段及独立审阅标准。
+- `observer-runner.ts`：隔离资源、真实执行与证据记录；不是生产旁听实现。
+- `observer-evidence.ts`：运行/行为检查与离线审阅汇总。
+- `observer-smoke.ts`：CLI 入口。
+- `observer-demo.test.ts`：替换模型但保留编排、桥接、SQLite 和会话文件，检查接续、权限、静默与失败区分。
 
-生产旁听路径在 [observer-runner.ts](../../packages/server/src/orchestrator/execution/observer-runner.ts)。本演示不覆盖浏览器气泡渲染、运行中变更旁听席的界面操作或长期旁听稳定性；这些需要各自的验证证据。
+生产旁听路径在 `observer-runner.ts`。本演示不覆盖浏览器气泡渲染、运行中变更旁听席的界面操作或长期旁听稳定性；这些需要各自的验证证据。
 
 ## 2026-11-23：旁听工具收窄后复测
 

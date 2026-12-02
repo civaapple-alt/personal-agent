@@ -78,7 +78,7 @@ Personal Agent 采用 **Tailwind v4 + 零外部 UI 依赖原语** 方案，视�
 
 ## 4. 布局与响应式约定
 
-- 事项聊天与右侧标签面板之间使用可聚焦的拖动分隔线，保留聊天区和侧栏的最小宽度；不足以并排显示或窄窗口时侧栏覆盖聊天区。宽度保存在本地浏览器，参见 [MatterPaneDivider](../../apps/web/src/components/chat/MatterPaneDivider.tsx)。
+- 事项聊天与右侧标签面板之间使用可聚焦的拖动分隔线，保留聊天区和侧栏的最小宽度；不足以并排显示或窄窗口时侧栏覆盖聊天区。宽度保存在本地浏览器，参见 `MatterPaneDivider`。
 - **外层壳**：桌面端（`>= 961px`）为固定 `276px` 左侧栏（`--sidebar-width`）+ `flex-1 min-w-0` 右侧主舞台；`< 961px` 自动切换为顶部移动导航条 + 左侧滑出抽屉与遮罩。
 - **独立管理/内容页**：统一用 `PageShell`（`maxWidth="md"` `840px` / `"wide"` `1160px` / `"full"`）+ `PaneHeader` +（按需）`SplitPane`，禁止在不同视图另起平行页面边距规则。
 - **窄分屏适配优先用 `@container`**：在聊天右侧弹出 Board（`460px`）或资料文档分屏时，视口本身仍可能是桌面宽屏，此时依赖 `md:`/`lg:` 媒体查询会导致中间聊天列徽章与按钮挤压。局部自适应（如 `ChatStageHeader`、`ComposerDock` 工具条）应为容器添加 `@container` 并使用 `@[580px]:`、`@[480px]:` 等容器查询条件。

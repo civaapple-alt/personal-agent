@@ -265,8 +265,6 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 
 		const { server } = createPersonalAgentServer({
 			store,
-			orchestrator: {} as never,
-			templates: [],
 			previewManager,
 			dialogBroker,
 			dataDir: dir,
@@ -398,8 +396,6 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 
 		const { server } = createPersonalAgentServer({
 			store,
-			orchestrator: {} as never,
-			templates: [],
 			previewManager,
 			dialogBroker,
 			defaultWorkspacesRoot: dir,

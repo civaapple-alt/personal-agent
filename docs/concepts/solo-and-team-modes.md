@@ -12,7 +12,7 @@ Personal Agent（PA）开箱即用的核心目标是**跨项目的 AI 岗位协�
 | --- | --- | --- |
 | **核心隐喻** | **One parent, many focused children**（单操作员的高效终端杠杆） | **人与 AI 岗位共事的轻量组织**（跨事项持久协作与交付） |
 | **子代理 / 岗位形态** | 单会话直做；若装 `pi-subagents`，可按任务临时派生短生命周期子会话（`scout` / `worker` / `reviewer` / `oracle` / 并行 worktree） | 持久岗位身份（PM / EM / QA 及自定义角色），有明确职责、`antiJobs`、组织/个人作用域与跨事项能力证据 |
-| **上下文与 Prompt Cache** | 极轻：不注入团队名册、能力索引与发布复核话术（实机 `npm run demo:solo` 约 `4.7k` 字符）；`pi-subagents` 采用首调返回 guide 的渐进式披露 | 默认注入极简、缓存稳定的同事能力索引（实机 `npm run demo:solo` 约 `9.2k` 字符，较全量能力卡减少 70% 回合上下文），需要详情时按需调用 `read_team_roles({ includeCapabilities: true })` |
+| **上下文与 Prompt Cache** | 极轻：不注入团队名册、能力索引与发布复核话术（实机 `npm(0.9.x) run demo:solo` 约 `4.7k` 字符）；`pi-subagents` 采用首调返回 guide 的渐进式披露 | 默认注入极简、缓存稳定的同事能力索引（实机 `npm(0.9.x) run demo:solo` 约 `9.2k` 字符，较全量能力卡减少 70% 回合上下文），需要详情时按需调用 `read_team_roles({ includeCapabilities: true })` |
 | **PA 扩展能力** | 完整保留：`read_space` / `save_space_page`、`propose_skill`、`visualize`、`request_clarification`、`suggest_next_steps`、`read_team_roles` / `propose_role` | 完整保留上述能力，并额外开启 `delegate_to_member`（真实内部委托）、旁听席（Observer）与独立验收流 |
 | **擅长场景** | 需求尚未定型的探索期、单人端到端编码与排查；配合 `pi-subagents` 跑 `clarify → scout → worker → 并行 fresh reviewers`、`review-loop` 或 worktree 并行试错 | 跨职能对齐（需求/架构/实现/验收）、多人类同事共同参与讨论与拍板、高风险变更旁听把关、正式成果归档 |
 | **组织治理与 RSI** | 不参与自动业务路由与团队协作体检（RSI），保持单兵轨道纯净 | 核心强项：组织 RBAC 与可见性隔离、人机决策留痕、Skill 四步信任沉淀、Role Architect 与 RSI 团队体检 |
@@ -48,7 +48,7 @@ Personal Agent（PA）开箱即用的核心目标是**跨项目的 AI 岗位协�
 
 ## 5. 实机核验入口
 
-- 对照 `pi-default`（solo）与 `product-manager`（business）的真实 Pi 上下文大小、工具清单与提示差异：运行 `npm run demo:solo`（详见[demo 说明](../../packages/server/src/demo/README.md)）。
-- 核验业务主责从极简索引按需调用 `read_team_roles({ includeCapabilities: true })` 获取完整能力证据：运行 `npm run demo:team:capabilities`。
+- 对照 `pi-default`（solo）与 `product-manager`（business）的真实 Pi 上下文大小、工具清单与提示差异：运行 `npm(0.9.x) run demo:solo`（详见[demo 说明](../../packages/server/src/demo/README.md)）。
+- 核验业务主责从极简索引按需调用 `read_team_roles({ includeCapabilities: true })` 获取完整能力证据：运行 `npm(0.9.x) run demo:team:capabilities`。
 
 相关阅读：[在工作台安排事项与验收成果](../guides/user-guide.md)、[内置角色与能力参考](../reference/role-design.md)、[运行与协作参考](../reference/runtime-collaboration.md)。

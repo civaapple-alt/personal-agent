@@ -1,146 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { updateMatterStatus } from "./api/matters.ts";
-import { organizationRoleModel } from "./api/organizations.ts";
-import { fetchBootstrap, fetchMatterDetail, type MatterCollaborationMode } from "./api.ts";
-import {
-	filterBusinessMembers,
-	isArchitectMemberId,
-	isSoloMemberId,
-	ROLE_ARCHITECT_MEMBER_ID,
-} from "./architectApi.ts";
+import { useCallback, useEffect, useMemo } from "react";
+import { fetchBootstrap } from "./api.ts";
 import { ModelCatalogProvider } from "./components/ModelPicker.tsx";
 import { OrgInviteModal } from "./components/OrgInviteModal.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { WorkbenchBanners } from "./components/WorkbenchBanners.tsx";
 import { type HashRoute, parseHashRoute } from "./hashRouter.ts";
 import { useAuthSession } from "./hooks/useAuthSession.ts";
-import { useComposerDraft } from "./hooks/useComposerDraft.ts";
 import { useHashRouteNav } from "./hooks/useHashRouteNav.ts";
-import { useMatterActions } from "./hooks/useMatterActions.ts";
 import { useMatterEventSync } from "./hooks/useMatterEventSync.ts";
-import { useMatterScope } from "./hooks/useMatterScope.ts";
 import { useStableCallback } from "./hooks/useStableCallback.ts";
 import { useWorkbenchPanels } from "./hooks/useWorkbenchPanels.ts";
 import { Button, IconButton } from "./primitives/index.ts";
-import {
-	selectMemberName,
-	selectOrganizationName,
-	selectWorkspaceName,
-	useMatterRuntimeStore,
-	useSessionStore,
-	useWorkbenchStore,
-} from "./stores/index.ts";
-import { getBotTheme } from "./utils.ts";
-import { AppArchiveConfirmModal, AppStageRouter } from "./views/AppStageRouter.tsx";
+import { useSessionStore, useWorkbenchStore } from "./stores/index.ts";
+import { AppStageRouter } from "./views/AppStageRouter.tsx";
 import { AuthGateView } from "./views/AuthGateView.tsx";
-
-const NEW_MATTER_DRAFT = "new:matter";
-const NEW_ARCHITECT_DRAFT = "new:architect";
 
 /** Root application shell coordinating authentication, SSE state sync, hash routing, and workspace tabs. */
 export function App() {
 	const initialRoute = useMemo(() => parseHashRoute(window.location.hash), []);
 
-	// Scoped Zustand selectors (streamingDelta and high-frequency run timers stay inside AppStageRouter/leaf timers)
 	const activeTab = useWorkbenchStore((s) => s.activeTab);
 	const settingsSection = useWorkbenchStore((s) => s.settingsSection);
 	const mobileNavOpen = useWorkbenchStore((s) => s.mobileNavOpen);
 	const setMobileNavOpen = useWorkbenchStore((s) => s.setMobileNavOpen);
 	const setErrorBanner = useWorkbenchStore((s) => s.setErrorBanner);
 	const setNoticeBanner = useWorkbenchStore((s) => s.setNoticeBanner);
-	const openArchiveConfirm = useWorkbenchStore((s) => s.openArchiveConfirm);
 
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 	const selectedOrgId = useSessionStore((s) => s.selectedOrgId);
-	const setSelectedOrgId = useSessionStore((s) => s.setSelectedOrgId);
-	const selectedWorkspaceId = useSessionStore((s) => s.selectedWorkspaceId);
-	const setSelectedWorkspaceId = useSessionStore((s) => s.setSelectedWorkspaceId);
-	const selectedMemberId = useSessionStore((s) => s.selectedMemberId);
-	const setSelectedMemberId = useSessionStore((s) => s.setSelectedMemberId);
 	const applyEditionState = useSessionStore((s) => s.applyEditionState);
 
-	const selectedMatterId = useMatterRuntimeStore((s) => s.selectedMatterId);
-	const matterDetail = useMatterRuntimeStore((s) => s.matterDetail);
-	const submitting = useMatterRuntimeStore((s) => s.submitting);
-	const hasRunningMatters = useMatterRuntimeStore((s) => Object.keys(s.progressByMatter).length > 0);
-	const setStreamingDelta = useMatterRuntimeStore((s) => s.setStreamingDelta);
-	const draftModelSelection = useMatterRuntimeStore((s) => s.draftModelSelection);
-	const setDraftModelSelection = useMatterRuntimeStore((s) => s.setDraftModelSelection);
-	const draftMatterVisibility = useMatterRuntimeStore((s) => s.draftMatterVisibility);
-	const setDraftMatterVisibility = useMatterRuntimeStore((s) => s.setDraftMatterVisibility);
-	const defaultDraftAiMemberIds = useMatterRuntimeStore((s) => s.defaultDraftAiMemberIds);
-	const setDraftAiMemberIds = useMatterRuntimeStore((s) => s.setDraftAiMemberIds);
-	const draftObserversEnabled = useMatterRuntimeStore((s) => s.draftObserversEnabled);
-	const setDraftObserversEnabled = useMatterRuntimeStore((s) => s.setDraftObserversEnabled);
-
-	const composerRef = useRef<HTMLTextAreaElement | null>(null);
-	const composerDraftKey =
-		selectedMatterId ?? (selectedMemberId === ROLE_ARCHITECT_MEMBER_ID ? NEW_ARCHITECT_DRAFT : NEW_MATTER_DRAFT);
-	const {
-		composerText,
-		setComposerText,
-		composerImages,
-		composerFiles,
-		clearSentComposer,
-		resetComposerDrafts,
-		handleAddComposerAttachments,
-		handleAddPastedText,
-		handleRemoveComposerImage,
-		handleRemoveComposerFile,
-		handleExpandPastedFile,
-	} = useComposerDraft(composerDraftKey, composerRef, setErrorBanner);
-	const explicitNewMatterRef = useRef(Boolean(initialRoute.isNewMatter));
-	const selectedMatterIdRef = useRef<string | null>(selectedMatterId);
-	selectedMatterIdRef.current = selectedMatterId;
-	const matterStreamRevision = useRef({ total: 0, byMatter: new Map<string, number>() });
-	const detailRequest = useRef(0);
-
-	const navigateRoute = useHashRouteNav({
-		initialRoute,
-		explicitNewMatterRef,
-	});
+	const navigateRoute = useHashRouteNav({ initialRoute });
 
 	const refreshBootstrap = useCallback(async () => {
-		const revision = matterStreamRevision.current.total;
 		const data = await fetchBootstrap();
 		const sessionStore = useSessionStore.getState();
-		const runtimeStore = useMatterRuntimeStore.getState();
 		sessionStore.setBootstrap(data);
 		sessionStore.applyEditionState(data.platformPolicy?.requireAuth);
-		if (data.activeRuns && revision === matterStreamRevision.current.total) {
-			runtimeStore.applyActiveRuns(data.activeRuns);
-		}
-		runtimeStore.setSelectedMatterId((prev) =>
-			explicitNewMatterRef.current ? null : (prev ?? data.matters[0]?.id ?? null),
-		);
 		sessionStore.syncScopeFromBootstrap(data);
-	}, []);
-
-	const refreshDetail = useCallback(async (matterId: string | null) => {
-		if (matterId !== selectedMatterIdRef.current) return;
-		const request = ++detailRequest.current;
-		const runtimeStore = useMatterRuntimeStore.getState();
-		const sessionStore = useSessionStore.getState();
-		if (!matterId) {
-			runtimeStore.setMatterDetail(null);
-			return;
-		}
-		const revision = matterStreamRevision.current.byMatter.get(matterId);
-		const detail = await fetchMatterDetail(matterId);
-		if (request !== detailRequest.current || matterId !== selectedMatterIdRef.current) return;
-		runtimeStore.setMatterDetail(detail);
-		sessionStore.setSelectedWorkspaceId(detail.matter.workspaceId ?? "");
-		sessionStore.setSelectedOrgId(detail.matter.orgId ?? "");
-		if (revision !== matterStreamRevision.current.byMatter.get(matterId)) return;
-		const snapshot = detail.activeRun;
-		if (!snapshot) return;
-		runtimeStore.upsertMatterProgress(
-			matterId,
-			snapshot,
-			snapshot.startedAt,
-			snapshot.streamingDelta,
-			snapshot.streamingSegments,
-		);
 	}, []);
 
 	const {
@@ -155,7 +52,6 @@ export function App() {
 
 	const resetRevokedWorkspace = useCallback(() => {
 		useSessionStore.getState().resetSessionData();
-		useMatterRuntimeStore.getState().resetRuntimeOnRevoke();
 		clearPanels();
 	}, [clearPanels]);
 
@@ -166,12 +62,12 @@ export function App() {
 		setErrorBanner,
 		setNoticeBanner,
 		onRevoked: resetRevokedWorkspace,
-		onResetDrafts: resetComposerDrafts,
+		onResetDrafts: () => {},
 		onResetAdmin: clearAdminOverview,
 		onClearBootstrap: () => useSessionStore.getState().resetSessionData(),
 		onExitAdmin: () => {
 			if (useWorkbenchStore.getState().activeTab === "admin") {
-				navigateRoute({ tab: "chats" }, { replace: true });
+				navigateRoute({ tab: "projects" }, { replace: true });
 			}
 		},
 	});
@@ -180,7 +76,6 @@ export function App() {
 		authKind,
 		currentUserOverride,
 		sessionAccountUser,
-		permissionRequired,
 		setPermissionRequired,
 		applyRevokedSession,
 		handleLogoutOrRestore,
@@ -191,310 +86,35 @@ export function App() {
 		else if (activeTab === "settings") openRuntimePanel();
 	}, [authStatus, activeTab, clearPanels, openRuntimePanel]);
 
-	useEffect(() => {
-		if (authStatus !== "authenticated") return;
-		setStreamingDelta("");
-		void refreshDetail(selectedMatterId).catch(() => {});
-	}, [authStatus, selectedMatterId, refreshDetail, setStreamingDelta]);
-
 	useMatterEventSync({
 		authStatus,
-		selectedMatterIdRef,
-		matterStreamRevision,
 		setPermissionRequired,
 		refreshBootstrap,
-		refreshDetail,
 		applyRevokedSession,
 	});
 
-	const {
-		selectedWorkspace,
-		draftEffectiveOrgId,
-		effectiveOrgIdForScope,
-		headerContact,
-		memberThemeMap,
-		activeDialogs,
-		templateByRoleId,
-		initiationScopedMembers,
-		effectiveOrg,
-		orgEffectiveMemberIds,
-	} = useMatterScope({
-		bootstrap,
-		matterDetail,
-		selectedMatterId,
-		selectedMemberId,
-		selectedOrgId,
-		selectedWorkspaceId,
-	});
-
-	const memberName = (id: string) => selectMemberName(bootstrap, id);
-	const workspaceName = (id: string | null) => selectWorkspaceName(bootstrap, id);
-	const organizationName = (id: string | null) => selectOrganizationName(bootstrap, id);
-
-	const [draftCollaborationMode, setDraftCollaborationMode] = useState<MatterCollaborationMode>("lead");
-	const [draftConsultMemberIds, setDraftConsultMemberIds] = useState<string[] | null>(null);
-	const [draftObserverMemberIds, setDraftObserverMemberIds] = useState<string[]>([]);
-	const [draftCollaboratorIds, setDraftCollaboratorIds] = useState<string[]>([]);
-
-	const draftAiMemberIds = useMemo(() => {
-		if (draftConsultMemberIds === null) return defaultDraftAiMemberIds;
-		const businessMembers = filterBusinessMembers(initiationScopedMembers);
-		const explicitLeadId =
-			selectedMemberId !== "auto" &&
-			!isArchitectMemberId(selectedMemberId, initiationScopedMembers) &&
-			!isSoloMemberId(selectedMemberId, initiationScopedMembers) &&
-			businessMembers.some((m) => m.id === selectedMemberId)
-				? selectedMemberId
-				: null;
-		const selected = new Set(draftConsultMemberIds.concat(draftObserverMemberIds));
-		return businessMembers
-			.filter(({ id }) => (explicitLeadId ? id === explicitLeadId : false) || selected.has(id))
-			.map(({ id }) => id);
-	}, [
-		defaultDraftAiMemberIds,
-		draftConsultMemberIds,
-		draftObserverMemberIds,
-		initiationScopedMembers,
-		selectedMemberId,
-	]);
-
-	const resetInitiationState = useCallback(() => {
-		setDraftCollaborationMode("lead");
-		setDraftAiMemberIds(null);
-		setDraftConsultMemberIds(null);
-		setDraftObserverMemberIds([]);
-		setDraftObserversEnabled(false);
-		setDraftCollaboratorIds([]);
-	}, [setDraftAiMemberIds, setDraftObserversEnabled]);
-
-	const resolveDefaultPrimaryLeadId = () => {
-		const business = filterBusinessMembers(initiationScopedMembers, templateByRoleId);
-		return business.find((member) => member.isPrimaryContact)?.id ?? business[0]?.id ?? "auto";
-	};
-
-	const startNewMatter = (preferredLeadId?: string) => {
-		setDraftModelSelection(null);
-		resetInitiationState();
-		setDraftMatterVisibility("org");
-		const leadId = preferredLeadId ?? resolveDefaultPrimaryLeadId();
-		setSelectedMemberId(leadId);
-		navigateRoute({ tab: "chats", isNewMatter: true, newMatterLeadId: leadId === "auto" ? undefined : leadId });
-		composerRef.current?.focus();
-	};
-
-	const startNewMatterFromCurrent = () => {
-		const currentMatter =
-			selectedMatterId && matterDetail?.matter.id === selectedMatterId ? matterDetail.matter : null;
-		const currentLeadId = currentMatter?.leadMemberId ?? null;
-		const currentIsArchitect = isArchitectMemberId(currentLeadId, bootstrap?.members ?? [], templateByRoleId);
-		if (!currentMatter || currentIsArchitect) {
-			startNewMatter();
-			return;
-		}
-		resetInitiationState();
-		setSelectedOrgId(currentMatter.orgId ?? "");
-		setSelectedWorkspaceId(currentMatter.workspaceId ?? "");
-		const inheritedLeadId =
-			currentLeadId && initiationScopedMembers.some((member) => member.id === currentLeadId)
-				? currentLeadId
-				: resolveDefaultPrimaryLeadId();
-		setSelectedMemberId(inheritedLeadId);
-		setDraftModelSelection(currentMatter.modelSelection ?? null);
-		setDraftMatterVisibility(currentMatter.visibility ?? "org");
-		setDraftCollaborationMode(currentMatter.collaborationMode ?? "lead");
-		setDraftCollaboratorIds(currentMatter.collaboratorIds ?? []);
-		setDraftAiMemberIds(currentMatter.aiMemberIds ?? null);
-		const leadId = inheritedLeadId === "auto" ? null : inheritedLeadId;
-		const businessMembers = filterBusinessMembers(initiationScopedMembers);
-		const nonLeadIds = leadId
-			? businessMembers.map((m) => m.id).filter((id) => id !== leadId)
-			: businessMembers.map((m) => m.id);
-		const nextConsult = currentMatter.consultMemberIds ?? null;
-		setDraftConsultMemberIds(
-			nextConsult === null
-				? null
-				: [...new Set(nextConsult.filter((id) => id !== leadId && nonLeadIds.includes(id)))],
-		);
-		setDraftObserverMemberIds([
-			...new Set((currentMatter.observerMemberIds ?? []).filter((id) => id !== leadId && nonLeadIds.includes(id))),
-		]);
-		setDraftObserversEnabled(Boolean(currentMatter.observersEnabled));
-		navigateRoute({
-			tab: "chats",
-			isNewMatter: true,
-			newMatterLeadId: inheritedLeadId === "auto" ? undefined : inheritedLeadId,
-		});
-		composerRef.current?.focus();
-	};
-
-	const launchNewMatterWithMembers = (memberIds: string[]) => {
-		if (memberIds.length === 0) return;
-		setDraftModelSelection(null);
-		resetInitiationState();
-		setSelectedMemberId(memberIds[0]!);
-		setDraftAiMemberIds(memberIds);
-		setDraftObserversEnabled(false);
-		navigateRoute({ tab: "chats", isNewMatter: true, newMatterLeadId: memberIds[0]! });
-		composerRef.current?.focus();
-	};
+	const currentUser = bootstrap?.currentUser ?? currentUserOverride;
+	const accountUser = bootstrap?.accountUser ?? sessionAccountUser;
+	const isSuperAdmin =
+		accountUser?.platformRole === "super_admin" || (!accountUser && (bootstrap?.authKind ?? authKind) === "loopback");
 
 	useEffect(() => {
-		if (activeTab !== "chats" || selectedMatterId !== null || !explicitNewMatterRef.current) return;
-		const nextHash =
-			selectedMemberId && selectedMemberId !== "auto"
-				? `#/chats/new/${encodeURIComponent(selectedMemberId)}`
-				: "#/chats/new";
-		if (window.location.hash !== nextHash) {
-			window.history.replaceState(null, "", nextHash);
+		if (authStatus === "authenticated" && activeTab === "admin" && isSuperAdmin) {
+			openAdminPanel();
 		}
-	}, [activeTab, selectedMatterId, selectedMemberId]);
+	}, [authStatus, activeTab, isSuperAdmin, openAdminPanel]);
 
-	const matterAiMemberIds: string[] = useMemo(() => {
-		const allMembers = bootstrap?.members ?? [];
-		const allBusinessIds = filterBusinessMembers(allMembers, templateByRoleId).map((m) => m.id);
-		const validIds = new Set(allMembers.map((m) => m.id));
-		const leadId = headerContact?.id;
-		const defaultIds =
-			isArchitectMemberId(leadId, allMembers, templateByRoleId) ||
-			isSoloMemberId(leadId, allMembers, templateByRoleId)
-				? [leadId!]
-				: allBusinessIds;
-		const raw =
-			selectedMatterId && matterDetail
-				? matterDetail.matter.aiMemberIds === null || matterDetail.matter.aiMemberIds === undefined
-					? defaultIds
-					: matterDetail.matter.aiMemberIds
-				: draftAiMemberIds === null
-					? defaultIds
-					: draftAiMemberIds;
-		const filtered = raw.filter((id) => validIds.has(id));
-		if (leadId && validIds.has(leadId) && !filtered.includes(leadId)) {
-			return [leadId, ...filtered];
-		}
-		return filtered.length > 0 ? filtered : defaultIds;
-	}, [bootstrap, draftAiMemberIds, headerContact?.id, matterDetail, selectedMatterId, templateByRoleId]);
+	const effectiveOrgIdForScope =
+		selectedOrgId ||
+		bootstrap?.organizations?.find((o) => o.isDefault)?.id ||
+		bootstrap?.organizations?.[0]?.id ||
+		null;
 
-	const observersEnabled: boolean = useMemo(() => {
-		if (selectedMatterId && matterDetail) {
-			return Boolean(
-				matterDetail.matter.observersEnabled ?? (matterDetail.matter.observerMemberIds?.length ?? 0) > 0,
-			);
-		}
-		return draftObserversEnabled;
-	}, [draftObserversEnabled, matterDetail, selectedMatterId]);
-
-	const matterConsultMemberIds: string[] | null = useMemo(() => {
-		if (selectedMatterId && matterDetail) {
-			return matterDetail.matter.consultMemberIds ?? null;
-		}
-		return draftConsultMemberIds;
-	}, [draftConsultMemberIds, matterDetail, selectedMatterId]);
-
-	const currentUser = bootstrap?.currentUser ?? currentUserOverride ?? null;
-	const accountUser = bootstrap?.accountUser ?? sessionAccountUser ?? null;
-	const isSuperAdmin = accountUser
-		? accountUser.platformRole === "super_admin"
-		: !permissionRequired && currentUser?.permissionRole !== "collaborator";
-
-	useEffect(() => {
-		if (authStatus !== "authenticated" || activeTab !== "admin") return;
-		if (!isSuperAdmin) {
-			navigateRoute({ tab: "projects" }, { replace: true });
-			return;
-		}
-		openAdminPanel();
-	}, [authStatus, activeTab, isSuperAdmin, navigateRoute, openAdminPanel]);
-	const canDispatchAi = accountUser
-		? accountUser.status === "active" && accountUser.canDispatchAi && effectiveOrg?.orgRole !== "org_viewer"
-		: currentUser?.permissionRole !== "collaborator";
-	const isOwner = canDispatchAi;
-	const canManageMatter =
-		!selectedMatterId ||
-		isSuperAdmin ||
-		(!accountUser && currentUser?.permissionRole === "owner") ||
-		Boolean(
-			accountUser &&
-				(matterDetail?.matter.createdByUserId === accountUser.id ||
-					effectiveOrg?.orgRole === "org_owner" ||
-					effectiveOrg?.orgRole === "org_admin"),
-		);
-	const actions = useMatterActions({
-		bootstrap,
-		isOwner,
-		currentMatterLeadId: matterDetail?.matter.id === selectedMatterId ? matterDetail?.matter.leadMemberId : null,
-		composerText,
-		composerImages,
-		composerFiles,
-		submitting,
-		selectedMatterId,
-		selectedMemberId,
-		selectedWorkspaceId,
-		selectedWorkspace,
-		selectedOrgId,
-		draftAiMemberIds,
-		draftConsultMemberIds,
-		draftObserverMemberIds,
-		draftCollaboratorIds,
-		draftVisibility: draftMatterVisibility,
-		draftCollaborationMode,
-		draftObserversEnabled,
-		draftModelSelection,
-		headerContact,
-		explicitNewMatterRef,
-		memberName,
-		workspaceName,
-		organizationName,
-		clearSentComposer,
-		setDraftConsultMemberIds,
-		setDraftObserverMemberIds,
-		onResetInitiation: () => {
-			setDraftModelSelection(null);
-			resetInitiationState();
-		},
-		navigateRoute,
-		refreshBootstrap,
-		refreshDetail,
-	});
-
-	const headerTheme = headerContact ? (memberThemeMap.get(headerContact.id) ?? getBotTheme(0)) : getBotTheme(0);
-
-	// Stable handlers keep the memoized Sidebar from re-rendering on unrelated updates.
-	useEffect(() => {
-		if (!mobileNavOpen) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				setMobileNavOpen(false);
-			}
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [mobileNavOpen, setMobileNavOpen]);
 	const handleSidebarNavigate = useStableCallback((route: HashRoute) => {
 		setMobileNavOpen(false);
 		navigateRoute(route);
 	});
-	const handleSidebarToggleMember = useStableCallback((memberId: string) => {
-		setMobileNavOpen(false);
-		const nextSelected =
-			activeTab === "chats" && selectedMatterId === null && selectedMemberId === memberId ? "auto" : memberId;
-		const pickingArchitect = isArchitectMemberId(nextSelected, bootstrap?.members, templateByRoleId);
-		const pickingSolo = isSoloMemberId(nextSelected, bootstrap?.members, templateByRoleId);
-		const alreadyOnNewMatter = activeTab === "chats" && selectedMatterId === null;
-		navigateRoute(
-			{ tab: "chats", isNewMatter: true, newMatterLeadId: nextSelected === "auto" ? undefined : nextSelected },
-			{ replace: alreadyOnNewMatter },
-		);
-		setSelectedMemberId(nextSelected);
-		if (pickingArchitect || selectedMemberId === ROLE_ARCHITECT_MEMBER_ID) setDraftModelSelection(null);
-		if (pickingArchitect || pickingSolo) {
-			setDraftAiMemberIds([nextSelected]);
-			setDraftObserversEnabled(false);
-		} else {
-			setDraftAiMemberIds(null);
-		}
-		composerRef.current?.focus();
-	});
-	const handleSidebarNewMatter = useStableCallback(() => {
+	const handleSidebarNewChat = useStableCallback(() => {
 		setMobileNavOpen(false);
 		navigateRoute({ tab: "projects" });
 	});
@@ -502,36 +122,6 @@ export function App() {
 		setMobileNavOpen(false);
 		void handleLogoutOrRestore();
 	});
-	const handleSidebarToggleArchiveMatter = useStableCallback((matterId: string, archived: boolean) => {
-		const target =
-			bootstrap?.matters.find((m) => m.id === matterId) ??
-			(matterDetail?.matter.id === matterId ? matterDetail.matter : null);
-		openArchiveConfirm({
-			matterId,
-			title: target?.title ?? matterId,
-			archived,
-		});
-	});
-
-	const handleConfirmArchiveMatter = async () => {
-		const { pendingArchiveConfirm, archivingMatter, closeArchiveConfirm, setArchivingMatter } =
-			useWorkbenchStore.getState();
-		if (!pendingArchiveConfirm || archivingMatter) return;
-		const { matterId, archived } = pendingArchiveConfirm;
-		setArchivingMatter(true);
-		setErrorBanner(null);
-		try {
-			await updateMatterStatus(matterId, archived ? "archived" : "open");
-			closeArchiveConfirm();
-			await refreshBootstrap();
-			if (selectedMatterId === matterId) await refreshDetail(matterId);
-			setNoticeBanner(archived ? "事项已归档，可在左侧「已归档」中查看" : "事项已恢复至最近事项");
-		} catch (err) {
-			setErrorBanner(err instanceof Error ? err.message : String(err));
-		} finally {
-			setArchivingMatter(false);
-		}
-	};
 
 	if (authStatus !== "authenticated") {
 		return <AuthGateView status={authStatus} {...auth.gateProps} />;
@@ -542,49 +132,33 @@ export function App() {
 			? "资料空间"
 			: activeTab === "customizations"
 				? "自定义"
-				: activeTab === "projects"
-					? "Project 协同"
-					: activeTab === "organizations"
-						? "组织"
-						: activeTab === "materials"
-							? "工作区"
-							: activeTab === "admin"
-								? "超级管理员控制台"
-								: activeTab === "account"
-									? "个人账号"
-									: activeTab === "settings"
-										? settingsSection === "base"
-											? "设置 · Agent 底座"
-											: settingsSection === "extensions"
-												? "设置 · 扩展插件"
-												: settingsSection === "config"
-													? "设置 · 运行配置"
-													: settingsSection === "skills"
-														? "设置 · 技能与信任"
-														: settingsSection === "insights"
-															? "设置 · 运行洞察"
-															: "设置"
-										: matterDetail?.matter.title || "新事项对话";
+				: activeTab === "organizations"
+					? "组织"
+					: activeTab === "materials"
+						? "工作区"
+						: activeTab === "admin"
+							? "超级管理员控制台"
+							: activeTab === "account"
+								? "个人账号"
+								: activeTab === "settings"
+									? settingsSection === "base"
+										? "设置 · Agent 底座"
+										: settingsSection === "extensions"
+											? "设置 · 扩展插件"
+											: settingsSection === "config"
+												? "设置 · 运行配置"
+												: settingsSection === "skills"
+													? "设置 · 技能与信任"
+													: settingsSection === "insights"
+														? "设置 · 运行洞察"
+														: "设置"
+									: "项目与对话";
+
 	const runtimeBadge = runtimeOverview
 		? runtimeOverview.base.available && runtimeOverview.base.version
 			? `Pi ${runtimeOverview.base.version}`
 			: "Pi 未就绪"
 		: "Pi RPC";
-	const currentMatter = matterDetail?.matter.id === selectedMatterId ? matterDetail.matter : null;
-	const currentLeadId = selectedMatterId
-		? currentMatter?.leadMemberId
-		: selectedMemberId === "auto"
-			? null
-			: selectedMemberId;
-	const currentModelOrgId = selectedMatterId ? currentMatter?.orgId : draftEffectiveOrgId;
-	const orgLeadModel =
-		currentModelOrgId && currentLeadId
-			? organizationRoleModel(
-					bootstrap?.orgAiRolesByOrgId?.[currentModelOrgId]?.configs.find(
-						(config) => config.enabled && config.memberId === currentLeadId,
-					),
-				)
-			: null;
 
 	const workbench = (
 		<div className="flex flex-col min-[961px]:flex-row h-dvh w-full max-w-[100vw] overflow-hidden bg-stage">
@@ -601,12 +175,9 @@ export function App() {
 				authKind={bootstrap?.authKind ?? authKind}
 				requireAuth={useSessionStore.getState().serverRequireAuth}
 				isSuperAdmin={isSuperAdmin}
-				orgEffectiveMemberIds={orgEffectiveMemberIds}
 				runtimeBadge={runtimeBadge}
 				onNavigate={handleSidebarNavigate}
-				onToggleMember={handleSidebarToggleMember}
-				onNewMatter={handleSidebarNewMatter}
-				onToggleArchiveMatter={handleSidebarToggleArchiveMatter}
+				onNewChat={handleSidebarNewChat}
 				onSwitchOrLogout={handleSidebarSwitchOrLogout}
 			/>
 
@@ -627,12 +198,6 @@ export function App() {
 								strokeLinecap="round"
 							/>
 						</svg>
-						{hasRunningMatters && (
-							<span
-								className="absolute top-1 right-1 size-[7px] rounded-full bg-success-text"
-								aria-hidden="true"
-							/>
-						)}
 					</IconButton>
 					<span className="flex-1 min-w-0 text-sm font-semibold text-ink truncate">{mobileViewTitle}</span>
 					<Button
@@ -640,10 +205,10 @@ export function App() {
 						size="xs"
 						onClick={() => {
 							setMobileNavOpen(false);
-							startNewMatter();
+							navigateRoute({ tab: "projects" });
 						}}
 					>
-						+ 新建事项
+						+ New Chat
 					</Button>
 				</div>
 				<AppStageRouter
@@ -651,47 +216,12 @@ export function App() {
 					accountUser={accountUser}
 					authKind={bootstrap?.authKind ?? authKind}
 					isSuperAdmin={isSuperAdmin}
-					canDispatchAi={canDispatchAi}
-					canManageMatter={canManageMatter}
-					orgEffectiveMemberIds={orgEffectiveMemberIds}
-					selectedWorkspace={selectedWorkspace}
 					effectiveOrgIdForScope={effectiveOrgIdForScope}
-					headerContact={headerContact}
-					headerTheme={headerTheme}
-					currentMatter={currentMatter}
-					activeDialogs={activeDialogs}
-					templateByRoleId={templateByRoleId}
-					matterAiMemberIds={matterAiMemberIds}
-					matterConsultMemberIds={matterConsultMemberIds}
-					observersEnabled={observersEnabled}
-					orgLeadModel={orgLeadModel}
-					currentLeadId={currentLeadId}
-					composerRef={composerRef}
-					composerDraft={{
-						composerRef,
-						composerText,
-						pendingImages: composerImages,
-						pendingFiles: composerFiles,
-						onComposerTextChange: setComposerText,
-						onAddAttachments: (files) => void handleAddComposerAttachments(files),
-						onAddPastedText: handleAddPastedText,
-						onRemoveImage: handleRemoveComposerImage,
-						onRemoveFile: handleRemoveComposerFile,
-						onExpandPastedFile: handleExpandPastedFile,
-					}}
-					draftCollaboratorIds={draftCollaboratorIds}
-					draftObserverMemberIds={draftObserverMemberIds}
-					actions={actions}
 					settingsProps={settingsProps}
 					adminProps={adminProps}
 					navigateRoute={navigateRoute}
-					startNewMatter={startNewMatter}
-					startNewMatterFromCurrent={startNewMatterFromCurrent}
-					launchNewMatterWithMembers={launchNewMatterWithMembers}
-					handleSidebarToggleArchiveMatter={handleSidebarToggleArchiveMatter}
 					handleSidebarSwitchOrLogout={handleSidebarSwitchOrLogout}
 					refreshBootstrap={refreshBootstrap}
-					setComposerText={setComposerText}
 				/>
 			</main>
 
@@ -701,8 +231,6 @@ export function App() {
 				accountUser={accountUser}
 				currentUser={currentUser}
 			/>
-
-			<AppArchiveConfirmModal onConfirm={() => void handleConfirmArchiveMatter()} />
 		</div>
 	);
 	return <ModelCatalogProvider>{workbench}</ModelCatalogProvider>;

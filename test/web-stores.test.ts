@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ActiveRunSnapshotDto, BootstrapPayload, MatterProgressDto } from "../apps/web/src/api.ts";
+import type { BootstrapPayload } from "../apps/web/src/api.ts";
 import {
 	selectMemberName,
 	selectOrganizationName,
 	selectWorkspaceName,
-	useMatterRuntimeStore,
 	useSessionStore,
 	useWorkbenchStore,
 } from "../apps/web/src/stores/index.ts";
@@ -208,65 +207,4 @@ test("sessionStore resolves org/workspace scope from stored defaults and super_a
 			value: prevStorage,
 		});
 	}
-});
-
-test("matterRuntimeStore handles active runs, progress upserts, streaming deltas, and revoke reset", () => {
-	useMatterRuntimeStore.getState().resetRuntimeOnRevoke();
-	useMatterRuntimeStore.getState().setSelectedMatterId("m_1");
-
-	const activeRun: ActiveRunSnapshotDto = {
-		matterId: "m_1",
-		stage: "thinking",
-		label: "思考中",
-		startedAt: 1000,
-	};
-	useMatterRuntimeStore.getState().applyActiveRuns({ m_1: activeRun });
-	assert.equal(useMatterRuntimeStore.getState().progressStartedAt.m_1, 1000);
-
-	// Subsequent upsert preserves initial startedAt when progressStartedAt[matterId] already exists
-	const progressUpdate: MatterProgressDto = {
-		matterId: "m_1",
-		stage: "tool",
-		label: "执行工具",
-	};
-	useMatterRuntimeStore.getState().upsertMatterProgress("m_1", progressUpdate, 2000, "hi");
-	assert.equal(useMatterRuntimeStore.getState().progressByMatter.m_1?.stage, "tool");
-	assert.equal(useMatterRuntimeStore.getState().progressStartedAt.m_1, 1000);
-	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "hi");
-
-	useMatterRuntimeStore.getState().appendStreamingDelta(" world");
-	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "hi world");
-
-	useMatterRuntimeStore.getState().clearMatterProgress("m_1");
-	assert.equal(useMatterRuntimeStore.getState().progressByMatter.m_1, undefined);
-	assert.equal(useMatterRuntimeStore.getState().progressStartedAt.m_1, undefined);
-
-	useMatterRuntimeStore.getState().upsertMatterProgress("m_2", { ...progressUpdate, matterId: "m_2" }, 3000);
-	useMatterRuntimeStore.getState().setSseConnected(true);
-	useMatterRuntimeStore.getState().resetRuntimeOnRevoke();
-	const afterRevoke = useMatterRuntimeStore.getState();
-	assert.deepEqual(afterRevoke.progressByMatter, {});
-	assert.deepEqual(afterRevoke.progressStartedAt, {});
-	assert.equal(afterRevoke.sseConnected, false);
-	assert.equal(afterRevoke.streamingDelta, "");
-});
-
-test("matterRuntimeStore separates completed streaming segments and hydrates active-run snapshots", () => {
-	const store = useMatterRuntimeStore.getState();
-	store.resetRuntimeOnRevoke();
-	store.appendStreamingDelta("第一阶段");
-	store.startStreamingSegment();
-	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, ["第一阶段"]);
-	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "");
-
-	store.appendStreamingDelta("当前回复");
-	store.upsertMatterProgress("m_1", { matterId: "m_1", stage: "thinking", label: "整理中" }, 1000, "快照当前", [
-		"快照阶段",
-	]);
-	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, ["快照阶段"]);
-	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "快照当前");
-
-	store.resetStreaming();
-	assert.deepEqual(useMatterRuntimeStore.getState().streamingSegments, []);
-	assert.equal(useMatterRuntimeStore.getState().streamingDelta, "");
 });

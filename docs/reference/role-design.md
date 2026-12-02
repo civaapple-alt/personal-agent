@@ -17,7 +17,7 @@
 
 正式派发明确的建角色请求时，事项内直接运行角色架构师。新建角色和 Skill 仍由最新提案的确认接口落盘。角色可用范围按这批新建角色设置，Skill 保存位置按草案单独设置。「内部协同」会将新角色加到事项的可请教名单。业务事项原负责人继续接收常规后续消息。
 
-岗位全文位于 [roles](../../roles/README.md)与[内置架构师定义](../../packages/server/src/roles/role-architect.ts)。共同的主责、内部协作、旁听与正式发布权限仍由宿主控制；角色正文的动作边界不是操作系统沙箱。
+岗位全文位于 `roles`与`内置架构师定义`。共同的主责、内部协作、旁听与正式发布权限仍由宿主控制；角色正文的动作边界不是操作系统沙箱。
 
 角色定义描述岗位职责与建议工具，所有事项岗位共享当前运行时可用的基础工具、已配置扩展和 MCP。岗位可根据任务选择命令或文件操作；工具声明不会安装第三方集成，也不证明实际调用成功。
 
@@ -45,7 +45,7 @@ Personal Agent 不在 Pi 之外另造一套私有 Agent 框架或平行记忆数
 
 1. **身份与边界层（`roles/*.md` / `.data/roles/`）**：Markdown 仅保存岗位身份、职责边界（`antiJobs`）、协作约定以及对 Pi 资源的声明（`skills`、`tools`、`mcpDependencies`），保持可分享与脱敏。
 2. **能力与沉淀层（磁盘标准 Pi Skills + 脚本）**：工作中跑通的可复用方法或确定性脚本通过 `propose_skill`（步骤 2）经人工确认落盘为标准 `SKILL.md` + `scripts/*`（`.data/skills/{global,orgs,users}/` 或 `<workspace>/.agents/skills/`），下一轮由 Pi `--skill` 原生发现；脚本执行由 Pi `tool_call` 门禁按 `skill_trust_policies` 逐步授权（步骤 3 `confirm` → 步骤 4 `autonomous`），长会话压缩时由 `session_compact` 自动延续已加载 Skill。
-3. **证据驱动 RSI 层（`session-insights` → `team-health` → 角色架构师）**：不靠模型凭空“复盘记忆”，而是由零模型确定性引擎（[session-insights.ts](../../packages/server/src/orchestrator/runtime/session-insights.ts)）直接扫描可见作用域的真实 Pi `.jsonl` 会话，连同 `skill_trust_policies` 运行遥测、岗位配置、近期事项摩擦与空间负反馈一起喂给[团队体检](../../packages/server/src/orchestrator/rsi/team-health.ts)与角色架构师，形成可引用、可核查的角色调优、Skill 沉淀与信任升级建议。
+3. **证据驱动 RSI 层（`session-insights` → `team-health` → 角色架构师）**：不靠模型凭空“复盘记忆”，而是由零模型确定性引擎（[session-insights.ts](../../packages/server/src/orchestrator/runtime/session-insights.ts)）直接扫描可见作用域的真实 Pi `.jsonl` 会话，连同 `skill_trust_policies` 运行遥测、岗位配置、近期事项摩擦与空间负反馈一起喂给`团队体检`与角色架构师，形成可引用、可核查的角色调优、Skill 沉淀与信任升级建议。
 
 ## 团队体检依据
 
@@ -57,4 +57,4 @@ Personal Agent 不在 Pi 之外另造一套私有 Agent 框架或平行记忆数
 
 启动时 `.data/roles/` 根目录（全局角色）、`orgs/<orgId>/`（组织共享）与 `users/<userId>/`（个人私有）支持单文件 `<id>.md` 与带包内私有 Skill 的目录形式 `<id>/<id>.md`；同 ID 的全局定义优先于仓库基线，非全局目录不允许覆盖全局角色 ID，也不允许通过 frontmatter 伪造更高权限的作用域。需要更新自定义成员时，通过导入、团队管理或角色调整入口显式选择。
 
-角色履职、英文 Skill 小样本和模型决策验证见[角色验证记录](../validation/role-design-demo.md)；`pi-default`（`solo`）与业务角色（`business`）在真实 Pi 中的上下文与工具握手对照可使用 `npm run demo:solo`（见 [demo 说明](../../packages/server/src/demo/README.md)）。
+角色履职、英文 Skill 小样本和模型决策验证见[角色验证记录](../validation/role-design-demo.md)；`pi-default`（`solo`）与业务角色（`business`）在真实 Pi 中的上下文与工具握手对照可使用 `npm(0.9.x) run demo:solo`（见 [demo 说明](../../packages/server/src/demo/README.md)）。

@@ -12,7 +12,7 @@
 - **运行时环境依赖**：
   - **独立终端 Pi**：依赖 Pi 原生会话上下文 `ctx.hasUI` 与 `ctx.ui.select` / `ctx.ui.input`（无交互界面环境下优雅降级返回 `status: "unavailable"`，提示模型改为直接在对话中提问）。
   - **PA 宿主模式**：依赖 `PA_TEAM_BRIDGE_URL`、`PA_TEAM_BRIDGE_TOKEN` 以及 `PA_HUMAN_QUESTION_ENABLED=true` 门控开关（在 PA 内未显式启用时主动跳过工具注册）。
-- **推荐搭配扩展**：常与 [../delegation/README.md](../delegation/README.md) 或 [../board/README.md](../board/README.md) 配合，在独立团队或单兵流中提供规范的人工决策节点。
+- **推荐搭配扩展**：常与 `../delegation/README.md` 或 `../board/README.md` 配合，在独立团队或单兵流中提供规范的人工决策节点。
 
 ---
 

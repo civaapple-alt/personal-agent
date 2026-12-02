@@ -14,7 +14,7 @@
 
 - **代码与外部依赖**：**零代码与外部依赖**（纯 ESM 参数校验与 Markdown 格式化，不含任何 React 或宿主导入）。
 - **展示依赖差异**：工具本身可在纯终端运行；若要在 Web 工作台中渲染交互式 Mermaid SVG 与并排对比组件，则配套由 [pa-extensions/visualize](../../pa-extensions/README.md) 的 Web 半边注册 `toolRenderers`。
-- **推荐搭配扩展**：独立控制台可与 [../next-steps/README.md](../next-steps/README.md) 及 [../role-skills/README.md](../role-skills/README.md) 组合使用。
+- **推荐搭配扩展**：独立控制台可与 [../next-steps/README.md](../next-steps/README.md) 及 `../role-skills/README.md` 组合使用。
 
 ---
 

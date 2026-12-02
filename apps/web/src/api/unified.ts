@@ -10,9 +10,55 @@ import type {
 	ProjectMemberRole,
 	TaskRunDto,
 } from "@pa/contracts";
+import type { PendingDialogDto } from "@pa/contracts/matter";
 import type { PiNativeSkillDto } from "@pa/contracts/skill-trust";
 import { requestJson } from "./client.ts";
-import type { PendingDialogDto, UploadFilePayload, UploadImagePayload } from "./matters.ts";
+
+export type { PendingDialogDto };
+
+export interface ComposerImageAttachment {
+	id: string;
+	name: string;
+	mimeType: string;
+	previewUrl: string;
+	data: string;
+	sizeBytes: number;
+}
+
+export interface ComposerFileAttachment {
+	id: string;
+	kind: "file" | "pasted_text";
+	name: string;
+	mimeType: string;
+	content: string;
+	sizeBytes: number;
+	lineCount: number;
+	charCount: number;
+	previewText: string;
+}
+
+export interface UploadImagePayload {
+	data: string;
+	mimeType: string;
+	name?: string;
+}
+
+export interface UploadFilePayload {
+	kind: "file" | "pasted_text";
+	name: string;
+	mimeType: string;
+	content: string;
+}
+
+export function respondToDialog(
+	dialogId: string,
+	payload: { confirmed?: boolean; value?: string; cancelled?: boolean },
+): Promise<{ ok: boolean }> {
+	return requestJson<{ ok: boolean }>(`/api/dialogs/${encodeURIComponent(dialogId)}/respond`, {
+		method: "POST",
+		body: JSON.stringify(payload),
+	});
+}
 
 export interface PiNativeCommandDto {
 	name: string;

@@ -229,17 +229,6 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 			roleTitle: "跨组织协作",
 		});
 
-		store.setOrgAiRolesBatch(alphaOrg.id, [
-			{ memberId: "product-manager", enabled: true, isPrimaryContact: true },
-			{ memberId: "engineering-manager", enabled: true },
-			{ memberId: "qa-manager", enabled: true },
-			{ memberId: "marketing-lead", enabled: true },
-		]);
-		store.setOrgAiRolesBatch(betaOrg.id, [
-			{ memberId: "engineering-manager", enabled: true, isPrimaryContact: true },
-			{ memberId: "product-manager", enabled: true },
-		]);
-
 		const wsAlphaOpen = store.upsertWorkspace({
 			name: "Alpha Platform",
 			repoPath: alphaOpenRepo,

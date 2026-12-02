@@ -1,16 +1,11 @@
-import type { ComponentProps, RefObject } from "react";
-import { updateMatterModelSelection } from "../api/matters.ts";
-import type { ModelSelection } from "../api/models.ts";
-import type { AccountUserDto, CollaboratorDto, MatterDto, RoleTemplateDto, WorkspaceDto } from "../api.ts";
-import { MatterModelControl } from "../components/ModelPicker.tsx";
+import type { ComponentProps } from "react";
+import type { AccountUserDto, CollaboratorDto } from "../api.ts";
 import type { HashRoute } from "../hashRouter.ts";
-import type { useMatterActions } from "../hooks/useMatterActions.ts";
 import type { useWorkbenchPanels } from "../hooks/useWorkbenchPanels.ts";
-import { Button, ErrorBoundary, ModalDialog, PageShell, PaneHeader, ViewFade } from "../primitives/index.ts";
-import { selectMemberName, useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
+import { ErrorBoundary, PageShell, PaneHeader, ViewFade } from "../primitives/index.ts";
+import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { AccountView } from "./AccountView.tsx";
 import { AdminView } from "./AdminView.tsx";
-import { ChatStage } from "./ChatStage.tsx";
 import { CustomizationsView } from "./CustomizationsView.tsx";
 import { OrganizationsView } from "./OrganizationsView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
@@ -23,36 +18,12 @@ export interface AppStageRouterProps {
 	accountUser: AccountUserDto | null;
 	authKind: ComponentProps<typeof AccountView>["authKind"];
 	isSuperAdmin: boolean;
-	canDispatchAi: boolean;
-	canManageMatter: boolean;
-	orgEffectiveMemberIds: string[] | null;
-	selectedWorkspace: WorkspaceDto | null;
 	effectiveOrgIdForScope: string | null;
-	headerContact: ComponentProps<typeof ChatStage>["headerContact"];
-	headerTheme: ComponentProps<typeof ChatStage>["headerTheme"];
-	currentMatter: MatterDto | null;
-	activeDialogs: ComponentProps<typeof ChatStage>["activeDialogs"];
-	templateByRoleId: Map<string, RoleTemplateDto>;
-	matterAiMemberIds: string[];
-	matterConsultMemberIds: string[] | null;
-	observersEnabled: boolean;
-	orgLeadModel: ModelSelection | null;
-	currentLeadId: string | null | undefined;
-	composerRef: RefObject<HTMLTextAreaElement | null>;
-	composerDraft: ComponentProps<typeof ChatStage>["composerDraft"];
-	draftCollaboratorIds: string[];
-	draftObserverMemberIds: string[];
-	actions: ReturnType<typeof useMatterActions>;
 	settingsProps: ReturnType<typeof useWorkbenchPanels>["settingsProps"];
 	adminProps: ReturnType<typeof useWorkbenchPanels>["adminProps"];
 	navigateRoute: (route: HashRoute, options?: { replace?: boolean }) => void;
-	startNewMatter: (preferredLeadId?: string) => void;
-	startNewMatterFromCurrent: () => void;
-	launchNewMatterWithMembers: (memberIds: string[]) => void;
-	handleSidebarToggleArchiveMatter: (matterId: string, archived: boolean) => void;
 	handleSidebarSwitchOrLogout: () => void;
 	refreshBootstrap: () => Promise<void>;
-	setComposerText: (text: string) => void;
 }
 
 /** Routes top-level workbench tabs inside isolated ErrorBoundaries. */
@@ -61,36 +32,12 @@ export function AppStageRouter({
 	accountUser,
 	authKind,
 	isSuperAdmin,
-	canDispatchAi,
-	canManageMatter,
-	orgEffectiveMemberIds,
-	selectedWorkspace,
 	effectiveOrgIdForScope,
-	headerContact,
-	headerTheme,
-	currentMatter,
-	activeDialogs,
-	templateByRoleId,
-	matterAiMemberIds,
-	matterConsultMemberIds,
-	observersEnabled,
-	orgLeadModel,
-	currentLeadId,
-	composerRef,
-	composerDraft,
-	draftCollaboratorIds,
-	draftObserverMemberIds,
-	actions,
 	settingsProps,
 	adminProps,
 	navigateRoute,
-	startNewMatter,
-	startNewMatterFromCurrent,
-	launchNewMatterWithMembers,
-	handleSidebarToggleArchiveMatter,
 	handleSidebarSwitchOrLogout,
 	refreshBootstrap,
-	setComposerText,
 }: AppStageRouterProps) {
 	const activeTab = useWorkbenchStore((s) => s.activeTab);
 	const activeProjectId = useWorkbenchStore((s) => s.activeProjectId);
@@ -103,134 +50,22 @@ export function AppStageRouter({
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 	const serverRequireAuth = useSessionStore((s) => s.serverRequireAuth);
 	const selectedWorkspaceId = useSessionStore((s) => s.selectedWorkspaceId);
-	const selectedOrgId = useSessionStore((s) => s.selectedOrgId);
-	const selectedMemberId = useSessionStore((s) => s.selectedMemberId);
 	const setSelectedWorkspaceId = useSessionStore((s) => s.setSelectedWorkspaceId);
-
-	const selectedMatterId = useMatterRuntimeStore((s) => s.selectedMatterId);
-	const matterDetail = useMatterRuntimeStore((s) => s.matterDetail);
-	const setMatterDetail = useMatterRuntimeStore((s) => s.setMatterDetail);
-	const streamingDelta = useMatterRuntimeStore((s) => s.streamingDelta);
-	const streamingSegments = useMatterRuntimeStore((s) => s.streamingSegments);
-	const submitting = useMatterRuntimeStore((s) => s.submitting);
-	const draftModelSelection = useMatterRuntimeStore((s) => s.draftModelSelection);
-	const setDraftModelSelection = useMatterRuntimeStore((s) => s.setDraftModelSelection);
-	const draftMatterVisibility = useMatterRuntimeStore((s) => s.draftMatterVisibility);
-	const activeMatterProgress = useMatterRuntimeStore((s) =>
-		s.selectedMatterId ? (s.progressByMatter[s.selectedMatterId] ?? null) : null,
-	);
-	const activeProgressStartedAt = useMatterRuntimeStore((s) =>
-		s.selectedMatterId ? (s.progressStartedAt[s.selectedMatterId] ?? null) : null,
-	);
-
-	const memberName = (id: string) => selectMemberName(bootstrap, id);
 
 	return (
 		<ErrorBoundary key={activeTab} scope={activeTab}>
-			{activeTab === "chats" && (
-				<ViewFade>
-					<ChatStage
-						composerDraft={composerDraft}
-						initiation={{
-							draftCollaboratorIds,
-							draftVisibility: draftMatterVisibility,
-						}}
-						currentUser={currentUser}
-						accountUser={accountUser}
-						isSuperAdmin={isSuperAdmin}
-						canDispatchAi={canDispatchAi}
-						canManageMatter={canManageMatter}
-						orgMembersByOrgId={bootstrap?.orgMembersByOrgId ?? {}}
-						orgEffectiveMemberIds={orgEffectiveMemberIds}
-						selectedWorkspace={selectedWorkspace}
-						selectedWorkspaceId={selectedWorkspaceId}
-						selectedOrgId={selectedOrgId}
-						workspaces={bootstrap?.workspaces ?? []}
-						organizations={bootstrap?.organizations ?? []}
-						members={bootstrap?.members ?? []}
-						selectedMemberId={selectedMemberId}
-						headerContact={headerContact}
-						headerTheme={headerTheme}
-						selectedMatterId={selectedMatterId}
-						matterDetail={currentMatter ? matterDetail : null}
-						activeDialogs={activeDialogs}
-						activeMatterProgress={activeMatterProgress}
-						progressStartedAt={activeProgressStartedAt}
-						streamingDelta={streamingDelta}
-						streamingSegments={streamingSegments}
-						submitting={submitting}
-						templateByRoleId={templateByRoleId}
-						memberName={memberName}
-						onSelectOrganization={actions.handleSelectOrganization}
-						onSelectWorkspace={actions.handleSelectWorkspace}
-						matterAiMemberIds={matterAiMemberIds}
-						matterConsultMemberIds={matterConsultMemberIds}
-						observerMemberIds={
-							matterDetail ? (matterDetail.matter.observerMemberIds ?? []) : draftObserverMemberIds
-						}
-						observersEnabled={observersEnabled}
-						onChangeLeadMember={actions.handleChangeLeadMember}
-						onUpdateMatterAiMembers={actions.handleUpdateMatterAiMembers}
-						onUpdateMatterConsultMembers={actions.handleUpdateMatterConsultMembers}
-						onToggleObserversEnabled={actions.handleToggleObserversEnabled}
-						onUpdateMatterObservers={actions.handleUpdateMatterObservers}
-						onUpdateMatterCollaborators={actions.handleUpdateMatterCollaborators}
-						onUpdateCollaborationMode={actions.handleUpdateCollaborationMode}
-						onApproveAiRequest={(matterId, messageId) => void actions.handleApproveAiRequest(matterId, messageId)}
-						onDismissAiRequest={(matterId, messageId) => void actions.handleDismissAiRequest(matterId, messageId)}
-						onApplyRoleProposals={actions.handleApplyRoleProposals}
-						onDismissRoleProposals={actions.handleDismissRoleProposals}
-						onSendQuickPrompt={actions.handleSendQuickPrompt}
-						onConsultArchitect={() => void actions.handleConsultArchitect()}
-						onLaunchWithNewRoles={launchNewMatterWithMembers}
-						modelControl={
-							canDispatchAi && canManageMatter && (!selectedMatterId || currentMatter) ? (
-								<MatterModelControl
-									key={selectedMatterId ?? "new"}
-									label="主责模型"
-									value={selectedMatterId ? (currentMatter?.modelSelection ?? null) : draftModelSelection}
-									roleModel={orgLeadModel}
-									leadKnown={Boolean(currentLeadId)}
-									disabled={submitting || Boolean(activeMatterProgress)}
-									immediate={!selectedMatterId}
-									onSave={async (selection) => {
-										if (!selectedMatterId) {
-											setDraftModelSelection(selection);
-											return;
-										}
-										const { matter } = await updateMatterModelSelection(selectedMatterId, selection);
-										setMatterDetail((detail) =>
-											detail?.matter.id === matter.id ? { ...detail, matter } : detail,
-										);
-									}}
-								/>
-							) : null
-						}
-						onSendPrompt={() => void actions.handleSendPrompt()}
-						onAbortMatter={actions.handleAbortMatter}
-						onNewMatter={startNewMatterFromCurrent}
-						onOpenDeliverables={(targetId) => navigateRoute({ tab: "deliverables", spacePageId: targetId })}
-						onOpenTeam={() => navigateRoute({ tab: "customizations" })}
-						onOpenSkillTrust={() => navigateRoute({ tab: "settings", settingsSection: "skills" })}
-						onToggleArchiveMatter={handleSidebarToggleArchiveMatter}
-						onRefresh={refreshBootstrap}
-						onNotice={(msg) => setNoticeBanner(msg)}
-					/>
-				</ViewFade>
-			)}
-
 			{activeTab === "deliverables" && (
 				<ViewFade>
 					<PageShell maxWidth="wide">
 						<PaneHeader
 							title="资料空间"
-							subtitle="每个组织、仓库、用户、AI 角色与自定义空间均以独立 Git 仓库管理资料与修订历史"
+							subtitle="每个组织、仓库、用户、项目与自定义空间均以独立 Git 仓库管理资料与修订历史"
 						/>
 						<SpacePages
 							bootstrap={bootstrap}
 							pageId={spaceRoute.pageId}
-							memberName={memberName}
-							onOpenMatter={(matterId) => navigateRoute({ tab: "chats", matterId })}
+							memberName={(id) => id}
+							onOpenMatter={(projectId) => navigateRoute({ tab: "projects", projectId })}
 						/>
 					</PageShell>
 				</ViewFade>
@@ -244,10 +79,7 @@ export function AppStageRouter({
 						isSuperAdmin={isSuperAdmin}
 						organizations={bootstrap?.organizations ?? []}
 						workspaces={bootstrap?.workspaces ?? []}
-						members={bootstrap?.members ?? []}
-						templateByRoleId={templateByRoleId}
 						orgMembersByOrgId={bootstrap?.orgMembersByOrgId ?? {}}
-						orgAiRolesByOrgId={bootstrap?.orgAiRolesByOrgId ?? {}}
 						selectedOrgId={effectiveOrgIdForScope}
 						onOpenSpace={(spaceId) => navigateRoute({ tab: "deliverables", spacePageId: spaceId })}
 						onOpenWorkspaces={() => navigateRoute({ tab: "materials" })}
@@ -290,7 +122,7 @@ export function AppStageRouter({
 				</ViewFade>
 			)}
 
-			{activeTab === "projects" && (
+			{(activeTab === "projects" || activeTab === "chats") && (
 				<ViewFade>
 					<UnifiedProjectView
 						projectId={activeProjectId}
@@ -318,12 +150,7 @@ export function AppStageRouter({
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
 						onOpenTeam={() => navigateRoute({ tab: "customizations" })}
-						onOpenMatter={(matterId) => navigateRoute({ tab: "chats", matterId })}
-						onStartMatterWithPrompt={(prompt) => {
-							startNewMatter();
-							setComposerText(prompt);
-							requestAnimationFrame(() => composerRef.current?.focus());
-						}}
+						onOpenMatter={(projectId) => navigateRoute({ tab: "projects", projectId })}
 					/>
 				</ViewFade>
 			)}
@@ -355,48 +182,5 @@ export function AppStageRouter({
 				</ViewFade>
 			)}
 		</ErrorBoundary>
-	);
-}
-
-/** Confirmation dialog for archiving or restoring a matter from the sidebar or chat header. */
-export function AppArchiveConfirmModal({ onConfirm }: { onConfirm: () => void }) {
-	const pendingArchiveConfirm = useWorkbenchStore((s) => s.pendingArchiveConfirm);
-	const archivingMatter = useWorkbenchStore((s) => s.archivingMatter);
-	const closeArchiveConfirm = useWorkbenchStore((s) => s.closeArchiveConfirm);
-	const onClose = () => {
-		if (!archivingMatter) closeArchiveConfirm();
-	};
-
-	return (
-		<ModalDialog
-			open={Boolean(pendingArchiveConfirm)}
-			title={pendingArchiveConfirm?.archived ? "确认归档事项" : "确认恢复事项"}
-			subtitle={
-				pendingArchiveConfirm?.archived
-					? "归档不会删除历史对话或空间文档，仅将事项置为只读状态。"
-					: "恢复后该事项将回到左侧最近事项列表，并可继续对话。"
-			}
-			size="sm"
-			closeDisabled={archivingMatter}
-			onClose={onClose}
-			footer={
-				<>
-					<Button variant="secondary" size="sm" disabled={archivingMatter} onClick={onClose}>
-						取消
-					</Button>
-					<Button variant="primary" size="sm" disabled={archivingMatter} onClick={onConfirm}>
-						{archivingMatter ? "处理中…" : pendingArchiveConfirm?.archived ? "确认归档" : "确认恢复"}
-					</Button>
-				</>
-			}
-		>
-			{pendingArchiveConfirm && (
-				<p className="m-0 text-xs text-ink-muted leading-relaxed">
-					{pendingArchiveConfirm.archived
-						? `确定要归档「${pendingArchiveConfirm.title}」吗？归档后将不能继续发送消息，可随时恢复。`
-						: `确定要恢复「${pendingArchiveConfirm.title}」为活跃事项吗？`}
-				</p>
-			)}
-		</ModalDialog>
 	);
 }

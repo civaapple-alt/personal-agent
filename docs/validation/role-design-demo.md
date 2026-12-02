@@ -7,8 +7,8 @@
 在仓库根运行：
 
 ```bash
-npm run demo:architect
-npm run demo:roles
+npm(0.9.x) run demo:architect
+npm(0.9.x) run demo:roles
 ```
 
 - `demo:architect` 正常为两轮：架构师输出一个有方法、沟通与验证约定的只读发布审阅员蓝图；测试宿主沿现有提案 API 创建成员，该成员再实际读取文件、指出发布说明与版本及范围的矛盾。创建步骤代表场景中明确的用户选择，不新增过程审批。
@@ -19,9 +19,9 @@ npm run demo:roles
 不调用模型的入口：
 
 ```bash
-npm run demo:architect -- --help
-npm run demo:roles -- --help
-npm run demo:architect -- --summarize <证据目录>
+npm(0.9.x) run demo:architect -- --help
+npm(0.9.x) run demo:roles -- --help
+npm(0.9.x) run demo:architect -- --summarize <证据目录>
 ```
 
 模型执行结束后默认保留独立审阅待办。由不属于被测 Pi 团队的审阅者阅读完整结果、角色定义及实际工具输出，在 `quality-review.json` 逐项填写通过或失败、说明和原文行号，也记录新发现的阻塞问题。审阅不得依据工具次数或版本数量替代语义判断。
@@ -73,11 +73,11 @@ npm run demo:architect -- --summarize <证据目录>
 
 这是每条场景各一组同题前后观察，没有重复统计或随机分组，不证明因果改善、所有 Skill 已被采用、持续学习或长期自主稳定性。上述业务判断问题仍需后续有界任务验证；本轮没有增加生产自动语义门禁。
 
-实现入口见 [case](../../packages/server/src/demo/role-design-case.ts)、[runner](../../packages/server/src/demo/role-design-runner.ts)、[report](../../packages/server/src/demo/role-design-report.ts)、[CLI](../../packages/server/src/demo/role-design-smoke.ts)，离线边界见[测试](../../test/role-design-demo.test.ts)。岗位设计说明见[内置角色设计](../reference/role-design.md)。
+实现入口见 `case`、`runner`、`report`、`CLI`，离线边界见`测试`。岗位设计说明见[内置角色设计](../reference/role-design.md)。
 
 ## 角色配置与能力装配回归
 
-离线覆盖包括五个内置角色正文和边界的解析与序列化、英文指令进入 Worker、真实来源过滤、设计与导出字段保留、缺失 Skill 提前失败，以及宿主拒绝架构师发布。参见[能力测试](../../test/role-capabilities.test.ts)和[编排测试](../../test/phase2-orchestrator.test.ts)。
+离线覆盖包括五个内置角色正文和边界的解析与序列化、英文指令进入 Worker、真实来源过滤、设计与导出字段保留、缺失 Skill 提前失败，以及宿主拒绝架构师发布。参见`能力测试`和`编排测试`。
 
 此前角色能力组合改动通过了 124 项离线测试、代码检查、构建与四种启动检查。使用临时数据库和受控方案在真实浏览器核对 1440px 桌面、390px 移动端，未见横向溢出。实际点击提案应用后确认 Skills 与 MCP 声明均保留。该页面检查不调用模型。
 
@@ -97,7 +97,7 @@ npm run demo:architect -- --summarize <证据目录>
 
 三个新用例修订前失败，修订后通过，另补 HTTP 层的用户计划/约束/依赖保留检查。完整 135 项离线测试、代码检查、构建、文档检查及四种启动检查通过；均使用临时资源，不访问已登记业务工作区。
 
-同日执行一次真实 `npm run demo:decision`，4 个场景通过：人类先对齐、否定职责下的法务缺口、实际查仓后的研发牵头与定向旁听、模型角色草案。查仓记录包含 `README.md`、`package.json` 两个成功读取路径。原始报告保留于临时目录 `personal-agent-decision-I0TXEK/decision-report.json`。本次未做独立正文质量审阅，也没有修订前后的同题真实模型对照，不能将集成通过认定为岗位判断质量提升。
+同日执行一次真实 `npm(0.9.x) run demo:decision`，4 个场景通过：人类先对齐、否定职责下的法务缺口、实际查仓后的研发牵头与定向旁听、模型角色草案。查仓记录包含 `README.md`、`package.json` 两个成功读取路径。原始报告保留于临时目录 `personal-agent-decision-I0TXEK/decision-report.json`。本次未做独立正文质量审阅，也没有修订前后的同题真实模型对照，不能将集成通过认定为岗位判断质量提升。
 
 已增加 `demo:architect` 与 `demo:roles`，分别验证创建后履职与四个岗位的实际任务。[真实验证记录](role-design-demo.md)保留了初轮失败及同题修订后结果：结构化计划丢失已修复，业务岗位内容判断仍有失败，尚未证明整体能力改善。
 后续回归共 130 项离线测试通过，代码检查、构建和四种启动检查通过；真实岗位内容失败仍作为独立结果保留，不计入离线机制通过结论。

@@ -1,8 +1,15 @@
-import { type AgentProfileScope, type ProjectMemberRole, parseModelSelection } from "@pa/contracts";
+import {
+	type AgentProfileScope,
+	canProjectMemberExecute,
+	type ProjectMemberRole,
+	parseModelSelection,
+} from "@pa/contracts";
+import { DialogRespondSchema } from "@pa/contracts/schemas";
+import type { RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import type { Hono } from "hono";
 import { listServerExtensionSummaries } from "../../extensions/registry.ts";
 import { canManageOrganization } from "../acl.ts";
-import { isSuperAdminActor, type RequestActor } from "../auth.ts";
+import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { parseIncomingFiles, parseIncomingImages } from "../uploads.ts";
@@ -380,5 +387,45 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			? await readPiNativeCommands({ inheritLocalPiResources, refresh }).catch(() => [])
 			: [];
 		return c.json({ commands });
+	});
+
+	app.post("/api/dialogs/:dialogId/respond", async (c) => {
+		const { store, dialogBroker } = c.var.routeCtx;
+		const res = c.var.nodeRes!;
+		const actor = c.var.actor;
+		if (!requireActiveActor(res, actor)) return c.body(null);
+		const dialogId = c.req.param("dialogId");
+		const pending = dialogBroker.listPending().find((d) => d.id === dialogId);
+		const unifiedChat = pending ? store.unified.getChat(pending.matterId) : null;
+		const actorUserId = resolveActorUserId(actor);
+		const canRespondUnified = Boolean(
+			unifiedChat &&
+				(unifiedChat.projectId
+					? (() => {
+							const role = store.unified.getProjectMemberRole(unifiedChat.projectId, actorUserId);
+							return Boolean(role && canProjectMemberExecute(role));
+						})()
+					: unifiedChat.ownerUserId === actorUserId),
+		);
+		if (!isSuperAdminActor(actor) && !canRespondUnified) {
+			throw new HttpRequestError(403, "无权确认该交互弹窗");
+		}
+		const body = await parseJsonBody(c, DialogRespondSchema);
+		let payload: RpcExtensionUIResponsePayload;
+		if (body.cancelled === true) {
+			payload = { cancelled: true };
+		} else if (typeof body.confirmed === "boolean") {
+			payload = { confirmed: body.confirmed };
+		} else if (typeof body.value === "string") {
+			payload = { value: body.value };
+		} else {
+			throw new HttpRequestError(400, "Expected confirmed, value, or cancelled");
+		}
+
+		const matched = dialogBroker.respond(dialogId, payload);
+		if (!matched) {
+			throw new HttpRequestError(404, `Pending dialog not found: ${dialogId}`);
+		}
+		return c.json({ ok: true, dialogId });
 	});
 }

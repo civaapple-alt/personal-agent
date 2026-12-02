@@ -6,10 +6,8 @@ import {
 	type SpaceDocumentType,
 } from "../../storage/repos/space-repo.ts";
 import {
-	canAccessMatter,
 	canAccessOrganization,
 	canAccessSpace,
-	canParticipateInMatter,
 	canWriteSpace,
 	getActorOrgRole,
 	isViewerInAllOrgsOrTarget,
@@ -46,7 +44,9 @@ function canActorReadSpaceDoc(
 	actor: RequestActor | null,
 	document: { matterId: string | null },
 ): boolean {
-	return !document.matterId || canAccessMatter(store, actor, store.getMatter(document.matterId));
+	if (!document.matterId) return true;
+	const project = store.unified.getProject(document.matterId);
+	return project ? canAccessOrganization(store, actor, project.orgId) : true;
 }
 
 /** Register Git space and versioned document/folder/feedback routes. */
@@ -218,8 +218,6 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			extraFiles.push({ subPath, content: fileContent });
 		}
 		const matterId = typeof body.matterId === "string" && body.matterId.trim() ? body.matterId.trim() : null;
-		const sourceMessageId =
-			typeof body.sourceMessageId === "string" && body.sourceMessageId.trim() ? body.sourceMessageId.trim() : null;
 		const linkedOrgId =
 			typeof body.linkedOrgId === "string" && body.linkedOrgId.trim() ? body.linkedOrgId.trim() : null;
 		const linkedWorkspaceId =
@@ -233,9 +231,9 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(400, "请提供标题和正文，标题最多 200 字，正文最多 512000 字");
 		}
 		if (matterId) {
-			const matter = store.getMatter(matterId);
-			if (!matter || !canAccessMatter(store, actor, matter)) {
-				throw new HttpRequestError(403, "无权关联该事项");
+			const project = store.unified.getProject(matterId);
+			if (project && !canAccessOrganization(store, actor, project.orgId)) {
+				throw new HttpRequestError(403, "无权关联该项目");
 			}
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
@@ -255,30 +253,6 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			actorName,
 			commitMessage,
 		});
-		if (matterId && sourceMessageId) {
-			const sourceMsg = store.listMessages(matterId, "user").find((m) => m.id === sourceMessageId);
-			if (sourceMsg) {
-				const existingDocs = Array.isArray(sourceMsg.metadata?.spaceDocuments)
-					? (sourceMsg.metadata.spaceDocuments as Array<Record<string, unknown>>)
-					: [];
-				const entry = {
-					id: document.id,
-					spaceId: document.spaceId,
-					spaceName: space.name,
-					title: document.title,
-					docType: document.docType,
-					revision: document.revision,
-					headCommit: document.headCommit,
-					memberId: sourceMsg.senderId,
-				};
-				const nextDocs = [...existingDocs.filter((item) => item?.id !== document.id), entry];
-				store.updateMessageMetadata(sourceMsg.id, {
-					...(sourceMsg.metadata ?? {}),
-					spaceDocuments: nextDocs,
-				});
-				broadcast("matter_message", { matterId });
-			}
-		}
 		broadcast("space_page_updated", { spaceId: space.id, documentId: document.id, matterId });
 		return c.json({ document }, 201);
 	});
@@ -314,8 +288,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 		if (!space || !canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, document)) {
 			throw new HttpRequestError(403, "无权访问该资料");
 		}
-		const matter = document.matterId ? store.getMatter(document.matterId) : null;
-		if (!canWriteSpace(store, actor, space) || (matter && !canParticipateInMatter(store, actor, matter))) {
+		if (!canWriteSpace(store, actor, space)) {
 			throw new HttpRequestError(403, "无权评价该资料");
 		}
 		const body = await parseJsonBody(c);

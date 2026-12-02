@@ -19,8 +19,6 @@ import {
 import type { ThinkingLevel } from "../packages/contracts/src/thinking-levels.ts";
 import { openPersonalAgentDatabase, PersonalAgentStore } from "../packages/server/src/index.ts";
 import { resolveSpawnModelOverride } from "../packages/server/src/orchestrator/runtime/board-model-pool.ts";
-import { applyWorkerModel } from "../packages/server/src/orchestrator/runtime/model-selection.ts";
-import type { RpcWorkerLike } from "../packages/server/src/orchestrator/types.ts";
 
 const builderEntry = { provider: "anthropic", model: "claude-sonnet", thinkingLevel: "high" as const };
 const verifierEntry = { provider: "openai", model: "gpt-5", thinkingLevel: "low" as const };
@@ -228,34 +226,6 @@ test("an existing member keeps its persisted override across global edits", () =
 	});
 });
 
-test("executing an unavailable assigned model fails clearly and never falls back", async () => {
-	const setModelCalls: Array<{ provider: string; model: string }> = [];
-	const current = { provider: "pi-default", model: "pi-model", thinkingLevel: "high" as const };
-	const worker: Pick<RpcWorkerLike, "getState" | "setModel" | "getAvailableThinkingLevels" | "setThinkingLevel"> = {
-		async getState() {
-			// Pi keeps reporting the model it actually has, so an unavailable request never takes effect.
-			return {
-				sessionId: "s1",
-				model: { provider: current.provider, id: current.model },
-				thinkingLevel: current.thinkingLevel,
-			};
-		},
-		async setModel(provider: string, model: string) {
-			setModelCalls.push({ provider, model });
-			return { provider: current.provider, id: current.model };
-		},
-		async getAvailableThinkingLevels() {
-			return ["low", "medium", "high"];
-		},
-		async setThinkingLevel() {},
-	};
-	await assert.rejects(
-		applyWorkerModel(worker as unknown as RpcWorkerLike, { provider: "removed-provider", model: "removed-model" }),
-		/Pi 未采用所选模型 removed-provider\/removed-model/,
-	);
-	// Exactly one attempt, no substitute selection afterwards.
-	assert.deepEqual(setModelCalls, [{ provider: "removed-provider", model: "removed-model" }]);
-});
 describe("pool picker projection", () => {
 	const catalog = {
 		models: [

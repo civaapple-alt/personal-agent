@@ -12,7 +12,6 @@ import {
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-	TeamOrchestrator,
 } from "../../packages/server/src/index.ts";
 import { DATABASE_APPLICATION_ID, LEGACY_09X_APPLICATION_ID } from "../../packages/server/src/storage/database.ts";
 
@@ -35,7 +34,7 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 			legacy.close();
 
 			const hashBefore = sha256File(dbPath);
-			assert.throws(() => openPersonalAgentDatabase(dbPath), /0\.10\.0 不兼容 0\.9\.x 数据库[\s\S]*v0\.9\.3/);
+			assert.throws(() => openPersonalAgentDatabase(dbPath), /0\.10\.1 不兼容 0\.9\.x 数据库/);
 			const hashAfter = sha256File(dbPath);
 			assert.equal(hashAfter, hashBefore, "0.9.x database file must remain byte-for-byte untouched");
 		} finally {
@@ -61,11 +60,8 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 	it("serves /api/agent-profiles, /api/customizations, /api/projects, and /api/chats", async () => {
 		const db = openPersonalAgentDatabase(":memory:");
 		const store = new PersonalAgentStore(db);
-		const orchestrator = new TeamOrchestrator({ store, templates: [] });
 		const { server } = createPersonalAgentServer({
 			store,
-			orchestrator,
-			templates: [],
 			previewManager: new PreviewManager(),
 			dialogBroker: new DialogBroker(),
 			readPiNativeSkills: async () => [],

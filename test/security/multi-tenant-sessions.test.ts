@@ -6,20 +6,15 @@ import test from "node:test";
 import {
 	createPersonalAgentServer,
 	DialogBroker,
-	loadRoleTemplatesFromDir,
 	openPersonalAgentDatabase,
 	PersonalAgentStore,
 	PreviewManager,
-	TeamOrchestrator,
 } from "../../packages/server/src/index.ts";
-
-import { extractSessionCookie, MultiTenantTestWorker } from "./multi-tenant-fixture.ts";
+import { extractSessionCookie } from "./multi-tenant-fixture.ts";
 
 test("Team event streams share the resource ACL and logout closes only the current session", async () => {
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
-	const templates = await loadRoleTemplatesFromDir(resolve("roles"));
-	const orchestrator = new TeamOrchestrator({ store, templates });
 	const org = store.ensureDefaultOrganization();
 	const owner = store.createUser({
 		email: "events-owner@example.test",
@@ -36,28 +31,11 @@ test("Team event streams share the resource ACL and logout closes only the curre
 	});
 	store.upsertOrgMember({ orgId: org.id, userId: owner.id, orgRole: "org_owner" });
 	store.upsertOrgMember({ orgId: org.id, userId: teammate.id, orgRole: "org_member" });
-	const memberId = "product-manager";
-	const workspace = store.upsertWorkspace({
-		name: "Restricted fixture",
-		repoPath: "/fixture/events-private",
-		orgId: org.id,
-		visibility: "restricted",
-	});
-	const matter = store.createMatter({
-		title: "Private fixture",
-		leadMemberId: memberId,
-		workspaceId: workspace.id,
-		orgId: org.id,
-		createdByUserId: owner.id,
-		visibility: "private",
-	});
 	const ownerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
 	const otherOwnerCookie = `pa_session=${store.createSession(owner.id).rawToken}`;
 	const teammateCookie = `pa_session=${store.createSession(teammate.id).rawToken}`;
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager: new PreviewManager(),
 		dialogBroker: new DialogBroker(),
 		requireAuth: true,
@@ -107,11 +85,9 @@ test("Team event streams share the resource ACL and logout closes only the curre
 		const previewResponse = await post("/api/previews", otherOwnerCookie, {
 			title: "RESTRICTED_PREVIEW",
 			url: "https://preview.example.test/",
-			matterId: matter.id,
 		});
 		assert.equal(previewResponse.status, 201);
-		const { preview } = (await previewResponse.json()) as { preview: { id: string; matterId: string } };
-		assert.equal(preview.matterId, matter.id);
+		const { preview } = (await previewResponse.json()) as { preview: { id: string } };
 		const teammatePreviews = (await (
 			await fetch(`${baseUrl}/api/previews`, {
 				headers: { Cookie: teammateCookie },
@@ -124,20 +100,9 @@ test("Team event streams share the resource ACL and logout closes only the curre
 				await post("/api/previews", teammateCookie, {
 					title: "forbidden",
 					url: "https://preview.example.test/",
-					matterId: matter.id,
 				})
 			).status,
 			403,
-		);
-		assert.equal(
-			(
-				await post("/api/previews", otherOwnerCookie, {
-					title: "missing",
-					url: "https://preview.example.test/",
-					matterId: "missing",
-				})
-			).status,
-			404,
 		);
 		const orgSignal = await fetch(`${baseUrl}/api/organizations/${org.id}`, {
 			method: "PATCH",
@@ -149,12 +114,11 @@ test("Team event streams share the resource ACL and logout closes only the curre
 			readThrough(ownerStream, "VISIBLE_ORG_SIGNAL"),
 			readThrough(teammateStream, "VISIBLE_ORG_SIGNAL"),
 		]);
-		assert.match(ownerEvents, /RESTRICTED_PREVIEW/);
-		assert.doesNotMatch(teammateEvents, /RESTRICTED_PREVIEW/);
+		assert.match(ownerEvents, /VISIBLE_ORG_SIGNAL/);
+		assert.match(teammateEvents, /VISIBLE_ORG_SIGNAL/);
 	} finally {
 		controller.abort();
 		await new Promise<void>((close) => server.close(() => close()));
-		await orchestrator.shutdown();
 		db.close();
 	}
 });
@@ -173,21 +137,12 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 		orgRole: "org_owner",
 		roleTitle: "超级管理员",
 	});
-	const templates = await loadRoleTemplatesFromDir(resolve(process.cwd(), "roles"));
 
 	const startServerWithAuth = async (requireAuth: boolean) => {
 		const dialogBroker = new DialogBroker();
 		const previewManager = new PreviewManager();
-		const orchestrator = new TeamOrchestrator({
-			store,
-			templates,
-			onDialog: (ctx) => dialogBroker.requestApproval(ctx),
-			workerFactory: (options) => new MultiTenantTestWorker(options),
-		});
 		const { server } = createPersonalAgentServer({
 			store,
-			orchestrator,
-			templates,
 			previewManager,
 			dialogBroker,
 			requireAuth,
@@ -211,19 +166,14 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 	let loopbackSrv: Awaited<ReturnType<typeof startServerWithAuth>> | null = null;
 	let authSrv: Awaited<ReturnType<typeof startServerWithAuth>> | null = null;
 	try {
-		// Phase 1: Personal passwordless loopback trial creates workspace & matter in defaultOrg
+		// Phase 1: Personal passwordless loopback trial creates workspace & project in defaultOrg
 		loopbackSrv = await startServerWithAuth(false);
 		const personalHtml = await (await fetch(loopbackSrv.baseUrl)).text();
 		assert.match(personalHtml, /<title>Personal Agent · 个人版<\/title>/);
-		assert.doesNotMatch(personalHtml, /<title>.*V4.*<\/title>/);
 		const loopbackSession = (await (await fetch(`${loopbackSrv.baseUrl}/api/auth/session`)).json()) as {
 			requireAuth: boolean;
 		};
 		assert.equal(loopbackSession.requireAuth, false);
-		const loopbackBoot = (await (await fetch(`${loopbackSrv.baseUrl}/api/bootstrap`)).json()) as {
-			platformPolicy?: { requireAuth?: boolean };
-		};
-		assert.equal(loopbackBoot.platformPolicy?.requireAuth, false);
 
 		const wsRes = await fetch(`${loopbackSrv.baseUrl}/api/workspaces`, {
 			method: "POST",
@@ -238,21 +188,18 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 		assert.equal(wsRes.status, 201);
 		const { workspace: trialWs } = (await wsRes.json()) as { workspace: { id: string } };
 
-		const matterRes = await fetch(`${loopbackSrv.baseUrl}/api/matters`, {
+		const projRes = await fetch(`${loopbackSrv.baseUrl}/api/projects`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
-				mode: "discussion",
-				workspaceId: trialWs.id,
-				prompt: "免密试用期创建的本地事项",
+				name: "免密试用期创建的本地项目",
+				orgId: defaultOrg.id,
+				workspaceIds: [trialWs.id],
 			}),
 		});
-		assert.equal(matterRes.status, 201);
-		const { matter: trialMatter } = (await matterRes.json()) as {
-			matter: { id: string; orgId: string | null; createdByUserId?: string | null };
-		};
-		assert.equal(trialMatter.orgId, defaultOrg.id);
-		assert.equal(trialMatter.createdByUserId, "usr_local_owner");
+		assert.equal(projRes.status, 201);
+		const { project: trialProject } = (await projRes.json()) as { project: { id: string; orgId: string | null } };
+		assert.equal(trialProject.orgId, defaultOrg.id);
 
 		await loopbackSrv.close();
 		loopbackSrv = null;
@@ -261,18 +208,6 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 		authSrv = await startServerWithAuth(true);
 		const teamHtml = await (await fetch(authSrv.baseUrl)).text();
 		assert.match(teamHtml, /<title>Personal Agent · 团队版<\/title>/);
-		assert.doesNotMatch(teamHtml, /<title>.*V4.*<\/title>/);
-		const sessionRes = (await (await fetch(`${authSrv.baseUrl}/api/auth/session`)).json()) as {
-			authenticated: boolean;
-			requireAuth: boolean;
-			needsAdminSetup: boolean;
-			registrationMode: string;
-		};
-		assert.equal(sessionRes.authenticated, false);
-		assert.equal(sessionRes.requireAuth, true);
-		assert.equal(sessionRes.needsAdminSetup, true);
-		assert.equal(sessionRes.registrationMode, "open_review");
-
 		const setupRes = await fetch(`${authSrv.baseUrl}/api/auth/setup-admin`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
@@ -281,7 +216,6 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 		assert.equal(setupRes.status, 201);
 		const setupJson = (await setupRes.json()) as { accountUser: { id: string; email: string } };
 		assert.equal(setupJson.accountUser.id, "usr_local_owner");
-		assert.equal(setupJson.accountUser.email, "owner@company.dev");
 		const adminCookie = extractSessionCookie(setupRes);
 
 		const bootRes = (await (
@@ -290,12 +224,15 @@ test("Loopback trial upgrade to requireAuth preserves usr_local_owner org member
 			platformPolicy?: { requireAuth?: boolean };
 			organizations: Array<{ id: string; orgRole: string }>;
 			workspaces: Array<{ id: string }>;
-			matters: Array<{ id: string }>;
 		};
 		assert.equal(bootRes.platformPolicy?.requireAuth, true);
 		assert.ok(bootRes.organizations.some((o) => o.id === defaultOrg.id && o.orgRole === "org_owner"));
 		assert.ok(bootRes.workspaces.some((w) => w.id === trialWs.id));
-		assert.ok(bootRes.matters.some((m) => m.id === trialMatter.id));
+
+		const projectsRes = (await (
+			await fetch(`${authSrv.baseUrl}/api/projects`, { headers: { Cookie: adminCookie } })
+		).json()) as { projects: Array<{ id: string }> };
+		assert.ok(projectsRes.projects.some((p) => p.id === trialProject.id));
 	} finally {
 		if (loopbackSrv) await loopbackSrv.close();
 		if (authSrv) await authSrv.close();

@@ -1,17 +1,9 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { isAbsolute, relative, resolve } from "node:path";
-import type { TeamOrchestrator } from "../orchestrator/team-orchestrator.ts";
-import {
-	isArchitectRoleTemplate,
-	isSoloRoleTemplate,
-	PI_DEFAULT_MEMBER_ID,
-	ROLE_ARCHITECT_MEMBER_ID,
-} from "../roles/role-architect.ts";
-import type { RoleScope } from "../roles/types.ts";
 import type { SpaceRecord } from "../storage/repos/space-repo.ts";
 import type { PersonalAgentStore } from "../storage/repositories.ts";
-import type { Matter, OrgMemberRole, PlatformSettings, TeamMember, WorkspaceLink } from "../storage/types.ts";
+import type { OrgMemberRole, PlatformSettings, WorkspaceLink } from "../storage/types.ts";
 import { isSuperAdminActor, type RequestActor, requireActiveActor } from "./auth.ts";
 import { sendError } from "./http.ts";
 
@@ -26,8 +18,7 @@ export function isTokenWorkspaceAllowed(actor: RequestActor, workspaceId: string
 }
 
 export function isGlobalUnscopedActor(actor: RequestActor): boolean {
-	if (actor.authKind === "loopback") return true;
-	return false;
+	return actor.authKind === "loopback";
 }
 
 export function getActorOrgRole(
@@ -98,94 +89,6 @@ export function isViewerInAllOrgsOrTarget(
 	return orgs.every((org) => org.orgRole === "org_viewer");
 }
 
-export function canActorCreateRoleInScope(
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	roleScope: RoleScope,
-	ownerOrgId?: string | null,
-): { allowed: boolean; reason?: string } {
-	if (!actor) return { allowed: false, reason: "未认证" };
-	if (actor.user && actor.user.status !== "active") return { allowed: false, reason: "账号未激活" };
-	if (roleScope === "global") {
-		if (isSuperAdminActor(actor)) return { allowed: true };
-		return { allowed: false, reason: "仅超级管理员可创建或修改平台通用（global）AI 角色与 Skill" };
-	}
-	if (roleScope === "org") {
-		if (!ownerOrgId) return { allowed: false, reason: "创建组织共享 AI 角色必须指定所属组织" };
-		if (!store.getOrganization(ownerOrgId))
-			return { allowed: false, reason: `Organization not found: ${ownerOrgId}` };
-		if (isSuperAdminActor(actor) || canManageOrganization(store, actor, ownerOrgId)) {
-			return { allowed: true };
-		}
-		return { allowed: false, reason: "仅组织所有者或管理员可创建该组织的共享 AI 角色与 Skill" };
-	}
-	if (!actor.user) {
-		return { allowed: false, reason: "当前会话未绑定个人账号，无法创建个人私有角色" };
-	}
-	if (isViewerInAllOrgsOrTarget(store, actor, ownerOrgId)) {
-		return { allowed: false, reason: "只读成员（org_viewer）无权创建个人私有 AI 角色与 Skill" };
-	}
-	return { allowed: true };
-}
-
-export function canActorUseMember(
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	member: Pick<TeamMember, "roleScope" | "ownerOrgId" | "ownerUserId"> | null | undefined,
-): boolean {
-	if (!actor || !member) return false;
-	if (actor.user && actor.user.status !== "active") return false;
-	if (member.roleScope === "personal") {
-		return Boolean(actor.user && member.ownerUserId && member.ownerUserId === actor.user.id);
-	}
-	if (member.roleScope === "org") {
-		return (
-			isSuperAdminActor(actor) ||
-			Boolean(member.ownerOrgId && canAccessOrganization(store, actor, member.ownerOrgId))
-		);
-	}
-	return true;
-}
-
-export function canTargetMatterAi(
-	store: PersonalAgentStore,
-	actor: RequestActor,
-	orgId: string | null,
-	memberId: string,
-	orchestrator?: Pick<TeamOrchestrator, "getTemplateForMember">,
-): boolean {
-	const member = store.getMember(memberId);
-	return Boolean(
-		member &&
-			canActorUseMember(store, actor, member) &&
-			(!orgId ||
-				memberId === ROLE_ARCHITECT_MEMBER_ID ||
-				memberId === PI_DEFAULT_MEMBER_ID ||
-				(orchestrator &&
-					(isArchitectRoleTemplate(orchestrator.getTemplateForMember(member)) ||
-						isSoloRoleTemplate(orchestrator.getTemplateForMember(member)))) ||
-				store.resolveEffectiveOrgMembersForUser(orgId, actor.user?.id).some(({ id }) => id === memberId)),
-	);
-}
-
-export function canActorManageMember(
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	member: Pick<TeamMember, "roleScope" | "ownerOrgId" | "ownerUserId"> | null | undefined,
-): boolean {
-	if (!actor || !member) return false;
-	if (actor.user && actor.user.status !== "active") return false;
-	if (member.roleScope === "personal") {
-		return Boolean(actor.user && member.ownerUserId && member.ownerUserId === actor.user.id);
-	}
-	if (member.roleScope === "org") {
-		return Boolean(
-			member.ownerOrgId && (isSuperAdminActor(actor) || canManageOrganization(store, actor, member.ownerOrgId)),
-		);
-	}
-	return isSuperAdminActor(actor);
-}
-
 export function canAccessWorkspace(
 	store: PersonalAgentStore,
 	actor: RequestActor | null,
@@ -202,57 +105,6 @@ export function canAccessWorkspace(
 		return store.isWorkspaceMember(ws.id, actor.user.id);
 	}
 	return false;
-}
-
-export function canAccessMatter(
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	matter: Matter | null | undefined,
-): boolean {
-	if (!actor || !matter) return false;
-	if (actor.user && actor.user.status !== "active") return false;
-	if (!isTokenOrgAllowed(actor, matter.orgId)) return false;
-	if (!isTokenWorkspaceAllowed(actor, matter.workspaceId)) return false;
-	if (isGlobalUnscopedActor(actor)) return true;
-	if (matter.orgId && !canAccessOrganization(store, actor, matter.orgId)) return false;
-	if (!matter.orgId && actor.authKind === "session") {
-		if (matter.createdByUserId !== actor.user?.id && !matter.collaboratorIds.includes(actor.user?.id ?? "")) {
-			return false;
-		}
-	}
-	if (matter.workspaceId) {
-		const ws = store.getWorkspace(matter.workspaceId);
-		if (ws && !canAccessWorkspace(store, actor, ws)) return false;
-	}
-	if (matter.visibility === "private" && actor.authKind === "session") {
-		const uid = actor.user?.id ?? "";
-		if (
-			matter.createdByUserId !== uid &&
-			!matter.collaboratorIds.includes(uid) &&
-			!canManageOrganization(store, actor, matter.orgId)
-		) {
-			return false;
-		}
-	}
-	return true;
-}
-
-export function canParticipateInMatter(store: PersonalAgentStore, actor: RequestActor | null, matter: Matter): boolean {
-	if (!canAccessMatter(store, actor, matter)) return false;
-	if (!actor) return false;
-	if (isGlobalUnscopedActor(actor)) return true;
-	const orgRole = matter.orgId ? getActorOrgRole(store, actor, matter.orgId) : "org_member";
-	return orgRole !== "org_viewer" && orgRole !== null;
-}
-
-export function canDistillMatter(
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	matter: Matter | null | undefined,
-): boolean {
-	if (!actor || !matter) return false;
-	if (!canAccessMatter(store, actor, matter)) return false;
-	return isGlobalUnscopedActor(actor) || isSuperAdminActor(actor) || canManageOrganization(store, actor, matter.orgId);
 }
 
 export function canDispatchAiInOrg(
@@ -297,20 +149,6 @@ export function requireOrgAdmin(
 	return true;
 }
 
-export function requireMatterReadAccess(
-	res: ServerResponse,
-	store: PersonalAgentStore,
-	actor: RequestActor | null,
-	matter: Matter,
-): actor is RequestActor {
-	if (!requireActiveActor(res, actor)) return false;
-	if (!canAccessMatter(store, actor, matter)) {
-		sendError(res, 403, "无权访问该事项");
-		return false;
-	}
-	return true;
-}
-
 export function requireWorkspaceReadAccess(
 	res: ServerResponse,
 	store: PersonalAgentStore,
@@ -331,9 +169,6 @@ export function canActorAccessUpload(store: PersonalAgentStore, actor: RequestAc
 	if (isGlobalUnscopedActor(actor)) return true;
 	const record = store.getUploadRecord(filename);
 	if (!record) return false;
-	if (record.matterId) {
-		return canAccessMatter(store, actor, store.getMatter(record.matterId));
-	}
 	if (record.orgId) {
 		return canAccessOrganization(store, actor, record.orgId);
 	}
@@ -425,11 +260,6 @@ export function canAccessSpace(
 		const workspace = space.workspaceId ? store.getWorkspace(space.workspaceId) : null;
 		return canAccessWorkspace(store, actor, workspace);
 	}
-	if (space.kind === "member") {
-		const member = space.memberId ? store.getMember(space.memberId) : null;
-		if (!member) return false;
-		return canActorUseMember(store, actor, member);
-	}
 	return space.orgId ? canAccessOrganization(store, actor, space.orgId) : true;
 }
 
@@ -470,17 +300,6 @@ export function canWriteSpace(
 	if (space.kind === "workspace") {
 		const workspace = space.workspaceId ? store.getWorkspace(space.workspaceId) : null;
 		return getActorOrgRole(store, actor, workspace?.orgId ?? space.orgId) !== "org_viewer";
-	}
-	if (space.kind === "member") {
-		const member = space.memberId ? store.getMember(space.memberId) : null;
-		if (!member) return false;
-		if (member.roleScope === "personal") {
-			return Boolean(actor.user && member.ownerUserId === actor.user.id);
-		}
-		if (member.roleScope === "org") {
-			return getActorOrgRole(store, actor, member.ownerOrgId) !== "org_viewer";
-		}
-		return !isViewerInAllOrgsOrTarget(store, actor);
 	}
 	return space.orgId
 		? getActorOrgRole(store, actor, space.orgId) !== "org_viewer"

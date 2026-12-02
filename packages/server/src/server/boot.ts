@@ -1,28 +1,23 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
-import { parseEnv } from "node:util";
-import { PA_RUNTIME_ASSET_MANIFEST, resolveRepoAssetPath, resolveRepoRoot } from "../build-support.ts";
+import { PA_RUNTIME_ASSET_MANIFEST, resolveRepoRoot } from "../build-support.ts";
 import { listServerExtensionSummaries } from "../extensions/registry.ts";
 import { closeLogging, createLogger, initLogging } from "../log/index.ts";
-import { createSystemOneClassifier } from "../orchestrator/architect/system-one.ts";
-import { ensureDefaultWorkspaceDir, resolveRepoGitUserIdentity } from "../orchestrator/execution/execution-context.ts";
 import {
 	type LocalPiResourcesPolicy,
 	normalizeLocalPiResourcesPolicy,
 	type PiCliProbeResult,
 	probePiCli,
 } from "../orchestrator/runtime/runtime-info.ts";
-import { TeamOrchestrator } from "../orchestrator/team-orchestrator.ts";
-import { BUILTIN_ROLE_ARCHITECT_TEMPLATE } from "../roles/role-architect.ts";
-import { loadRoleTemplatesFromDir, loadRoleTemplatesWithCustomDir } from "../roles/template-loader.ts";
 import { openPersonalAgentDatabase } from "../storage/database.ts";
 import { PersonalAgentStore } from "../storage/repositories.ts";
 import { createPersonalAgentServer } from "./app.ts";
 import { DialogBroker } from "./dialog-broker.ts";
 import { closeHttpServer } from "./http-lifecycle.ts";
 import { PreviewManager } from "./preview-manager.ts";
+import { resolveRepoGitUserIdentity } from "./routes/context.ts";
 
 export interface BootHostOptions {
 	rootDir?: string;
@@ -65,16 +60,6 @@ export interface BootedHost {
 	lanUrls: string[];
 	summary: BootedHostSummary;
 	shutdown: () => Promise<void>;
-}
-
-/** Mark persisted Board workers interrupted when their owning host no longer holds a live lease. */
-function markInterruptedBoardRuns(store: PersonalAgentStore): number {
-	let interruptedMatterCount = 0;
-	for (const matter of store.listMatters()) {
-		if (matter.collaborationMode !== "board") continue;
-		if (store.markWorkingBoardMembersInterrupted(matter.id).length > 0) interruptedMatterCount += 1;
-	}
-	return interruptedMatterCount;
 }
 
 /** Returns true for IPv4 addresses that are realistically reachable by LAN/mesh teammates (excludes loopback, APIPA, and RFC 2544 fake-IP TUN ranges like 198.18.0.0/15). */
@@ -198,19 +183,6 @@ export function formatStartupBanner(booted: Pick<BootedHost, "host" | "localUrl"
 	return lines.join("\n");
 }
 
-/** Load only the PA classifier credential. Keep dotenv values out of subprocess environments. */
-async function readDecisionKey(rootDir: string): Promise<string | undefined> {
-	if (process.env.TYPESAFE_API_KEY !== undefined) return process.env.TYPESAFE_API_KEY.trim() || undefined;
-	try {
-		return parseEnv(await readFile(resolve(rootDir, ".env"), "utf8")).TYPESAFE_API_KEY?.trim() || undefined;
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-			console.warn("无法读取 .env 的决策模型配置，将使用 Pi 决策。");
-		}
-		return undefined;
-	}
-}
-
 function resolveDefaultWebDistDir(rootDir: string): string {
 	const workspaceWebDist = resolve(rootDir, PA_RUNTIME_ASSET_MANIFEST.webDistDir);
 	if (existsSync(workspaceWebDist)) return workspaceWebDist;
@@ -248,32 +220,9 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 	const store = new PersonalAgentStore(db, {
 		spacesDir: dbPath === ":memory:" ? undefined : resolve(dataDir, "spaces"),
 	});
-	const interruptedBoardMatterCount = markInterruptedBoardRuns(store);
-	if (interruptedBoardMatterCount > 0) {
-		log.warn("Marked interrupted Board runs for explicit recovery", { matterCount: interruptedBoardMatterCount });
-	}
-	const savedSettings = store.getPlatformSettings(defaultWorkspacesRoot);
-	const builtinRolesDir = resolve(rootDir, "roles");
-	const temporaryRolesDir = dbPath === ":memory:" ? await mkdtemp(join(tmpdir(), "personal-agent-roles-")) : undefined;
 	const temporarySkillsDir =
 		dbPath === ":memory:" ? await mkdtemp(join(tmpdir(), "personal-agent-skills-")) : undefined;
-	const customRolesDir = temporaryRolesDir ?? resolve(dirname(resolve(dbPath)), "roles");
 	const customSkillsDir = temporarySkillsDir ?? resolve(dirname(resolve(dbPath)), "skills");
-	const loadedTemplates = await loadRoleTemplatesWithCustomDir(builtinRolesDir, customRolesDir);
-	const fallbackPortableRolesDir = resolveRepoAssetPath(PA_RUNTIME_ASSET_MANIFEST.portableRolesDir, import.meta.url);
-	const portableTemplates =
-		!existsSync(resolve(rootDir, PA_RUNTIME_ASSET_MANIFEST.portableRolesDir)) && existsSync(fallbackPortableRolesDir)
-			? await loadRoleTemplatesFromDir(fallbackPortableRolesDir, {
-					explicitScope: { roleScope: "global", ownerOrgId: null, ownerUserId: null },
-				})
-			: [];
-	const combinedTemplates = [
-		...loadedTemplates,
-		...portableTemplates.filter((tpl) => !loadedTemplates.some((existing) => existing.id === tpl.id)),
-	];
-	const templates = combinedTemplates.some((tpl) => tpl.id === BUILTIN_ROLE_ARCHITECT_TEMPLATE.id)
-		? combinedTemplates
-		: [...combinedTemplates, BUILTIN_ROLE_ARCHITECT_TEMPLATE];
 	const dialogBroker = new DialogBroker();
 	const previewManager = new PreviewManager();
 
@@ -283,27 +232,7 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 		? resolve(options.sessionDir)
 		: process.env.PA_SESSION_DIR?.trim()
 			? resolve(process.env.PA_SESSION_DIR.trim())
-			: resolve(rootDir, ".data/pi-sessions");
-	const defaultWorkspaceDir = options.defaultWorkspaceDir
-		? ensureDefaultWorkspaceDir(options.defaultWorkspaceDir)
-		: process.env.PA_DEFAULT_WORKSPACE_DIR?.trim()
-			? ensureDefaultWorkspaceDir(process.env.PA_DEFAULT_WORKSPACE_DIR.trim())
-			: dbPath === ":memory:"
-				? undefined
-				: ensureDefaultWorkspaceDir(join(homedir(), ".pa", "workspaces", "default"));
-	const decisionKey = await readDecisionKey(rootDir);
-	const orchestrator = new TeamOrchestrator({
-		classifier: savedSettings.systemOneEnabled && decisionKey ? createSystemOneClassifier(decisionKey) : undefined,
-		store,
-		templates,
-		defaultCwd: rootDir,
-		defaultWorkspaceDir,
-		noSession: false,
-		extensions: extraPiExtensions.length > 0 ? extraPiExtensions : undefined,
-		sessionDir,
-		skillsDir: customSkillsDir,
-		onDialog: (ctx) => dialogBroker.requestApproval(ctx),
-	});
+			: resolve(dataDir, "unified-sessions");
 
 	const hadOrganizations = store.listOrganizations().length > 0;
 	const defaultOrg = store.ensureDefaultOrganization();
@@ -352,12 +281,9 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 	const webDistDir = options.webDistDir ? resolve(options.webDistDir) : resolveDefaultWebDistDir(rootDir);
 	const { server } = createPersonalAgentServer({
 		store,
-		orchestrator,
-		templates,
 		previewManager,
 		dialogBroker,
 		webDistDir,
-		rolesDir: customRolesDir,
 		skillsDir: customSkillsDir,
 		uploadsDir: resolve(dataDir, "uploads"),
 		requireAuth,
@@ -369,7 +295,6 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 			host,
 			port,
 			dbPath,
-			builtinRolesDir,
 		},
 	});
 
@@ -383,9 +308,7 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 	const localUrl = `http://${localHost}:${listeningPort}`;
 	const lanUrls =
 		host === "0.0.0.0" || host === "::" ? listLanIpv4Addresses().map((ip) => `http://${ip}:${listeningPort}`) : [];
-	const businessRoleIds = templates
-		.filter((template) => template.id !== BUILTIN_ROLE_ARCHITECT_TEMPLATE.id)
-		.map((template) => template.id);
+	const profileNames = store.unified.listAgentProfiles({}).map((p) => p.name);
 	const summary: BootedHostSummary = {
 		version: readPackageVersion(installRoot, rootDir),
 		requireAuth,
@@ -397,8 +320,8 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 		dbPath,
 		sessionDir,
 		workspaceNames: store.listWorkspaces().map((ws) => ws.name),
-		businessRoleIds,
-		hasArchitectRole: templates.some((template) => template.id === BUILTIN_ROLE_ARCHITECT_TEMPLATE.id),
+		businessRoleIds: profileNames,
+		hasArchitectRole: false,
 		extensionNames: listServerExtensionSummaries().map((ext) => ext.name),
 		extraPiExtensions,
 	};
@@ -409,11 +332,9 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 		stopping = true;
 		const closed = closeHttpServer(server);
 		for (const pending of dialogBroker.listPending()) dialogBroker.cancelForMatter(pending.matterId);
-		await orchestrator.shutdown();
 		await previewManager.stopAll();
 		await closed;
 		db.close();
-		if (temporaryRolesDir) await rm(temporaryRolesDir, { recursive: true, force: true });
 		if (temporarySkillsDir) await rm(temporarySkillsDir, { recursive: true, force: true });
 		log.info("Personal Agent host stopped");
 		closeLogging();

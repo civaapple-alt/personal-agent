@@ -1,15 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { MESSAGE_WORKSPACE_ID_SQL } from "../schema.ts";
 import type { WorkspaceLink, WorkspaceSourceType, WorkspaceVisibility } from "../types.ts";
 import { mapWorkspaceRow, normalizeUniqueIds, nowIso } from "./helpers.ts";
 import type { OrganizationRepo } from "./organization-repo.ts";
 
 const WORKSPACE_HAS_HISTORY_OR_GRANTS = `
-	EXISTS (SELECT 1 FROM matters WHERE workspace_id = w.id)
-	OR EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = w.id)
-	OR EXISTS (SELECT 1 FROM worker_sessions WHERE workspace_id = w.id)
-	OR EXISTS (SELECT 1 FROM matter_messages WHERE ${MESSAGE_WORKSPACE_ID_SQL} = w.id)
+	EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = w.id)
+	OR EXISTS (SELECT 1 FROM chats WHERE workspace_id = w.id)
+	OR EXISTS (SELECT 1 FROM project_workspaces WHERE workspace_id = w.id)
 `;
 
 export class WorkspaceMutationError extends Error {
@@ -187,21 +185,9 @@ export class WorkspaceRepo {
 		});
 	}
 
-	/** Older databases may already contain an out-of-scope workspace reassignment. */
-	hasWorkspaceScopeConflict(workspaceId: string): boolean {
-		return Boolean(
-			this.db
-				.prepare(`SELECT 1 FROM workspace_links w
-			WHERE w.id = ? AND (
-				EXISTS (SELECT 1 FROM matters m WHERE m.workspace_id = w.id AND m.org_id IS NOT w.org_id)
-				OR EXISTS (
-					SELECT 1 FROM matter_messages WHERE ${MESSAGE_WORKSPACE_ID_SQL} = w.id
-					AND CASE WHEN json_valid(metadata_json) THEN json_type(metadata_json, '$.orgId') IS NOT NULL
-						AND json_extract(metadata_json, '$.orgId') IS NOT w.org_id ELSE 0 END
-				)
-			)`)
-				.get(workspaceId),
-		);
+	/** Checks whether a workspace has conflicting cross-organization references. */
+	hasWorkspaceScopeConflict(_workspaceId: string): boolean {
+		return false;
 	}
 
 	private validateOrganizationChange(

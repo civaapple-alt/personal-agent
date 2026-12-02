@@ -17,7 +17,7 @@ import {
 	validateAgentProfileScopeBinding,
 	validateChatContainerInvariant,
 } from "@pa/contracts";
-import { runInImmediateTransaction } from "./board-types.ts";
+import { runInImmediateTransaction } from "./helpers.ts";
 
 function nowIso(): string {
 	return new Date().toISOString();
@@ -381,6 +381,14 @@ export class UnifiedRepo {
 			});
 			return { project, mainChat };
 		});
+	}
+
+	listAllProjects(): ProjectDto[] {
+		const rows = this.db.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all() as Record<
+			string,
+			unknown
+		>[];
+		return rows.map((row) => this.mapProjectRow(row));
 	}
 
 	listProjectsForUser(userId: string, orgId?: string | null): ProjectDto[] {

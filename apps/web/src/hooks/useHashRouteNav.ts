@@ -1,50 +1,37 @@
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { formatHashRoute, type HashRoute, parseHashRoute } from "../hashRouter.ts";
-import { useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
+import { useWorkbenchStore } from "../stores/index.ts";
 import { transitionView } from "../viewTransitions.ts";
 
 interface UseHashRouteNavParams {
 	initialRoute: HashRoute;
-	explicitNewMatterRef: MutableRefObject<boolean>;
 }
 
-/** Synchronizes browser hash URLs with Zustand navigation and active matter/member stores. */
-export function useHashRouteNav({ initialRoute, explicitNewMatterRef }: UseHashRouteNavParams) {
+/** Synchronizes browser hash URLs with Zustand navigation store. */
+export function useHashRouteNav({ initialRoute }: UseHashRouteNavParams) {
 	const lastTab = useRef(initialRoute.tab);
-	const applyRoute = useCallback(
-		(next: HashRoute) => {
-			const tabChanged = lastTab.current !== next.tab;
-			lastTab.current = next.tab;
-			explicitNewMatterRef.current = Boolean(next.isNewMatter);
-			const update = () => {
-				const workbench = useWorkbenchStore.getState();
-				workbench.setActiveTab(next.tab);
-				if (next.tab === "deliverables") {
-					workbench.setSpaceRoute({ pageId: next.spacePageId });
-				} else if (next.tab === "chats") {
-					if (next.isNewMatter) {
-						useMatterRuntimeStore.getState().setSelectedMatterId(null);
-						useSessionStore.getState().setSelectedMemberId(next.newMatterLeadId || "auto");
-					} else if (next.matterId !== undefined) {
-						useSessionStore.getState().setSelectedMemberId("auto");
-						useMatterRuntimeStore.getState().setSelectedMatterId(next.matterId || null);
-					}
-				} else if (next.tab === "projects") {
-					workbench.setUnifiedContainer(next.projectId ?? null, next.unifiedChatId ?? null);
-				} else if (next.tab === "settings") {
-					workbench.setSettingsSection(next.settingsSection ?? "all");
-				}
-			};
-			if (tabChanged) {
-				transitionView("page", update);
-			} else if (next.tab === "deliverables") {
-				transitionView("deliverable", update);
-			} else {
-				update();
+	const applyRoute = useCallback((next: HashRoute) => {
+		const tabChanged = lastTab.current !== next.tab;
+		lastTab.current = next.tab;
+		const update = () => {
+			const workbench = useWorkbenchStore.getState();
+			workbench.setActiveTab(next.tab);
+			if (next.tab === "deliverables") {
+				workbench.setSpaceRoute({ pageId: next.spacePageId });
+			} else if (next.tab === "projects") {
+				workbench.setUnifiedContainer(next.projectId ?? null, next.unifiedChatId ?? null);
+			} else if (next.tab === "settings") {
+				workbench.setSettingsSection(next.settingsSection ?? "all");
 			}
-		},
-		[explicitNewMatterRef],
-	);
+		};
+		if (tabChanged) {
+			transitionView("page", update);
+		} else if (next.tab === "deliverables") {
+			transitionView("deliverable", update);
+		} else {
+			update();
+		}
+	}, []);
 
 	const navigateRoute = useCallback(
 		(next: HashRoute, options?: { replace?: boolean }) => {
