@@ -13,12 +13,19 @@ export interface PendingArchiveConfirm {
 	archived: boolean;
 }
 
+export interface RequestedAgentTab {
+	projectId: string;
+	instanceName: string;
+	nonce: number;
+}
+
 export interface WorkbenchStoreState {
 	activeTab: NavTab;
 	settingsSection: SettingsSection;
 	spaceRoute: { pageId?: string };
 	activeProjectId: string | null;
 	activeUnifiedChatId: string | null;
+	requestedAgentTab: RequestedAgentTab | null;
 	searchQuery: string;
 	mobileNavOpen: boolean;
 	sidebarCollapsed: boolean;
@@ -33,6 +40,8 @@ export interface WorkbenchStoreState {
 	setSettingsSection: (next: StateUpdater<SettingsSection>) => void;
 	setSpaceRoute: (next: StateUpdater<{ pageId?: string }>) => void;
 	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
+	requestAgentTab: (projectId: string, instanceName: string) => void;
+	clearRequestedAgentTab: () => void;
 	setSearchQuery: (next: StateUpdater<string>) => void;
 	setMobileNavOpen: (next: StateUpdater<boolean>) => void;
 	setSidebarCollapsed: (next: StateUpdater<boolean>) => void;
@@ -89,6 +98,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	spaceRoute: { pageId: initialRoute.spacePageId },
 	activeProjectId: initialRoute.projectId ?? null,
 	activeUnifiedChatId: initialRoute.unifiedChatId ?? null,
+	requestedAgentTab: null,
 	searchQuery: "",
 	mobileNavOpen: false,
 	sidebarCollapsed: readStoredSidebarCollapsed(),
@@ -111,6 +121,15 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	setSpaceRoute: (next) => set((state) => ({ spaceRoute: resolveUpdater(state.spaceRoute, next) })),
 	setUnifiedContainer: (projectId, unifiedChatId) =>
 		set({ activeProjectId: projectId, activeUnifiedChatId: unifiedChatId }),
+	requestAgentTab: (projectId, instanceName) =>
+		set((state) => ({
+			requestedAgentTab: {
+				projectId,
+				instanceName,
+				nonce: (state.requestedAgentTab?.nonce ?? 0) + 1,
+			},
+		})),
+	clearRequestedAgentTab: () => set({ requestedAgentTab: null }),
 	setSearchQuery: (next) => set((state) => ({ searchQuery: resolveUpdater(state.searchQuery, next) })),
 	setMobileNavOpen: (next) => set((state) => ({ mobileNavOpen: resolveUpdater(state.mobileNavOpen, next) })),
 	setSidebarCollapsed: (next) =>

@@ -140,7 +140,7 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 				},
 				{ projectId: project.id, chatId: mainChat.id },
 			);
-			await expect(page.getByText("真SSE增量流式内容_OK")).toBeVisible();
+			await expect(page.getByRole("article").getByText("真SSE增量流式内容_OK")).toBeVisible();
 
 			// 2. Right-pane Spaces linkage: switch to 资料空间 tab, click doc to open dedicated file tab, and verify drag-resize persists across reload
 			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
@@ -322,9 +322,10 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 
 			await page.goto(`${restartedServer.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
 			await expect(page.getByRole("heading", { name: "S3 强杀恢复与模型记录" })).toBeVisible();
-			await expect(page.getByText("interrupted")).toBeVisible();
-			await expect(page.getByText("openai/gpt-5-mini (low)")).toBeVisible();
-			await expect(page.getByText("强杀前保留的半截正文")).toBeVisible();
+			const runCard = page.getByRole("article").first();
+			await expect(runCard.getByText("interrupted")).toBeVisible();
+			await expect(runCard.getByText("openai/gpt-5-mini (low)")).toBeVisible();
+			await expect(runCard.getByText("强杀前保留的半截正文")).toBeVisible();
 
 			// 5. SSE reconnect (`connected` dispatched after initial connect) triggers automatic snapshot refresh
 			let runsFetchCount = 0;
@@ -428,6 +429,213 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await rightPane.getByRole("button", { name: /Engine Module/ }).click();
 			await expect(rightPane.getByText("Owns the core engine.")).toBeVisible();
 			await expect(rightPane.getByRole("button", { name: /Mark Active|编辑|保存/ })).toHaveCount(0);
+		} finally {
+			await srv.stop();
+			rmSync(repoDir, { recursive: true, force: true });
+		}
+	});
+
+	test("P-1010 S3: TaskRun activity pane replaces Board post feed, live @agent & Space links, artifact summary card, workspace anchor, sidebar subagents, and direct subagent send", async ({
+		page,
+	}) => {
+		const { mkdtempSync, rmSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const { openPersonalAgentDatabase } = await import("@pa/server");
+		const repoDir = mkdtempSync(join(tmpdir(), "pa-e2e-s3-repo-"));
+		const srv = await startIsolatedPaServer();
+		try {
+			// 1. Create workspace, project, subagent chat, and Space artifact document
+			const wsRes = await page.request.post(`${srv.baseUrl}/api/workspaces`, {
+				data: { name: "S3 Repo", repoPath: repoDir, defaultBranch: "main" },
+			});
+			expect(wsRes.status()).toBe(201);
+			const { workspace } = (await wsRes.json()) as { workspace: { id: string } };
+
+			const projRes = await page.request.post(`${srv.baseUrl}/api/projects`, {
+				data: { name: "P-1010 S3 闭环验证" },
+			});
+			expect(projRes.status()).toBe(201);
+			const { project, mainChat } = (await projRes.json()) as {
+				project: { id: string; sharedSpaceId: string };
+				mainChat: { id: string };
+			};
+
+			const subChatRes = await page.request.post(`${srv.baseUrl}/api/chats`, {
+				data: {
+					projectId: project.id,
+					workspaceId: workspace.id,
+					chatRole: "subagent",
+					instanceName: "scout-1",
+					title: "scout-1 调研会话",
+				},
+			});
+			expect(subChatRes.status()).toBe(201);
+			const { chat: subChat } = (await subChatRes.json()) as { chat: { id: string } };
+
+			const docRes = await page.request.post(
+				`${srv.baseUrl}/api/spaces/${encodeURIComponent(project.sharedSpaceId)}/documents`,
+				{
+					data: {
+						title: "调研结论",
+						ownerDir: "agents/scout-1",
+						docType: "artifacts",
+						content: "# 调研结论\n\nS3 成果芯片直达正文内容",
+					},
+				},
+			);
+			expect(docRes.status()).toBe(201);
+			const { document: spaceDoc } = (await docRes.json()) as {
+				document: { id: string; filePath: string; title: string };
+			};
+
+			// 2. Seed board member (read-only scout-1) and Main + Subagent TaskRuns with self-reported artifacts
+			const db = openPersonalAgentDatabase(srv.dbPath);
+			const now = new Date().toISOString();
+			db.prepare(
+				`INSERT INTO unified_board_members (
+					project_id, instance_name, profile_id, profile_name, tools_json,
+					assigned_model_json, last_read_post_no, pi_session_file, created_at, updated_at
+				) VALUES (?, 'scout-1', 'builtin:scout', 'scout', '["read","grep","find","ls"]', NULL, 0, NULL, ?, ?)`,
+			).run(project.id, now, now);
+
+			db.prepare(
+				`INSERT INTO task_runs (
+					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json, status,
+					initiator_user_id, trigger_post_no, title, trigger_source, artifacts_json,
+					requested_model_json, actual_model_json, pi_session_file,
+					output_text, error_message, started_at, ended_at, created_at
+				) VALUES (?, ?, ?, NULL, 'main', NULL, '["read","edit"]', 'completed', 'local-owner', NULL, ?, 'user_main', '[]', NULL, NULL, NULL, ?, NULL, ?, ?, ?)`,
+			).run(
+				"run_s3_main_1",
+				mainChat.id,
+				project.id,
+				"派发调研并收口",
+				`已委派 @scout-1 完成调研，详见 \`${spaceDoc.filePath}\`。`,
+				now,
+				now,
+				now,
+			);
+
+			db.prepare(
+				`INSERT INTO task_runs (
+					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json, status,
+					initiator_user_id, trigger_post_no, title, trigger_source, artifacts_json,
+					requested_model_json, actual_model_json, pi_session_file,
+					output_text, error_message, started_at, ended_at, created_at
+				) VALUES (?, ?, ?, 'run_s3_main_1', 'scout-1', 'builtin:scout', '["read","grep","find","ls"]', 'completed', 'local-owner', NULL, ?, 'main_delegation', ?, NULL, NULL, NULL, ?, NULL, ?, ?, ?)`,
+			).run(
+				"run_s3_sub_1",
+				subChat.id,
+				project.id,
+				"调研认证边界",
+				JSON.stringify([
+					{
+						kind: "space_doc",
+						label: "调研结论",
+						docId: spaceDoc.id,
+						path: spaceDoc.filePath,
+					},
+				]),
+				"已完成只读扫描并落盘调研结论。",
+				now,
+				now,
+				now,
+			);
+			db.close();
+
+			// Track EventSource for live SSE TaskRun update
+			await page.addInitScript(() => {
+				const g = globalThis as unknown as {
+					EventSource: new (url: string | URL, init?: unknown) => EventTarget;
+					__paEventSources?: EventTarget[];
+				};
+				const NativeEventSource = g.EventSource;
+				const instances: EventTarget[] = [];
+				class TrackedEventSource extends NativeEventSource {
+					constructor(url: string | URL, init?: unknown) {
+						super(url, init);
+						instances.push(this);
+					}
+				}
+				g.__paEventSources = instances;
+				g.EventSource = TrackedEventSource;
+			});
+
+			await page.goto(`${srv.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
+			await expect(page.getByRole("heading", { name: "P-1010 S3 闭环验证" })).toBeVisible();
+
+			// 3. Right pane shows TaskRun activity grouped by status (zero Board post feed)
+			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
+			await expect(rightPane.getByText("公告板动态")).toHaveCount(0);
+			await expect(rightPane.getByTestId("task-group-completed")).toBeVisible();
+			await expect(rightPane.getByText("调研认证边界")).toBeVisible();
+
+			// 4. Live SSE update pushes a running TaskRun into the active group immediately
+			await page.evaluate(
+				({ projectId, chatId }) => {
+					const sources =
+						(globalThis as unknown as { __paEventSources?: EventTarget[] }).__paEventSources ?? [];
+					for (const es of sources) {
+						es.dispatchEvent(
+							new MessageEvent("unified_chat_started", {
+								data: JSON.stringify({
+									chatId,
+									projectId,
+									runId: "run_s3_live_active",
+									instanceName: "scout-1",
+									role: "subagent",
+								}),
+							}),
+						);
+					}
+				},
+				{ projectId: project.id, chatId: subChat.id },
+			);
+			await expect(rightPane.getByTestId("task-group-active")).toBeVisible();
+
+			// 5. Clicking artifact chip in right-pane TaskRun activity opens dedicated Space file tab
+			await rightPane.getByRole("button", { name: "调研结论" }).first().click();
+			await expect(rightPane.getByText("S3 成果芯片直达正文内容")).toBeVisible();
+			await expect(rightPane.getByRole("button", { name: "关闭 调研结论" })).toBeVisible();
+
+			// 6. Agent tab displays read-only tool boundary & composer displays WorkspaceFolder/branch anchor
+			const agentTablist = page.getByRole("tablist", { name: "Project Agent 视图" });
+			await expect(agentTablist.getByRole("tab", { name: /@scout-1.*只读/ })).toBeVisible();
+			const workspaceAnchor = page.getByTestId("workspace-anchor");
+			await expect(workspaceAnchor).toContainText("S3 Repo");
+			await expect(workspaceAnchor).toContainText(":main");
+
+			// 7. Left sidebar expands Project to show subagent list
+			const projectsSection = page.getByRole("region", { name: "Projects 容器" });
+			await projectsSection.getByRole("button", { name: "展开 P-1010 S3 闭环验证 子 Agent" }).click();
+			await expect(projectsSection.getByRole("button", { name: /@scout-1/ })).toBeVisible();
+
+			// 8. Click inline @scout-1 capsule in Main TaskRun card -> switches to @scout-1 tab & shows self-reported artifact card
+			await page.locator("article").first().getByRole("button", { name: "@scout-1" }).click();
+			await expect(agentTablist.getByRole("tab", { name: /@scout-1/ })).toHaveAttribute("aria-selected", "true");
+			await expect(page.getByRole("region", { name: "自报成果汇总" })).toContainText("调研结论");
+
+			// 9. Direct message in @scout-1 tab routes to subagent chatId (zero mode-switch steer/follow-up)
+			let postedSubChatPrompt: string | null = null;
+			await page.route(`**/api/chats/${encodeURIComponent(subChat.id)}/messages`, async (route) => {
+				const body = route.request().postDataJSON() as { prompt?: string };
+				postedSubChatPrompt = body.prompt ?? null;
+				await route.fulfill({
+					status: 202,
+					contentType: "application/json",
+					body: JSON.stringify({
+						chatId: subChat.id,
+						projectId: project.id,
+						accepted: true,
+						delivery: "steered",
+						notice: "已投递纠偏给 @scout-1",
+					}),
+				});
+			});
+			await page.getByLabel("统一对话输入框").fill("请补充检查 token 过期边界");
+			await page.getByRole("button", { name: "发送" }).click();
+			await expect.poll(() => postedSubChatPrompt).toBe("请补充检查 token 过期边界");
 		} finally {
 			await srv.stop();
 			rmSync(repoDir, { recursive: true, force: true });

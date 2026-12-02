@@ -6,6 +6,7 @@ import {
 	type ProjectMemberRole,
 } from "@pa/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listSpaceDocuments, type SpaceDocumentMetaDto } from "../api/space.ts";
 import {
 	abortUnifiedChat,
 	createChat,
@@ -17,19 +18,21 @@ import {
 	type PiNativeCommandDto,
 	sendUnifiedChatMessage,
 	type UnifiedBoardMemberDto,
-	type UnifiedBoardPostDto,
 	type UnifiedTaskRunDto,
 } from "../api/unified.ts";
 import type { PendingDialogDto } from "../api.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
+import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
+import { type UnifiedReviewEvidenceSummary, UnifiedTaskRunCard } from "../components/unified/UnifiedTaskRunCard.tsx";
+import { classifyToolBoundary } from "../components/unified/unified-links.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
-import { shouldFoldPastedText } from "../imageAttachments.ts";
 import { Badge, Banner, Button } from "../primitives/index.ts";
+import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
 
 interface UnifiedProjectViewProps {
@@ -59,25 +62,20 @@ export function UnifiedProjectView({
 	onNotice,
 	onError,
 }: UnifiedProjectViewProps) {
+	const bootstrap = useSessionStore((s) => s.bootstrap);
+	const requestedAgentTab = useWorkbenchStore((s) => s.requestedAgentTab);
+	const clearRequestedAgentTab = useWorkbenchStore((s) => s.clearRequestedAgentTab);
+
 	const [project, setProject] = useState<ProjectDto | null>(null);
 	const [projectMembers, setProjectMembers] = useState<ProjectMemberDto[]>([]);
 	const [myProjectRole, setMyProjectRole] = useState<ProjectMemberRole | null>(null);
 	const [chats, setChats] = useState<ChatDto[]>([]);
 	const [personalChat, setPersonalChat] = useState<ChatDto | null>(null);
 	const [boardMembers, setBoardMembers] = useState<UnifiedBoardMemberDto[]>([]);
-	const [boardPosts, setBoardPosts] = useState<UnifiedBoardPostDto[]>([]);
+	const [spaceDocs, setSpaceDocs] = useState<SpaceDocumentMetaDto[]>([]);
+	const [requestedFileDoc, setRequestedFileDoc] = useState<{ doc: SpaceDocumentMetaDto; nonce: number } | null>(null);
 	const [runs, setRuns] = useState<UnifiedTaskRunDto[]>([]);
-	const [reviewEvidence, setReviewEvidence] = useState<
-		Array<{
-			id: string;
-			taskRunId: string;
-			reviewerInstanceName: string;
-			independenceStatus: "confirmed" | "unconfirmed";
-			freshnessStatus: "fresh" | "stale";
-			nonSandboxNotice: string;
-			createdAt: string;
-		}>
-	>([]);
+	const [reviewEvidence, setReviewEvidence] = useState<UnifiedReviewEvidenceSummary[]>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
 	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
@@ -146,7 +144,8 @@ export function UnifiedProjectView({
 			setChats([]);
 			setPersonalChat(null);
 			setBoardMembers([]);
-			setBoardPosts([]);
+			setSpaceDocs([]);
+			setRequestedFileDoc(null);
 			setReviewEvidence([]);
 			setPendingDialogs([]);
 			setRuns([]);
@@ -169,7 +168,6 @@ export function UnifiedProjectView({
 				setChats(detail.chats);
 				setPersonalChat(null);
 				setBoardMembers(board.boardMembers);
-				setBoardPosts(board.posts);
 				setReviewEvidence(board.reviewEvidence);
 				setPendingDialogs(board.pendingDialogs ?? []);
 				setRuns(runsRes.runs);
@@ -182,7 +180,7 @@ export function UnifiedProjectView({
 				setChats([]);
 				setPersonalChat(res.chat);
 				setBoardMembers([]);
-				setBoardPosts([]);
+				setSpaceDocs([]);
 				setReviewEvidence([]);
 				setPendingDialogs(res.pendingDialogs ?? []);
 				setRuns(res.runs);
@@ -198,8 +196,37 @@ export function UnifiedProjectView({
 	useEffect(() => {
 		setActiveAgentTab("main");
 		setRightPaneTab("activity");
+		setRequestedFileDoc(null);
 		void reload();
 	}, [reload]);
+
+	// Consume sidebar subagent click requests targeting this project.
+	useEffect(() => {
+		if (!projectId || !requestedAgentTab) return;
+		if (requestedAgentTab.projectId !== projectId) return;
+		setActiveAgentTab(requestedAgentTab.instanceName);
+		clearRequestedAgentTab();
+	}, [projectId, requestedAgentTab, clearRequestedAgentTab]);
+
+	// Keep project shared space document index fresh for inline Space chips & TaskRun artifact links.
+	const sharedSpaceId = project?.sharedSpaceId ?? null;
+	useEffect(() => {
+		if (!sharedSpaceId) {
+			setSpaceDocs([]);
+			return;
+		}
+		let cancelled = false;
+		void listSpaceDocuments(sharedSpaceId)
+			.then((res) => {
+				if (!cancelled) setSpaceDocs(res.documents);
+			})
+			.catch(() => {
+				// Best-effort index refresh; Spaces pane reports load errors directly.
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [sharedSpaceId, spaceRefreshToken]);
 
 	// Subscribe directly to `/api/events` unified SSE stream (no 1.2s polling; refreshes snapshot on reconnect).
 	useEffect(() => {
@@ -320,6 +347,43 @@ export function UnifiedProjectView({
 		for (const run of runs) names.add(run.instanceName);
 		return [...names];
 	}, [boardMembers, runs]);
+
+	const knownAgentNames = useMemo(() => new Set(agentTabs), [agentTabs]);
+	const memberByName = useMemo(
+		() => new Map(boardMembers.map((member) => [member.instanceName, member])),
+		[boardMembers],
+	);
+	const activeSubagentMember = activeAgentTab !== "main" ? (memberByName.get(activeAgentTab) ?? null) : null;
+
+	const boundWorkspaces = useMemo(() => {
+		const allWs = bootstrap?.workspaces ?? [];
+		const wsById = new Map(allWs.map((ws) => [ws.id, ws]));
+		const seen = new Set<string>();
+		const list: typeof allWs = [];
+		const pushWs = (wsId: string | null | undefined) => {
+			if (!wsId || seen.has(wsId)) return;
+			const found = wsById.get(wsId);
+			if (found) {
+				seen.add(wsId);
+				list.push(found);
+			}
+		};
+		if (project) {
+			const activeChat =
+				activeAgentTab !== "main"
+					? chats.find((c) => c.chatRole === "subagent" && c.instanceName === activeAgentTab)
+					: chats.find((c) => c.chatRole === "main");
+			pushWs(activeChat?.workspaceId);
+			for (const ch of chats) pushWs(ch.workspaceId);
+		} else {
+			pushWs(personalChat?.workspaceId ?? defaultWorkspaceId);
+		}
+		return list;
+	}, [bootstrap?.workspaces, project, activeAgentTab, chats, personalChat?.workspaceId, defaultWorkspaceId]);
+
+	const handleOpenSpaceDocTab = useCallback((doc: SpaceDocumentMetaDto) => {
+		setRequestedFileDoc((prev) => ({ doc, nonce: (prev?.nonce ?? 0) + 1 }));
+	}, []);
 
 	const filteredRuns = useMemo(
 		() => runs.filter((run) => run.instanceName === activeAgentTab),
@@ -476,7 +540,7 @@ export function UnifiedProjectView({
 				</div>
 			</header>
 
-			{/* Top Main + named subagent multi-Tab bar (Project mode) */}
+			{/* Top Main + named subagent multi-Tab bar with tool boundary summary (Project mode) */}
 			{project && (
 				<div
 					role="tablist"
@@ -486,21 +550,31 @@ export function UnifiedProjectView({
 					{agentTabs.map((name) => {
 						const active = activeAgentTab === name;
 						const label = name === "main" ? "Main" : `@${name}`;
+						const member = name !== "main" ? memberByName.get(name) : undefined;
+						const boundary = member ? classifyToolBoundary(member.tools) : null;
 						return (
 							<button
 								key={name}
 								type="button"
 								role="tab"
 								aria-selected={active}
+								title={
+									boundary ? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})` : label
+								}
 								className={cn(
-									"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0",
+									"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0 inline-flex items-center gap-1.5",
 									active
 										? "bg-stage border-accent-border text-ink font-semibold shadow-sm"
 										: "border-transparent bg-transparent text-ink-secondary hover:bg-hover hover:text-ink",
 								)}
 								onClick={() => setActiveAgentTab(name)}
 							>
-								{label}
+								<span>{label}</span>
+								{boundary && (
+									<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
+										{boundary.label}
+									</Badge>
+								)}
 							</button>
 						);
 					})}
@@ -520,15 +594,27 @@ export function UnifiedProjectView({
 					<div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3">
 						{activeAgentTab !== "main" && (
 							<Banner tone="info">
-								当前正在纯观察子 Agent <strong>@{activeAgentTab}</strong> 的执行记录；对用户沟通统一归口于{" "}
-								<button
-									type="button"
-									className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
-									onClick={() => setActiveAgentTab("main")}
-								>
-									Main
-								</button>
-								。
+								<div className="flex items-center justify-between gap-2 flex-wrap">
+									<span>
+										当前与子 Agent <strong>@{activeAgentTab}</strong>{" "}
+										直连：运行中发送将自动纠偏（steer）并合并回流{" "}
+										<button
+											type="button"
+											className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
+											onClick={() => setActiveAgentTab("main")}
+										>
+											Main
+										</button>
+										；空闲时为直接追问（不回传 Main）。
+									</span>
+									{activeSubagentMember && (
+										<span className="text-micro font-mono text-ink-secondary">
+											{activeSubagentMember.profileName} ·{" "}
+											{classifyToolBoundary(activeSubagentMember.tools).label}（
+											{classifyToolBoundary(activeSubagentMember.tools).summary}）
+										</span>
+									)}
+								</div>
 							</Banner>
 						)}
 
@@ -539,74 +625,20 @@ export function UnifiedProjectView({
 									: `@${activeAgentTab} 暂无 TaskRun 记录。`}
 							</div>
 						) : (
-							filteredRuns.map((run) => {
-								const review = reviewByRunId.get(run.id);
-								return (
-									<article
-										key={run.id}
-										className="rounded-lg border border-line bg-surface p-3.5 flex flex-col gap-2"
-									>
-										<div className="flex items-center justify-between gap-2 flex-wrap">
-											<div className="flex items-center gap-1.5">
-												<strong className="text-xs text-ink">
-													{run.instanceName === "main" ? "Main Agent" : `@${run.instanceName}`}
-												</strong>
-												<Badge
-													size="xs"
-													tone={
-														run.status === "completed"
-															? "success"
-															: run.status === "failed"
-																? "danger"
-																: run.status === "running"
-																	? "accent"
-																	: "neutral"
-													}
-												>
-													{run.status}
-												</Badge>
-												{run.actualModel && (
-													<Badge size="xs" tone="neutral">
-														{run.actualModel.provider}/{run.actualModel.model}
-														{run.actualModel.thinkingLevel ? ` (${run.actualModel.thinkingLevel})` : ""}
-													</Badge>
-												)}
-											</div>
-											<div className="flex items-center gap-1.5">
-												{project?.sharedSpaceId && (
-													<button
-														type="button"
-														className="border border-line rounded-sm bg-stage px-1.5 py-0.5 text-micro text-accent hover:bg-accent-soft cursor-pointer"
-														onClick={() => onOpenSpace(project.sharedSpaceId ?? undefined)}
-													>
-														Spaces
-													</button>
-												)}
-												{run.instanceName !== "main" && (
-													<button
-														type="button"
-														className="border border-line rounded-sm bg-stage px-1.5 py-0.5 text-micro text-ink-secondary hover:text-ink cursor-pointer"
-														onClick={() => setActiveAgentTab(run.instanceName)}
-													>
-														@{run.instanceName}
-													</button>
-												)}
-											</div>
-										</div>
-										{review && (
-											<div className="text-micro text-ink-secondary bg-subtle rounded-sm px-2 py-1 flex items-center gap-2 flex-wrap">
-												<span>独立审验：{review.independenceStatus}</span>
-												<span>新鲜度：{review.freshnessStatus}</span>
-												<span className="text-ink-muted">{review.nonSandboxNotice}</span>
-											</div>
-										)}
-										{run.errorMessage && <p className="m-0 text-xs text-danger-text">{run.errorMessage}</p>}
-										<pre className="m-0 whitespace-pre-wrap break-words font-sans text-sm text-ink leading-relaxed">
-											{run.outputText || (run.status === "running" ? "正在执行中…" : "（无正文输出）")}
-										</pre>
-									</article>
-								);
-							})
+							filteredRuns.map((run) => (
+								<UnifiedTaskRunCard
+									key={run.id}
+									run={run}
+									review={reviewByRunId.get(run.id)}
+									knownAgentNames={knownAgentNames}
+									spaceDocs={spaceDocs}
+									sharedSpaceId={project?.sharedSpaceId ?? null}
+									onSelectAgentTab={setActiveAgentTab}
+									onOpenSpaceDocTab={handleOpenSpaceDocTab}
+									onOpenSpacePane={() => setRightPaneTab("spaces")}
+									onOpenSpace={onOpenSpace}
+								/>
+							))
 						)}
 					</div>
 
@@ -629,26 +661,33 @@ export function UnifiedProjectView({
 										{boardMembers.length}
 									</Badge>
 								</span>
-								<span className="text-micro text-ink-muted">纯观察 · 点击跳转 Tab</span>
+								<span className="text-micro text-ink-muted">点击切换子 Tab 直连或纠偏</span>
 							</button>
 							{agentsStripOpen && (
 								<div className="flex items-center gap-1.5 flex-wrap pt-0.5">
 									{boardMembers.length === 0 ? (
 										<span className="text-micro text-ink-muted">
-											尚未拉起子 Agent（由 Main Agent 按需调用 board_add）
+											尚未拉起子 Agent（由 Main Agent 按需调用 invoke_subagent）
 										</span>
 									) : (
-										boardMembers.map((member) => (
-											<button
-												key={member.instanceName}
-												type="button"
-												className="border border-line rounded-pill bg-stage px-2.5 py-0.5 text-micro text-ink hover:border-accent-border cursor-pointer inline-flex items-center gap-1"
-												onClick={() => setActiveAgentTab(member.instanceName)}
-											>
-												<strong>@{member.instanceName}</strong>
-												<span className="text-ink-muted">{member.profileName}</span>
-											</button>
-										))
+										boardMembers.map((member) => {
+											const boundary = classifyToolBoundary(member.tools);
+											return (
+												<button
+													key={member.instanceName}
+													type="button"
+													title={`${member.profileName} · ${boundary.label} (${boundary.summary})`}
+													className="border border-line rounded-pill bg-stage px-2.5 py-0.5 text-micro text-ink hover:border-accent-border cursor-pointer inline-flex items-center gap-1"
+													onClick={() => setActiveAgentTab(member.instanceName)}
+												>
+													<strong>@{member.instanceName}</strong>
+													<span className="text-ink-muted">{member.profileName}</span>
+													<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
+														{boundary.label}
+													</Badge>
+												</button>
+											);
+										})
 									)}
 								</div>
 							)}
@@ -677,247 +716,39 @@ export function UnifiedProjectView({
 						</section>
 					)}
 
-					{/* Composer with `/` native Pi command autocomplete & image/file attachments */}
-					<div className="px-4 pb-3 pt-1 shrink-0">
-						<section
-							aria-label="统一对话输入区"
-							className="relative rounded-xl border border-line bg-stage p-3 flex flex-col gap-2 shadow-sm"
-							onDragOver={(e) => {
-								if (canExecute && e.dataTransfer.types.includes("Files")) e.preventDefault();
-							}}
-							onDrop={(e) => {
-								if (canExecute && e.dataTransfer.files?.length) {
-									e.preventDefault();
-									void handleAddComposerAttachments(e.dataTransfer.files);
-								}
-							}}
-						>
-							{!canExecute && (
-								<output className="block m-0 text-xs text-ink-muted">
-									当前为只读观察者（viewer），仅可浏览对话、资料空间与 Specs，无法发送指令或审批操作。
-								</output>
-							)}
-							<input
-								ref={fileInputRef}
-								type="file"
-								multiple
-								aria-label="上传图片或文本附件"
-								className="hidden"
-								accept="image/*,.txt,.md,.json,.ts,.tsx,.js,.jsx,.mjs,.cjs,.css,.html,.xml,.yaml,.yml,.toml,.py,.go,.rs,.java,.sql,.sh,.csv,.log"
-								onChange={(e) => {
-									if (e.target.files?.length) {
-										void handleAddComposerAttachments(e.target.files);
-									}
-									e.target.value = "";
-								}}
-							/>
-							{(pendingImages.length > 0 || pendingFiles.length > 0) && (
-								<section className="flex items-center gap-1.5 flex-wrap" aria-label="待发送附件">
-									{pendingImages.map((img) => (
-										<div
-											key={img.id}
-											className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface pl-1 pr-1.5 py-0.5 text-micro text-ink"
-										>
-											<button
-												type="button"
-												className="border-0 bg-transparent p-0 inline-flex items-center gap-1 cursor-pointer text-ink"
-												onClick={() => setLightboxImage({ src: img.previewUrl, alt: img.name })}
-											>
-												<img
-													src={img.previewUrl}
-													alt={img.name}
-													className="w-5 h-5 rounded-sm object-cover shrink-0"
-												/>
-												<span className="max-w-[120px] truncate">{img.name}</span>
-											</button>
-											<button
-												type="button"
-												aria-label={`移除图片 ${img.name}`}
-												className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
-												onClick={() => handleRemoveComposerImage(img.id)}
-											>
-												×
-											</button>
-										</div>
-									))}
-									{pendingFiles.map((file) => (
-										<div
-											key={file.id}
-											className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-micro text-ink"
-										>
-											<button
-												type="button"
-												className="border-0 bg-transparent p-0 inline-flex items-center gap-1 cursor-pointer text-ink"
-												onClick={() =>
-													openFilePreview({
-														id: file.id,
-														kind: file.kind,
-														name: file.name,
-														content: file.content,
-														sizeBytes: file.sizeBytes,
-														lineCount: file.lineCount,
-														charCount: file.charCount,
-													})
-												}
-											>
-												<span className="max-w-[140px] truncate font-mono">{file.name}</span>
-												<span className="text-ink-muted">({file.lineCount} 行)</span>
-											</button>
-											<button
-												type="button"
-												aria-label={`移除文件 ${file.name}`}
-												className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
-												onClick={() => handleRemoveComposerFile(file.id)}
-											>
-												×
-											</button>
-										</div>
-									))}
-								</section>
-							)}
-							{slashState && (
-								<div
-									role="listbox"
-									aria-label="Pi 原生命令"
-									className="absolute left-0 right-0 bottom-[calc(100%+6px)] z-30 max-h-[220px] overflow-y-auto p-1.5 border border-line rounded-lg bg-stage shadow-lg flex flex-col gap-0.5"
-								>
-									{slashLoading && filteredCommands.length === 0 ? (
-										<div className="px-2.5 py-1.5 text-xs text-ink-muted">正在加载 Pi 命令…</div>
-									) : filteredCommands.length === 0 ? (
-										<div className="px-2.5 py-1.5 text-xs text-ink-muted">无匹配的 Pi 命令</div>
-									) : (
-										filteredCommands.map((cmd, idx) => (
-											<button
-												key={`${cmd.source}:${cmd.name}`}
-												type="button"
-												role="option"
-												aria-selected={idx === slashIdx}
-												className={cn(
-													"flex items-center justify-between gap-2 w-full border-0 rounded-sm px-2.5 py-1.5 text-xs text-left cursor-pointer",
-													idx === slashIdx
-														? "bg-info-bg text-info-text"
-														: "bg-transparent text-ink hover:bg-hover",
-												)}
-												onMouseDown={(e) => e.preventDefault()}
-												onClick={() => insertSlashCommand(cmd)}
-											>
-												<span className="truncate flex items-center gap-2">
-													<strong className="font-mono">/{cmd.name}</strong>
-													{cmd.description && (
-														<span className="text-micro text-ink-muted truncate">{cmd.description}</span>
-													)}
-												</span>
-												<span className="text-micro text-ink-muted shrink-0">{cmd.source}</span>
-											</button>
-										))
-									)}
-								</div>
-							)}
-							<textarea
-								ref={composerRef}
-								rows={2}
-								disabled={!canExecute}
-								aria-label="统一对话输入框"
-								placeholder={
-									!canExecute
-										? "只读观察者（viewer）无法发送消息…"
-										: activeAgentTab === "main"
-											? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
-											: `直接向 @${activeAgentTab} 发言（运行中自动纠偏并回流 Main；空闲时直接追问）…`
-								}
-								className="w-full resize-none border-0 outline-none bg-transparent text-sm text-ink placeholder:text-ink-muted"
-								value={promptText}
-								onChange={(e) => {
-									setPromptText(e.target.value);
-									syncSlashFromCursor(e.target.value, e.currentTarget.selectionStart);
-								}}
-								onPaste={(e) => {
-									const files = Array.from(e.clipboardData.files ?? []);
-									if (files.length > 0) {
-										e.preventDefault();
-										void handleAddComposerAttachments(files);
-										return;
-									}
-									const text = e.clipboardData.getData("text/plain");
-									if (text && shouldFoldPastedText(text)) {
-										e.preventDefault();
-										handleAddPastedText(text);
-									}
-								}}
-								onKeyDown={(e) => {
-									if (e.nativeEvent.isComposing) return;
-									if (slashState && e.key === "Escape") {
-										e.preventDefault();
-										closeSlash();
-										return;
-									}
-									if (slashState && filteredCommands.length > 0) {
-										if (e.key === "ArrowDown") {
-											e.preventDefault();
-											setSlashIdx((i) => (i + 1) % filteredCommands.length);
-											return;
-										}
-										if (e.key === "ArrowUp") {
-											e.preventDefault();
-											setSlashIdx((i) => (i - 1 + filteredCommands.length) % filteredCommands.length);
-											return;
-										}
-										if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
-											e.preventDefault();
-											const picked = filteredCommands[slashIdx] ?? filteredCommands[0];
-											if (picked) insertSlashCommand(picked);
-											return;
-										}
-									}
-									if (e.key === "Enter" && !e.shiftKey) {
-										e.preventDefault();
-										void handleSend();
-									}
-								}}
-							/>
-							<div className="flex items-center justify-between gap-2">
-								<div className="flex items-center gap-2">
-									<Button
-										size="xs"
-										variant="secondary"
-										disabled={!canExecute}
-										title="上传图片或文本/代码文件"
-										onClick={() => fileInputRef.current?.click()}
-									>
-										+ 附件
-									</Button>
-									<span className="text-micro text-ink-muted">支持图片/文件/长粘贴折叠 · 输入 / 呼出命令</span>
-								</div>
-								<div className="flex items-center gap-1.5">
-									{isRunning && (
-										<Button
-											size="xs"
-											variant="secondary"
-											disabled={!canExecute}
-											onClick={() => void handleAbort()}
-										>
-											中止
-										</Button>
-									)}
-									<Button
-										size="xs"
-										variant="primary"
-										disabled={
-											!canExecute ||
-											sending ||
-											(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0)
-										}
-										onClick={() => void handleSend()}
-									>
-										{sending ? "发送中…" : "发送"}
-									</Button>
-								</div>
-							</div>
-						</section>
-					</div>
+					{/* Composer with `/` native Pi command autocomplete, attachments, and workspace anchor */}
+					<UnifiedComposerDock
+						composerRef={composerRef}
+						fileInputRef={fileInputRef}
+						canExecute={canExecute}
+						activeAgentTab={activeAgentTab}
+						promptText={promptText}
+						pendingImages={pendingImages}
+						pendingFiles={pendingFiles}
+						slashState={slashState}
+						slashIdx={slashIdx}
+						slashLoading={slashLoading}
+						filteredCommands={filteredCommands}
+						boundWorkspaces={boundWorkspaces}
+						isRunning={isRunning}
+						sending={sending}
+						onChangePromptText={setPromptText}
+						onSyncSlashFromCursor={syncSlashFromCursor}
+						onSetSlashIdx={setSlashIdx}
+						onCloseSlash={closeSlash}
+						onInsertSlashCommand={insertSlashCommand}
+						onAddAttachments={handleAddComposerAttachments}
+						onAddPastedText={handleAddPastedText}
+						onRemoveImage={handleRemoveComposerImage}
+						onRemoveFile={handleRemoveComposerFile}
+						onPreviewImage={setLightboxImage}
+						onPreviewFile={openFilePreview}
+						onSend={() => handleSend()}
+						onAbort={handleAbort}
+					/>
 				</div>
 
-				{/* Right pane: Pure-observation Board Activity + Git Spaces (Project mode) or Spaces pane (Personal repo chat) */}
+				{/* Right pane: TaskRun Activity + Spaces + Specs + File Tabs (Project mode) or Spaces pane (Personal repo chat) */}
 				{(project || personalSpacesOpen) && (
 					<UnifiedProjectRightPane
 						project={project}
@@ -930,7 +761,9 @@ export function UnifiedProjectView({
 						rightPaneTab={rightPaneTab}
 						onChangeTab={setRightPaneTab}
 						boardMembers={boardMembers}
-						boardPosts={boardPosts}
+						runs={runs}
+						spaceDocs={spaceDocs}
+						requestedFileDoc={requestedFileDoc}
 						spaceRefreshToken={spaceRefreshToken}
 						specRefreshToken={specRefreshToken}
 						readOnly={!canExecute}
