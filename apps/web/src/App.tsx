@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { updateMatterStatus } from "./api/matters.ts";
 import { organizationRoleModel } from "./api/organizations.ts";
-import { fetchBootstrap, fetchMatterDetail } from "./api.ts";
+import { fetchBootstrap, fetchMatterDetail, type MatterCollaborationMode } from "./api.ts";
 import {
 	filterBusinessMembers,
 	isArchitectMemberId,
@@ -18,7 +18,6 @@ import { useComposerDraft } from "./hooks/useComposerDraft.ts";
 import { useHashRouteNav } from "./hooks/useHashRouteNav.ts";
 import { useMatterActions } from "./hooks/useMatterActions.ts";
 import { useMatterEventSync } from "./hooks/useMatterEventSync.ts";
-import { useMatterInitiationState } from "./hooks/useMatterInitiationState.ts";
 import { useMatterScope } from "./hooks/useMatterScope.ts";
 import { useStableCallback } from "./hooks/useStableCallback.ts";
 import { useWorkbenchPanels } from "./hooks/useWorkbenchPanels.ts";
@@ -80,12 +79,10 @@ export function App() {
 	const {
 		composerText,
 		setComposerText,
-		appendComposerText,
 		composerImages,
 		composerFiles,
 		clearSentComposer,
 		resetComposerDrafts,
-		composerAttachmentText,
 		handleAddComposerAttachments,
 		handleAddPastedText,
 		handleRemoveComposerImage,
@@ -234,22 +231,41 @@ export function App() {
 	const workspaceName = (id: string | null) => selectWorkspaceName(bootstrap, id);
 	const organizationName = (id: string | null) => selectOrganizationName(bootstrap, id);
 
-	const initiation = useMatterInitiationState({
-		selectedMatterId,
-		composerText,
-		composerImageCount: composerImages.length,
-		composerFileCount: composerFiles.length,
-		composerAttachmentText,
-		selectedWorkspaceId,
-		selectedOrgId: draftEffectiveOrgId ?? "",
+	const [draftCollaborationMode, setDraftCollaborationMode] = useState<MatterCollaborationMode>("lead");
+	const [draftConsultMemberIds, setDraftConsultMemberIds] = useState<string[] | null>(null);
+	const [draftObserverMemberIds, setDraftObserverMemberIds] = useState<string[]>([]);
+	const [draftCollaboratorIds, setDraftCollaboratorIds] = useState<string[]>([]);
+
+	const draftAiMemberIds = useMemo(() => {
+		if (draftConsultMemberIds === null) return defaultDraftAiMemberIds;
+		const businessMembers = filterBusinessMembers(initiationScopedMembers);
+		const explicitLeadId =
+			selectedMemberId !== "auto" &&
+			!isArchitectMemberId(selectedMemberId, initiationScopedMembers) &&
+			!isSoloMemberId(selectedMemberId, initiationScopedMembers) &&
+			businessMembers.some((m) => m.id === selectedMemberId)
+				? selectedMemberId
+				: null;
+		const selected = new Set(draftConsultMemberIds.concat(draftObserverMemberIds));
+		return businessMembers
+			.filter(({ id }) => (explicitLeadId ? id === explicitLeadId : false) || selected.has(id))
+			.map(({ id }) => id);
+	}, [
+		defaultDraftAiMemberIds,
+		draftConsultMemberIds,
+		draftObserverMemberIds,
+		initiationScopedMembers,
 		selectedMemberId,
-		members: initiationScopedMembers,
-		defaultAiMemberIds: defaultDraftAiMemberIds,
-		setSelectedMemberId,
-		setDraftAiMemberIds,
-		setDraftObserversEnabled,
-	});
-	const { draftAiMemberIds } = initiation;
+	]);
+
+	const resetInitiationState = useCallback(() => {
+		setDraftCollaborationMode("lead");
+		setDraftAiMemberIds(null);
+		setDraftConsultMemberIds(null);
+		setDraftObserverMemberIds([]);
+		setDraftObserversEnabled(false);
+		setDraftCollaboratorIds([]);
+	}, [setDraftAiMemberIds, setDraftObserversEnabled]);
 
 	const resolveDefaultPrimaryLeadId = () => {
 		const business = filterBusinessMembers(initiationScopedMembers, templateByRoleId);
@@ -258,7 +274,7 @@ export function App() {
 
 	const startNewMatter = (preferredLeadId?: string) => {
 		setDraftModelSelection(null);
-		initiation.resetInitiationState();
+		resetInitiationState();
 		setDraftMatterVisibility("org");
 		const leadId = preferredLeadId ?? resolveDefaultPrimaryLeadId();
 		setSelectedMemberId(leadId);
@@ -275,7 +291,7 @@ export function App() {
 			startNewMatter();
 			return;
 		}
-		initiation.resetInitiationState();
+		resetInitiationState();
 		setSelectedOrgId(currentMatter.orgId ?? "");
 		setSelectedWorkspaceId(currentMatter.workspaceId ?? "");
 		const inheritedLeadId =
@@ -285,14 +301,23 @@ export function App() {
 		setSelectedMemberId(inheritedLeadId);
 		setDraftModelSelection(currentMatter.modelSelection ?? null);
 		setDraftMatterVisibility(currentMatter.visibility ?? "org");
-		initiation.setDraftCollaborationMode(currentMatter.collaborationMode ?? "lead");
-		initiation.setDraftCollaboratorIds(currentMatter.collaboratorIds ?? []);
+		setDraftCollaborationMode(currentMatter.collaborationMode ?? "lead");
+		setDraftCollaboratorIds(currentMatter.collaboratorIds ?? []);
 		setDraftAiMemberIds(currentMatter.aiMemberIds ?? null);
-		initiation.syncDraftRoster(
-			currentMatter.consultMemberIds ?? null,
-			currentMatter.observerMemberIds ?? [],
-			inheritedLeadId === "auto" ? null : inheritedLeadId,
+		const leadId = inheritedLeadId === "auto" ? null : inheritedLeadId;
+		const businessMembers = filterBusinessMembers(initiationScopedMembers);
+		const nonLeadIds = leadId
+			? businessMembers.map((m) => m.id).filter((id) => id !== leadId)
+			: businessMembers.map((m) => m.id);
+		const nextConsult = currentMatter.consultMemberIds ?? null;
+		setDraftConsultMemberIds(
+			nextConsult === null
+				? null
+				: [...new Set(nextConsult.filter((id) => id !== leadId && nonLeadIds.includes(id)))],
 		);
+		setDraftObserverMemberIds([
+			...new Set((currentMatter.observerMemberIds ?? []).filter((id) => id !== leadId && nonLeadIds.includes(id))),
+		]);
 		setDraftObserversEnabled(Boolean(currentMatter.observersEnabled));
 		navigateRoute({
 			tab: "chats",
@@ -302,27 +327,12 @@ export function App() {
 		composerRef.current?.focus();
 	};
 
-	const startArchitectMatter = (seedText?: string) => {
-		setDraftModelSelection(null);
-		initiation.resetInitiationState();
-		setSelectedMemberId(ROLE_ARCHITECT_MEMBER_ID);
-		setDraftAiMemberIds([ROLE_ARCHITECT_MEMBER_ID]);
-		initiation.setDraftPresetMode("solo");
-		setDraftObserversEnabled(false);
-		if (seedText !== undefined) {
-			appendComposerText(seedText, NEW_ARCHITECT_DRAFT);
-		}
-		navigateRoute({ tab: "chats", isNewMatter: true, newMatterLeadId: ROLE_ARCHITECT_MEMBER_ID });
-		composerRef.current?.focus();
-	};
-
 	const launchNewMatterWithMembers = (memberIds: string[]) => {
 		if (memberIds.length === 0) return;
 		setDraftModelSelection(null);
-		initiation.resetInitiationState();
+		resetInitiationState();
 		setSelectedMemberId(memberIds[0]!);
 		setDraftAiMemberIds(memberIds);
-		initiation.setDraftPresetMode(memberIds.length === 1 ? "solo" : "lead_consult");
 		setDraftObserversEnabled(false);
 		navigateRoute({ tab: "chats", isNewMatter: true, newMatterLeadId: memberIds[0]! });
 		composerRef.current?.focus();
@@ -377,8 +387,8 @@ export function App() {
 		if (selectedMatterId && matterDetail) {
 			return matterDetail.matter.consultMemberIds ?? null;
 		}
-		return initiation.draftConsultMemberIds;
-	}, [initiation.draftConsultMemberIds, matterDetail, selectedMatterId]);
+		return draftConsultMemberIds;
+	}, [draftConsultMemberIds, matterDetail, selectedMatterId]);
 
 	const currentUser = bootstrap?.currentUser ?? currentUserOverride ?? null;
 	const accountUser = bootstrap?.accountUser ?? sessionAccountUser ?? null;
@@ -422,11 +432,11 @@ export function App() {
 		selectedWorkspace,
 		selectedOrgId,
 		draftAiMemberIds,
-		draftConsultMemberIds: initiation.draftConsultMemberIds,
-		draftObserverMemberIds: initiation.draftObserverMemberIds,
-		draftCollaboratorIds: initiation.draftCollaboratorIds,
+		draftConsultMemberIds,
+		draftObserverMemberIds,
+		draftCollaboratorIds,
 		draftVisibility: draftMatterVisibility,
-		draftCollaborationMode: initiation.draftCollaborationMode,
+		draftCollaborationMode,
 		draftObserversEnabled,
 		draftModelSelection,
 		headerContact,
@@ -435,16 +445,11 @@ export function App() {
 		workspaceName,
 		organizationName,
 		clearSentComposer,
-		setDraftConsultMemberIds: initiation.setDraftConsultMemberIds,
-		setDraftObserverMemberIds: initiation.setDraftObserverMemberIds,
-		onSyncDraftPresetForObservers: (hasObservers: boolean) => {
-			initiation.setDraftPresetMode((prev) =>
-				hasObservers ? "lead_review" : prev === "lead_review" ? "lead_consult" : prev,
-			);
-		},
+		setDraftConsultMemberIds,
+		setDraftObserverMemberIds,
 		onResetInitiation: () => {
 			setDraftModelSelection(null);
-			initiation.resetInitiationState();
+			resetInitiationState();
 		},
 		navigateRoute,
 		refreshBootstrap,
@@ -483,7 +488,6 @@ export function App() {
 		if (pickingArchitect || selectedMemberId === ROLE_ARCHITECT_MEMBER_ID) setDraftModelSelection(null);
 		if (pickingArchitect || pickingSolo) {
 			setDraftAiMemberIds([nextSelected]);
-			initiation.setDraftPresetMode("solo");
 			setDraftObserversEnabled(false);
 		} else {
 			setDraftAiMemberIds(null);
@@ -675,14 +679,14 @@ export function App() {
 						onRemoveFile: handleRemoveComposerFile,
 						onExpandPastedFile: handleExpandPastedFile,
 					}}
-					initiation={initiation}
+					draftCollaboratorIds={draftCollaboratorIds}
+					draftObserverMemberIds={draftObserverMemberIds}
 					actions={actions}
 					settingsProps={settingsProps}
 					adminProps={adminProps}
 					navigateRoute={navigateRoute}
 					startNewMatter={startNewMatter}
 					startNewMatterFromCurrent={startNewMatterFromCurrent}
-					startArchitectMatter={startArchitectMatter}
 					launchNewMatterWithMembers={launchNewMatterWithMembers}
 					handleSidebarToggleArchiveMatter={handleSidebarToggleArchiveMatter}
 					handleSidebarSwitchOrLogout={handleSidebarSwitchOrLogout}

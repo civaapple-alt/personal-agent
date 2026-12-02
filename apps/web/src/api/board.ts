@@ -62,12 +62,6 @@ export function fetchBoardPost(matterId: string, postNo: number): Promise<{ post
 	);
 }
 
-export function fetchMirroredBoardPost(matterId: string, sourceMessageId: string): Promise<{ post: BoardPostDto }> {
-	return requestJson<{ post: BoardPostDto }>(
-		`/api/matters/${encodeURIComponent(matterId)}/board/posts/by-source/${encodeURIComponent(sourceMessageId)}`,
-	);
-}
-
 export function createBoardPost(
 	matterId: string,
 	input: CreateBoardPostInput & { autoResume?: boolean },

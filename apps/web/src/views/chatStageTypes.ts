@@ -6,6 +6,7 @@ import type {
 	MatterCollaborationMode,
 	MatterDetailPayload,
 	MatterProgressDto,
+	MatterVisibility,
 	OrganizationDto,
 	OrganizationMemberDto,
 	PendingDialogDto,
@@ -30,7 +31,7 @@ export type ComposerDraftProps = Pick<
 
 export interface MatterInitiationProps {
 	draftCollaboratorIds: string[];
-	[key: string]: unknown;
+	draftVisibility: MatterVisibility;
 }
 
 export interface ChatStageProps {

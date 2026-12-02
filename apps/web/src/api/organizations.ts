@@ -105,10 +105,6 @@ export function joinOrganizationByInvite(
 	});
 }
 
-export function fetchOrgMembers(orgId: string): Promise<{ members: OrganizationMemberDto[] }> {
-	return requestJson(`/api/organizations/${encodeURIComponent(orgId)}/members`);
-}
-
 export function addOrgMember(
 	orgId: string,
 	input: { email?: string; userId?: string; orgRole: OrgMemberRole; roleTitle?: string },

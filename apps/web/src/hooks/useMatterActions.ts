@@ -83,7 +83,6 @@ interface UseMatterActionsParams {
 	clearSentComposer: () => void;
 	setDraftConsultMemberIds?: (v: string[] | null) => void;
 	setDraftObserverMemberIds?: (v: string[]) => void;
-	onSyncDraftPresetForObservers?: (hasObservers: boolean) => void;
 	onResetInitiation?: () => void;
 	navigateRoute: (next: HashRoute, options?: { replace?: boolean }) => void;
 	refreshBootstrap: () => Promise<void>;
@@ -120,7 +119,6 @@ export function useMatterActions({
 	clearSentComposer,
 	setDraftConsultMemberIds,
 	setDraftObserverMemberIds,
-	onSyncDraftPresetForObservers,
 	onResetInitiation,
 	navigateRoute,
 	refreshBootstrap,
@@ -475,7 +473,6 @@ export function useMatterActions({
 		if (!selectedMatterId) {
 			setDraftObserverMemberIds?.(deduped);
 			setDraftObserversEnabled(deduped.length > 0);
-			onSyncDraftPresetForObservers?.(deduped.length > 0);
 			return;
 		}
 		const targetMatterId = selectedMatterId;
@@ -519,7 +516,6 @@ export function useMatterActions({
 	const handleToggleObserversEnabled = (enabled: boolean) => {
 		if (!selectedMatterId) {
 			setDraftObserversEnabled(enabled);
-			onSyncDraftPresetForObservers?.(enabled);
 			setNoticeBanner(enabled ? "已开启 AI 旁听" : "已关闭 AI 旁听");
 			return;
 		}

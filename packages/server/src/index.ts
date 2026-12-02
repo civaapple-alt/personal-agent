@@ -28,10 +28,8 @@ export {
 	type MetaArchitectRoleAdjustment,
 	parseMetaArchitectResponse,
 	type RoleProposalPayload,
-	runMetaArchitectChat,
 } from "./orchestrator/architect/meta-architect.ts";
 export {
-	extractJsonObject,
 	PiDecisionError,
 	type PiDecisionErrorKind,
 	type PiDecisionResult,
@@ -43,7 +41,6 @@ export {
 	type RoleDesignDecisionPayload,
 	validateRoleDesignDecision,
 } from "./orchestrator/architect/role-design-decision.ts";
-export { resolveRepoGitUserIdentity } from "./orchestrator/execution/execution-context.ts";
 export {
 	buildRuntimeOverview,
 	type OrchestratorRuntimeConfig,
@@ -61,7 +58,6 @@ export {
 	type ServerRuntimeConfig,
 } from "./orchestrator/runtime/runtime-info.ts";
 export {
-	buildProgressSnapshot,
 	type DelegateInput,
 	type DelegateResult,
 	type DialogContext,
@@ -81,8 +77,6 @@ export {
 	applyRoleTemplatePatch,
 	BUILTIN_ROLE_ARCHITECT_TEMPLATE,
 	buildRoleDesignDraft,
-	isArchitectRoleTemplate,
-	normalizeRoleTools,
 	ROLE_ARCHITECT_MEMBER_ID,
 	type RoleArchitectDraft,
 	type RoleDesignBriefInput,
@@ -136,13 +130,7 @@ export {
 } from "./server/preview-manager.ts";
 export { openPersonalAgentDatabase } from "./storage/database.ts";
 export {
-	DEFAULT_LOCAL_ADMIN_USER_ID,
-	DEFAULT_ORGANIZATION_ID,
-	DEFAULT_ORGANIZATION_NAME,
 	defaultMemberGitName,
 	PersonalAgentStore,
-	resolveEffectiveGitIdentity,
-	slugifyOrganizationName,
-	toPublicUser,
 } from "./storage/repositories.ts";
 export type * from "./storage/types.ts";

@@ -5,7 +5,6 @@ import type { AccountUserDto, CollaboratorDto, MatterDto, RoleTemplateDto, Works
 import { MatterModelControl } from "../components/ModelPicker.tsx";
 import type { HashRoute } from "../hashRouter.ts";
 import type { useMatterActions } from "../hooks/useMatterActions.ts";
-import type { useMatterInitiationState } from "../hooks/useMatterInitiationState.ts";
 import type { useWorkbenchPanels } from "../hooks/useWorkbenchPanels.ts";
 import { Button, ErrorBoundary, ModalDialog, PageShell, PaneHeader, ViewFade } from "../primitives/index.ts";
 import { selectMemberName, useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
@@ -41,14 +40,14 @@ export interface AppStageRouterProps {
 	currentLeadId: string | null | undefined;
 	composerRef: RefObject<HTMLTextAreaElement | null>;
 	composerDraft: ComponentProps<typeof ChatStage>["composerDraft"];
-	initiation: ReturnType<typeof useMatterInitiationState>;
+	draftCollaboratorIds: string[];
+	draftObserverMemberIds: string[];
 	actions: ReturnType<typeof useMatterActions>;
 	settingsProps: ReturnType<typeof useWorkbenchPanels>["settingsProps"];
 	adminProps: ReturnType<typeof useWorkbenchPanels>["adminProps"];
 	navigateRoute: (route: HashRoute, options?: { replace?: boolean }) => void;
 	startNewMatter: (preferredLeadId?: string) => void;
 	startNewMatterFromCurrent: () => void;
-	startArchitectMatter: (seedText?: string) => void;
 	launchNewMatterWithMembers: (memberIds: string[]) => void;
 	handleSidebarToggleArchiveMatter: (matterId: string, archived: boolean) => void;
 	handleSidebarSwitchOrLogout: () => void;
@@ -79,14 +78,14 @@ export function AppStageRouter({
 	currentLeadId,
 	composerRef,
 	composerDraft,
-	initiation,
+	draftCollaboratorIds,
+	draftObserverMemberIds,
 	actions,
 	settingsProps,
 	adminProps,
 	navigateRoute,
 	startNewMatter,
 	startNewMatterFromCurrent,
-	startArchitectMatter,
 	launchNewMatterWithMembers,
 	handleSidebarToggleArchiveMatter,
 	handleSidebarSwitchOrLogout,
@@ -117,8 +116,6 @@ export function AppStageRouter({
 	const draftModelSelection = useMatterRuntimeStore((s) => s.draftModelSelection);
 	const setDraftModelSelection = useMatterRuntimeStore((s) => s.setDraftModelSelection);
 	const draftMatterVisibility = useMatterRuntimeStore((s) => s.draftMatterVisibility);
-	const setDraftMatterVisibility = useMatterRuntimeStore((s) => s.setDraftMatterVisibility);
-	const setDraftAiMemberIds = useMatterRuntimeStore((s) => s.setDraftAiMemberIds);
 	const activeMatterProgress = useMatterRuntimeStore((s) =>
 		s.selectedMatterId ? (s.progressByMatter[s.selectedMatterId] ?? null) : null,
 	);
@@ -135,27 +132,8 @@ export function AppStageRouter({
 					<ChatStage
 						composerDraft={composerDraft}
 						initiation={{
-							draftAiMemberIds: initiation.draftAiMemberIds,
-							draftConsultMemberIds: initiation.draftConsultMemberIds,
-							draftCollaboratorIds: initiation.draftCollaboratorIds,
+							draftCollaboratorIds,
 							draftVisibility: draftMatterVisibility,
-							draftCollaborationMode: initiation.draftCollaborationMode,
-							assessment: initiation.assessment,
-							modelAssessing: initiation.modelAssessing,
-							modelAssessmentError: initiation.modelAssessmentError,
-							onUpdateDraftAiMemberIds: setDraftAiMemberIds,
-							onUpdateDraftCollaboratorIds: initiation.setDraftCollaboratorIds,
-							onUpdateDraftVisibility: setDraftMatterVisibility,
-							onUpdateDraftCollaborationMode: initiation.setDraftCollaborationMode,
-							onSetScopeMode: initiation.setScopeMode,
-							onToggleObserverPreset: () => actions.handleToggleObserversEnabled(!observersEnabled),
-							onToggleDraftMemberConsult: initiation.toggleDraftMemberConsult,
-							onToggleDraftMemberObserver: initiation.toggleDraftMemberObserver,
-							onApplyPresetMode: initiation.applyPresetMode,
-							onApplyRecommendation: initiation.applyAssessmentRecommendation,
-							onRequestModelAssessment: initiation.requestModelAssessment,
-							onCancelModelAssessment: initiation.cancelModelAssessment,
-							onStartArchitectMatter: startArchitectMatter,
 						}}
 						currentUser={currentUser}
 						accountUser={accountUser}
@@ -188,7 +166,7 @@ export function AppStageRouter({
 						matterAiMemberIds={matterAiMemberIds}
 						matterConsultMemberIds={matterConsultMemberIds}
 						observerMemberIds={
-							matterDetail ? (matterDetail.matter.observerMemberIds ?? []) : initiation.draftObserverMemberIds
+							matterDetail ? (matterDetail.matter.observerMemberIds ?? []) : draftObserverMemberIds
 						}
 						observersEnabled={observersEnabled}
 						onChangeLeadMember={actions.handleChangeLeadMember}

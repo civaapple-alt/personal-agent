@@ -86,26 +86,6 @@ export function actOnHumanDecision(matterId: string, messageId: string, input: H
 	);
 }
 
-export function assessMatterInitiation(
-	input: {
-		prompt: string;
-		hasImages?: boolean;
-		hasFiles?: boolean;
-		workspaceId?: string;
-		orgId?: string | null;
-		preferredMemberId?: string;
-		mode?: "rules" | "model";
-		readRepo?: boolean;
-	},
-	signal?: AbortSignal,
-): Promise<MatterInitiationAssessmentDto> {
-	return requestJson("/api/matters/assess", {
-		method: "POST",
-		body: JSON.stringify(input),
-		signal,
-	});
-}
-
 export function createMatter(input: {
 	mode?: MatterSendMode;
 	prompt: string;
