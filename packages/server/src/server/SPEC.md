@@ -4,7 +4,7 @@ type: submodule-design
 status: active
 title: "server — Hono HTTP 路由、鉴权与 SSE 事件总线"
 parent: module-server
-depends-on: [submodule-server-orchestrator, submodule-server-storage, submodule-server-extensions]
+depends-on: [module-contracts, module-pi-extensions]
 tags: [server, http, sse, auth]
 ---
 
@@ -23,4 +23,10 @@ tags: [server, http, sse, auth]
 
 - 所有写路由必须经过身份与组织/项目/工作区 ACL 校验，入参统一使用 `@pa/contracts/schemas`（Valibot）校验。
 - 路由层只做鉴权、校验、调用服务与响应组装，不直接拼装 Pi CLI 参数或编写 SQL 事务细节。
+
+## 关键决策与权衡
+
+- **Specs 路由严格只读、零磁盘写接口**：`GET /api/projects/:id/specs` 与 `GET /api/projects/:id/specs/:specId` 直接复用 `pi-extensions/spec-graph/core` 的惰性重验读索引，不暴露 `PATCH`/`POST` 写路由；所有 Spec 变更归 Agent 通过 `spec_*` 工具在写队列保护下完成，避免 HTTP 与运行期子进程并发写盘竞争。
+- **兄弟依赖边归父 Spec**：本模块与同级子模块（`orchestrator`、`storage`、`extensions`）之间的依赖关系统一记录在父级 [packages/server/SPEC.md](../../SPEC.md)，不在叶子重复维护。
+
 - 目录入口：[README.md](README.md)。

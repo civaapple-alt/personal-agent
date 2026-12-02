@@ -23,4 +23,9 @@ tags: [storage, sqlite, git-spaces]
 - **零编排耦合**：`storage/` 不得依赖 `orchestrator/` 或 `server/` 路由层。
 - **个人空间物理隔离**：人类用户的 `user` 个人空间严格仅本人可读写（含超级管理员亦不可越权访问）。
 
+## 关键决策与权衡
+
+- **Fail-closed 库版本（`user_version = 1001`）**：拒绝静默打开或就地迁移旧版 `0.9.x`（`PA70`）数据库，避免保留 10 张已废弃旧表及双轨迁移负担，同时保证旧库文件逐字节不被误改。
+- **Node 内置 `node:sqlite`**：选择 `DatabaseSync` 替代原生 C++ SQLite 绑定，消除跨平台原生编译与打包负担（要求 Node `>=22.19.0`）。
+
 完整表结构与索引见 [SQLite 库表设计参考](../../../../docs/reference/database-schema.md)，空间模型见 [资料空间模型参考](../../../../docs/reference/space-model.md)。

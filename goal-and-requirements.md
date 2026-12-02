@@ -26,7 +26,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 
 ## Why Personal Agent
 
-- **单会话起手，按需拉起跨模型专家团队**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `board_spawn` 派生多个 `AgentProfile` 分身并行协作，并用独立模型生成 `ReviewEvidence` 交叉审验。
+- **单会话起手，按需拉起跨模型专家团队**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `board_add` / `board_post` 派生多个 `AgentProfile` 分身并行协作，并用独立模型生成 `ReviewEvidence` 交叉审验。
 - **Git Spaces + Skills 让经验跨项目复利**：正式方案与决策保存在独立 Git 仓库（带 Commit、Unified Diff 与版本反馈）；跑通的方法与脚本经 `propose_skill` 沉淀为标准 Pi `SKILL.md` + `scripts/*` 并受四步信任门禁治理；零模型成本的 `Session Insights` 直接扫描真实 Pi 会话日志暴露摩擦。
 - **薄宿主、真 Pi 引擎 + 团队可控边界**：宿主不另造 Agent 运行时，也不在背后拼装私有提示词或平行记忆表，而是通过本机 Pi RPC 子进程驱动并直接继承原生 Pi 生态；同时提供组织 RBAC、工作区授权与 `DialogBroker` 审批门禁。
 
@@ -47,6 +47,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），自动继承用户级 Pi 资源；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
 - **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话。
 - **单会话直做与按需 Board 多专家协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `unified-board` 派生分身协作，经 `board-scheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，并记录跨模型 `ReviewEvidence`。
+- **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **Git 资料空间（Git Spaces）**：组织、工作区、个人与自定义空间均对应独立 Git 仓库，支持 Markdown 正文编辑、目录附件、Commit 历史、Unified Diff、版本反馈与关联业务仓路径。
 - **人机确认与富交互卡片**：内置双半边宿主扩展（`human-question`、`next-steps`、`visualize`、`space`、`skill-capture`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
 - **原生定制、四步信任与运行洞察（Customizations & Insights）**：浏览工作区与本机 Pi 发现的 Skills/扩展/命令；支持 `propose_skill` 确认落盘并在「技能与信任」按四步信任（`confirm` → `autonomous`）治理脚本执行；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
@@ -58,4 +59,4 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **第二套 Agent 运行时或宿主侧提示词拼装循环**：一切执行归 `pi`，PA 保持薄宿主。
 - **内置代码编辑器或 PTY 终端**：PA 专注协作、审阅、交付空间与多专家编排，不取代用户偏好的 IDE 或终端。
 - **操作系统级强沙箱**：`pi` 及其调用的工具以服务进程所在系统账号权限运行；应用层工具白名单与组织 ACL 不构成 OS 级隔离（详见 [SECURITY.md](SECURITY.md)）。
-- **长期无人值守后台自治与公开人才市场**：保持为远期探索提案（见 [docs/proposed/README.md](docs/proposed/README.md)），不作为当前已实现能力对外宣称。
+- **无人工界面的后台常驻自治循环**：PA 以人在回路（Human-in-the-Loop）的协作与显式审批为前提，不在脱离人工监督的后台无限自驱执行高风险变更。

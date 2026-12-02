@@ -28,3 +28,7 @@ tags: [web, react, ui]
 - **Hydrate-then-SSE**：领域状态归服务端，前端通过 `/api/bootstrap` 与领域 API 拉取权威快照并经 `/api/events` 增量收敛；浏览器仅持有本地视图态、未发送草稿与侧栏布局。
 - **样式令牌化**：遵循语义 CSS 变量与 Tailwind v4 工具类约束，由 `npm run check:css` 校验。
 - **扩展渲染解耦**：宿主扩展的卡片渲染统一通过前端扩展注册表按工具名挂载，核心视图不硬编码具体扩展内部实现。
+
+## 关键决策与权衡
+
+- **右侧 `Specs` 面板纯只读 + 复用 SSE 刷新**：通过 `specRefreshToken`（随 `unified_chat_settled` 与 SSE 重连递增）加顶栏手动刷新驱动，不引入常驻后端文件监视器；无 durable Spec 空态直接提供一键发送 `/skill:pa-setting-up-a-project`，强制加载建图分发器而不依赖模型 description 命中。

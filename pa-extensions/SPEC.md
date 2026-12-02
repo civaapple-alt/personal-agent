@@ -27,3 +27,8 @@ tags: [extensions, pa-extensions]
 
 - `./server` 与 `./web` 严禁交叉引用；`./web` 严禁引入 `node:*` 或服务端仓储（由 `npm run check:boundaries` 强制校验）。
 - 全部扩展须通过宿主单一注册表装配，并遵守 `npm run check:pi-contract` 零豁免红线。
+
+## 关键决策与权衡
+
+- **无运行时状态机的纯 Skill 工作流**：`workflow` 不维护 YAML 流水线或宿主 DAG 状态机；工作流以 Router / Worker / Concept 三角色 Skill + `<150` 行 Sibling Docs 组织，扩展新流程只需新增 Skill 目录与一条路由行。
+- **已知限制**：长会话经 Pi `session_compact` 压缩后，当前依靠 3 行 `pa-workflow` 命名段中的“重读当前工作流 `SKILL.md`”指令兜底，暂未在宿主侧维护独立的 `skillCarryover` 正文重挂机制。

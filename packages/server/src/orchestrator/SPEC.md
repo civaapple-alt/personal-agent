@@ -4,7 +4,7 @@ type: submodule-design
 status: active
 title: "orchestrator — UnifiedChatRuntime 与单轨执行编排"
 parent: module-server
-depends-on: [submodule-server-storage, submodule-server-rpc, submodule-server-extensions]
+depends-on: [module-contracts, module-pi-rpc, module-pi-extensions]
 tags: [orchestrator, unified-runtime, board]
 ---
 
@@ -22,5 +22,11 @@ tags: [orchestrator, unified-runtime, board]
 - **同仓写串行**：多个 Board 分身同时写入同一 Git 工作区时必须经 `workspace-write-queue` 串行化，防止工作树损坏；只读与跨仓任务保持并发。
 - **独立审验必须可证**：`ReviewEvidence` 仅记录真实执行产生的目标版本、结论与证据，不伪造未执行或未核实作者的验收通过。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。
+
+## 关键决策与权衡
+
+- **同仓写串行优先于强制 Worktree**：默认通过内存 `WorkspaceWriteQueue`（按 `realpath` 归一化）串行化同仓写型实例，保留轻量单仓体验并兼容非 Git 目录；按需物理 Worktree 隔离延后为独立可选能力（不取代写队列兜底）。
+- **`main` 与 `subagent` 分层装配**：`pa-extensions/workflow` 仅注入 `main`（防止子代理被根路由劫持反向提问）；有代码仓的 `subagent` 仅装配 5 个只读 `spec_*` 工具，由 `main` 统一负责 Spec 建改与尾部收口，避免多 worker 并发乱建 Spec。
+- **已知限制**：`Session Insights` 刻意采用确定性零模型规则扫描；本地 Pi 子进程共享宿主账号权限，不构成 OS 级沙箱。
 
 三条执行主链路的详细时序见 [运行与协作参考](../../../../docs/reference/runtime-collaboration.md)。

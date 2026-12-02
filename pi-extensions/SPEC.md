@@ -26,3 +26,8 @@ tags: [extensions, pi-extensions, portable]
 - **零宿主依赖**：严禁 import 任何 `@pa/*` 包、PA 数据库表结构或宿主内部路径（由 `npm run check:boundaries` 与 `npm run check:pi-packages` 强制校验）。
 - **原生 Pi 独立可加载**：所有功能扩展与配套 Skills 必须在无 `PA_*` 环境变量的隔离临时目录通过 `npm run check:pi-packages` 原生 `pi --mode rpc --offline` 加载校验。
 - **严守 Pi 契约**：必须通过 `npm run check:pi-contract` 全仓 0 豁免检查（不覆写 `--tools` 白名单、不破坏 Prompt Cache、不劫持 `/` 斜杠命令）。
+
+## 关键决策与权衡
+
+- **`spec-graph` 零外部运行时依赖**：内置轻量 YAML frontmatter 解析与无损原地更新器、BM25F/RRF 检索与 NFC 总序遍历，不引入 `yaml` 或 `typebox` 第三方运行时包，确保原生 `pi` 无需额外 `npm install` 即可加载。
+- **按激活工具集自适应提示段**：`spec-graph` 在 `before_agent_start` 检查 `pi.getActiveTools()` 自动切换读写/只读/空规则，零 `PA_*` 环境变量依赖，在原生 `pi --tools` 裁剪下同样生效。
