@@ -1,51 +1,53 @@
 # Personal Agent 开发导航
 
-本项目是跨项目工作的轻量 AI 岗位团队，采用**三环硬边界多包架构**（`packages/contracts`、`packages/server`、`apps/web` + 薄入口 `apps/cli`）与**双半边扩展体系**（`pi-extensions/*` + `pa-extensions/*`），坚持通过**本机 Pi RPC 子进程**驱动、“喂养而不自造（Influence by feeding, never by assembling）”并直接复用原生 Pi 生态包。当前能力及后续计划见[文档入口](docs/README.md)，不要把长期自主运行、完整 RSI 或人才市场写成已完成。
+Personal Agent（PA）是以本机 **Pi RPC 子进程** 为唯一执行引擎的跨项目 AI 协作工作台，采用**三环硬边界多包架构**（`packages/contracts`、`packages/server`、`apps/web` + 薄入口 `apps/cli`）与**双半边扩展体系**（`pi-extensions/*` + `pa-extensions/*`），坚持“喂养而不自造（Influence by feeding, never by assembling）”并直接复用原生 Pi 生态。
 
-人类贡献者从[贡献指南](CONTRIBUTING.md)和[开发指南](docs/guides/development.md)开始；执行环境、私有数据及网络边界见[安全说明](SECURITY.md)。
+## 按需阅读（Spec-first）
 
-## 按任务阅读
+不要每次通读全部历史文档；按当前任务触及的边界比例阅读所属规范：
 
-先读最近相关目录的 README，再按其中链接进入源码或运行说明，无须每次通读产品讨论和全部 Skills。
+- 产品目标、原则、当前能力与非目标：[goal-and-requirements.md](goal-and-requirements.md)
+- 顶层架构、技术栈总表与三环依赖规则：[architecture.md](architecture.md)
+- Pi RPC / CLI / 扩展钩子适配与移除门禁：[pi-compatibility.md](pi-compatibility.md)
+- 修改模块边界、公开面或不变量前，先读对应分形 `SPEC.md`，改边界时同步更新：
 
 | 任务 | 从这里开始 |
 | --- | --- |
-| 后端引擎与跨模块改动 | [packages/server/src/README.md](packages/server/src/README.md)、[packages/pi-rpc/README.md](packages/pi-rpc/README.md) |
-| 共享 Wire 契约（含 `@pa/contracts/schemas` Valibot 运行时校验）与扩展 SDK | [packages/contracts/README.md](packages/contracts/README.md)、[packages/extension-api/README.md](packages/extension-api/README.md)、[packages/extension-sdk/README.md](packages/extension-sdk/README.md) |
-| 网页工作台交互与展示 | [apps/web/README.md](apps/web/README.md) → [前端源码](apps/web/src/README.md)；UI 规范见 [UI 设计系统与组件规范](docs/reference/ui-design-system.md) |
-| CLI 薄启动器 | [apps/cli/README.md](apps/cli/README.md) |
-| 宿主扩展与便携 Pi 扩展 | [pa-extensions/README.md](pa-extensions/README.md)、[pi-extensions/README.md](pi-extensions/README.md) |
+| 核心业务对象与执行流程 | [领域模型](docs/reference/domain-model.md)、[运行与协作参考](docs/reference/runtime-collaboration.md) |
+| 后端引擎与跨模块改动 | [packages/server/SPEC.md](packages/server/SPEC.md)（含 `orchestrator`/`storage`/`server`/`rpc`/`extensions` 子 `SPEC.md`）、[packages/pi-rpc/SPEC.md](packages/pi-rpc/SPEC.md) |
+| 共享 Wire 契约与扩展 SDK | [packages/contracts/SPEC.md](packages/contracts/SPEC.md)、[packages/extension-api/SPEC.md](packages/extension-api/SPEC.md)、[packages/extension-sdk/SPEC.md](packages/extension-sdk/SPEC.md) |
+| 网页工作台交互与展示 | [apps/web/SPEC.md](apps/web/SPEC.md)、[UI 设计系统与组件规范](docs/reference/ui-design-system.md) |
+| CLI 薄启动器 | [apps/cli/SPEC.md](apps/cli/SPEC.md) |
+| 宿主扩展与便携 Pi 扩展 | [pa-extensions/SPEC.md](pa-extensions/SPEC.md)、[pi-extensions/SPEC.md](pi-extensions/SPEC.md) |
 | 测试、脚本或实机验证 | [test/README.md](test/README.md)、[e2e/README.md](e2e/README.md)、[scripts/README.md](scripts/README.md)、[demo](packages/server/src/demo/README.md) |
-| 产品、架构或历史依据 | 先读 [docs/README.md](docs/README.md) 的分类与任务入口，再只打开相关说明 |
-| 复盘事项、角色执行与 PA 架构 | [事项与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
+| 文档分类、开发与安全边界 | [docs/README.md](docs/README.md)、[开发指南](docs/guides/development.md)、[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md) |
+| 复盘事项、协作异常与 PA 架构 | [事项与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
 
 ## 开发与验证
 
-命令均在仓库根运行，脚本定义以 [package.json](package.json) 为准。提交标题及正文遵循[Git 提交规范](CONTRIBUTING.md#git-提交规范)。
+命令均在仓库根运行，脚本定义以 [package.json](package.json) 为准；提交标题与正文遵循 [Git 提交规范](CONTRIBUTING.md#git-提交规范)。
 
-- `npm install` 安装依赖并链接工作区包；`npm run start:web` 启动本地工作台，默认使用 `.data/` 中的用户数据；`npm run start:team:sandbox` 在临时目录启动预置多组织、全角色（`org_owner`/`org_admin`/`org_member`/`org_viewer`/`super_admin`）与带 Git 版本的资料空间文档的团队版隔离沙盒（`PA_REQUIRE_AUTH=1`，默认端口 `4399`，账号表见 [开发指南](docs/guides/development.md#团队版一键验证沙盒)）。
-- 日常开发先按受影响行为选择测试，可用 `npm run verify:recommend` 获取只读建议；提交前运行 `npm run check`、`npm run build` 和 `npm test`。验证层级、浏览器与发布门禁见[开发指南](docs/guides/development.md#选择验证范围)。
-- `npm run check:startup` 需要已有构建，使用临时数据库检查源码入口（`apps/cli/src/main.ts`）和预构建入口（`apps/cli/dist/main.js`），不调用真实模型。
-- 文档改动使用 `npm run check:docs`；无需因此重跑整套应用测试或真实模型。
-- `demo:rpc`、`demo:unified` 会调用本机 Pi 与真实模型，按 [demo 说明](packages/server/src/demo/README.md)选择，不能把离线 fixture 通过当作真实岗位能力证明。
+- `npm install` 安装依赖并链接工作区包；`npm run start:web` 启动本机个人工作台（默认 `.data/`）；`npm run start:team:sandbox` 在临时目录启动预置多组织、全角色与带 Git 版本资料空间的隔离团队沙盒（`PA_REQUIRE_AUTH=1`，默认端口 `4399`，账号表见 [开发指南](docs/guides/development.md#团队版一键验证沙盒)）。
+- 日常开发先按受影响行为选择测试，可用 `npm run verify:recommend` 获取只读建议；提交前运行 `npm run check`（含 `lint`、`typecheck`、`check:boundaries`、`check:css`、`check:sizes`、`check:pi-contract`）、`npm run build` 与 `npm test`。
+- `npm run check:startup` 需要已有构建，使用临时数据库验证源码入口（`apps/cli/src/main.ts`）和预构建入口（`apps/cli/dist/main.js`），不调用真实模型。
+- 文档改动运行 `npm run check:docs`（校验相对链接、锚点、脚本引用、根导航可达性、Spec 图完整性与活文档防漂移词表）。
+- `npm run demo:rpc` 与 `npm run demo:unified` 会调用本机 Pi 与真实模型（见 [demo 说明](packages/server/src/demo/README.md)），不能把离线 fixture 通过当作真实模型能力证明。
 
 ## 顺着 Pi 纹理生长
 
 设计、实现与审查新功能时，优先复用 Pi 原生机制而非在宿主另造平行抽象：
 
-- **轻量克制、严守 Pi 底层契约**：PA 加在 Pi 上的能力必须是 Pi 原生允许、合适、可行且轻量的，不给运行中的 Pi 增加多余上下文、冗余工具或转义负担。具体红线：尊重 `disable-model-invocation: true`，不把手动 Skill 强塞回系统提示，而是借 Pi `get_commands` 暴露给用户显式 `/skill:*` 调用；按需精确传 `--tools`，禁止 `--tools *` 全开或 `setActiveTools(getAllTools())` 覆盖启动白名单后再打补丁；不重复拼接动态 `Active tools` 清单破坏 Prompt Cache；不偷偷转义拦截用户的 `/` 原生命令；不通过超长环境变量传递大段上下文。
+- **严守 Pi 底层契约（`npm run check:pi-contract` 全仓 0 豁免）**：尊重 `disable-model-invocation: true`，通过 Pi `get_commands` 向用户暴露 `/skill:*` 而不正则抓取 `<available_skills>`；按需精确传 `--tools`，禁止 `--tools *` 或 `setActiveTools(getAllTools())` 覆写启动白名单；禁止在 `before_agent_start` 动态拼接 `Active tools:` 破坏 Prompt Cache；禁止拦截或改写用户开头的 `/` 原生斜杠命令；不通过超长环境变量传递大段上下文。
 - **优先用 Pi 原语**：持久上下文走 `--session` 与 `session_compact`（不靠宿主手工拼 `transcript`）；可复用流程/脚本走磁盘标准 `SKILL.md` + `scripts/*` + `--skill` 发现（不另建数据库经验表）；运行时门禁与人机确认走 `tool_call` hook 与 `ctx.ui` / `DialogBroker`（不靠提示词声明替代实际约束）。
-- **静态边界靠 CLI flags，不粗暴阉割宿主机生态**：通过 `--offline` / `--no-extensions` / `--no-approve` / `--skill` / `--tools` 控制边界；区分“宿主机管理员维护的 `~/.pi`”（可由 `PA_LOCAL_PI_RESOURCES` 三态按需继承）与“外部托管克隆仓”（保持隔离），避免多租户策略一刀切切断 Pi 生态。
-- **辅助通道宁紧勿松、避免双轨**：无 `DialogBroker` 审批通道的一次性辅助调用（如 `architect-aux`）仅开放只读工具（`read,grep,find,ls`），长期演进应收敛回标准持久会话而非维护平行管道。
-- **展示与真实运行参数对齐**：`runtime-info`、文档和 Web 面板必须直接反映实际传给 Pi 的 flags、hooks 与作用域边界，删除旧能力时同步清理残留展示与类型，不留幽灵抽象。
-- **真机纹理用真实 Pi 验证**：涉及 Skill 发现、`tool_call` 拦截、会话压缩续接或扩展装配的改动，除离线测试外还应按需跑 `demo:pi-native` / `demo:rsi` 等真实 Pi 冒烟验证，不能只凭 mock 断定闭环成立。
+- **静态边界靠 CLI flags，不粗暴阉割宿主机生态**：通过 `--offline` / `--no-extensions` / `--approve` / `--skill` / `--tools` 控制边界；按 `PA_LOCAL_PI_RESOURCES` 三态区分个人本机继承与多租户团队隔离。
+- **适配必须入账**：新增任何对 Pi 行为的宿主侧适配，必须同步登记到 [pi-compatibility.md](pi-compatibility.md) 并写明移除门禁。
+- **展示与真实运行参数对齐**：`runtime-info`、Spec 文档和 Web 面板必须直接反映实际传给 Pi 的 flags、hooks 与作用域边界，删除旧能力时同步清理残留展示与类型。
+- **真机纹理用真实 Pi 验证**：涉及 Skill 发现、`tool_call` 拦截、会话压缩续接或扩展装配的改动，除离线测试外还应按需跑 `npm run demo:rpc` / `npm run demo:unified`。
 
 ## 改动边界
 
-先查看 Git 状态，保留用户和其他工具的改动。用户授权范围内的实现与必要优化直接推进，常规取舍不用另设审批流程；没有明确授权不推送远端或发送外部消息。
+先查看 Git 状态，保留用户和其他工具的改动。用户授权范围内的实现与必要优化直接推进；未经明确授权不推送远端或发送外部消息。
 
-验证读写变更、多账号切换或权限边界时使用临时工作区、数据库、会话或 `npm run start:team:sandbox`，保护 `.data/`、已登记业务仓库及本地未入库的 `.notes/`（早期 V1–V4 原型与参考研究）；仅做不改写数据的只读展示排查时，可直接复用 `.data/` 已有工作台。源码和可分享定义中不加入私有工作背景、会话内容或密钥。Pi 本机权限不构成沙箱。
+验证读写变更、多账号切换或权限边界时使用临时工作区、数据库、会话或 `npm run start:team:sandbox`，保护 `.data/`、已登记业务仓库及本地未入库的 `.notes/`；仅做只读展示排查时可直接复用 `.data/`。源码和可分享定义中不加入私有工作背景、会话内容或密钥。Pi 本机权限不构成沙箱。
 
-会话范围、真实委托、内部成员不能发布、正式成果才归档等规则分别由编排与运行模块维护；修改前沿 README 找到拥有该规则的源码，避免用提示词声明替代实际能力。同步受影响的局部说明与 CHANGELOG，报告验证范围和保留限制。
-
-修改文档时先按任务查看 [docs/README.md](docs/README.md)，再打开所需页面。根目录 `README.md` 面向初次访问者；本文件只保留开发代理需要的路由和约束，不复制完整文档目录说明。
+会话范围、Board 并发写串行、独立审验与组织/工作区 ACL 均由服务端与编排模块强制执行；修改前沿 `SPEC.md` 找到拥有该规则的源码，避免用提示词声明替代实际能力。同步受影响的 `SPEC.md` 与 `CHANGELOG.md`，报告验证范围和保留限制。

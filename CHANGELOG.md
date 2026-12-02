@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete [P-1007](docs/proposed/p-1007.md) Slice S1: establish Spec-first living documentation with `pi-spec-graph`-compatible root specs (`goal-and-requirements.md`, `architecture.md`, `pi-compatibility.md`) and 14 fractal module `SPEC.md` files, add `docs/reference/domain-model.md`, rewrite all living reference/onboarding/ops guides for `0.10.x` unified runtime while archiving obsolete `0.9.x` concept docs to `docs/history/`, and add Spec graph integrity + living-doc anti-drift gates to `scripts/check-docs.mjs`.
+
 ## [0.10.1] - 2026-12-02
 
 See the [0.10.1 release guide](docs/releases/v0.10.1.md) for single-track teardown highlights and fail-closed `user_version = 1001` database notes.

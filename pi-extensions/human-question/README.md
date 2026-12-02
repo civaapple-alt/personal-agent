@@ -36,5 +36,5 @@ pi -e ./pi-extensions/human-question/index.ts
 - **装配入口**：[pa-extensions/human-question/server/index.ts](../../pa-extensions/human-question/server/index.ts) 加载本文件并按运行模式设置 `PA_HUMAN_QUESTION_ENABLED`（讨论/受控静态场景按规则关闭，正式业务执行开启）。
 - **双向路由**：
   - **主责（Lead）调用**：写入持久化的 `human_decision` 消息，Web 工作台在输入框上方弹出「待你决定」决策卡片（`FloatingClarificationDock`），用户拍板后将答复回写会话；
-  - **受托协作者（Delegation 子进程）调用**：优先把澄清请求交回直接委托者（Lead）处理，避免底层专职绕过总负责人直接打扰用户。详情见 [PA 扩展集成](../../packages/server/src/extensions/README.md#human-question)。
+  - **Board 分身子进程调用**：通过 PA 宿主扩展与 `DialogBroker` 统一路由澄清请求，详见 [PA 扩展总览](../../pa-extensions/SPEC.md)。
 - **注意事项**：`request_clarification` 仅用于收集信息或业务拍板，**不授予**超越静态权限或脚本信任策略的新增授权。

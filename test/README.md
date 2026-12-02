@@ -11,7 +11,7 @@
 | HTTP、鉴权与多租户 | [multi-tenant-auth-admin.test.ts](security/multi-tenant-auth-admin.test.ts)、[multi-tenant-sessions.test.ts](security/multi-tenant-sessions.test.ts)、[multi-tenant-access.test.ts](security/multi-tenant-access.test.ts)、[server-router-schemas.test.ts](server-router-schemas.test.ts) |
 | 工作台与前端状态 | [web-queries.test.ts](web-queries.test.ts)、[web-stores.test.ts](web-stores.test.ts)、[web-utils.test.ts](web-utils.test.ts) |
 | 扩展、Skill 信任与运行洞察 | [extension-registries.test.ts](extension-registries.test.ts)、[extension-sdk.test.ts](extension-sdk.test.ts)、[next-steps-extension.test.ts](next-steps-extension.test.ts)、[runtime-settings.test.ts](runtime-settings.test.ts)、[session-insights.test.ts](session-insights.test.ts)、[skill-trust.test.ts](skill-trust.test.ts)、[visualize-extension.test.ts](visualize-extension.test.ts) |
-| 测试、构建、启动与项目门禁 | [boot-banner.test.ts](boot-banner.test.ts)、[e2e-live-config.test.ts](e2e-live-config.test.ts)、[module-boundaries.test.ts](module-boundaries.test.ts)、[open-source.test.ts](open-source.test.ts)、[pi-contract-gate.test.ts](pi-contract-gate.test.ts)、[subprocess-and-log.test.ts](subprocess-and-log.test.ts)、[test-runner.test.ts](test-runner.test.ts)、[verification-recommend.test.ts](verification-recommend.test.ts) |
+| 测试、构建、启动与项目门禁 | [boot-banner.test.ts](boot-banner.test.ts)、[docs-gates.test.ts](docs-gates.test.ts)、[e2e-live-config.test.ts](e2e-live-config.test.ts)、[module-boundaries.test.ts](module-boundaries.test.ts)、[open-source.test.ts](open-source.test.ts)、[pi-contract-gate.test.ts](pi-contract-gate.test.ts)、[subprocess-and-log.test.ts](subprocess-and-log.test.ts)、[test-runner.test.ts](test-runner.test.ts)、[verification-recommend.test.ts](verification-recommend.test.ts) |
 
 ## 按具体行为查找
 

@@ -1,240 +1,75 @@
 # 运行与协作参考
 
-维护者可在这里查找会话范围、委托与停止语义、成果归档以及 Skills 沉淀与信任四步边界。模块和数据流见[架构](../concepts/architecture.md)（含[统一业务主链路与双模式协同数据流](../concepts/architecture.md#4-统一业务主链路与双模式协同数据流)），安装与操作见[文档索引](../README.md)。
+本文档描述 Personal Agent（PA）单轨引擎 `UnifiedChatRuntime`（`packages/server/src/orchestrator/unified/`）的三条核心执行主链路、并发写串行机制、跨模型独立审验与人机门禁不变量。模块边界见 [orchestrator/SPEC.md](../../packages/server/src/orchestrator/SPEC.md)，业务实体见 [domain-model.md](domain-model.md)。
 
-## 从用户消息到结果
+## 链路一：单会话直做流
 
-消息入口与内部委托路径如下：
+普通提问、探索、编码与方案梳理默认走最轻路径，无任何多余编排层：
 
-- 新事项可指定成员，否则使用初始关键词路由，未匹配时交给主要联系人。
-- 后续消息默认由事项原负责人处理，并保留已绑定工作区。
-- 成员通过 `delegate_to_member({memberId, task})` 决定需要谁的专业工作，`task` 应包含目标、必要事实、约束与期望结果。
-- 成员名单来自实际注册的团队，四个初始角色没有写死在委托逻辑中。
+```mermaid
+sequenceDiagram
+  participant U as User / Web UI
+  participant S as Hono API (/api/chats/:id/messages)
+  participant R as UnifiedChatRuntime
+  participant P as Pi RPC Subprocess
+  U->>S: 发送消息（可选图片/文本附件或 /skill:* 命令）
+  S->>R: 鉴权与 ACL 校验，创建 TaskRun (queued → running)
+  R->>P: pi-rpc-executor 启动或复用 --session 子进程（精确 --tools / --skill / --offline）
+  P-->>R: JSONL 流式事件（text_delta / tool_call / tool_result / session_compact）
+  R-->>U: 经 /api/events SSE 实时推送状态与增量
+  P-->>R: 回合结束，回填 actual_model_json 与 output_text
+  R->>S: TaskRun 标记 completed，按需通过 space-tools 保存至 Git Space
+```
 
-执行进程与工具桥接链路如下：
+### 统一消息路由
 
-- 执行器每轮启动独立 Pi RPC 进程，但使用持久会话接续。
-- Pi 注册的团队工具通过本轮专属的 loopback HTTP bridge 调用编排核。
-- 委托者、事项、工作区和调用链由宿主绑定，模型不能在参数里改写身份或跨事项寻址。
-- 子成员工具循环完成后，答案作为真实工具结果回到委托者。
-- 请求、答案与错误进入 `internal_collab`，工具事件与运行能力清单进入 `notice`。
-- 子成员不会向用户频道流式输出，但运行期会将同事进度与 `collabUpdated` 转发给主进度流供工作台即时展示，主联系人负责整合结果。
-- 新委托保存 `sourceUserMessageId` 和本轮 `delegationNumber`。执行成员收到任务编号，工具答复向委托方返回同一个编号。转派记录通过 `parentRequestMessageId` 指向上游，回报和失败记录用 `requestMessageId` 关联原任务。SSE 和事项详情快照携带相同的轮次锚点与当前调用关系，网页据此展示交接公告板和实时关系图。
-- 旧委托缺少轮次 ID 时，网页根据已有消息的时间和回复范围归入轮次。独立委托和无法确定归属的记录可从历史入口查看。
+- **原样透传原生命令**：用户输入以 `/` 开头的原生斜杠命令（如 `/skill:*`）原样透传给 Pi，宿主严禁拦截或改写。
+- **统一输入入口**：提问、方案梳理与代码执行均在同一对话输入流完成，无需手动切换模式。
 
-### 同一回合的阶段回复
+### 会话范围与接续
 
-Pi 的 assistant `message_start` 将同一 prompt 中的多条回复分成真实消息边界。宿主据此广播 `text_segment_start`，当前文本仍通过 `text_delta` 增量传输；事项详情快照分别携带已完成的 `streamingSegments` 和当前 `streamingDelta`，因此网页刷新后可以继续区分阶段，而不是把整轮文字拼成一个气泡。
+- **会话接续**：每条 `Chat` 绑定确切 `pi_session_file`，续聊时按原会话文件与工作区上下文恢复；丢失或损坏的会话文件明确报错，不静默新建空会话冒充接续。
+- **中断与失败语义**：调用 `POST /api/chats/:chatId/abort` 向 Pi 子进程发送 `abort` 并标记 `cancelled`；失败或中断均保留已产出正文与错误信息，不保证自动回滚已发生的磁盘或外部命令副作用。
 
-- Solo / Lead 的主成员与 Board Coordinator 使用这条主对话流式通道；内部 Builder、Verifier、委托成员和旁听不会因此向主对话流式输出。
-- 正常收尾时，最终非空回复之前的 assistant 文本按原顺序保存为 `turnSegment=intermediate`、`segmentIndex` 的阶段消息。最终回复继续保存成果、Skill 提案、验收和进度快照。角色架构师的结构化提案回复仍沿用既有单条处理路径。
-- Board 多次 Coordinator 唤醒产生的消息按顺序累计，阶段消息与最终回复、事项状态及终止事件通过 `persistBoardRunOutcome` 的 `leadingMessages` 在同一 SQLite 事务中保存。
-- 异常或取消仍按对应失败/中断路径保留可读部分文本和进度快照；这不表示所有异常路径都提供与正常收尾相同的分段持久化。
+## 链路二：按需多专家 Board 协作与跨模型独立审验
 
-正式执行的主责可在 `delegate_to_member` 中传入 `verification`，包括 `target`、`criteria` 和可选的 `assignmentNumber`。对象可以是完整 Git 提交哈希、仓库内文本文件，或按标题匹配的本轮暂存文档。引用已有委托时，宿主要求该委托属于当前轮次且已成功回报，验收者与执行者必须是不同成员。
+当任务需要分工实现、多视角评审或独立验收时，主会话通过便携扩展 `pi-extensions/unified-board` 按需拉起多专家分身：
 
-验收使用独立会话，向角色提供目标版本和验收条件，使用共享运行工具。`bash` 仍以宿主权限运行。验收结论有通过、需返工和待复验三种。宿主校验返回结构、文件或文档快照，以及要求仓库证据时的工具完成事件。具体检查结论由验收员提供。对主动送审的文档，归档前比较最终正文的哈希和最新验收结论。
+```mermaid
+flowchart LR
+  Main["主会话 (main Chat)"] -->|board_spawn| Sched["board-scheduler"]
+  Sched -->|同仓写入| Queue["workspace-write-queue（串行）"]
+  Sched -->|异仓 / 只读| Par["并发执行"]
+  Queue --> Sub["AgentProfile 分身 (Pi RPC)"]
+  Par --> Sub
+  Sub -->|board_post| Board["unified_board_posts"]
+  Board -->|@reviewer| Rev["独立审验分身（可选跨模型）"]
+  Rev --> Ev["review_evidence (confirmed/fresh)"]
+  Ev --> Main
+```
 
-运行巡检根据 Pi 活动和等待状态记录长时间无进展的成员，约三分钟后发出提示并写入 `notice`。已知工具仍在运行、等待用户和内部工具调用时暂停计时。巡检仅报告当前轮次中的活动状态，后续动作由主责或用户决定。
+- **专家派生（`board_spawn`）**：从 `agent_profiles`（含内置 `scout` / `planner` / `worker` / `reviewer` 及自定义画像）实例化 `unified_board_members`，应用组织级覆写与平台常用模型池（`board-model-pool`），按各自精确 `--tools` 白名单启动独立 Pi RPC 子进程。
+- **同仓写串行、异仓/只读并行（`workspace-write-queue`）**：当多个带写权限的 Board 分身指向同一本地 Git 工作区时，写执行经 `workspace-write-queue` 串行排队，避免并发改写破坏工作树；只读分身与不同仓库的分身并行执行。
+- **独立审验与证据（`review-evidence`）**：验收类 `TaskRun` 记录审验者与作者运行 ID、开始与结束时的工作区摘要（`start_digest_json` / `end_digest_json`），并由宿主计算 `independence_status`（`confirmed` / `unconfirmed`）与 `freshness_status`（`fresh` / `stale`）。如果被审代码在审验期间发生变化或无法确认作者与审验者分离，状态会如实标出，不伪造通过结论。
+
+## 链路三：人机确认（`DialogBroker`）与四步技能信任
+
+高风险操作、关键方案分叉与脚本复用均通过 Pi 原生扩展钩子与宿主门禁闭环完成：
 
 ### 等待人类决定
 
-正式执行的主责可使用 `request_clarification` 提交问题、影响说明和可选答案。协作者使用同一工具将待澄清问题连同本轮已有发现返回给直接委托者。主责可以引用当前轮次中直接收到的委托编号，系统据此追溯原始协作者和委托。协作者的 Pi 扩展弹窗同样转成内部澄清，旁听、验收和讨论轮次的弹窗会被取消。主责的短时 Pi 扩展弹窗继续由内存中的 `DialogBroker` 处理。 [Human Question 扩展](../../pi-extensions/human-question/README.md)
+1. **人机澄清与确认（`DialogBroker`）**：
+   - Pi 扩展（如 `human-question` 的 `request_clarification` 或脚本执行门禁）通过 `ctx.ui` 发起结构化请求；
+   - `@pa/pi-rpc` 将其挂起为等待中的 Dialog，`TaskRun` 状态切换为 `waiting_human`，前端渲染交互卡片；
+   - 有权限的用户调用 `POST /api/dialogs/:dialogId/respond` 提交答复后，Pi 子进程立即收到结果继续原回合。
+2. **四步技能信任（`skill-capture` + `skill_trust_policies`）**：
+   - 步骤 1–2（沉淀）：对话中跑通的流程或脚本通过 `propose_skill` 生成提案，经人类确认后原子落盘为标准 `SKILL.md` + `scripts/*`，下一轮由 Pi `--skill` 原生发现；
+   - 步骤 3–4（门禁与升权）：脚本执行由 Pi `tool_call` hook 拦截核查 `skill_trust_policies`，默认需人工确认（`confirm`），运行稳定后可在「设置 → 技能与信任」由人类显式升级为自主执行（`autonomous`）或随时停用。
+3. **确定性运行洞察（`session-insights`）**：
+   - `GET /api/runtime/insights` 以零模型成本确定性扫描可见作用域的真实 Pi `.jsonl` 会话日志，汇总高频失败命令、返工与工具使用证据，供持续改进 Skill 与工作流。
 
-主责这轮结束时将问题和选项保存在回复消息中，角色架构师的澄清也用同一记录。依赖该决定的工作按角色指令等待，本轮暂存成果不归档。卡片的状态独立于 Worker 进程。答复写入前核对参与权限、指定答复人、问题版本和当前工作区。提交成功后，用事实和决定接续主责；需要继续内部委托时，主责会收到原委托内容和编号。
+## 模型配置与运行透明性
 
-角色创建继续走独立的确认接口。旧提案或仍需澄清的提案无法创建角色。应用成功后，提案保留确认人、时间、提案消息 ID、实际角色范围、工具、Skill 和事项加入方式。操作权限继续按目标范围校验。
-
-## 各模块的所有权
-
-| 模块 | 负责的行为 |
-| --- | --- |
-| `TeamOrchestrator` | 事项负责人、工作区、运行所有权、委托树、用户回复与成果收尾 |
-| `execution-context.ts` | Skill 路径解析、保存会话的身份验证、交付文件与 URL 验证 |
-| `matter-context.ts` | 基于工作区 ID/路径和明确用户轮次锚点选择复盘/旁听证据及成果 |
-| [pa-extensions/*](../../pa-extensions/README.md) | 按能力拆分并在 Pi 内按需挂载 `worker-runtime`、`space`、`delegation`、`skill-capture` 等宿主扩展 |
-| `workbench-help/catalog.ts` 与 `workbench-context.ts` | 识别工作台帮助主题，从[工作台功能速查](workbench-quick-reference.md)读取对应段落，并补充当前事项的实时信息；这是宿主侧上下文装配，不是 Pi 扩展或独立工具 |
-| `team-tool-bridge.ts` | bearer token、请求解析、大小限制、调用 ID 去重、连接取消与清理 |
-| `PiRpcWorker` | JSONL RPC、确切 session 启动参数、流式事件、settled、模型错误与进程退出 |
-| SQLite store | 会话映射、消息、成果版本、原子批量归档与事项执行占用 |
-
-选择独立工具 bridge 是为了保留真实的模型工具调用及返回值：
-
-- 用 `confirm` 对话夹带内部委托会混淆用户确认。
-- 直接扩展 Pi stdin RPC 命令则要求修改 Pi 协议或上游。
-- 因此 bridge 只承担工具调用传输，执行策略归编排核所有。
-
-## 统一消息路由
-
-工作台先以 `mode: "conversation"` 保存消息。默认收件人为事项主责。用户通过 `@` 可以指定当前事项的 AI 成员或人类同事。仅点名人类同事的消息直接保留在对话中。不再按轮次切分“只读讨论”与“正式执行”，有派发权限时直接由当前接收角色按自身工具与边界决定回复、查证、执行或通过 `request_clarification` 提请人类决定。
-
-- 配置 `TYPESAFE_API_KEY` 时，PA 服务端优先调用 Jev System One；不可用、超时或返回无效分类时，降级到隔离的 `runTypedPiDecision`，最后回退到本地规则。
-- 分类只用于三项辅助：识别纯名单查询（`roster`）、识别工作台功能速查并注入参考上下文（`workbench_help`），以及在未指定收件人且事项尚未确定主责时匹配合适岗位（或建队/体检请求转交角色架构师）。明确点名或附带附件且已有主责时，直接跳过额外分类调用进入岗位处理。
-- 工作台用法由本轮接收的岗位结合对话回答，默认由主责回应。随版本发布的[功能速查](../reference/workbench-quick-reference.md)和当前事项记录作为答复依据。工具清单以岗位启动握手为准。待决定帮助下方可用同一答复表单试选，试选只保存在页面状态。
-- **主责统筹 `@AI成员`**：当事项已有业务主责（非架构师、非 `solo` 单兵角色）时，对话中 `@单个或多个 AI 成员`（如在同一条消息里 `@Engineering Manager 实现 XX，再 @QA Manager 复核`）**仍统一先由事项主责接手**。宿主向主责附加本轮显式点名提示并临时放行被点名成员的委托权限，由主责结合完整上下文调用 `delegate_to_member`（核查类附带 `verification`）按序委派并整合结论回复；被委派成员仍在各自的独立 Pi 会话与模型配置（支持跨模型独立验证）中执行，且内部成员不能直接调用 `save_space_page`。仅当事项尚未确立主责或使用旧版 `discussion` 接口时，`@成员` 才直接路由给被点名角色。
-- 角色在对话中复用同一条主责 Pi 会话，不再拆分为独立的只读对话会话与执行会话。无派发权限的团队成员发出的任务类消息仍按 `ai_request` 提请有权限的管理者审批。
-- `observersEnabled` 控制「AI 旁听」（默认在进入事项后通过右上角「协作成员」按需开启）。开启时，列席成员可以在回应之后主动补充（本轮已被显式 `@` 的成员不会再作为旁听重复发言）。关闭后保留所选旁听名单。主责首响、点名、委托权限和委托名单独立于这个开关。如果上一轮只剩旁听，新 AI 消息或决定答复会结束那轮旁听，再启动下一轮。前一轮的主回复和成果保留。
-
-## 会话范围与接续
-
-创建事项或调整参与名单只保存配置。正式派发先启动主责。实际委托触发内部会话，主责正常回复后触发旁听会话。同一成员同时参与请教和旁听时，分别使用 `internal` 和 `observer` 会话。每次执行结束后 Pi 进程退出，下次同范围执行会接续保存的会话。
-
-会话查找与启动校验如下：
-
-- 新会话的查找键由事项、成员、组织 ID、工作区 ID、绝对路径和主责、内部、旁听、讨论或验收的会话模式组成（`v2`）。含个人角色上下文的会话再按触发用户隔离。
-- 后续轮次把保存的 `sessionFile` 传入 `--session`，不使用 `--continue` 或目录内最近文件。
-- 启动前校验 Pi JSONL 首行的 session ID 与真实 `cwd`。
-- 保存文件缺失、损坏或属于另一工作区时直接报错，不悄悄创建空会话。
-
-上下文注入与压缩策略如下：
-
-- 系统提示包含岗位定义、工作区范围及执行模式的规则。当前名册、适用经验、目录清单和身份信息变化时，`before_agent_start` 把新快照追加到当前轮次。模型按最新快照判断事项状态。
-- 新旧快照相同时，Pi 扩展复用活跃历史中的快照。Pi 压缩移除该快照后，下轮重新附上当前版本。
-- 角色规则、真实工具清单或工作区说明变更，以及更换模型或 Pi 压缩历史，都可能影响缓存复用。命中与计费取决于供应商。
-- `runtime_model_usage` 执行记录分别提供首个有有效统计的模型请求与该岗位本轮请求的 `input`、`cacheRead`、`cacheWrite`。命中比例为 `cacheRead / (input + cacheRead + cacheWrite)`。记录只覆盖 Pi 回传有效统计的请求。
-- **参与阵型与角色架构师隔离**：
-  - 当事项处于单兵模式（`solo`，仅 1 位 AI 成员参与且无授权内部协同池）时，宿主从 `--tools` 移除 `delegate_to_member`，系统提示要求按当前名册和已启用工具推进；立项与运行期支持经 `observerMemberIds` 按人切换定向旁听。
-  - 内置元角色 `role-architect`（`roleKind: "architect"`）与普通业务名录及自动旁听池隔离，专用于建队对话与团队协作体检。独立规划弹窗（`architect-aux`）仅开放只读工具（`read,grep,find,ls`）与已配置扩展、MCP，显式加载角色 Skill；事项内架构师走常规 `worker` 作用域会话与团队帮助，并可能加载配置的方法或操作员扩展。角色架构师生成结构化提案确认卡（含目标 `roleScope` 与可选 `newSkills` 草案）或体检调整建议。经授权用户勾选确认后，PA 才写回对应作用域档案（`.data/roles/` 及 `orgs/<orgId>/`、`users/<userId>/`、对应 `skills/` 目录）与成员记录。运行时 Skill 解析通过 `realpath` 校验落在对应作用域允许目录内，且 `personal` 角色仅供本人查看和执行。
-
-增量交接背景策略如下：
-
-- 首次交接给某成员或在其他成员处理后返回时，宿主最多补充 12 条、20,000 字符的同事项、同组织、同工作区与路径的新增用户频道背景。
-- 会话记录中的 `message_cursor` 避免每轮重复加入历史，同成员连续追问直接依赖 Pi 原会话。
-- 背景只补充尚未进入当前会话的交流，委托方仍需在任务中给出相关决策和约束。
-
-组织、工作区作用域与 Git 身份隔离如下：
-
-- 组织与工作区作用域：
-  - 磁盘 Skill 与资料空间按组织（`orgId`）、工作区（`workspaceId`）、用户（`userId`）与全局（`global`）四层边界隔离；历史旧版 SQLite `member_memories` 体系已在 `0.8.0` 移除。
-- Git 署名规则：
-  - 默认（`organization.useRoleGitIdentity !== true` 或独立无组织仓库）不注入 `GIT_AUTHOR_*` / `GIT_COMMITTER_*`，保持 `git commit` 使用目标仓库目录自身的 `git config user.name/email`。
-  - 仅当所属组织显式启用 `useRoleGitIdentity` 时，才向 Pi Worker 注入对应岗位的 `GIT_AUTHOR_NAME`、`GIT_AUTHOR_EMAIL`，并将当前仓库有效 `git config user.name/email` 作为 `GIT_COMMITTER_NAME`、`GIT_COMMITTER_EMAIL`（未配置真实用户时回退至岗位身份），从而在不改写 `.git/config` 的前提下兼顾真实提交人留痕与角色归因。
-- 启动时保证存在默认组织（`org-default` / `默认组织`），通过 API 省略 `orgId` 新建的项目仓库默认归入当前默认组织；
-  团队成员池保持全局跨组织协作。
-
-切换组织或工作区后使用另一条 `v2` 会话，切回原范围时恢复其原会话。即使同一个工作区登记后来改了路径，旧会话也不会被移到新目录执行。事项负责人变更会更新事项记录；切回原成员时恢复该成员的会话并补充有界的新交流。
-
-`--no-session` 模式不打开历史 Pi 文件，只用上述有界背景，因此不具备完整的跨进程模型记忆。
-
-## 角色管理一致性
-
-工作台的新建、批量创建、导入和角色调整由同一服务内的写入队列依次处理；架构师对话与团队体检不占用该队列。普通过程交流不因此增加审批步骤。
-
-- 新建显式 ID 与现有成员冲突时返回 409，不再作为覆盖更新。省略 ID 时按岗位头衔生成，并避开已有 ID 和同批次 ID。
-- 角色 ID 同时用于文件名，只接受最长 128 字符的小写字母、数字和连接短横线，拒绝 `readme`、路径分隔符和换行。元数据字段及数组条目须单行。职责正文仍支持多行。
-- 导入仍可更新同 ID 的业务模板，但不能覆盖内置 `role-architect`；该元角色也不接受权限调整。模板先写临时文件，再原子替换目标文件，不沿目标文件原有符号链接改写其他文件。
-- 提案中的新增与调整全部先做输入校验，再写入。重复调整同一成员返回 409。只有 `pending` 提案可以应用；已应用或已忽略的提案不会因重试再次创建成员。
-- 删除成功时，在同一 SQLite 事务内记录 `removed_role_templates`。启动同步跳过这些模板，防止内置岗位或残留自定义文件将成员重新创建。显式重新创建或导入会清除标记。删除主联系人、内置架构师、有主责事项的成员仍会被拒绝，运行期间仍不可删除。
-
-该队列只协调当前服务的角色管理请求。文件逐个替换，SQLite 与多个角色文件之间没有跨崩溃事务；磁盘故障或进程中断仍需核对实际文件与成员状态。
-
-离线回归见 `member-management.test.ts`，覆盖 HTTP 实际结果、文件内容和数据库重新打开后的状态。2026-11-17，原有 112 项测试通过后，新增回归复现了路径越界、ID 覆盖、提案校验后残留成员和启动复活；修复后全部 119 项测试通过，代码检查、构建、文档检查以及源码/编译入口的文件库/内存库启动检查通过。本轮未重跑真实模型或界面视觉验证，不代表真实模型建队建议的质量已提升。
-
-## 数据与会话边界
-
-0.7.0 使用独立的数据目录和完整的初始数据库结构。启动时只初始化空数据库，并拒绝不属于当前格式的数据库；不会迁移、清空或改写已有数据库。
-
-会话按组织、工作区、路径、事项和角色隔离。切换范围后使用对应会话；会话文件丢失时需要从备份恢复，当前没有自动修复或一键重置入口。消息保存当时的组织快照，执行、旁听和复盘只读取与当前范围匹配的上下文。
-
-## 能力装配与核查
-
-角色 Skill 解析与分享边界如下：
-
-- 角色 `skills` 中的名称解析到内置 Pi 包 `pi-extensions/role-skills/skills/<name>/SKILL.md`，或解析角色包中的 `skills/<name>/SKILL.md` 相对路径。
-- 角色声明对应实际 Pi Skill 文件（含内置 `deliverable-writing`），并通过原生 `role-skills` 包及 `--skill` 装载；缺失 Skill 会在模型请求前失败。
-- 分享角色定义不会把组织、工作区或个人私有数据打包，也不会自动安装其引用的 Skills 或插件。
-
-扩展与工具清单装配如下：
-
-- 团队执行显式装配扩展与角色 Skills。仅监听回环地址的个人版允许本机所有者的常规岗位执行沿用 Pi 用户配置及受信任仓库的资源。具体范围见[启动与能力装配](configuration.md#cli-启动与能力装配)。
-- 主/内部角色 `tools` 加上委托、`propose_skill` 沉淀工具形成清单；直接负责用户交流的主成员还装配空间文档保存工具。
-- 旁听与独立验收共享基础工具、已配置的扩展与 MCP，可按任务运行命令和测试。Pi 以服务账号权限运行，不是操作系统沙箱。
-- 内部成员不能直接发布用户成果，宿主也会拒绝伪造的发布请求。
-- `mcp` 只是历史声明分类；具体 MCP 需求由 `mcpDependencies` 的服务器名指定，使用现有 Pi 配置。
-
-异步工具校验与能力声明边界如下：
-
-- MCP 或自定义扩展可能异步注册工具。团队扩展最多等待 10 秒，再从 Pi 真实工具注册表筛选所需工具；宿主核查每个普通工具及每个 `mcp__<server>__*` 前缀。
-- 缺失能力会明确失败，不能靠提示词声称已具备能力。
-- 外部扩展与 MCP 的运行兼容性仍须针对实际配置验证；本轮实机验证没有使用外部 MCP 服务。
-- 初始市场角色使用 `read`、`bash`，不再声明未实现的 `web_search`。可用 CLI 或公开页面访问不等于完整搜索服务，研究覆盖范围仍需说明。
-
-## 并发、失败与停止
-
-单事项执行占用与防重入：
-
-- 同一事项同时只有一轮用户执行；进程内运行表与 SQLite 执行占用共同避免两个宿主恢复同一会话。
-- 占用记录包含宿主 PID；宿主不存在时，下次显式请求可回收占用。
-- 此机制面向单机服务，不是分布式租约，也未防御操作系统 PID 复用。
-
-委托树边界与去重：
-
-- 不同事项可同时执行；一个委托树内，同一成员的同范围会话同时只允许一个执行者，忙碌目标返回工具错误。
-- 每轮最多 8 次不同委托，调用链最多 3 名成员，禁止调用自身或祖先。
-- 相同委托者、目标和任务在同轮复用结果；相同 transport call ID 和参数只执行一次，ID 对应不同参数时拒绝请求。
-- 失败也返回给委托方，由其决定如何继续；不会让用户处理每个内部错误。
-
-取消信号、超时守卫与服务关闭：
-
-- 停止信号传递到主成员、同事及桥接请求；子工具连接关闭只取消该委托子树。
-- `abortMatter` 在发出取消、停止 Worker 后等待本轮收尾与执行占用释放再返回，避免停止后立即切换组织仍遇到旧占用。
-- 宿主执行桥接工具（如 `delegate_to_member`）阻塞父 Pi 进程期间，父 worker 通过 `suspendIdleTimeout()` 暂停自身 `idleTimeoutMs` 无活动超时。
-- 扩展侧使用 `node:http` 且桥接服务侧关闭默认 300s `requestTimeout` / `headersTimeout`，避免长耗时子委托被 HTTP 传输层误掐断。
-- 子 worker 由各自的 `idleTimeoutMs`（默认 `15` 分钟，支持 `PA_IDLE_TIMEOUT_MS` 覆盖或设 `0` 关闭）守卫。
-  - 整轮可选总上限由 `timeoutMs` 控制（默认 `0` 不设固定墙钟硬上限以支持 Goal/Plan 长任务，支持 `PA_TURN_TIMEOUT_MS` / `PA_PROMPT_TIMEOUT_MS` 设正整数覆写）。
-- 单次委托失败后会从本轮成功去重表移除，允许调用方同参数重试；超时属于未完成错误，用户主动停止生成停止回复。
-- 启动失败、阻塞对话、模型错误和进程异常均会进入清理路径。
-- 服务关闭先停止接收请求、取消对话，再取消主执行树，等待所有 Worker 清理完成后关闭数据库。
-- 取消后的部分结果不提交，新的执行请求也不能在 shutdown 过程中启动。
-
-并发冲突与故障语义：
-
-- HTTP 对同事项重叠消息以及执行中切换工作区返回 409，当前没有运行中 steer 交互；停止、失败或宿主重启后，下一条用户消息明确发起接续，不会自动继续未完成动作。
-- 去重范围是本轮内存中的工具调用；硬崩溃后重试模型仍可能再次执行外部动作，没有全局 exactly-once 保证，已写出的文件或对外操作不会因取消自动回滚。
-
-## 人类提请与派发
-
-- 人类协作是共享工作台的写操作分级，不是房间或组织的数据读取隔离。协同成员可讨论、提请与评价，只有所有者能派发或修改运行配置。
-- 提请必须为 `channel=user`、`sender_type=user`、`mode=ai_request`、`aiRequestStatus=pending`。存储层以条件 UPDATE 原子认领为 `approved` 或 `dismissed`，并保留处理人和时间；其他消息及已处理提请返回 409。
-- 批准先加载附件、校验组织/仓库来源和 AI 成员，再认领并派发。切换范围后的旧提请返回 409，失效附件返回 410，错误成员返回 404，均不提前标为已批准。
-- 上传和读取请求体之后，派发入口再次检查事项运行状态。重叠请求返回 409，不覆盖既有进度、不生成伪失败消息。
-- 运行中的仓库不能经 PATCH 或同路径 upsert 改归属组织。
-- `approved` 表示所有者已安排执行，并非执行成功；状态转换与外部模型调用不在统一事务内。当前没有崩溃后的自动重派或跨宿主 exactly-once 保证。
-
-## 成果归档
-
-空间以「每个空间一个独立 Git 仓库」（`<dataDir>/spaces/<spaceId>/`）保存计划与过程资料，覆盖组织默认空间、仓库默认空间、人类用户个人空间、AI 角色空间与自定义空间。私密事项默认路由至发起人的个人空间实现物理隔离；非私密事项按仓库优先、其次组织默认空间路由。主责可以调用 `save_space_page` 在目标空间创建或更新 Markdown 文档，每次保存生成标准 Git 提交；传入 `sourcePath` 时同时记录文档与组织、仓库及相对路径的关联；更新已有文档需提供当前修订号，遇到并发修改返回冲突提示。
-
-岗位通过 `write`、`edit` 修改业务代码仓库中的文件时，改动保留在业务仓库自身与事项工具事件中，不再复制正文到空间仓库，也不再生成重复的 `deliverables` 副本。
-
-`save_space_page` 的文件来源按真实路径校验，文档最大 1 MiB。保存时读取文件快照并立即写入空间 Git 仓库；之后对业务文件的修改不会自动更新空间文档。需要更新时再次保存。
-
-空间文档是即时保存的独立资料，回复中的 `spaceDocuments` 记录本轮保存的版本。空间文档、工作区文件和外部操作不会在回合失败时自动回滚。
-
-空间反馈保存在 `space_document_feedback`，按文档 ID、Git 提交哈希和评价人唯一记录。同一评价人可更新该提交的意见与评分（`positive` / `negative` / `neutral` / `NULL`）。
-
-主责负责汇总交互成果。内部成员和旁听不能直接调用 `save_space_page`，内部成员的文件工作可随成功的协作回合收录。等待人类决定时事项状态为 `waiting_user`，普通成功回合保持 `open`。
-
-## Skills 沉淀、信任四步与版本反馈
-
-可复用流程与脚本不再存入旧版 SQLite 记忆表，而是直接沉淀为磁盘标准 `SKILL.md` + `scripts/*`，按四层作用域隔离，不随可分享模板 `roles/*.md` 导出：
-
-- `global`：平台通用技能（`.data/skills/global/`）。
-- `org`：组织内多工作区共享技能（`.data/skills/orgs/<orgId>/`）。
-- `personal`：个人私有技能（`.data/skills/users/<userId>/`）。
-- `workspace`：工作区技能（由 PA 托管于 `.data/skills/workspaces/<workspaceId>/` 或工作区原生 `.agents/skills/`），多目录工作区共享而不污染业务 Git 工作树。
-
-执行期沉淀与信任四步（Four-Step Trust）边界：
-
-- `propose_skill` 将草案写入当前分支的 `ExecutionEffects`：
-  - 同事返回有效答案后，effects 才逐层返回主成员；主成员失败或被取消时，不会提前落盘或保留提案。
-  - 主执行成功后，草案挂载在回复消息 `metadata.skillProposals` 中供用户审阅；用户确认应用后写入目标作用域磁盘，并默认在 `skill_trust_policies` 中登记为 `autonomous`。
-- Pi 原生 `tool_call` Hook 在执行 Skill 脚本前查询 `skill_trust_policies`：
-  - 未显式授权的磁盘 Skill 默认处于 `confirm`，通过 `ctx.ui` / `DialogBroker` 弹窗请求用户确认（支持一键升级为 `autonomous`）；`disabled` 直接阻断。
-  - 每次执行写回 `run_count`、`last_run_at` 与 `last_outcome` 遥测；遥测次数不证明长期能力改善。
-- 确定性 `session-insights` 扫描 Pi JSONL 会话生成只读运行洞察，并与信任遥测一起按组织/个人/工作区隔离注入 `team-health.ts` 供 `Role Architect` 体检。
-- `space_document_feedback` 按 `(document_id, commit_hash, actor_id)` 独立记录审阅意见与评分，校验 `commit_hash` 确属该文档的 Git 提交历史。
-
-## 验证入口
-
-查看[离线回归和实机记录](../validation/runtime-checks.md)，按待验证的行为选择场景。
+- `TaskRun` 同时保存 `requested_model_json` 与子进程实际启动后的 `actual_model_json`；历史无运行证据的记录不会按当前配置补写。
+- 平台超级管理员可在平台设置中维护常用模型池；非空时统一过滤可选模型目录，空池回退完整 Pi 目录。
+- 所有工具白名单与组织 ACL 属于应用层边界，不构成操作系统级沙箱（详见 [SECURITY.md](../../SECURITY.md)）。

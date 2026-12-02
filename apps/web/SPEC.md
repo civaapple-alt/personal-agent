@@ -1,0 +1,30 @@
+---
+id: module-web
+type: module-design
+status: active
+title: "@pa/web — React 19 网页工作台（UI Client 环）"
+parent: architecture
+depends-on: [module-contracts, module-extension-api, module-extension-sdk, module-pa-extensions]
+tags: [web, react, ui]
+---
+
+## 职责
+
+`apps/web` 是三环架构中的 **UI Client 环**，负责渲染单轨统一工作台，包括项目与多对话视图（`UnifiedProjectView`）、右侧协同/空间面板（`UnifiedProjectRightPane`、`UnifiedSpacesPane`）、定制与信任管理（`CustomizationsView`）、工作区与组织管理（`WorkspacesView`、`OrganizationsView`）、独立资料空间页（`SpacePages`）及认证/管理视图（`AuthGateView`、`AccountView`、`AdminView`、`SettingsView`）。
+
+## 公开面
+
+- 构建产物：`apps/web/dist/`（由 `npm run build:web` 使用 `esbuild` + Tailwind CSS v4 生成，由引擎宿主静态托管）。
+- 路由入口：`AppStageRouter`（基于 hash 路由切换工作台主视图）。
+- UI 规范与设计令牌：[UI 设计系统与组件规范](../../docs/reference/ui-design-system.md)。
+
+## 边界
+
+- **允许依赖**：`@pa/contracts`、`@pa/extension-api/web`、`@pa/extension-sdk/web`、`pa-extensions/*/web` 及纯前端库（React 19、Zustand、TanStack Query、Tailwind v4）。
+- **禁止依赖**：`packages/server`、`packages/pi-rpc`、`pa-extensions/*/server` 或任何 `node:*` 模块（由 `npm run check:boundaries` 强制校验）。
+
+## 不变量
+
+- **Hydrate-then-SSE**：领域状态归服务端，前端通过 `/api/bootstrap` 与领域 API 拉取权威快照并经 `/api/events` 增量收敛；浏览器仅持有本地视图态、未发送草稿与侧栏布局。
+- **样式令牌化**：遵循语义 CSS 变量与 Tailwind v4 工具类约束，由 `npm run check:css` 校验。
+- **扩展渲染解耦**：宿主扩展的卡片渲染统一通过前端扩展注册表按工具名挂载，核心视图不硬编码具体扩展内部实现。

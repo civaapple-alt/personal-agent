@@ -50,6 +50,7 @@ export const groups = {
 		label: "测试、构建、启动与项目门禁",
 		tests: [
 			"boot-banner",
+			"docs-gates",
 			"e2e-live-config",
 			"module-boundaries",
 			"open-source",
@@ -70,7 +71,16 @@ export const rules = [
 	},
 	{ prefix: "docs/", label: "文档", docs: true },
 	{
-		exact: ["README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"],
+		exact: [
+			"README.md",
+			"AGENTS.md",
+			"CONTRIBUTING.md",
+			"SECURITY.md",
+			"CHANGELOG.md",
+			"goal-and-requirements.md",
+			"architecture.md",
+			"pi-compatibility.md",
+		],
 		label: "项目文档",
 		docs: true,
 	},

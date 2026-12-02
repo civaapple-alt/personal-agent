@@ -1,0 +1,37 @@
+---
+id: pi-compatibility
+type: architecture-design
+status: active
+title: Personal Agent — Pi RPC 与生态兼容性登记表
+parent: architecture
+covers: [pi-rpc-protocol, pi-cli-flags, pi-extension-hooks, pi-resource-discovery, pi-contract-gate]
+tags: [pi, compatibility]
+---
+
+## 用途
+
+本文件集中登记 Personal Agent（PA）对本机 **Pi CLI / Pi RPC 协议 / Pi 扩展钩子** 的显式依赖、宿主侧适配点以及移除门禁。任何针对 Pi 行为的新增适配、环境变量约定或版本假设都必须登记于此；当上游 Pi 行为变化或适配不再需要时，按登记的移除条件清理，避免历史兼容代码堆积。
+
+## 当前依赖的 Pi 原生契约
+
+| 能力面 | PA 使用的 Pi 机制 | 所属模块 | 约束与验证方式 |
+| --- | --- | --- | --- |
+| **RPC 子进程协议** | `pi --mode rpc`（stdin/stdout JSONL：`prompt`、`abort`、`get_commands`、事件流、UI Dialog 往返） | `packages/pi-rpc` | 协议解析与超时重试集中在 `@pa/pi-rpc`，不散落到业务编排层；实机验证见 `npm run demo:rpc` |
+| **会话持久化与压缩** | `--session <path>` + `session_compact` 事件续接 | `packages/server/src/orchestrator/unified` | 不在宿主手工拼装历史 `transcript`，长会话续接完全依赖 Pi 原生会话文件 |
+| **静态工具边界** | `--tools <list>` 精确传参 | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts` | 严禁 `--tools *` 或 `setActiveTools(getAllTools())`（由 `npm run check:pi-contract` 全仓 0 豁免强制拦截） |
+| **Skill 与扩展装载** | `--skill <dir>`、`-e <ext>`、`--no-extensions`、`--offline`、`--approve` | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts`、`packages/server/src/extensions/` | 尊重 `disable-model-invocation: true`，手动 Skill 通过 `get_commands` 暴露为 `/skill:*`，不反向正则抓取 `<available_skills>` |
+| **工具调用与人机确认门禁** | 扩展 `tool_call` hook 与 `ctx.ui`（经 `DialogBroker` 桥接至 `/api/dialogs/:id/respond`） | `pa-extensions/skill-capture`、`pa-extensions/human-question`、`packages/pi-rpc` | 脚本四步信任门禁与人机澄清均走 Pi 原生 hook 与 UI 通道 |
+
+## 宿主侧适配点登记
+
+| 适配 ID | 现象 / 原因 | 当前宿主处理 | 移除或升级门禁 |
+| --- | --- | --- | --- |
+| `pi-offline-default` | Pi 启动时默认联网检查更新与模型目录，在离线/内网/受限环境会拖慢启动 | 默认传 `--offline` 关闭启动期联网检查，同时保留本地 `~/.pi` 与工作区资源发现 | 当上游 Pi 提供内置非阻塞启动检查且不影响离线环境启动时复评 |
+| `pi-local-resources-tristate` | 个人本机期望继承 `~/.pi` / `~/.agents` / `pi install` 已装包，多租户团队部署需防止宿主机个人资源泄漏 | 通过 `PA_LOCAL_PI_RESOURCES`（`auto` / `always` / `never`）控制是否隔离宿主机用户级资源 | 架构级安全边界，长期保留 |
+| `pi-workflow-section-pending` | 旧版在 `before_agent_start` 返回完整 `systemPrompt` 会导致 Prompt Cache 失效，P-1004-F3 临时将 `pa-extensions/workflow/pi/index.ts` 置为 no-op | 当前完全依赖 `--skill` 原生发现；计划在 P-1007 切片 S2 核验本机 Pi 对 `event.systemPromptOptions.sections` 原地修改的支持后升级为 3 行命名段路由 | S2 核验通过并落地单测与真实 Pi 冒烟后，更新本条为已激活契约 |
+| `pi-slash-passthrough` | 用户输入的 `/skill:*` 等原生斜杠命令必须原样透传给 Pi | 由 `scripts/check-pi-contract.mjs` 规则 `no-slash-command-rewrite` 强制禁止拦截或转义 | 长期不变量，不可移除 |
+
+## 核验与升级流程
+
+1. 升级本机 Pi CLI 或修改任何传给 Pi 的 CLI 参数/扩展钩子后，先运行 `npm run check:pi-contract` 与 `npm test`。
+2. 涉及真实 RPC 握手、Skill 发现、`tool_call` 拦截或会话压缩时，运行 `npm run demo:rpc` 与 `npm run demo:unified` 做真机冒烟，并将核验结论同步到本登记表。

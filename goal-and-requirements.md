@@ -1,0 +1,61 @@
+---
+id: goal-and-requirements
+type: goal-and-requirements
+status: active
+title: Personal Agent — 产品目标、核心原则与能力边界
+covers: [product-goal, product-audience, product-principles, product-capabilities, product-non-goals, engine-decision]
+tags: [product, scope]
+---
+
+## 目标
+
+Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**。它以本机 **Pi RPC 子进程** 为唯一执行引擎，把个人单会话直做、按需拉起的跨模型专家协作、Git 资料空间沉淀与原生 Pi 技能治理整合到同一网页工作台，让个人和小团队在可控边界内持续复用知识与方法。
+
+本文档描述产品的当前定位、原则与边界，随真实能力演进同步更新，**不记录版本号、发布流水或未实现路线图**（提案与推进状态见 [提案目录](docs/proposed/README.md)）。
+
+## 要解决的问题
+
+- **多场景协作难以兼顾轻重**：探索与编码需要干净、零流程摩擦的单会话直连；复杂需求、跨领域评审或独立验收又需要多专家视角与不同模型交叉校验。
+- **成果与过程混在一起**：纯聊天流容易淹没关键方案、版本差异和评审结论，跨项目积累的经验与脚本难以沉淀复用。
+- **团队共享缺少可控边界**：本机终端 Agent 面向个人，缺少组织 RBAC、工作区授权、人工确认门禁与可审阅的交付空间。
+
+## 面向人群
+
+- **个人开发者与独立创作者**：希望在浏览器中直接使用本机 Pi 能力，保留原生生态与单会话直连手感，同时把方案、文档和可复用脚本沉淀到 Git 资产。
+- **可信小团队**：需要一台自部署的共享工作台，按组织与工作区授权，让人与 AI 专家在统一项目中协作、交叉审验并留存可回溯的交付版本。
+
+## Why Personal Agent
+
+- **单会话起手，按需拉起跨模型专家团队**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `board_spawn` 派生多个 `AgentProfile` 分身并行协作，并用独立模型生成 `ReviewEvidence` 交叉审验。
+- **Git Spaces + Skills 让经验跨项目复利**：正式方案与决策保存在独立 Git 仓库（带 Commit、Unified Diff 与版本反馈）；跑通的方法与脚本经 `propose_skill` 沉淀为标准 Pi `SKILL.md` + `scripts/*` 并受四步信任门禁治理；零模型成本的 `Session Insights` 直接扫描真实 Pi 会话日志暴露摩擦。
+- **薄宿主、真 Pi 引擎 + 团队可控边界**：宿主不另造 Agent 运行时，也不在背后拼装私有提示词或平行记忆表，而是通过本机 Pi RPC 子进程驱动并直接继承原生 Pi 生态；同时提供组织 RBAC、工作区授权与 `DialogBroker` 审批门禁。
+
+## 核心原则
+
+所有功能设计与实现均服从以下原则（结构性约束见 [architecture.md](architecture.md)）：
+
+- **`pi` 是唯一执行引擎**：所有模型调用、工具循环、上下文压缩、Skills/扩展装载与会话历史均由 `pi` 负责；PA 只通过本机 Pi RPC 子进程桥接，不维护第二套运行时。
+- **喂养而不自造（Influence by feeding, never by assembling）**：通过标准 Skills、便携 Pi 扩展、Space 上下文与精确 CLI flags 影响运行行为，不重造平行经验数据库、不动态拼接破坏 Prompt Cache 的工具清单、不拦截或改写用户输入开头的原生 `/` 命令。
+- **能力约束由结构落实**：工具白名单（`--tools`）、脚本执行门禁（`tool_call` hook + `skill_trust_policies`）、人工确认（`DialogBroker`）与组织/工作区 ACL 由服务端与运行层强制执行，不靠提示词声明替代。
+- **显式信任与透明证据**：宿主机资源继承按 `PA_LOCAL_PI_RESOURCES` 三态受控；模型配置、实际执行工具与独立验收结论必须有运行期事实支撑，不把声明当作已验证结果。
+- **Spec-first 活文档纪律**：与代码并置的分形 `SPEC.md` 记录模块职责、公开面、边界与不变量；改变边界或行为时同步更新所属规范。
+
+## 当前能力
+
+产品级能力摘要（具体领域对象与契约见 [领域模型](docs/reference/domain-model.md) 与对应模块 `SPEC.md`）：
+
+- **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），自动继承用户级 Pi 资源；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
+- **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话。
+- **单会话直做与按需 Board 多专家协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `unified-board` 派生分身协作，经 `board-scheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，并记录跨模型 `ReviewEvidence`。
+- **Git 资料空间（Git Spaces）**：组织、工作区、个人与自定义空间均对应独立 Git 仓库，支持 Markdown 正文编辑、目录附件、Commit 历史、Unified Diff、版本反馈与关联业务仓路径。
+- **人机确认与富交互卡片**：内置双半边宿主扩展（`human-question`、`next-steps`、`visualize`、`space`、`skill-capture`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
+- **原生定制、四步信任与运行洞察（Customizations & Insights）**：浏览工作区与本机 Pi 发现的 Skills/扩展/命令；支持 `propose_skill` 确认落盘并在「技能与信任」按四步信任（`confirm` → `autonomous`）治理脚本执行；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
+
+## 明确非目标（Non-goals）
+
+以下方向明确不在当前产品边界内：
+
+- **第二套 Agent 运行时或宿主侧提示词拼装循环**：一切执行归 `pi`，PA 保持薄宿主。
+- **内置代码编辑器或 PTY 终端**：PA 专注协作、审阅、交付空间与多专家编排，不取代用户偏好的 IDE 或终端。
+- **操作系统级强沙箱**：`pi` 及其调用的工具以服务进程所在系统账号权限运行；应用层工具白名单与组织 ACL 不构成 OS 级隔离（详见 [SECURITY.md](SECURITY.md)）。
+- **长期无人值守后台自治与公开人才市场**：保持为远期探索提案（见 [docs/proposed/README.md](docs/proposed/README.md)），不作为当前已实现能力对外宣称。
