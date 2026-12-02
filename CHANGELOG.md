@@ -4,6 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Allow users to cancel pending Pi dialogs in the workbench (P-1012 S1, partial).
 - Move `grill-me` into an independently discoverable portable Skill directory, separate from the question extension (P-1012 S1, partial).
 
 ## [0.10.3] - 2026-12-02

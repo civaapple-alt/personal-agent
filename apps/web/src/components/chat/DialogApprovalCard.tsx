@@ -87,6 +87,17 @@ export function DialogApprovalCard(p: {
 							</Button>
 						</div>
 					)}
+					<Button
+						variant="secondary"
+						size="sm"
+						className="rounded-pill"
+						onClick={() => {
+							void respondToDialog(dlg.id, { cancelled: true });
+							p.onClearInput();
+						}}
+					>
+						取消
+					</Button>
 				</div>
 			)}
 		</Card>

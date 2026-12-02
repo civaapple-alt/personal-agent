@@ -212,6 +212,9 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await expect(approvalSection.getByText("审批测试命令")).toBeVisible();
 			await approvalSection.getByRole("button", { name: "允许继续" }).click();
 			await expect.poll(() => dialogCapture.payload).toEqual({ confirmed: true });
+			dialogCapture.payload = null;
+			await approvalSection.getByRole("button", { name: "取消", exact: true }).click();
+			await expect.poll(() => dialogCapture.payload).toEqual({ cancelled: true });
 
 			// 4. Image & text file attachments upload via file input and send to /api/chats/:chatId/messages
 			const messageCapture: { body: Record<string, unknown> | null } = { body: null };
