@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -174,6 +174,152 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 		} finally {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 			db.close();
+		}
+	});
+
+	it("P-1008 S3: read-only /api/projects/:id/specs routes enforce ACL, report empty/durable states, and serve spec bodies", async () => {
+		const repoDir = mkdtempSync(join(tmpdir(), "pa-s3-specs-repo-"));
+		const db = openPersonalAgentDatabase(":memory:");
+		const store = new PersonalAgentStore(db);
+		const dialogBroker = new DialogBroker();
+		const previewManager = new PreviewManager();
+		const { server } = createPersonalAgentServer({
+			store,
+			dialogBroker,
+			previewManager,
+			requireAuth: true,
+		});
+
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+		const { port } = server.address() as AddressInfo;
+		const base = `http://127.0.0.1:${port}`;
+
+		try {
+			// Seed two separate orgs & users to verify cross-org ACL blocking.
+			const orgA = store.upsertOrganization({ id: "org-specs-a", name: "Org A" });
+			const orgB = store.upsertOrganization({ id: "org-specs-b", name: "Org B" });
+			const alice = store.createUser({
+				email: "alice@example.com",
+				displayName: "Alice",
+				password: "Password123!",
+				status: "active",
+			});
+			const bob = store.createUser({
+				email: "bob@example.com",
+				displayName: "Bob",
+				password: "Password123!",
+				status: "active",
+			});
+			store.upsertOrgMember({ orgId: orgA.id, userId: alice.id, orgRole: "org_owner" });
+			store.upsertOrgMember({ orgId: orgB.id, userId: bob.id, orgRole: "org_owner" });
+
+			const aliceTok = store.createSession(alice.id).rawToken;
+			const bobTok = store.createSession(bob.id).rawToken;
+			const aliceHeaders = { cookie: `pa_session=${aliceTok}`, "content-type": "application/json" };
+			const bobHeaders = { cookie: `pa_session=${bobTok}`, "content-type": "application/json" };
+
+			const repoDirA = join(repoDir, "repo-a");
+			const repoDirB = join(repoDir, "repo-b");
+			mkdirSync(repoDirA, { recursive: true });
+			mkdirSync(repoDirB, { recursive: true });
+
+			const wsA = store.upsertWorkspace({
+				id: "ws-specs-a",
+				name: "Repo A",
+				repoPath: repoDirA,
+				orgId: orgA.id,
+			});
+			const wsB = store.upsertWorkspace({
+				id: "ws-specs-b",
+				name: "Repo B",
+				repoPath: repoDirB,
+				orgId: orgB.id,
+			});
+
+			// Create Project in Org A for Alice
+			const projRes = await fetch(`${base}/api/projects`, {
+				method: "POST",
+				headers: aliceHeaders,
+				body: JSON.stringify({ name: "Specs Alpha", orgId: orgA.id }),
+			});
+			assert.equal(projRes.status, 201);
+			const { project } = (await projRes.json()) as { project: { id: string } };
+
+			// 1. Unbound workspace returns empty state without error
+			const unboundRes = await fetch(`${base}/api/projects/${project.id}/specs`, { headers: aliceHeaders });
+			assert.equal(unboundRes.status, 200);
+			const unboundBody = (await unboundRes.json()) as {
+				workspaceId: string | null;
+				hasDurableSpecs: boolean;
+				nodes: unknown[];
+			};
+			assert.equal(unboundBody.workspaceId, null);
+			assert.equal(unboundBody.hasDurableSpecs, false);
+			assert.equal(unboundBody.nodes.length, 0);
+
+			// 2. Cross-org user Bob blocked with 403 on Alice's project
+			const bobProjRes = await fetch(`${base}/api/projects/${project.id}/specs`, { headers: bobHeaders });
+			assert.equal(bobProjRes.status, 403);
+
+			// 3. Alice cannot query Org B's workspace via ?workspaceId=wsB
+			const crossWsRes = await fetch(`${base}/api/projects/${project.id}/specs?workspaceId=${wsB.id}`, {
+				headers: aliceHeaders,
+			});
+			assert.equal(crossWsRes.status, 403);
+
+			// 4. Bound workspace with only an ephemeral task-spec reports hasDurableSpecs: false
+			mkdirSync(join(repoDirA, ".pa/context"), { recursive: true });
+			writeFileSync(
+				join(repoDirA, ".pa/context/TASK-scratch.md"),
+				"---\nid: task-scratch\ntype: task-spec\nstatus: draft\ntitle: Scratch\n---\n\nEphemeral.\n",
+			);
+			const emptyDurableRes = await fetch(`${base}/api/projects/${project.id}/specs?workspaceId=${wsA.id}`, {
+				headers: aliceHeaders,
+			});
+			assert.equal(emptyDurableRes.status, 200);
+			const emptyDurable = (await emptyDurableRes.json()) as {
+				workspaceId: string;
+				hasDurableSpecs: boolean;
+				nodes: Array<{ id: string }>;
+			};
+			assert.equal(emptyDurable.workspaceId, wsA.id);
+			assert.equal(emptyDurable.hasDurableSpecs, false);
+
+			// 5. Add durable specs -> hasDurableSpecs: true + detail endpoint returns body & relations
+			mkdirSync(join(repoDirA, "packages/core"), { recursive: true });
+			writeFileSync(
+				join(repoDirA, "goal-and-requirements.md"),
+				"---\nid: goal\ntype: goal-and-requirements\nstatus: active\ntitle: Product Goal\n---\n\n# Product Goal\n\nDurable intent.\n",
+			);
+			writeFileSync(
+				join(repoDirA, "packages/core/SPEC.md"),
+				"---\nid: module-core\ntype: module-design\nstatus: active\ntitle: Core Module\nparent: goal\n---\n\n## Boundary\n\nCore boundary.\n",
+			);
+			const populatedRes = await fetch(`${base}/api/projects/${project.id}/specs?workspaceId=${wsA.id}`, {
+				headers: aliceHeaders,
+			});
+			assert.equal(populatedRes.status, 200);
+			const populated = (await populatedRes.json()) as {
+				hasDurableSpecs: boolean;
+				nodes: Array<{ id: string; parent: string | null }>;
+				validationIssues: unknown[];
+			};
+			assert.equal(populated.hasDurableSpecs, true);
+			assert.equal(populated.validationIssues.length, 0);
+			assert.ok(populated.nodes.some((n) => n.id === "module-core" && n.parent === "goal"));
+
+			const docRes = await fetch(`${base}/api/projects/${project.id}/specs/module-core?workspaceId=${wsA.id}`, {
+				headers: aliceHeaders,
+			});
+			assert.equal(docRes.status, 200);
+			const { spec } = (await docRes.json()) as { spec: { id: string; body: string; parent: string | null } };
+			assert.equal(spec.id, "module-core");
+			assert.equal(spec.parent, "goal");
+			assert.ok(spec.body.includes("Core boundary."));
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+			db.close();
+			rmSync(repoDir, { recursive: true, force: true });
 		}
 	});
 });

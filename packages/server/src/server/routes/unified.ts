@@ -3,12 +3,21 @@ import {
 	canProjectMemberExecute,
 	type ProjectMemberRole,
 	parseModelSelection,
+	type SpecDocumentDto,
+	type SpecGraphNodeDto,
+	type SpecGraphResponseDto,
 } from "@pa/contracts";
 import { DialogRespondSchema } from "@pa/contracts/schemas";
 import type { RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import type { Hono } from "hono";
+import {
+	getSpecIndex,
+	projectHasSpecs,
+	type SpecNode,
+	validateSpecs,
+} from "../../../../../pi-extensions/spec-graph/core/index.ts";
 import { listServerExtensionSummaries } from "../../extensions/registry.ts";
-import { canManageOrganization } from "../acl.ts";
+import { canAccessWorkspace, canManageOrganization } from "../acl.ts";
 import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
@@ -20,6 +29,22 @@ function resolveActorUserId(actor: RequestActor | null): string {
 
 function resolveActorOrgId(actor: RequestActor | null): string | null {
 	return actor?.tokenAllowedOrgIds?.[0] ?? null;
+}
+
+function toSpecNodeDto(node: SpecNode): SpecGraphNodeDto {
+	return {
+		id: node.id,
+		type: node.type,
+		status: node.status,
+		title: node.title,
+		path: node.path,
+		parent: node.parent ?? null,
+		dependsOn: [...node["depends-on"]],
+		references: [...node.references],
+		implements: [...node.implements],
+		covers: [...node.covers],
+		tags: [...node.tags],
+	};
 }
 
 /** Registers 0.10.0 Stage 5.1 routes: `/api/agent-profiles`, `/api/customizations`, `/api/projects`, `/api/chats`. */
@@ -215,6 +240,109 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const members = store.unified.listProjectMembers(projectId);
 		const chats = store.unified.listChatsForUser(userId, projectId);
 		return c.json({ project, members, chats });
+	});
+
+	// ---- Read-only Project Specs Graph (P-1008 S3: zero disk write routes) ----
+	app.get("/api/projects/:id/specs", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const project = store.unified.getProject(projectId);
+		if (!project) throw new HttpRequestError(404, "Project 不存在");
+
+		const requestedWsId = c.req.query("workspaceId")?.trim() || null;
+		const chats = store.unified.listChatsForUser(userId, projectId);
+		const fallbackWsId =
+			chats.find((chat) => chat.chatRole === "main" && chat.workspaceId)?.workspaceId ??
+			chats.find((chat) => chat.workspaceId)?.workspaceId ??
+			null;
+		const targetWsId = requestedWsId ?? fallbackWsId;
+
+		if (!targetWsId) {
+			const empty: SpecGraphResponseDto = {
+				projectId,
+				workspaceId: null,
+				workspaceName: null,
+				hasDurableSpecs: false,
+				nodes: [],
+				validationIssues: [],
+			};
+			return c.json(empty);
+		}
+
+		const ws = store.getWorkspace(targetWsId);
+		if (!ws) throw new HttpRequestError(404, `工作区不存在：${targetWsId}`);
+		if (actor && !canAccessWorkspace(store, actor, ws)) {
+			throw new HttpRequestError(403, "无权访问该工作区的规格图谱");
+		}
+		if (!ws.repoPath) {
+			const empty: SpecGraphResponseDto = {
+				projectId,
+				workspaceId: ws.id,
+				workspaceName: ws.name,
+				hasDurableSpecs: false,
+				nodes: [],
+				validationIssues: [],
+			};
+			return c.json(empty);
+		}
+
+		const graph = getSpecIndex(ws.repoPath).getGraph();
+		const validation = validateSpecs(graph);
+		const response: SpecGraphResponseDto = {
+			projectId,
+			workspaceId: ws.id,
+			workspaceName: ws.name,
+			hasDurableSpecs: projectHasSpecs(ws.repoPath),
+			nodes: graph.nodes.map(toSpecNodeDto),
+			validationIssues: validation.issues,
+		};
+		return c.json(response);
+	});
+
+	app.get("/api/projects/:id/specs/:specId", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const specId = c.req.param("specId");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const project = store.unified.getProject(projectId);
+		if (!project) throw new HttpRequestError(404, "Project 不存在");
+
+		const requestedWsId = c.req.query("workspaceId")?.trim() || null;
+		const chats = store.unified.listChatsForUser(userId, projectId);
+		const fallbackWsId =
+			chats.find((chat) => chat.chatRole === "main" && chat.workspaceId)?.workspaceId ??
+			chats.find((chat) => chat.workspaceId)?.workspaceId ??
+			null;
+		const targetWsId = requestedWsId ?? fallbackWsId;
+		if (!targetWsId) throw new HttpRequestError(404, "当前 Project 未绑定代码工作区");
+
+		const ws = store.getWorkspace(targetWsId);
+		if (!ws) throw new HttpRequestError(404, `工作区不存在：${targetWsId}`);
+		if (actor && !canAccessWorkspace(store, actor, ws)) {
+			throw new HttpRequestError(403, "无权访问该工作区的规格文档");
+		}
+		if (!ws.repoPath) throw new HttpRequestError(404, "目标工作区未绑定本地代码路径");
+
+		const graph = getSpecIndex(ws.repoPath).getGraph();
+		const node = graph.byId.get(specId);
+		if (!node) throw new HttpRequestError(404, `未找到 Spec 节点：${specId}`);
+
+		const doc: SpecDocumentDto = {
+			...toSpecNodeDto(node),
+			children: [...(graph.childrenById.get(node.id) ?? [])],
+			dependents: [...(graph.dependentsById.get(node.id) ?? [])],
+			referencedBy: [...(graph.referencedById.get(node.id) ?? [])],
+			implementedBy: [...(graph.implementedById.get(node.id) ?? [])],
+			body: node.body,
+		};
+		return c.json({ spec: doc });
 	});
 
 	app.post("/api/projects/:id/members", async (c) => {

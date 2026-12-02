@@ -3,30 +3,39 @@ import type { UnifiedBoardMemberDto, UnifiedBoardPostDto } from "../../api/unifi
 import { Badge } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import { UnifiedSpacesPane } from "./UnifiedSpacesPane.tsx";
+import { UnifiedSpecsPane } from "./UnifiedSpecsPane.tsx";
+
+export type UnifiedRightPaneTab = "activity" | "spaces" | "specs";
 
 interface UnifiedProjectRightPaneProps {
 	project: ProjectDto | null;
 	personalChat: ChatDto | null;
-	rightPaneTab: "activity" | "spaces";
-	onChangeTab: (tab: "activity" | "spaces") => void;
+	activeWorkspaceId?: string | null;
+	rightPaneTab: UnifiedRightPaneTab;
+	onChangeTab: (tab: UnifiedRightPaneTab) => void;
 	boardMembers: UnifiedBoardMemberDto[];
 	boardPosts: UnifiedBoardPostDto[];
 	spaceRefreshToken: number;
+	specRefreshToken?: number;
 	onSelectAgentTab: (instanceName: string) => void;
 	onOpenSpace: (spaceId?: string) => void;
+	onTriggerSpecSetup?: () => void;
 }
 
-/** Right-hand pure-observation Board Activity and Git Spaces pane for UnifiedProjectView. */
+/** Right-hand pure-observation Board Activity, Git Spaces, and Specs Graph pane for UnifiedProjectView. */
 export function UnifiedProjectRightPane({
 	project,
 	personalChat,
+	activeWorkspaceId = null,
 	rightPaneTab,
 	onChangeTab,
 	boardMembers,
 	boardPosts,
 	spaceRefreshToken,
+	specRefreshToken = 0,
 	onSelectAgentTab,
 	onOpenSpace,
+	onTriggerSpecSetup,
 }: UnifiedProjectRightPaneProps) {
 	return (
 		<aside
@@ -59,6 +68,18 @@ export function UnifiedProjectRightPane({
 					>
 						资料空间
 					</button>
+					<button
+						type="button"
+						className={cn(
+							"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors",
+							rightPaneTab === "specs"
+								? "bg-stage border-accent-border text-ink font-semibold"
+								: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
+						)}
+						onClick={() => onChangeTab("specs")}
+					>
+						Specs
+					</button>
 				</div>
 			)}
 
@@ -68,6 +89,13 @@ export function UnifiedProjectRightPane({
 					workspaceId={personalChat?.workspaceId ?? null}
 					refreshToken={spaceRefreshToken}
 					onOpenFullSpace={(targetId) => onOpenSpace(targetId)}
+				/>
+			) : rightPaneTab === "specs" ? (
+				<UnifiedSpecsPane
+					projectId={project.id}
+					workspaceId={activeWorkspaceId}
+					refreshToken={specRefreshToken}
+					onTriggerSetup={onTriggerSpecSetup}
 				/>
 			) : (
 				<div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-4">

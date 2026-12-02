@@ -13,6 +13,7 @@ export * from "./runtime.ts";
 export * from "./session-insights.ts";
 export * from "./skill-proposal.ts";
 export * from "./space.ts";
+export * from "./spec-graph.ts";
 export * from "./sse-events.ts";
 export * from "./task-run.ts";
 export * from "./team.ts";

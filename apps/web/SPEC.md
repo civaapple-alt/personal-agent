@@ -10,7 +10,7 @@ tags: [web, react, ui]
 
 ## 职责
 
-`apps/web` 是三环架构中的 **UI Client 环**，负责渲染单轨统一工作台，包括项目与多对话视图（`UnifiedProjectView`）、右侧协同/空间面板（`UnifiedProjectRightPane`、`UnifiedSpacesPane`）、定制与信任管理（`CustomizationsView`）、工作区与组织管理（`WorkspacesView`、`OrganizationsView`）、独立资料空间页（`SpacePages`）及认证/管理视图（`AuthGateView`、`AccountView`、`AdminView`、`SettingsView`）。
+`apps/web` 是三环架构中的 **UI Client 环**，负责渲染单轨统一工作台，包括项目与多对话视图（`UnifiedProjectView`）、右侧协同/空间/只读规格图谱面板（`UnifiedProjectRightPane`、`UnifiedSpacesPane`、`UnifiedSpecsPane`）、定制与信任管理（`CustomizationsView`）、工作区与组织管理（`WorkspacesView`、`OrganizationsView`）、独立资料空间页（`SpacePages`）及认证/管理视图（`AuthGateView`、`AccountView`、`AdminView`、`SettingsView`）。
 
 ## 公开面
 

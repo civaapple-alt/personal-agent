@@ -329,4 +329,88 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			rmSync(persistentRunDir, { recursive: true, force: true });
 		}
 	});
+
+	test("P-1008 S3: right-pane read-only Specs tree, Markdown preview, refresh, and cold-start setup button", async ({
+		page,
+	}) => {
+		const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const repoDir = mkdtempSync(join(tmpdir(), "pa-e2e-specs-repo-"));
+		const srv = await startIsolatedPaServer();
+		try {
+			// 1. Create a workspace pointing to an empty code repo (no specs yet) and bind a project chat to it
+			const wsRes = await page.request.post(`${srv.baseUrl}/api/workspaces`, {
+				data: { name: "Specs Demo Repo", repoPath: repoDir },
+			});
+			expect(wsRes.status()).toBe(201);
+			const { workspace } = (await wsRes.json()) as { workspace: { id: string } };
+
+			const projRes = await page.request.post(`${srv.baseUrl}/api/projects`, {
+				data: { name: "P-1008 S3 Specs 验证" },
+			});
+			expect(projRes.status()).toBe(201);
+			const { project } = (await projRes.json()) as { project: { id: string } };
+
+			const chatRes = await page.request.post(`${srv.baseUrl}/api/chats`, {
+				data: {
+					projectId: project.id,
+					workspaceId: workspace.id,
+					chatRole: "subagent",
+					instanceName: "scout-specs",
+					title: "绑定仓库对话",
+				},
+			});
+			expect(chatRes.status()).toBe(201);
+
+			// Intercept message POST to verify one-click /skill:pa-setting-up-a-project trigger without invoking a real model
+			const sentPrompts: string[] = [];
+			await page.route("**/api/chats/*/messages", async (route) => {
+				const payload = route.request().postDataJSON() as { prompt?: string };
+				if (payload?.prompt) sentPrompts.push(payload.prompt);
+				await route.fulfill({
+					status: 202,
+					contentType: "application/json",
+					body: JSON.stringify({ accepted: true }),
+				});
+			});
+
+			await page.goto(`${srv.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
+			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
+			await expect(rightPane).toBeVisible();
+
+			// 2. Switch to Specs tab -> cold-start empty state with /skill:pa-setting-up-a-project button
+			await rightPane.getByRole("button", { name: "Specs" }).click();
+			await expect(rightPane.getByText("当前工作区尚无持久 Spec")).toBeVisible();
+			const setupBtn = rightPane.getByRole("button", { name: /pa-setting-up-a-project/ });
+			await expect(setupBtn).toBeVisible();
+			await setupBtn.click();
+			await expect.poll(() => sentPrompts).toContain("/skill:pa-setting-up-a-project");
+
+			// 3. Seed durable specs on disk, click manual refresh -> hierarchical tree renders
+			mkdirSync(join(repoDir, "packages/engine"), { recursive: true });
+			writeFileSync(
+				join(repoDir, "goal-and-requirements.md"),
+				"---\nid: goal\ntype: goal-and-requirements\nstatus: active\ntitle: Demo Goal\n---\n\n# Demo Goal\n\nDurable product intent.\n",
+			);
+			writeFileSync(
+				join(repoDir, "packages/engine/SPEC.md"),
+				"---\nid: module-engine\ntype: module-design\nstatus: active\ntitle: Engine Module\nparent: goal\n---\n\n## Responsibility\n\nOwns the core engine.\n",
+			);
+
+			await rightPane.getByRole("button", { name: "刷新" }).click();
+			await expect(rightPane.getByText("Demo Goal", { exact: true })).toBeVisible();
+			await expect(rightPane.getByText("MAIN SPEC", { exact: true })).toBeVisible();
+			await expect(rightPane.getByText("Engine Module", { exact: true })).toBeVisible();
+			await expect(rightPane.getByText("MODULE", { exact: true })).toBeVisible();
+
+			// 4. Click Engine Module -> read-only Markdown preview renders with zero write buttons
+			await rightPane.getByRole("button", { name: /Engine Module/ }).click();
+			await expect(rightPane.getByText("Owns the core engine.")).toBeVisible();
+			await expect(rightPane.getByRole("button", { name: /Mark Active|编辑|保存/ })).toHaveCount(0);
+		} finally {
+			await srv.stop();
+			rmSync(repoDir, { recursive: true, force: true });
+		}
+	});
 });

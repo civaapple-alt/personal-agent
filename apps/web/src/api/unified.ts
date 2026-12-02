@@ -8,6 +8,8 @@ import type {
 	ProjectDto,
 	ProjectMemberDto,
 	ProjectMemberRole,
+	SpecDocumentDto,
+	SpecGraphResponseDto,
 	TaskRunDto,
 } from "@pa/contracts";
 import type { PendingDialogDto } from "@pa/contracts/matter";
@@ -122,6 +124,22 @@ export interface CustomizationsPayload {
 	skills: PiNativeSkillDto[];
 	agents: AgentProfileWithOverrideDto[];
 	mcpServers: Array<{ name: string; status: string }>;
+}
+
+export function fetchProjectSpecs(projectId: string, workspaceId?: string | null): Promise<SpecGraphResponseDto> {
+	const qs = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
+	return requestJson<SpecGraphResponseDto>(`/api/projects/${encodeURIComponent(projectId)}/specs${qs}`);
+}
+
+export function fetchProjectSpecDocument(
+	projectId: string,
+	specId: string,
+	workspaceId?: string | null,
+): Promise<{ spec: SpecDocumentDto }> {
+	const qs = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
+	return requestJson<{ spec: SpecDocumentDto }>(
+		`/api/projects/${encodeURIComponent(projectId)}/specs/${encodeURIComponent(specId)}${qs}`,
+	);
 }
 
 export function fetchCustomizations(orgId?: string | null): Promise<CustomizationsPayload> {

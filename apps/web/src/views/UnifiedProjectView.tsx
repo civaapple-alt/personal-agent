@@ -17,7 +17,7 @@ import {
 import type { PendingDialogDto } from "../api.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
-import { UnifiedProjectRightPane } from "../components/unified/UnifiedProjectRightPane.tsx";
+import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
@@ -72,9 +72,10 @@ export function UnifiedProjectView({
 	>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
-	const [rightPaneTab, setRightPaneTab] = useState<"activity" | "spaces">("activity");
+	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
 	const [personalSpacesOpen, setPersonalSpacesOpen] = useState(false);
 	const [spaceRefreshToken, setSpaceRefreshToken] = useState(0);
+	const [specRefreshToken, setSpecRefreshToken] = useState(0);
 	const [pendingDialogs, setPendingDialogs] = useState<PendingDialogDto[]>([]);
 	const [dialogInputs, setDialogInputs] = useState<Record<string, string>>({});
 	const [sending, setSending] = useState(false);
@@ -200,6 +201,7 @@ export function UnifiedProjectView({
 			onReconnected: () => {
 				void reload();
 				setSpaceRefreshToken((n) => n + 1);
+				setSpecRefreshToken((n) => n + 1);
 			},
 			onUnifiedChatStarted: (ev) => {
 				if (!matchesContainer(ev.projectId, ev.chatId)) return;
@@ -283,6 +285,7 @@ export function UnifiedProjectView({
 				if (ev.errorMessage) {
 					onError?.(ev.errorMessage);
 				}
+				setSpecRefreshToken((n) => n + 1);
 				void reload();
 			},
 			onDialogRequested: (ev) => {
@@ -328,9 +331,10 @@ export function UnifiedProjectView({
 		});
 	};
 
-	const handleSend = async () => {
-		const trimmed = promptText.trim();
-		const hasAttachments = pendingImages.length > 0 || pendingFiles.length > 0;
+	const handleSend = async (overridePrompt?: string) => {
+		const isOverride = typeof overridePrompt === "string";
+		const trimmed = (isOverride ? overridePrompt : promptText).trim();
+		const hasAttachments = !isOverride && (pendingImages.length > 0 || pendingFiles.length > 0);
 		if ((!trimmed && !hasAttachments) || sending) return;
 		setSending(true);
 		try {
@@ -346,15 +350,15 @@ export function UnifiedProjectView({
 			await sendUnifiedChatMessage(targetChatId, {
 				prompt: trimmed,
 				images:
-					pendingImages.length > 0
+					!isOverride && pendingImages.length > 0
 						? pendingImages.map((img) => ({ data: img.data, mimeType: img.mimeType, name: img.name }))
 						: undefined,
 				files:
-					pendingFiles.length > 0
+					!isOverride && pendingFiles.length > 0
 						? pendingFiles.map((f) => ({ kind: f.kind, name: f.name, mimeType: f.mimeType, content: f.content }))
 						: undefined,
 			});
-			clearSentComposer();
+			if (!isOverride) clearSentComposer();
 			closeSlash();
 			setIsRunning(true);
 		} catch (err: unknown) {
@@ -874,13 +878,22 @@ export function UnifiedProjectView({
 					<UnifiedProjectRightPane
 						project={project}
 						personalChat={personalChat}
+						activeWorkspaceId={
+							chats.find((c) => c.chatRole === "main" && c.workspaceId)?.workspaceId ??
+							chats.find((c) => c.workspaceId)?.workspaceId ??
+							null
+						}
 						rightPaneTab={rightPaneTab}
 						onChangeTab={setRightPaneTab}
 						boardMembers={boardMembers}
 						boardPosts={boardPosts}
 						spaceRefreshToken={spaceRefreshToken}
+						specRefreshToken={specRefreshToken}
 						onSelectAgentTab={setActiveAgentTab}
 						onOpenSpace={onOpenSpace}
+						onTriggerSpecSetup={() => {
+							void handleSend("/skill:pa-setting-up-a-project");
+						}}
 					/>
 				)}
 			</div>

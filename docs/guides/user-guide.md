@@ -32,6 +32,7 @@
 ## 审阅 Git Spaces 资料与版本反馈
 
 - **在项目中查看与保存**：打开右侧「资料空间（`UnifiedSpacesPane`）」查阅当前项目关联空间中的文档；主会话也可通过 `space-tools`（`read_space` / `save_space_page`）读写有权限的文档。
+- **只读规格图谱（Specs）**：在项目右侧切换到「Specs（`UnifiedSpecsPane`）」实时查看已绑定代码工作区的分形 `SPEC.md` 层级树、按关键词过滤与点击阅读 Markdown 正文（纯只读，由 Agent 通过 `spec_*` 工具维护）。若已绑定代码仓尚无持久 Spec，可直接点击「初始化项目规格（`/skill:pa-setting-up-a-project`）」一键启动建图工作流。
 - **独立空间页（Spaces）**：在左侧进入全部有权限的空间（组织空间、工作区空间、仅本人可读写的个人空间与自定义空间），新建或编辑 Markdown 文档、管理文档目录附件。
 - **Git 历史、Diff 与版本反馈**：每次保存均生成独立 Git Commit；在文档底部展开任意 Commit 查看 Unified Diff，并填写评分与审阅意见（`space_document_feedback`）。多人并发保存时按修订号校验避免静默覆盖。
 
