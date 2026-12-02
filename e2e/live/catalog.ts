@@ -54,14 +54,6 @@ export const LIVE_SCENARIO_CATALOG: readonly LiveScenarioDefinition[] = [
 		description: "<pa_docs> native read, visualize, suggest_next_steps, and session-insights check",
 	},
 	{
-		id: "rsi",
-		category: "runtime",
-		script: "packages/server/src/demo/rsi-smoke.ts",
-		supportsDryRun: false,
-		requiresRealModel: true,
-		description: "Four-Step Trust (propose_skill -> confirm tool_call -> autonomous + session-insights)",
-	},
-	{
 		id: "team",
 		category: "collaboration",
 		script: "packages/server/src/demo/team-smoke.ts",

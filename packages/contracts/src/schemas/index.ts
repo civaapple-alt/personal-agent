@@ -7,7 +7,6 @@ export * from "./common.ts";
 export * from "./matter.ts";
 export * from "./organization.ts";
 export * from "./project-chat.ts";
-export * from "./skill-trust.ts";
 export * from "./space.ts";
 export * from "./task-run.ts";
 

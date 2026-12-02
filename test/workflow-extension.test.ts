@@ -19,6 +19,7 @@ const WORKFLOW_SKILLS_DIR = resolve("pa-extensions/workflow/skills");
 const EXPECTED_SKILLS = [
 	"pa-asking-clarifications",
 	"pa-brainstorming",
+	"pa-capturing-skills",
 	"pa-choosing-a-workflow",
 	"pa-external-repo-evidence",
 	"pa-importing-a-codebase",
@@ -26,7 +27,6 @@ const EXPECTED_SKILLS = [
 	"pa-space-deliverables",
 	"pa-starting-a-new-project",
 	"pa-team-collaboration",
-	"pa-trust-capture",
 	"pa-writing-specs",
 ] as const;
 

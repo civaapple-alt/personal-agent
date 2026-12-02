@@ -76,7 +76,7 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	enableWorkflowRouting?: boolean;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
-	/** Optional dialog handler (bridges Pi `ctx.ui` / `skill-trust` / clarification dialogs to `DialogBroker`). */
+	/** Optional dialog handler bridging Pi `ctx.ui` dialogs to `DialogBroker`. */
 	onDialog?: (ctx: {
 		chatId: string;
 		instanceName: string;

@@ -276,7 +276,6 @@ export async function buildRuntimeOverview(options: {
 	const probePromise = (options.probePiCli ?? (() => probePiCli()))();
 	const unifiedBoardPath = resolveBuiltinExtensionPath("unified-board");
 	const spacePath = resolveBuiltinExtensionPath("space");
-	const skillCapturePath = resolveBuiltinExtensionPath("skill-capture");
 	const humanQuestionPath = resolveBuiltinExtensionPath("ask-user-question");
 	const workflowPath = resolveBuiltinExtensionPath("workflow");
 	const visualizePath = resolveBuiltinExtensionPath("visualize");
@@ -285,7 +284,6 @@ export async function buildRuntimeOverview(options: {
 		piProbe,
 		unifiedBoardFileStatus,
 		spaceFileStatus,
-		skillCaptureFileStatus,
 		humanQuestionFileStatus,
 		workflowFileStatus,
 		visualizeFileStatus,
@@ -293,7 +291,6 @@ export async function buildRuntimeOverview(options: {
 		probePromise,
 		checkFileOrDir(unifiedBoardPath),
 		checkFileOrDir(spacePath),
-		checkFileOrDir(skillCapturePath),
 		checkFileOrDir(humanQuestionPath),
 		checkFileOrDir(workflowPath),
 		checkFileOrDir(visualizePath),
@@ -360,22 +357,6 @@ export async function buildRuntimeOverview(options: {
 		declaredByRoles: [],
 		mcpServers: [],
 		error: spaceFileStatus === "missing" ? "未找到扩展入口文件" : null,
-	};
-
-	const skillCaptureItem: RuntimeExtensionItem = {
-		id: "builtin-skill-capture",
-		name: "skill-capture",
-		sourceKind: "builtin",
-		status: skillCaptureFileStatus === "present" ? "conditional" : "error",
-		entryPath: isOwner ? skillCapturePath : builtinExtensionPaths["skill-capture"],
-		fileStatus: skillCaptureFileStatus,
-		scopeSummary: "正式执行会话（经人工确认后写入磁盘）",
-		description: "对应信任四步第二步：提议将可复用方法与脚本存为标准 Pi Skill（SKILL.md + scripts/*）。",
-		registeredTools: ["propose_skill"],
-		hooks: ["extension_ui"],
-		declaredByRoles: [],
-		mcpServers: [],
-		error: skillCaptureFileStatus === "missing" ? "未找到扩展入口文件" : null,
 	};
 
 	const workflowItem: RuntimeExtensionItem = {
@@ -486,7 +467,6 @@ export async function buildRuntimeOverview(options: {
 	const extensions: RuntimeExtensionItem[] = [
 		unifiedBoardItem,
 		spaceExtensionItem,
-		skillCaptureItem,
 		workflowItem,
 		visualizeItem,
 		humanQuestionItem,

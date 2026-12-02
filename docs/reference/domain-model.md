@@ -35,4 +35,4 @@ erDiagram
 | **BackgroundCommand（后台长命令）** | 内存 `BackgroundCommandService`（不落重库） | 会话级非交互后台命令（`start` / `list` / `output` / `stop`），有界截断日志、独立于单回合超时、不持有写队列锁，终结后向总线发布 `command.settled` | 仅对拥有 `bash` 权限的 Agent 开放；服务退出或会话销毁时清理整个进程树，重启自动失效 |
 | **ReviewEvidence（独立审验记录）** | `review_evidence` | 绑定到验收类 `TaskRun` 的结构化审验证据，记录审验者、被审运行、独立性（`confirmed` / `unconfirmed`）、新鲜度（`fresh` / `stale`）、起止工作区摘要与非沙箱提示 | 仅在真实关联不同执行者与有效工作区摘要时标记 `confirmed` + `fresh`，不伪造验收通过 |
 | **Space & SpaceDocument（无 Git 资料空间）** | `spaces`、`space_documents` + `.data/spaces/` 普通目录 | 按 `ownerDir` 隔离写权限（`main` / `agents/<instanceName>`）、同项目全员可读的 `docs/` + `artifacts/` 极简双目录文件存储 | 分组织、工作区、个人（严格仅本人可读写）与自定义空间，详见 [space-model.md](space-model.md) |
-| **SkillTrustPolicy（技能信任策略）** | `skill_trust_policies` | 记录经 `propose_skill` 沉淀或已发现 Skill 脚本的信任级别与运行遥测，供 Pi `tool_call` 门禁按「四步信任」（`confirm` → `autonomous`）控制放行 | 所有脚本升权或停用均需人类显式操作 |
+| **历史 Skill 信任数据** | `skill_trust_policies` | 旧策略表仅为兼容保留，不控制当前 Skill 执行 | 原有数据不迁移、不删除 |

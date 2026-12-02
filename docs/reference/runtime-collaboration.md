@@ -50,10 +50,10 @@ flowchart LR
 - **后台长命令（`background_command`）**：Main 与带 `bash` 权限的子代理可运行非交互长命令（`start` / `list` / `output` / `stop`），有界截断日志、独立于单回合超时、不持有 `workspace-write-queue` 写锁；服务退出时 `dispose` 清理整个进程树；终结后发布 `command.settled`。
 - **独立审验与证据（`review-evidence`）**：验收类 `TaskRun` 记录审验者与作者运行 ID、起止工作区摘要，并如实计算 `independence_status`（`confirmed` / `unconfirmed`）与 `freshness_status`（`fresh` / `stale`）。
 
-## 链路三：人机确认（`DialogBroker`）与四步技能信任
+## 链路三：人机确认（`DialogBroker`）与技能沉淀
 
 1. **人机澄清与确认（`DialogBroker`）**：Main 会话的 `ask_user_question` 经 Pi `ctx.ui` 发起逐题请求，前端渲染交互卡片；有执行权限的用户调用 `POST /api/dialogs/:dialogId/respond` 后原回合继续。子代理不装配该工具；取消操作不等同于批准。
-2. **四步技能信任（`skill-capture` + `skill_trust_policies`）**：经 `propose_skill` 确认原子落盘为标准 `SKILL.md` + `scripts/*`，由 Pi `--skill` 原生发现；脚本执行经 `tool_call` hook 按 `confirm` → `autonomous` 四步信任门禁控制。
+2. **技能沉淀**：`pa-capturing-skills` 指导 Agent 根据工作证据提出创建或更新方案，得到用户确认后使用 Pi 原生文件工具保存；PA 不提供逐 Skill 脚本授权。
 3. **确定性运行洞察（`session-insights`）**：`GET /api/runtime/insights` 零模型成本确定性扫描可见作用域的真实 Pi `.jsonl` 会话日志。
 
 ## 模型配置与运行透明性

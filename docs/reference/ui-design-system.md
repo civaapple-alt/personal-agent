@@ -70,7 +70,7 @@ Personal Agent 采用 **Tailwind v4 + 零外部 UI 依赖原语** 方案，视�
   - 窄格多词英文名称（如侧边栏岗位图标标签）使用 `break-normal` 与合理字号避免在单词中间断行。
 - **全局专项 CSS（仅保留 4 份少量样式文件）**：
   - [markdown.css](../../apps/web/src/styles/markdown.css)：[MarkdownView.tsx](../../apps/web/src/MarkdownView.tsx) 的 `.md-*` 排版及 `.diff-add`/`.diff-del`/`.diff-hunk`；业务视图复用 Markdown 展示，不自己重写 HTML 标签样式。
-  - [extensions.css](../../apps/web/src/styles/extensions.css)：`pa-extensions/visualize` 与 `pa-extensions/skill-capture` 便携扩展的 `.pa-viz-*` 卡片与 `.pa-viz-copy-btn`。
+  - [extensions.css](../../apps/web/src/styles/extensions.css)：`pa-extensions/visualize` 便携扩展的 `.pa-viz-*` 卡片与 `.pa-viz-copy-btn`。
   - [bot-avatar.css](../../apps/web/src/styles/bot-avatar.css)：[BotFaceIcon.tsx](../../apps/web/src/primitives/BotFaceIcon.tsx) 表情动画与降动效兼容。
   - [view-transitions.css](../../apps/web/src/styles/view-transitions.css)：页面与抽屉 View Transitions 过渡。
 

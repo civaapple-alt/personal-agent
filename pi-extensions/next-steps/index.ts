@@ -84,7 +84,7 @@ export default function nextStepsExtension(pi: PiNextStepsExtensionApi): void {
 							kind: {
 								type: "string",
 								enum: ["action", "verify", "capture", "question"],
-								description: "Optional category: action, verify, capture (propose_skill), or question.",
+								description: "Optional category: action, verify, capture (Skill), or question.",
 							},
 						},
 						required: ["label", "prompt"],

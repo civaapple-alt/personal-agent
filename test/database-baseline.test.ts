@@ -18,6 +18,9 @@ test("a fresh 0.10.1 database can be reopened with its data and clean single-tra
 		assert.equal(Number(db.prepare("PRAGMA application_id").get()?.application_id), DATABASE_APPLICATION_ID);
 		assert.equal(Number(db.prepare("PRAGMA user_version").get()?.user_version), DATABASE_USER_VERSION);
 		db.prepare("INSERT INTO platform_settings VALUES (?, ?, ?)").run("test", "true", "2026-01-01");
+		db.prepare(
+			"INSERT INTO skill_trust_policies (storage_scope, scope_id, skill_name, trust_level, updated_at) VALUES (?, ?, ?, ?, ?)",
+		).run("global", "", "legacy", "disabled", "2026-01-01");
 		assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -59,6 +62,11 @@ test("a fresh 0.10.1 database can be reopened with its data and clean single-tra
 		assert.equal(
 			reopened.prepare("SELECT value_json FROM platform_settings WHERE key = 'test'").get()?.value_json,
 			"true",
+		);
+		assert.equal(
+			reopened.prepare("SELECT trust_level FROM skill_trust_policies WHERE skill_name = 'legacy'").get()
+				?.trust_level,
+			"disabled",
 		);
 		reopened.close();
 	} finally {

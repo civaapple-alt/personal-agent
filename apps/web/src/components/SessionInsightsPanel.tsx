@@ -11,9 +11,9 @@ interface SessionInsightsPanelProps {
 function buildFindingPrompt(item: SessionInsightFinding): string {
 	const evidence = item.evidence?.length ? `\n相关证据：${item.evidence.join("；")}` : "";
 	if (item.suggestSkillCapture) {
-		return `运行洞察发现一条值得沉淀的模式：「${item.title}」。\n详情：${item.detail}${evidence}\n\n请帮我梳理成可复用的标准操作流程或脚本，并通过 propose_skill 提出 Skill 沉淀提案供我确认。`;
+		return `运行洞察发现一条值得沉淀的模式：「${item.title}」。\n详情：${item.detail}${evidence}\n\n请帮我梳理成可复用的标准操作流程或脚本，检查现有 Skill，并提出创建或更新方案供我确认。`;
 	}
-	return `运行洞察发现异常/提醒：「${item.title}」。\n详情：${item.detail}${evidence}\n\n请帮我排查根因并给出具体修复建议；如果适合沉淀为长期约定或脚本，也请通过 propose_skill 提出。`;
+	return `运行洞察发现异常/提醒：「${item.title}」。\n详情：${item.detail}${evidence}\n\n请帮我排查根因并给出具体修复建议；如果适合沉淀为长期约定或脚本，也请检查现有 Skill 并提出创建或更新建议。`;
 }
 
 function formatCompactNumber(n: number): string {

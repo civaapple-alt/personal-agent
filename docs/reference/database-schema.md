@@ -8,7 +8,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 
 ## 存储边界原则
 
-1. **SQLite 存结构化索引与状态**：认证会话、组织 RBAC、工作区授权、Project/Chat/Board/Run/ReviewEvidence 元数据、空间文档索引、版本反馈、上传索引、审计日志与 Skill 信任策略。
+1. **SQLite 存结构化索引与状态**：认证会话、组织 RBAC、工作区授权、Project/Chat/Board/Run/ReviewEvidence 元数据、空间文档索引、版本反馈、上传索引、审计日志与历史 Skill 策略数据。
 2. **Git 仓库存资料正文与版本**：`.data/spaces/` 下每个空间独立维护一个 Git 仓库，正文、附件与 Commit/Diff 历史留在 Git，不往 SQLite 双写大段版本正文。
 3. **Pi 原生文件存对话历史**：会话 transcript 留在 `.data/pi-sessions/`（或 Pi 原生目录），由 Pi `--session` 与 `session_compact` 管理。
 
@@ -20,7 +20,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 | **组织与协作（3）** | `organizations`、`organization_members`、`organization_invites` | 组织基础信息、成员 RBAC 角色（`org_owner` / `org_admin` / `org_member` / `org_viewer`）与邀请码生命周期 |
 | **工作区管理（3）** | `workspace_links`、`workspace_folders`、`workspace_members` | 登记的本地/托管 Git 仓库路径与信任状态、挂载附加目录、受限仓库的逐成员授权名单 |
 | **资料空间索引（3）** | `spaces`、`space_documents`、`space_document_feedback` | 独立 Git 空间元信息、文档标题/slug/修订号及可选业务仓关联路径、按 Commit 维度的评分与审阅意见 |
-| **平台治理与信任（4）** | `platform_settings`、`audit_logs`、`uploads_index`、`skill_trust_policies` | 平台级配置（含常用模型池、网页检索等）、关键操作审计日志、聊天图片/文本附件索引、Skill 脚本四步信任策略与运行遥测 |
+| **平台治理与信任（4）** | `platform_settings`、`audit_logs`、`uploads_index`、`skill_trust_policies` | 平台级配置（含常用模型池、网页检索等）、关键操作审计日志、聊天图片/文本附件索引、保留但不再使用的历史 Skill 策略数据 |
 
 ## 统一引擎表（`packages/server/src/storage/unified-schema.ts`，10 张）
 

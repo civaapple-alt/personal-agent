@@ -1,7 +1,6 @@
 import askUserQuestion from "@pa/ext-ask-user-question/web";
 import nextSteps from "@pa/ext-next-steps/web";
 import selfInspect from "@pa/ext-self-inspect/web";
-import skillCapture from "@pa/ext-skill-capture/web";
 import space from "@pa/ext-space/web";
 import visualize from "@pa/ext-visualize/web";
 import webAccess from "@pa/ext-web-access/web";
@@ -11,7 +10,6 @@ import type { PaToolDisplaySpec, PaToolRendererRegistration, PaWebExtension } fr
 /** Static registry of all built-in PA web extensions (browser-only UI metadata and tool renderers). */
 export const builtinWebExtensions: readonly PaWebExtension[] = [
 	space,
-	skillCapture,
 	askUserQuestion,
 	visualize,
 	nextSteps,

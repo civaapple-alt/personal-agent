@@ -16,7 +16,7 @@ Evaluate the new request in order:
 3. **Changes what the product does?** A feature, behavior change, or bug fix in a code workspace — however small, and even when the request already spells out the design.
 4. **Multi-specialist delegation or independent review?** Work requiring parallel specialists (`scout`/`planner`/`worker`/`reviewer`) via `define_subagent` / `invoke_subagent` or independent `ReviewEvidence`.
 5. **Formal Git Space deliverable?** Creating or updating a cross-project plan, research brief, or formal deliverable in a PA Git Space (`save_space_page`).
-6. **Reusable skill or script capture?** Distilling a proven workflow, user correction, or deterministic helper script via `propose_skill`.
+6. **Reusable skill or script capture?** Distilling a proven workflow, user correction, or deterministic helper script as a standard Pi Skill.
 
 If none applies (plain questions, explanations, read-only checks, typos, doc/config-only edits, or mechanical refactors), proceed directly without announcing a workflow.
 
@@ -30,7 +30,7 @@ If the route is genuinely ambiguous, ask one concise clarifying question per **p
 | Feature, behavior change, or bug fix (code workspace) | Read and follow **pa-brainstorming** |
 | Multi-specialist board collaboration / independent review | Read and follow **pa-team-collaboration** |
 | Formal Git Space deliverable | Read and follow **pa-space-deliverables** |
-| Reusable skill / script capture | Read and follow **pa-trust-capture** |
+| Reusable skill / script capture | Read and follow **pa-capturing-skills** |
 | None of the above | Proceed directly without announcing a workflow |
 
 One route per piece of work. If a code change also needs multi-specialist execution or a Space deliverable, run **pa-brainstorming** first and transition afterward.
@@ -44,4 +44,4 @@ One route per piece of work. If a code change also needs multi-specialist execut
 
 ## Handoff
 
-Name exactly one target: **pa-setting-up-a-project**, **pa-brainstorming**, **pa-team-collaboration**, **pa-space-deliverables**, **pa-trust-capture**, or **no matching workflow** (proceed directly).
+Name exactly one target: **pa-setting-up-a-project**, **pa-brainstorming**, **pa-team-collaboration**, **pa-space-deliverables**, **pa-capturing-skills**, or **no matching workflow** (proceed directly).

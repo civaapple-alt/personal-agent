@@ -2,23 +2,20 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { SKILL_PROPOSAL_NAME_RE } from "@pa/contracts/skill-proposal";
 import {
-	isValidSkillTrustLevel,
 	isValidSkillTrustScope,
 	type ManagedSkillDetailDto,
 	type ManagedSkillEntryDto,
 	type ManagedSkillScriptDetailDto,
 	type PiNativeSkillDetailDto,
 	type PiNativeSkillDto,
-	type SkillTrustPolicyRecord,
 	type SkillTrustScope,
-	skillTrustPolicyKey,
 } from "@pa/contracts/skill-trust";
 import type { Hono } from "hono";
-import { canAccessOrganization, canAccessWorkspace, canManageOrganization } from "../acl.ts";
+import { canAccessOrganization, canAccessWorkspace } from "../acl.ts";
 import { isSuperAdminActor, type RequestActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
-import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
-import { auditActorAction, type ServerRouteContext } from "./context.ts";
+import type { ApiRouterEnv } from "../router.ts";
+import type { ServerRouteContext } from "./context.ts";
 
 const MAX_SKILL_PREVIEW_CHARS = 64 * 1024;
 const MAX_SKILL_PREVIEW_FILES = 40;
@@ -184,8 +181,6 @@ function scanSkillRoot(params: {
 	scope: SkillTrustScope;
 	scopeId: string;
 	scopeLabel: string;
-	canManage: boolean;
-	policiesByKey: Map<string, SkillTrustPolicyRecord>;
 }): ManagedSkillEntryDto[] {
 	if (!existsSync(params.rootDir)) return [];
 	let dirs: string[];
@@ -203,8 +198,6 @@ function scanSkillRoot(params: {
 		const skillMd = join(skillDir, "SKILL.md");
 		if (!existsSync(skillMd)) continue;
 		const meta = parseSkillFrontmatter(skillMd, dirName);
-		const key = skillTrustPolicyKey(params.scope, params.scopeId, dirName);
-		const policy = params.policiesByKey.get(key);
 		results.push({
 			scope: params.scope,
 			scopeId: params.scopeId,
@@ -213,41 +206,9 @@ function scanSkillRoot(params: {
 			description: meta.description || meta.name,
 			filePath: skillMd,
 			scripts: listSkillScripts(skillDir),
-			trustLevel: policy?.trustLevel ?? "confirm",
-			runCount: policy?.runCount ?? 0,
-			lastRunAt: policy?.lastRunAt ?? null,
-			lastOutcome: policy?.lastOutcome ?? null,
-			updatedAt: policy?.updatedAt ?? null,
-			canManage: params.canManage,
 		});
 	}
 	return results;
-}
-
-function canManageSkillScope(
-	ctx: ServerRouteContext,
-	actor: RequestActor | null,
-	scope: SkillTrustScope,
-	scopeId: string,
-): boolean {
-	if (!actor) return false;
-	if (scope === "global") {
-		return isSuperAdminActor(actor);
-	}
-	if (scope === "personal") {
-		const actorUserId = actor.user?.id ?? actor.collaborator?.id ?? null;
-		return Boolean(actorUserId && actorUserId === scopeId);
-	}
-	if (scope === "org") {
-		return canManageOrganization(ctx.store, actor, scopeId);
-	}
-	if (scope === "workspace") {
-		const ws = ctx.store.getWorkspace(scopeId);
-		if (!ws) return false;
-		if (isSuperAdminActor(actor)) return true;
-		return Boolean(ws.orgId && canManageOrganization(ctx.store, actor, ws.orgId));
-	}
-	return false;
 }
 
 function canViewSkillScope(
@@ -308,7 +269,7 @@ function resolveSkillScopeRoots(ctx: ServerRouteContext, scope: SkillTrustScope,
 
 /** Register Four-Step Trust skill discovery, read-only detail preview, and trust policy routes. */
 export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
-	app.get("/api/skills/trust/detail", (c) => {
+	app.get("/api/skills/detail", (c) => {
 		const ctx = c.var.routeCtx;
 		const actor = c.var.actor;
 		if (!actor) {
@@ -363,7 +324,7 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 		return c.json({ detail });
 	});
 
-	app.get("/api/skills/trust/native-detail", async (c) => {
+	app.get("/api/skills/native-detail", async (c) => {
 		const ctx = c.var.routeCtx;
 		const actor = c.var.actor;
 		if (!actor) {
@@ -399,17 +360,12 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 		return c.json({ detail });
 	});
 
-	app.get("/api/skills/trust", async (c) => {
+	app.get("/api/skills", async (c) => {
 		const ctx = c.var.routeCtx;
 		const actor = c.var.actor;
 		if (!actor) {
 			throw new HttpRequestError(401, "未认证");
 		}
-		const policiesByKey = new Map(
-			ctx.store.skillTrust
-				.listPolicies()
-				.map((policy) => [skillTrustPolicyKey(policy.scope, policy.scopeId, policy.skillName), policy]),
-		);
 		const skills: ManagedSkillEntryDto[] = [];
 		const actorUserId = actor.user?.id ?? actor.collaborator?.id ?? null;
 
@@ -421,8 +377,6 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 						scope: "personal",
 						scopeId: actorUserId,
 						scopeLabel: "个人技能",
-						canManage: true,
-						policiesByKey,
 					}),
 				);
 			}
@@ -436,8 +390,6 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 						scope: "org",
 						scopeId: org.id,
 						scopeLabel: `组织 · ${org.name}`,
-						canManage: canManageSkillScope(ctx, actor, "org", org.id),
-						policiesByKey,
 					}),
 				);
 			}
@@ -447,15 +399,12 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 					scope: "global",
 					scopeId: "",
 					scopeLabel: "平台全局",
-					canManage: canManageSkillScope(ctx, actor, "global", ""),
-					policiesByKey,
 				}),
 			);
 		}
 
 		for (const ws of ctx.store.listWorkspaces()) {
 			if (!canAccessWorkspace(ctx.store, actor, ws)) continue;
-			const canManage = canManageSkillScope(ctx, actor, "workspace", ws.id);
 			const seenInWs = new Set<string>();
 			for (const rootDir of resolveSkillScopeRoots(ctx, "workspace", ws.id)) {
 				const found = scanSkillRoot({
@@ -463,8 +412,6 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 					scope: "workspace",
 					scopeId: ws.id,
 					scopeLabel: `工作区 · ${ws.name}`,
-					canManage,
-					policiesByKey,
 				});
 				for (const item of found) {
 					if (seenInWs.has(item.name)) continue;
@@ -493,48 +440,5 @@ export function registerSkillTrustRoutes(app: Hono<ApiRouterEnv>): void {
 		}
 
 		return c.json({ skills, piNativeSkills, piNativeSkillsError });
-	});
-
-	app.patch("/api/skills/trust", async (c) => {
-		const ctx = c.var.routeCtx;
-		const actor = c.var.actor;
-		const req = c.var.nodeReq!;
-		if (!actor) {
-			throw new HttpRequestError(401, "未认证");
-		}
-		const body = await parseJsonBody(c);
-		const scope = body.scope;
-		const scopeId = typeof body.scopeId === "string" ? body.scopeId.trim() : "";
-		const skillName = typeof body.skillName === "string" ? body.skillName.trim() : "";
-		const trustLevel = body.trustLevel;
-
-		if (!isValidSkillTrustScope(scope)) {
-			throw new HttpRequestError(400, "scope 必须为 global、org、personal 或 workspace");
-		}
-		if (!skillName || !SKILL_PROPOSAL_NAME_RE.test(skillName)) {
-			throw new HttpRequestError(400, "skillName 格式无效");
-		}
-		if (!isValidSkillTrustLevel(trustLevel)) {
-			throw new HttpRequestError(400, "trustLevel 必须为 confirm、autonomous 或 disabled");
-		}
-		if (!canManageSkillScope(ctx, actor, scope, scopeId)) {
-			throw new HttpRequestError(403, "无权修改该作用域下的 Skill 信任策略");
-		}
-
-		const policy = ctx.store.skillTrust.upsertPolicy({
-			scope,
-			scopeId,
-			skillName,
-			trustLevel,
-			updatedByUserId: actor.user?.id ?? actor.collaborator?.id ?? null,
-		});
-		auditActorAction(ctx, req, actor, {
-			action: "skill_trust.updated",
-			targetType: "skill",
-			targetId: skillTrustPolicyKey(scope, scopeId, skillName),
-			orgId: scope === "org" ? scopeId : null,
-			detail: { scope, scopeId, skillName, trustLevel },
-		});
-		return c.json({ ok: true, policy });
 	});
 }

@@ -25,9 +25,9 @@ When the Main Agent calls `ask_user_question`, Pi dialogs appear through `Dialog
 
 Organizations, workspaces, individual users (strictly private, owner-only read/write), and custom spaces each own an independent Git repository under `.data/spaces/`. Every save creates a Git commit with full Unified Diff history and per-commit feedback (`space_document_feedback`), without duplicating business repository files.
 
-## Models, Skills & Four-Step Trust
+## Models and Skills
 
 - **Model Resolution**: Configured across chats, `AgentProfile`s (with `org_agent_profile_overrides`), and platform defaults, optionally filtered by the platform model pool. Every `TaskRun` records both requested and actual runtime models.
-- **Skill Capture & Trust**: Confirmed `propose_skill` proposals write standard `SKILL.md` + `scripts/*` discovered natively via Pi `--skill`. Script execution is gated by a Pi `tool_call` hook backed by `skill_trust_policies` (`confirm` → `autonomous`).
+- **Skills**: Propose evidence-backed creation or updates and use native file tools after user approval. Pi discovers Skills according to its resource and workspace trust rules.
 - **Session Insights**: Deterministic, zero-LLM scanning of real Pi `.jsonl` session logs surfaces recurring command failures and rework hotspots.
 - **Security Note**: Pi and its tools run with the host OS account's permissions; application-level tool allowlists are not an OS sandbox (see [SECURITY.md](../../SECURITY.md)).

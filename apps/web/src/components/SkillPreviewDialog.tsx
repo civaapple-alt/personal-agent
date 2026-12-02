@@ -1,9 +1,4 @@
-import {
-	type ManagedSkillEntryDto,
-	type PiNativeSkillDto,
-	SKILL_TRUST_LEVEL_LABELS,
-	type SkillTrustLevel,
-} from "@pa/contracts/skill-trust";
+import type { ManagedSkillEntryDto, PiNativeSkillDto } from "@pa/contracts/skill-trust";
 import { useMemo, useState } from "react";
 import { fetchManagedSkillDetail, fetchPiNativeSkillDetail } from "../api.ts";
 import { MarkdownView } from "../MarkdownView.tsx";
@@ -15,7 +10,6 @@ import {
 	type PreviewTarget,
 	skillKey,
 	splitFrontmatterForMarkdown,
-	TRUST_BADGE_TONES,
 	type UnifiedSkillPreviewDetail,
 } from "./skillsTrustUtils.ts";
 
@@ -89,15 +83,6 @@ export function useSkillPreview() {
 
 	const close = () => setTarget(null);
 
-	// Keeps the open dialog's trustLevel in sync when the host updates trust from the list or the dialog footer.
-	const syncTrustLevel = (key: string, trustLevel: SkillTrustLevel) => {
-		setTarget((prev) =>
-			prev?.kind === "managed" && skillKey(prev.skill) === key
-				? { ...prev, skill: { ...prev.skill, trustLevel } }
-				: prev,
-		);
-	};
-
 	return {
 		target,
 		fileTab,
@@ -110,7 +95,6 @@ export function useSkillPreview() {
 		close,
 		setFileTab,
 		setMdMode,
-		syncTrustLevel,
 	};
 }
 
@@ -118,14 +102,11 @@ export type SkillPreviewController = ReturnType<typeof useSkillPreview>;
 
 interface SkillPreviewDialogProps {
 	preview: SkillPreviewController;
-	trustBusy: boolean;
-	onSetTrust: (skill: ManagedSkillEntryDto, trustLevel: SkillTrustLevel) => void;
 }
 
 /** Floating preview modal for a managed or Pi-native skill: file tree + Markdown/raw content + trust actions. */
-export function SkillPreviewDialog({ preview, trustBusy, onSetTrust }: SkillPreviewDialogProps) {
+export function SkillPreviewDialog({ preview }: SkillPreviewDialogProps) {
 	const { target, detail } = preview;
-	const activePreviewManaged = target?.kind === "managed" ? target.skill : null;
 	const activePreviewFileGroups = useMemo(() => (detail ? groupSkillPreviewFiles(detail.files) : []), [detail]);
 	const activeFileEntry = useMemo(() => {
 		if (!detail) return null;
@@ -152,53 +133,13 @@ export function SkillPreviewDialog({ preview, trustBusy, onSetTrust }: SkillPrev
 					: undefined
 			}
 			size="lg"
-			headerExtra={
-				activePreviewManaged ? (
-					<Badge tone={TRUST_BADGE_TONES[activePreviewManaged.trustLevel]} dot>
-						{SKILL_TRUST_LEVEL_LABELS[activePreviewManaged.trustLevel]}
-					</Badge>
-				) : target?.kind === "native" ? (
-					<Badge tone="neutral">只读预览</Badge>
-				) : null
-			}
+			headerExtra={target ? <Badge tone="neutral">只读预览</Badge> : null}
 			onClose={preview.close}
 			footer={
 				target ? (
-					<>
-						{activePreviewManaged?.canManage && activePreviewManaged.trustLevel !== "autonomous" && (
-							<Button
-								variant="primary"
-								size="xs"
-								disabled={trustBusy}
-								onClick={() => onSetTrust(activePreviewManaged, "autonomous")}
-							>
-								升级为自主执行
-							</Button>
-						)}
-						{activePreviewManaged?.canManage && activePreviewManaged.trustLevel !== "confirm" && (
-							<Button
-								variant="secondary"
-								size="xs"
-								disabled={trustBusy}
-								onClick={() => onSetTrust(activePreviewManaged, "confirm")}
-							>
-								设为执行前确认
-							</Button>
-						)}
-						{activePreviewManaged?.canManage && activePreviewManaged.trustLevel !== "disabled" && (
-							<Button
-								variant="inline"
-								size="xs"
-								disabled={trustBusy}
-								onClick={() => onSetTrust(activePreviewManaged, "disabled")}
-							>
-								停用脚本
-							</Button>
-						)}
-						<Button variant="secondary" size="xs" onClick={preview.close}>
-							关闭
-						</Button>
-					</>
+					<Button variant="secondary" size="xs" onClick={preview.close}>
+						关闭
+					</Button>
 				) : undefined
 			}
 		>

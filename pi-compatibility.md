@@ -20,7 +20,7 @@ tags: [pi, compatibility]
 | **会话持久化与压缩** | `--session <path>` + `session_compact` 事件续接 | `packages/server/src/orchestrator/unified` | 不在宿主手工拼装历史 `transcript`，长会话续接完全依赖 Pi 原生会话文件 |
 | **静态工具边界** | `--tools <list>` 精确传参 | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts` | 严禁 `--tools *` 或 `setActiveTools(getAllTools())`（由 `npm run check:pi-contract` 全仓 0 豁免强制拦截） |
 | **Skill 与扩展装载** | `--skill <dir>`、`-e <ext>`、`--no-extensions`、`--offline`、`--approve` | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts`、`packages/server/src/extensions/` | 尊重 `disable-model-invocation: true`，手动 Skill 通过 `get_commands` 暴露为 `/skill:*`，不反向正则抓取 `<available_skills>` |
-| **工具调用与人机确认门禁** | 扩展 `tool_call` hook 与 `ctx.ui`（经 `DialogBroker` 桥接至 `/api/dialogs/:id/respond`） | `pa-extensions/skill-capture`、`pi-extensions/ask-user-question`、`packages/pi-rpc` | 提问走 Pi 原生 UI 通道；脚本信任 hook 的旧实现及退役方向见 P-1012 |
+| **工具调用与人机确认门禁** | 扩展 `ctx.ui`（经 `DialogBroker` 桥接至 `/api/dialogs/:id/respond`） | `pi-extensions/ask-user-question`、`packages/pi-rpc` | 提问走 Pi 原生 UI 通道；PA 不再提供逐 Skill 脚本信任 hook |
 | **命名系统提示段（Prompt Cache 稳定）** | `before_agent_start` 原地写入 `event.systemPromptOptions.sections[<key>]` 且不返回 `systemPrompt` | `pi-extensions/spec-graph`（`pi-spec-graph`）、`pa-extensions/workflow/pi`（`pa-workflow`，仅 `role === "main"`） | 仅做分段 diff 补丁而不强制整段重写系统提示；`pi-spec-graph` 按激活 `--tools` 白名单自动在读写/只读间切换；`pa-workflow` 绝不注入 `subagent`；已在本机 `pi 1.7.0` 通过 `npm run check:pi-packages` 与 3 条真机冒烟实测 |
 
 ## 宿主侧适配点登记

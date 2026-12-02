@@ -1,7 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { OrgRbacRepo } from "./repos/org-rbac-repo.ts";
 import { OrganizationRepo } from "./repos/organization-repo.ts";
-import { SkillTrustRepo } from "./repos/skill-trust-repo.ts";
 import { SpaceRepo } from "./repos/space-repo.ts";
 import { UnifiedRepo, UnifiedRepoError } from "./repos/unified-repo.ts";
 import { UserAuthRepo } from "./repos/user-auth-repo.ts";
@@ -29,13 +28,11 @@ export class PersonalAgentStore {
 	private readonly orgRbac: OrgRbacRepo;
 	readonly spaces: SpaceRepo;
 	readonly workspaceFolders: WorkspaceFolderRepo;
-	readonly skillTrust: SkillTrustRepo;
 
 	constructor(db: DatabaseSync, options?: { spacesDir?: string }) {
 		this.db = db;
 		this.spaces = new SpaceRepo(db, new SpaceFileStore(options?.spacesDir));
 		this.workspaceFolders = new WorkspaceFolderRepo(db);
-		this.skillTrust = new SkillTrustRepo(db);
 		this.unified = new UnifiedRepo(db);
 		this.orgs = new OrganizationRepo(db);
 		this.workspaces = new WorkspaceRepo(db, this.orgs);

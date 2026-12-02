@@ -31,7 +31,7 @@
 | 产品定位、原则与非目标 | [goal-and-requirements.md](../goal-and-requirements.md)、[设计思路](concepts/design-principles.md) |
 | 顶层架构、技术栈总表与三环硬边界 | [architecture.md](../architecture.md)、[pi-compatibility.md](../pi-compatibility.md) |
 | 核心业务对象（9 大实体 + `SkillTrustPolicy`）与关系图 | [领域模型参考](reference/domain-model.md) |
-| 三条执行主链路、Board 并发与四步信任运行契约 | [运行与协作参考](reference/runtime-collaboration.md) |
+| 三条执行主链路、Board 并发与技能沉淀 | [运行与协作参考](reference/runtime-collaboration.md) |
 | SQLite 27 张表结构（15 基础设施 + 12 统一引擎表，`user_version = 1001`） | [SQLite 库表设计参考](reference/database-schema.md) |
 | 无 Git 目录隔离资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
 | 模块规范（分形 `SPEC.md`） | [server](../packages/server/SPEC.md)、[contracts](../packages/contracts/SPEC.md)、[pi-rpc](../packages/pi-rpc/SPEC.md)、[extension-api](../packages/extension-api/SPEC.md)、[extension-sdk](../packages/extension-sdk/SPEC.md)、[web](../apps/web/SPEC.md)、[cli](../apps/cli/SPEC.md)、[pa-extensions](../pa-extensions/SPEC.md)、[pi-extensions](../pi-extensions/SPEC.md) |

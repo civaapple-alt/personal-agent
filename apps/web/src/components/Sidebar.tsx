@@ -314,10 +314,7 @@ export const Sidebar = memo(function Sidebar({
 								className={footerMenuItemClass(false)}
 								onClick={() => navigateFromMenu({ tab: "settings", settingsSection: "skills" })}
 							>
-								<span>技能与信任</span>
-								<Badge tone="neutral" size="xs">
-									四步
-								</Badge>
+								<span>技能</span>
 							</button>
 							{isSuperAdmin && (
 								<button

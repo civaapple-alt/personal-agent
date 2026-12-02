@@ -21,10 +21,10 @@
 
 ```text
 .data/
-├── personal-agent.db   # SQLite 26 张表（元数据、RBAC、Project/Chat/Board/Run/ReviewEvidence、Skill 信任）
+├── personal-agent.db   # SQLite 27 张表（元数据、RBAC、Project/Chat/Board/Run/ReviewEvidence 与历史数据）
 ├── spaces/             # 独立 Git 资料空间（orgs/、workspaces/、users/、custom/）
 ├── pi-sessions/        # 持久 Pi 会话 JSONL 文件
-├── skills/             # 经 propose_skill 确认落盘的标准 SKILL.md + scripts/*
+├── skills/             # 历史 PA 管理的 Skill 文件目录
 ├── uploads/            # 对话上传的图片与文本附件
 └── team-workspaces/    # 团队托管克隆的 Git 工作区（可重建）
 ```

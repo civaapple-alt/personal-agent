@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 export const builtinExtensionPaths = {
 	space: "pa-extensions/space/pi/index.ts",
 	"unified-board": "pi-extensions/unified-board/index.ts",
-	"skill-capture": "pa-extensions/skill-capture/pi/index.ts",
 	workflow: "pa-extensions/workflow/pi/index.ts",
 	"ask-user-question": "pi-extensions/ask-user-question/index.ts",
 	visualize: "pi-extensions/visualize/index.ts",

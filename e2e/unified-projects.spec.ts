@@ -350,7 +350,7 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await expect(page.getByRole("heading", { name: "新对话", level: 1 })).toBeVisible();
 		} finally {
 			await restartedServer?.stop();
-			rmSync(persistentRunDir, { recursive: true, force: true });
+			rmSync(persistentRunDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 		}
 	});
 

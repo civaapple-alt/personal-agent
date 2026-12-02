@@ -154,7 +154,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 					<div className="flex items-center gap-2">
 						{onOpenSkillsTrust && (
 							<Button variant="secondary" size="sm" onClick={onOpenSkillsTrust}>
-								技能信任四步
+								技能浏览
 							</Button>
 						)}
 						<Button variant="primary" size="sm" onClick={() => setCreateOpen((open) => !open)}>

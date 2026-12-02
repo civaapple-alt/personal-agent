@@ -16,7 +16,7 @@ tags: [server, http, sse, auth]
 - **资料空间（`routes/spaces.ts`）**：`/api/spaces`、按 `ownerDir` 隔离的 `docs/` 与 `artifacts/` 目录文件树与文档读写、附件上传管理与预览（无 Git 历史与版本反馈路由）。
 - **组织、工作区与预览（`routes/deliverables-orgs.ts`、`routes/workspace-folders.ts`）**：组织与工作区登记/授权、目录浏览器、工作区 Pi 信任与定制发现、本地预览服务管理。
 - **认证、协作与管理（`routes/admin-auth.ts`、`routes/auth-collaborators.ts`）**：`/api/bootstrap`、`/api/runtime`、`/api/runtime/insights`、登录/注册/令牌、组织成员与邀请、平台设置与审计。
-- **模型、信任与检索（`routes/model-settings.ts`、`routes/skill-trust.ts`、`routes/web-access.ts`）**：模型目录与配置、Skill 四步信任策略查询/更新、网页检索与环境变量管理。
+- **模型、信任与检索（`routes/model-settings.ts`、`routes/skill-trust.ts`、`routes/web-access.ts`）**：模型目录与配置、按作用域浏览 Skill 和只读预览、网页检索与环境变量管理。
 - **实时通道**：`/api/events` SSE 事件流推送运行态增量。
 
 ## 边界与不变量

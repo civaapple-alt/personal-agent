@@ -1,6 +1,6 @@
 # Personal Agent
 
-Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**。它以本机 **Pi RPC 子进程** 为唯一执行引擎，让你日常用一条干净的持久会话直连干活，遇到复杂任务时按需拉起多个 `AgentProfile` 专家分身并行协作并做跨模型独立验收，把正式方案沉淀到独立 Git 资料空间（Spaces），把跑通的方法沉淀为受四步信任治理的原生 Pi Skills。
+Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**。它以本机 **Pi RPC 子进程** 为唯一执行引擎，让你日常用一条干净的持久会话直连干活，遇到复杂任务时按需拉起多个 `AgentProfile` 专家分身并行协作并做跨模型独立验收，把正式方案沉淀到目录式资料空间（Spaces），把可复用的方法整理为原生 Pi Skills。
 
 产品定位、核心原则与边界见 [goal-and-requirements.md](goal-and-requirements.md)；顶层架构、技术栈总表与三环硬边界见 [architecture.md](architecture.md)。
 
@@ -35,7 +35,7 @@ npm run start:web
        ↓
 3. 按需触发 UnifiedBoard（从 AgentProfile 派生专家分身并行协作 + 跨模型独立 ReviewEvidence）
        ↓
-4. 资产复利（正式方案存入 Git Spaces 留存 Commit/Diff/Feedback；成熟流程经 propose_skill + 四步信任沉淀）
+4. 资产复利（正式方案存入 Spaces；成熟流程经用户确认整理为 Pi Skills）
 ```
 
 ## 技术栈速览
@@ -68,7 +68,7 @@ personal-agent/
 │   ├── extension-api/        # 内部扩展全量契约（严格分离 ./server 与 ./web）
 │   ├── extension-sdk/        # 对外精选稳定扩展 SDK
 │   └── server/               # Engine Host 环（UnifiedChatRuntime、SQLite/Git 空间、Hono HTTP/SSE）
-├── pa-extensions/            # PA 宿主双半边扩展（8 个：ask-user-question、next-steps、self-inspect、skill-capture、space、visualize、web-access、workflow）
+├── pa-extensions/            # PA 宿主双半边扩展（7 个：ask-user-question、next-steps、self-inspect、space、visualize、web-access、workflow）
 ├── pi-extensions/            # 便携纯 Pi 扩展（ask-user-question、next-steps、unified-board、visualize + shared）
 ├── docs/                     # 教程、用户/开发/运维指南、领域/存储/运行时参考、提案与历史归档
 ├── test/                     # 离线单元测试、边界门禁测试与集成测试

@@ -25,7 +25,7 @@ export interface SessionInsightFinding {
 	detail: string;
 	evidence?: string[];
 	count?: number;
-	/** True when the finding indicates a repeatable pattern worth capturing via `propose_skill`. */
+	/** True when the finding indicates a repeatable pattern worth capturing in a Skill. */
 	suggestSkillCapture?: boolean;
 }
 

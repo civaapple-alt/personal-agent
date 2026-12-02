@@ -57,7 +57,7 @@ const CATEGORY_TABS: Array<{ id: SettingsSection; label: string }> = [
 	{ id: "base", label: "Agent 底座" },
 	{ id: "extensions", label: "扩展插件" },
 	{ id: "config", label: "运行配置" },
-	{ id: "skills", label: "技能与信任" },
+	{ id: "skills", label: "技能" },
 	{ id: "insights", label: "运行洞察" },
 ];
 

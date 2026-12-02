@@ -48,7 +48,7 @@ export function SkillsTrustNav({
 			className="lg:sticky lg:top-3 flex flex-col gap-3 pb-3 lg:pb-0 lg:pr-3 border-b lg:border-b-0 lg:border-r border-line lg:max-h-[calc(100vh-180px)] overflow-y-auto"
 		>
 			<div className="flex flex-col gap-0.5">
-				<div className="text-micro font-semibold text-ink-muted px-2 pt-0.5 pb-1">PA 托管 · 信任四步</div>
+				<div className="text-micro font-semibold text-ink-muted px-2 pt-0.5 pb-1">PA 技能</div>
 				<button
 					type="button"
 					className={cn(NAV_ITEM_BASE, isSelected({ kind: "managed_all" }) ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE)}

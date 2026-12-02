@@ -638,7 +638,7 @@ export function buildSessionInsightsReport(
 				kind: "repeated_instruction",
 				severity: "info",
 				title: `同类指令跨 ${acc.sessions.size} 个会话重复出现，建议沉淀为 Skill`,
-				detail: `“${acc.sample}” — 可通过 propose_skill 将这套步骤或脚本固化，下次直接复用。`,
+				detail: `“${acc.sample}” — 可检查现有 Skill，提出创建或更新方案供用户确认。`,
 				evidence: [acc.sample],
 				count: acc.sessions.size,
 				suggestSkillCapture: true,
@@ -703,7 +703,7 @@ export function buildSessionInsightsReport(
 				severity: reworkCount >= 2 ? "error" : "warn",
 				title: `公告板验收返工 ${reworkCount} 次（涉及 ${frictionMatters.size} 个事项）`,
 				detail:
-					"高频 verify_rework 表明执行规范或前置校验存在缺口；建议通过 propose_skill 沉淀专业执行 Skill 与 Verifier 验收清单。",
+					"高频 verify_rework 表明执行规范或前置校验存在缺口；建议检查现有 Skill 并提出可复用的执行与验收流程。",
 				evidence: reworkEvidence,
 				count: reworkCount,
 				suggestSkillCapture: true,

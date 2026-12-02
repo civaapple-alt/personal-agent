@@ -23,10 +23,10 @@ node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insigh
 ```
 
 Look for these deterministic signals before changing prompts or code:
-- **Failing commands**: repeated shell failures (often an environment/script issue — fix the root cause or capture a reliable script via `propose_skill`).
+- **Failing commands**: repeated shell failures (often an environment/script issue — fix the root cause or suggest a reusable Skill when supported by evidence).
 - **Unused listed Skills**: Skills injected into `<available_skills>` that are never loaded (prune noisy Skills to save per-turn tokens).
 - **File rework / repeated tool calls**: signals missing upfront specs or broken verification loops.
-- **Repeated user instructions**: strong evidence to propose a reusable Skill (`SKILL.md` + `scripts/*`) via `propose_skill`.
+- **Repeated user instructions**: evidence to inspect existing Skills and suggest a focused update or creation.
 
 When running inside a live PA matter, inspect the latest `<pa_runtime_context>` snapshot (and call `read_team_roles({ includeCapabilities: true })` for full colleague capability cards or `read_space` for saved documents), and users can view the same insights in **Settings → 运行洞察** (`#/settings/insights` / `GET /api/runtime/insights`).
 
@@ -38,4 +38,4 @@ When diagnosing system behavior, read [reference/architecture-map.md](reference/
 
 ## 3. Troubleshoot Runtime, MCP & Extensions
 
-For missing tools, MCP auth/loading failures, `pi-web-access` provider routing, or `propose_skill` confirmation/discovery issues, read [reference/runtime-troubleshooting.md](reference/runtime-troubleshooting.md).
+For missing tools, MCP auth/loading failures, `pi-web-access` provider routing, or Skill discovery issues, read [reference/runtime-troubleshooting.md](reference/runtime-troubleshooting.md).

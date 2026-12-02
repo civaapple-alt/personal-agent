@@ -8,7 +8,6 @@ import {
 	CreateBoardPostSchema,
 	CreateSpaceSchema,
 	DialogRespondSchema,
-	UpdateSkillTrustSchema,
 	v,
 } from "@pa/contracts/schemas";
 import type { RequestActor } from "../packages/server/src/server/auth.ts";
@@ -73,25 +72,6 @@ test("@pa/contracts/schemas validates boundary payloads accurately", () => {
 		assert.equal(goodBoard.output.summary, "Implement router");
 	}
 	assert.equal(v.safeParse(CreateBoardPostSchema, { summary: "   " }).success, false);
-
-	assert.equal(
-		v.safeParse(UpdateSkillTrustSchema, {
-			scope: "global",
-			scopeId: "",
-			skillName: "pstack",
-			trustLevel: "autonomous",
-		}).success,
-		true,
-	);
-	assert.equal(
-		v.safeParse(UpdateSkillTrustSchema, {
-			scope: "invalid",
-			scopeId: "",
-			skillName: "pstack",
-			trustLevel: "autonomous",
-		}).success,
-		false,
-	);
 
 	assert.equal(v.safeParse(CreateSpaceSchema, { name: "Specs" }).success, true);
 	assert.equal(v.safeParse(AuthLoginSchema, { email: "a@b.com", password: "secret" }).success, true);

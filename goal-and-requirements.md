@@ -27,7 +27,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 ## Why Personal Agent
 
 - **单会话起手，按需异步派工与全员直连**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `define_subagent` / 纯异步 `invoke_subagent` 派生多个 `AgentProfile` 分身并行协作，经 SQLite 轻总线单批汇总回流 Main，并用独立模型生成 `ReviewEvidence` 交叉审验；用户可在子 Tab 直接纠偏（`steer`）或空闲追问。
-- **目录隔离 Spaces + Skills 让经验跨项目复利**：正式方案与工件保存在按 Agent 目录隔离的无 Git 资料空间（`docs/` + `artifacts/`，自己写、同项目全员读）；跑通的方法与脚本经 `propose_skill` 沉淀为标准 Pi `SKILL.md` + `scripts/*` 并受四步信任门禁治理；零模型成本的 `Session Insights` 直接扫描真实 Pi 会话日志暴露摩擦。
+- **目录隔离 Spaces + Skills 让经验跨项目复利**：正式方案与工件保存在按 Agent 目录隔离的无 Git 资料空间（`docs/` + `artifacts/`，自己写、同项目全员读）；可复用的方法与脚本经用户确认后可整理为标准 Pi `SKILL.md` + `scripts/*`；零模型成本的 `Session Insights` 直接扫描真实 Pi 会话日志暴露摩擦。
 - **薄宿主、真 Pi 引擎 + 团队可控边界**：宿主不另造 Agent 运行时，也不在背后拼装私有提示词或平行记忆表，而是通过本机 Pi RPC 子进程驱动并直接继承原生 Pi 生态；同时提供组织 RBAC、工作区授权与 `DialogBroker` 审批门禁。
 
 ## 核心原则
@@ -36,7 +36,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 
 - **`pi` 是唯一执行引擎**：所有模型调用、工具循环、上下文压缩、Skills/扩展装载与会话历史均由 `pi` 负责；PA 只通过本机 Pi RPC 子进程桥接，不维护第二套运行时。
 - **喂养而不自造（Influence by feeding, never by assembling）**：通过标准 Skills、便携 Pi 扩展、Space 上下文与精确 CLI flags 影响运行行为，不重造平行经验数据库、不动态拼接破坏 Prompt Cache 的工具清单、不拦截或改写用户输入开头的原生 `/` 命令。
-- **能力约束由结构落实**：工具白名单（`--tools`）、脚本执行门禁（`tool_call` hook + `skill_trust_policies`）、人工确认（`DialogBroker`）与组织/工作区 ACL 由服务端与运行层强制执行，不靠提示词声明替代。
+- **能力约束由结构落实**：工具白名单（`--tools`）、人工确认（`DialogBroker`）与组织/工作区 ACL 由服务端与运行层强制执行，不靠提示词声明替代。
 - **显式信任与透明证据**：宿主机资源继承按 `PA_LOCAL_PI_RESOURCES` 三态受控；模型配置、实际执行工具与独立验收结论必须有运行期事实支撑，不把声明当作已验证结果。
 - **Spec-first 活文档纪律**：与代码并置的分形 `SPEC.md` 记录模块职责、公开面、边界与不变量；改变边界或行为时同步更新所属规范。
 
@@ -49,8 +49,8 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中子 Tab `steer` 纠偏与空闲直聊，并记录跨模型 `ReviewEvidence`。
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **无 Git 目录隔离资料空间（Spaces）**：以普通文件目录存储 `docs/` 与 `artifacts/`（支持多文件目录条目与沙盒 HTML 预览），项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离写权限（自己写、同项目全员读），彻底消除 Git 写锁与冲突。
-- **人机确认与富交互卡片**：内置双半边宿主扩展（`ask-user-question`、`next-steps`、`visualize`、`space`、`skill-capture`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
-- **原生定制、四步信任与运行洞察（Customizations & Insights）**：浏览工作区与本机 Pi 发现的 Skills/扩展/命令；支持 `propose_skill` 确认落盘并在「技能与信任」按四步信任（`confirm` → `autonomous`）治理脚本执行；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
+- **人机确认与富交互卡片**：内置双半边宿主扩展（`ask-user-question`、`next-steps`、`visualize`、`space`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
+- **原生定制与运行洞察（Customizations & Insights）**：浏览工作区与本机 Pi 发现的 Skills/扩展/命令；可根据运行证据提出 Skill 创建或更新建议；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
 
 ## 明确非目标（Non-goals）
 

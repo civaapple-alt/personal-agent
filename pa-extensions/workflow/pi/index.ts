@@ -10,7 +10,7 @@ export const WORKFLOW_SECTION = "pa-workflow";
 export const WORKFLOW_RULE = [
 	"At the start of a new piece of work, read the pa-choosing-a-workflow skill before any other tool call for project spec onboarding, any change to what the product does (a feature, behavior change, or bug fix, however small), multi-specialist board collaboration or independent review, formal Git Space deliverables, or reusable skill capture.",
 	"Questions, explanations, read-only checks, and edits that change no behavior (typos, documentation or configuration only, mechanical refactors) proceed directly without loading or announcing a workflow.",
-	"Continue work already routed to a workflow without routing it again; if that workflow's SKILL.md text is no longer in your context (for example after compaction), read its SKILL.md again before the next step.",
+	"Continue work already routed to a workflow without routing it again; if that workflow's SKILL.md text is no longer in your context (for example after compaction), read its SKILL.md again before the next step. When concrete repeated evidence suggests reusable knowledge, suggest inspecting existing Skills and following pa-capturing-skills; do not suggest capture for routine one-off work.",
 ].join("\n");
 
 export interface WorkflowPiExtensionApi {

@@ -12,6 +12,27 @@ test.afterEach(async () => {
 	server = undefined;
 });
 
+test("Skill browser previews files without offering retired trust controls", async ({ page }) => {
+	await page.route("**/api/skills", async (route) => {
+		await route.fulfill({
+			status: 200,
+			json: {
+				skills: [{ scope: "global", scopeId: "", scopeLabel: "平台全局", name: "review-check", description: "Review changes", filePath: "/skills/review-check/SKILL.md", scripts: [] }],
+				piNativeSkills: [],
+			},
+		});
+	});
+	await page.route("**/api/skills/detail?**", async (route) => {
+		await route.fulfill({ status: 200, json: { detail: { scope: "global", scopeId: "", name: "review-check", filePath: "/skills/review-check/SKILL.md", content: "# Review Check", scripts: [] } } });
+	});
+	await page.goto(`${server!.baseUrl}/#/customizations`);
+	await page.getByRole("button", { name: "技能浏览" }).click();
+	await expect(page.getByText("review-check", { exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: /自主执行|执行前确认|停用脚本/ })).toHaveCount(0);
+	await page.getByRole("button", { name: "查看 SKILL.md" }).click();
+	await expect(page.getByRole("dialog").getByText("Review Check")).toBeVisible();
+});
+
 test("CustomizationsView lists 4 collapsible groups, filters via search, creates/deletes custom AgentProfile, and blocks builtin hijacking", async ({
 	page,
 }) => {

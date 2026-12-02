@@ -148,7 +148,7 @@ export function App() {
 											: settingsSection === "config"
 												? "设置 · 运行配置"
 												: settingsSection === "skills"
-													? "设置 · 技能与信任"
+													? "设置 · 技能"
 													: settingsSection === "insights"
 														? "设置 · 运行洞察"
 														: "设置"

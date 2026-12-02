@@ -1,12 +1,7 @@
-import {
-	type ManagedSkillEntryDto,
-	type PiNativeSkillDto,
-	SKILL_TRUST_LEVEL_LABELS,
-	type SkillTrustLevel,
-} from "@pa/contracts/skill-trust";
+import type { ManagedSkillEntryDto, PiNativeSkillDto } from "@pa/contracts/skill-trust";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchManagedSkills, type OrganizationDto, updateSkillTrustPolicy, type WorkspaceDto } from "../api.ts";
-import { Badge, Banner, Button, Card, EmptyState, Input, SplitPane, Tabs } from "../primitives/index.ts";
+import { fetchManagedSkills, type OrganizationDto, type WorkspaceDto } from "../api.ts";
+import { Badge, Banner, Button, Card, EmptyState, Input, SplitPane } from "../primitives/index.ts";
 import { ManagedSkillCard } from "./ManagedSkillCard.tsx";
 import { SkillPreviewDialog, useSkillPreview } from "./SkillPreviewDialog.tsx";
 import { SkillsTrustNav } from "./SkillsTrustNav.tsx";
@@ -26,17 +21,15 @@ interface SkillsTrustPanelProps {
 	onError?: (message: string) => void;
 }
 
-/** Settings → 技能与信任 split-pane panel for PA-managed Skills (Four-Step Trust) and Pi natively discovered Skills. */
-export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice, onError }: SkillsTrustPanelProps) {
+/** Browse PA-scoped and Pi-discovered Skills. */
+export function SkillsTrustPanel({ organizations = [], workspaces = [] }: SkillsTrustPanelProps) {
 	const [skills, setSkills] = useState<ManagedSkillEntryDto[]>([]);
 	const [piNativeSkills, setPiNativeSkills] = useState<PiNativeSkillDto[]>([]);
 	const [piNativeSkillsError, setPiNativeSkillsError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [selection, setSelection] = useState<SkillsNavSelection>({ kind: "managed_all" });
-	const [trustFilter, setTrustFilter] = useState<"all" | SkillTrustLevel>("all");
 	const [searchQuery, setSearchQuery] = useState("");
-	const [updatingKey, setUpdatingKey] = useState<string | null>(null);
 	const preview = useSkillPreview();
 
 	const load = useCallback(async (refresh = false) => {
@@ -138,7 +131,6 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 				if (item.scope !== selection.scope) return false;
 				if (selection.scopeId !== undefined && item.scopeId !== selection.scopeId) return false;
 			}
-			if (trustFilter !== "all" && item.trustLevel !== trustFilter) return false;
 			if (!q) return true;
 			return (
 				item.name.toLowerCase().includes(q) ||
@@ -147,7 +139,7 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 				item.scripts.some((s) => s.toLowerCase().includes(q))
 			);
 		});
-	}, [skills, selection, isReadOnlyPiView, trustFilter, searchQuery]);
+	}, [skills, selection, isReadOnlyPiView, searchQuery]);
 
 	const visiblePiSkills = useMemo(() => {
 		if (!isReadOnlyPiView) return [];
@@ -168,39 +160,14 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 
 	const activeHeading = useMemo(() => getActiveHeading(selection, groupedManaged), [selection, groupedManaged]);
 
-	const handleSetTrust = async (skill: ManagedSkillEntryDto, trustLevel: SkillTrustLevel) => {
-		const key = skillKey(skill);
-		if (updatingKey) return;
-		setUpdatingKey(key);
-		try {
-			await updateSkillTrustPolicy({
-				scope: skill.scope,
-				scopeId: skill.scopeId,
-				skillName: skill.name,
-				trustLevel,
-			});
-			onNotice?.(`已将 Skill「${skill.name}」设为「${SKILL_TRUST_LEVEL_LABELS[trustLevel]}」`);
-			preview.syncTrustLevel(key, trustLevel);
-			await load(false);
-		} catch (err: unknown) {
-			const msg = err instanceof Error ? err.message : String(err);
-			onError?.(msg);
-		} finally {
-			setUpdatingKey(null);
-		}
-	};
-
-	const previewTrustBusy = preview.target?.kind === "managed" ? updatingKey === skillKey(preview.target.skill) : false;
-
 	return (
 		<section className="flex flex-col gap-3">
 			<div className="flex items-start justify-between gap-3 flex-wrap">
 				<div className="min-w-0 flex-1">
-					<h2 className="m-0 text-md font-semibold text-ink">技能与信任（信任四步）</h2>
+					<h2 className="m-0 text-md font-semibold text-ink">技能浏览</h2>
 					<p className="mt-1 mb-0 text-xs text-ink-muted leading-normal">
 						左栏按 PA 作用域与 Pi 原生来源分栏浏览；所有 Skill 本体保存在磁盘，点击任意 PA 托管技能可浮窗预览{" "}
-						<code className="font-mono text-xs bg-subtle px-1 py-0.5 rounded-xs">SKILL.md</code>{" "}
-						与脚本并管理信任策略。
+						<code className="font-mono text-xs bg-subtle px-1 py-0.5 rounded-xs">SKILL.md</code> 与脚本。
 					</p>
 				</div>
 				<Button variant="secondary" size="xs" onClick={() => void load(true)} disabled={loading}>
@@ -240,21 +207,6 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
 							/>
-							{!isReadOnlyPiView && (
-								<Tabs
-									variant="pill"
-									size="sm"
-									ariaLabel="信任级别筛选"
-									value={trustFilter}
-									onChange={(id) => setTrustFilter(id as "all" | SkillTrustLevel)}
-									items={[
-										{ id: "all", label: "全部" },
-										{ id: "confirm", label: "步骤 3 · 确认" },
-										{ id: "autonomous", label: "步骤 4 · 自主" },
-										{ id: "disabled", label: "已停用" },
-									]}
-								/>
-							)}
 						</div>
 					</div>
 
@@ -323,7 +275,7 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 						<EmptyState
 							compact
 							title="当前筛选条件下暂无已沉淀的 PA 托管 Skill"
-							description={`在事项对话中完成可复用流程后，可让角色调用 propose_skill 生成确认卡并落盘；也可以点击左栏「Pi 原生发现（只读）」查看宿主机 Pi 已发现的 ${piNativeSkills.length} 个技能。`}
+							description={`完成可复用流程后，可请 Agent 提出创建或更新 Skill 的方案；也可以点击左栏「Pi 原生发现（只读）」查看宿主机 Pi 已发现的 ${piNativeSkills.length} 个技能。`}
 						/>
 					) : (
 						<div className="flex flex-col gap-2">
@@ -333,9 +285,7 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 									<ManagedSkillCard
 										key={key}
 										skill={skill}
-										busy={updatingKey === key}
 										onOpenPreview={(target) => void preview.openManaged(target)}
-										onSetTrust={(target, trustLevel) => void handleSetTrust(target, trustLevel)}
 									/>
 								);
 							})}
@@ -344,11 +294,7 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [], onNotice
 				</div>
 			</SplitPane>
 
-			<SkillPreviewDialog
-				preview={preview}
-				trustBusy={previewTrustBusy}
-				onSetTrust={(target, trustLevel) => void handleSetTrust(target, trustLevel)}
-			/>
+			<SkillPreviewDialog preview={preview} />
 		</section>
 	);
 }

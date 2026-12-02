@@ -19,7 +19,7 @@ Follow the Three-Ring + Dual-Half layout from outermost symptom to exact owning 
 
 ## 2. Extensions Split
 - **`pi-extensions/*`** (100% portable, runnable in vanilla Pi): `visualize`, `ask-user-question`, `skill-catalog`, `role-skills`.
-- **`pa-extensions/*`** (PA host-only, `pi/` + `server/` + `web/`): `worker-runtime`, `space`, `delegation`, `skill-capture`, `workflow`, `self-inspect`, plus host wrappers for `visualize`, `ask-user-question`, `skill-catalog`, `web-access`. `workbench-help` is an internal server module, not a `pa-extensions/*` package.
+- **`pa-extensions/*`** (PA host-only, `pi/` + `server/` + `web/`): `space`, `workflow`, `self-inspect`, plus host wrappers for `visualize`, `ask-user-question`, `web-access`. `workbench-help` is an internal server module, not a `pa-extensions/*` package.
 
 ## 3. Enforcement
 Run `npm run check:boundaries` (`scripts/check-module-boundaries.mjs`) to verify all cross-ring and extension isolation rules.

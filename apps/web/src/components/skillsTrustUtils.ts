@@ -2,10 +2,8 @@ import type {
 	ManagedSkillEntryDto,
 	ManagedSkillScriptDetailDto,
 	PiNativeSkillDto,
-	SkillTrustLevel,
 	SkillTrustScope,
 } from "@pa/contracts/skill-trust";
-import type { BadgeTone } from "../primitives/index.ts";
 
 /** Left-nav selection for the Settings → Skills & Trust panel. */
 export type SkillsNavSelection =
@@ -15,12 +13,6 @@ export type SkillsNavSelection =
 	| { kind: "builtin_source"; source: string }
 	| { kind: "pi_all" }
 	| { kind: "pi_source"; source: string };
-
-export const TRUST_BADGE_TONES: Record<SkillTrustLevel, BadgeTone> = {
-	confirm: "warn",
-	autonomous: "success",
-	disabled: "danger",
-};
 
 export function formatPiSourceLabel(source: string): string {
 	if (source === "pa-builtin:role-skills") return "岗位方法 (role-skills)";
@@ -92,7 +84,7 @@ export function getActiveHeading(selection: SkillsNavSelection, groupedManaged: 
 	if (selection.kind === "managed_all") {
 		return {
 			title: "全部 PA 托管技能",
-			subtitle: "通过 propose_skill 沉淀在工作区、组织、个人或全局作用域的标准 Skill 与脚本信任策略",
+			subtitle: "浏览工作区、组织、个人或全局作用域的标准 Skill",
 		};
 	}
 	if (selection.kind === "managed_scope") {
@@ -101,14 +93,14 @@ export function getActiveHeading(selection: SkillsNavSelection, groupedManaged: 
 			return {
 				title: target ? `工作区 · ${target.label}` : "工作区技能",
 				subtitle:
-					"来自 PA 工作区专属目录（.data/skills/workspaces/<id>/）以及工作区主目录/关联目录的 .agents/skills、.pi/skills，脚本默认步骤 3 执行前确认",
+					"来自 PA 工作区专属目录（.data/skills/workspaces/<id>/）以及工作区主目录/关联目录的 .agents/skills、.pi/skills",
 			};
 		}
 		if (selection.scope === "org") {
 			const target = groupedManaged.orgs.find((o) => o.scopeId === selection.scopeId);
 			return {
 				title: target ? `组织 · ${target.label}` : "组织共享技能",
-				subtitle: "组织内共享的受管 Skill，仅组织管理员可调整脚本信任策略",
+				subtitle: "组织内可见的 Skill",
 			};
 		}
 		if (selection.scope === "personal") {
@@ -119,7 +111,7 @@ export function getActiveHeading(selection: SkillsNavSelection, groupedManaged: 
 		}
 		return {
 			title: "平台全局技能",
-			subtitle: "平台级共享 Skill，由超级管理员维护信任策略",
+			subtitle: "平台级共享 Skill",
 		};
 	}
 	if (selection.kind === "builtin_all") {
