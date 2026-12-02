@@ -605,7 +605,30 @@ export class UnifiedRunStore {
 		return this.runInImmediateTransaction(() => {
 			const current = this.getTaskRun(runId);
 			if (!current) throw new Error(`TaskRun 不存在：${runId}`);
-			const merged = [...(current.artifacts ?? []), ...artifacts];
+			const merged: TaskRunArtifactDto[] = [...(current.artifacts ?? [])];
+			for (const incoming of artifacts) {
+				const existingIdx = merged.findIndex((item) => {
+					if (incoming.docId && item.docId && incoming.docId === item.docId) return true;
+					if (incoming.kind === item.kind) {
+						if (incoming.path && item.path && incoming.path === item.path) return true;
+						if (incoming.url && item.url && incoming.url === item.url) return true;
+						if (!incoming.docId && !incoming.path && !incoming.url && incoming.label === item.label) return true;
+					}
+					return false;
+				});
+				if (existingIdx >= 0) {
+					const prev = merged[existingIdx]!;
+					merged[existingIdx] = {
+						...prev,
+						...incoming,
+						path: incoming.path ?? prev.path,
+						docId: incoming.docId ?? prev.docId,
+						url: incoming.url ?? prev.url,
+					};
+				} else {
+					merged.push(incoming);
+				}
+			}
 			this.db.prepare("UPDATE task_runs SET artifacts_json = ? WHERE id = ?").run(JSON.stringify(merged), runId);
 			return merged;
 		});

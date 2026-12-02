@@ -248,4 +248,59 @@ describe("P-1010 S4: background_command service, command.settled bus, and interr
 		assert.ok(!toolsWithoutBash.includes("background_command"));
 		assert.ok(toolsWithoutBash.includes("report_artifacts"));
 	});
+
+	it("5. appendTaskRunArtifacts deduplicates repeated space_doc entries by docId in place", () => {
+		const tmpDir = mkdtempSync(join(tmpdir(), "pa-s4-dedupe-"));
+		const db = openPersonalAgentDatabase(join(tmpDir, "test.db"));
+		const store = new PersonalAgentStore(db);
+		const runtime = new UnifiedChatRuntime({
+			store,
+			broadcast: () => {},
+			defaultCwd: tmpDir,
+			sessionsDir: join(tmpDir, "sessions"),
+		});
+		try {
+			const owner = store.ensureLocalBootstrapAdmin("Dedupe Owner");
+			const { project, mainChat } = store.unified.createProject({
+				name: "Dedupe Project",
+				createdByUserId: owner.id,
+			});
+			const run = runtime.getRunStore().createTaskRun({
+				chatId: mainChat.id,
+				projectId: project.id,
+				parentRunId: null,
+				instanceName: "scout-1",
+				profileId: "builtin:scout",
+				tools: ["read"],
+				initiatorUserId: owner.id,
+				title: "Dedupe Run",
+				triggerSource: "main_delegation",
+			});
+			runtime.getRunStore().appendTaskRunArtifacts(run.id, [
+				{
+					kind: "space_doc",
+					label: "Scout Live Report",
+					docId: "doc_same_1",
+					path: "agents/scout-1/artifacts/doc_same_1.md",
+				},
+			]);
+			const afterSecond = runtime.getRunStore().appendTaskRunArtifacts(run.id, [
+				{
+					kind: "space_doc",
+					label: "Scout Live Report (含 Token)",
+					docId: "doc_same_1",
+					path: "agents/scout-1/artifacts/doc_same_1.md",
+				},
+				{ kind: "workspace_file", label: "README.md", path: "README.md" },
+			]);
+			assert.equal(afterSecond.length, 2);
+			assert.equal(afterSecond[0]?.docId, "doc_same_1");
+			assert.equal(afterSecond[0]?.label, "Scout Live Report (含 Token)");
+			assert.equal(afterSecond[1]?.path, "README.md");
+		} finally {
+			runtime.closeAll();
+			db.close();
+			rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
 });

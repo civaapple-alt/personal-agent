@@ -32,8 +32,8 @@
 | 顶层架构、技术栈总表与三环硬边界 | [architecture.md](../architecture.md)、[pi-compatibility.md](../pi-compatibility.md) |
 | 核心业务对象（9 大实体 + `SkillTrustPolicy`）与关系图 | [领域模型参考](reference/domain-model.md) |
 | 三条执行主链路、Board 并发与四步信任运行契约 | [运行与协作参考](reference/runtime-collaboration.md) |
-| SQLite 26 张表结构（16 基础设施 + 10 统一引擎表，`user_version = 1001`） | [SQLite 库表设计参考](reference/database-schema.md) |
-| Git 资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
+| SQLite 27 张表结构（15 基础设施 + 12 统一引擎表，`user_version = 1001`） | [SQLite 库表设计参考](reference/database-schema.md) |
+| 无 Git 目录隔离资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
 | 模块规范（分形 `SPEC.md`） | [server](../packages/server/SPEC.md)、[contracts](../packages/contracts/SPEC.md)、[pi-rpc](../packages/pi-rpc/SPEC.md)、[extension-api](../packages/extension-api/SPEC.md)、[extension-sdk](../packages/extension-sdk/SPEC.md)、[web](../apps/web/SPEC.md)、[cli](../apps/cli/SPEC.md)、[pa-extensions](../pa-extensions/SPEC.md)、[pi-extensions](../pi-extensions/SPEC.md) |
 | 开发环境、隔离团队沙盒、UI 设计系统与测试 | [开发指南](guides/development.md)、[UI 设计系统与组件规范](reference/ui-design-system.md)、[端到端测试（E2E）](../e2e/README.md)、[可运行示例](../examples/README.md) |
 | pstack Skill 目录工具参考 | [pstack 方法工具参考](reference/pstack-tools.md) |
@@ -44,6 +44,7 @@
 
 | 要核对的行为 | 阅读入口 |
 | --- | --- |
+| `P-1010` 三栏工作台、纯异步委派、真实 `steer` 与 `background_command` 实机记录 | [P-1010 实机真模型验证](validation/p-1010-live-verification.md) |
 | `0.10.0` 统一引擎直做、跨模型独立审验与四步信任实机记录 | [0.10.0 统一引擎实机验证](validation/unified-010-live-verification.md) |
 | 测试层级、重叠与裁剪审计 | [测试套件审计](validation/test-suite-audit.md) |
 | 历史（`0.9.x`）协作、旁听、Board、发布复核与角色/方法验证档案 | [协作链路验证](validation/runtime-checks.md)、[旁听验证](validation/observer-demo.md)、[Board 复杂实机验证](validation/board-complex-verification.md)、[发布前复核验证](validation/publication-review.md)、[角色真实任务验证](validation/role-design-demo.md)、[方法装载验证](validation/pstack-checks.md)、[自然任务选择验证](validation/pstack-selection.md) |
