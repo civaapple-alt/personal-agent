@@ -33,7 +33,7 @@ npm run start:web
        ↓
 2. 发起 Chat（持久 Pi RPC 会话直连探索、编码或方案梳理）
        ↓
-3. 按需触发 UnifiedBoard（从 AgentProfile 派生专家分身并行协作 + 跨模型独立 ReviewEvidence）
+3. 按需触发 UnifiedBoard（从 AgentProfile 派生专家分身并行协作 + 独立 reviewer 审查报告）
        ↓
 4. 资产复利（正式方案存入 Spaces；成熟流程经用户确认整理为 Pi Skills）
 ```
@@ -46,7 +46,7 @@ npm run start:web
 
 ## 当前能力与边界
 
-- **单轨统一引擎**：`UnifiedChatRuntime` 统一承载单会话直做、按需 `unified-board` 多专家协同（`board-scheduler` + `workspace-write-queue` 同仓写串行）、跨模型独立审验（`ReviewEvidence`）与 `DialogBroker` 人机确认。
+- **单轨统一引擎**：`UnifiedChatRuntime` 统一承载单会话直做、按需 `unified-board` 多专家协同（`board-scheduler` + `workspace-write-queue` 同仓写串行）、按需 reviewer 审查与 `DialogBroker` 人机确认。
 - **团队与安全边界**：支持账号审核、多组织 RBAC、工作区授权与独立 Git 资料空间。Pi 及其工具以服务进程所在系统账号权限运行，应用层工具白名单不构成操作系统级沙箱；接入真实仓库或对团队开放前请先阅读 [安全说明](SECURITY.md)。
 - **明确非目标**：不另建第二套 Agent 运行时，不内置代码编辑器或 PTY 终端；操作系统级沙箱、长期无人值守后台自治与公开人才市场仍在远期提案中。
 

@@ -105,15 +105,6 @@ export interface UnifiedProjectBoardPayload {
 	pendingDialogs?: PendingDialogDto[];
 	boardMembers: UnifiedBoardMemberDto[];
 	posts: UnifiedBoardPostDto[];
-	reviewEvidence: Array<{
-		id: string;
-		taskRunId: string;
-		reviewerInstanceName: string;
-		independenceStatus: "confirmed" | "unconfirmed";
-		freshnessStatus: "fresh" | "stale";
-		nonSandboxNotice: string;
-		createdAt: string;
-	}>;
 }
 
 export interface AgentProfileWithOverrideDto extends AgentProfileDto {

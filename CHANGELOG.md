@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Refine reviewer responsibilities and reports; use English built-in Agent prompts and refresh existing built-in profiles. Retire unreliable automatic review labels while preserving historical metadata and reports.
+
 - Retire per-Skill script trust controls and the unused `propose_skill` extension. Browse Skills through `/api/skills`; use the `pa-capturing-skills` workflow to propose evidence-backed creation or updates. Preserve the legacy policy table without using it.
 - Complete P-1012 S1 question-tool migration: use ThinkRail's portable `ask_user_question` in Main Pi sessions, retire the old `human-question` extension, and retain historical `request_clarification` display compatibility.
 - Allow users to cancel pending Pi dialogs in the workbench (P-1012 S1, partial).

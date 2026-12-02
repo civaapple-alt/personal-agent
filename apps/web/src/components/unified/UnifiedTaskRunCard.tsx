@@ -5,19 +5,8 @@ import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 import { Badge } from "../../primitives/index.ts";
 import { resolveSpaceDocByRef, resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 
-export interface UnifiedReviewEvidenceSummary {
-	id: string;
-	taskRunId: string;
-	reviewerInstanceName: string;
-	independenceStatus: "confirmed" | "unconfirmed";
-	freshnessStatus: "fresh" | "stale";
-	nonSandboxNotice: string;
-	createdAt: string;
-}
-
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
-	review?: UnifiedReviewEvidenceSummary;
 	knownAgentNames: ReadonlySet<string>;
 	spaceDocs: readonly SpaceDocumentMetaDto[];
 	sharedSpaceId?: string | null;
@@ -32,10 +21,9 @@ interface UnifiedTaskRunCardProps {
 const INLINE_TOKEN_RE =
 	/(`(?:main|agents\/[a-zA-Z0-9._-]+)\/(?:docs|artifacts)\/[^`\s]+`|(?:main|agents\/[a-zA-Z0-9._-]+)\/(?:docs|artifacts)\/[a-zA-Z0-9._/-]+|@[a-zA-Z0-9][a-zA-Z0-9._-]*)/g;
 
-/** Middle-pane TaskRun card with inline @agent & Space doc live links, self-reported artifact summary, and ReviewEvidence (P-1010 S3). */
+/** Middle-pane TaskRun card with inline @agent & Space doc live links, self-reported artifact summary. */
 export function UnifiedTaskRunCard({
 	run,
-	review,
 	knownAgentNames,
 	spaceDocs,
 	sharedSpaceId,
@@ -246,12 +234,10 @@ export function UnifiedTaskRunCard({
 				</section>
 			)}
 
-			{review && (
-				<div className="text-micro text-ink-secondary bg-subtle rounded-sm px-2 py-1 flex items-center gap-2 flex-wrap">
-					<span>独立审验：{review.independenceStatus}</span>
-					<span>新鲜度：{review.freshnessStatus}</span>
-					<span className="text-ink-muted">{review.nonSandboxNotice}</span>
-				</div>
+			{run.profileId === "builtin:reviewer" && (
+				<p className="text-micro text-ink-muted">
+					reviewer 可使用 bash，不具备操作系统级只读隔离；请结合审查报告判断。
+				</p>
 			)}
 		</article>
 	);

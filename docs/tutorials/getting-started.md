@@ -51,7 +51,7 @@ npm run start:web
 
 1. **登记工作区**：在左侧「工作区（Workspaces）」登记一个你自己的本地 Git 仓库路径。
 2. **创建项目与对话**：新建一个 `Project` 并绑定该工作区，在主对话（`Chat`）直接输入你的目标或问题——日常任务走单会话直做，零额外流程摩擦。
-3. **按需拉起多专家协作与审验**：当任务需要多视角分工或独立验收时，直接在对话中要求启用协作公告板（`UnifiedBoard`），主会话会从 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 或自定义画像）按需派生分身并行处理，并支持跨模型独立审验（`ReviewEvidence`）。
+3. **按需拉起多专家协作与审验**：当任务需要多视角分工或独立验收时，直接在对话中要求启用协作公告板（`UnifiedBoard`），主会话会从 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 或自定义画像）按需派生分身并行处理，并支持reviewer 审查与报告。
 4. **沉淀到 Git Spaces 与 Skills**：将正式方案保存到 Git 资料空间留存 Commit 与 Diff；把跑通的可复用流程或脚本经 `propose_skill` 沉淀并在「定制与信任（Customizations / Settings）」按四步信任管理。
 
 更多日常操作见 [工作台使用指南](../guides/user-guide.md) 与 [工作台功能速查](../reference/workbench-quick-reference.md)。

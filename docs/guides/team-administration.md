@@ -35,7 +35,7 @@ HOST=0.0.0.0 PORT=4310 PA_REQUIRE_AUTH=1 PA_DATA_DIR=/srv/pa-data node apps/cli/
 升级版本或迁移服务器前，请先停止服务进程再备份运行目录（默认 `.data/`）：
 
 - **必选核心业务资产**：
-  - `personal-agent.db`（SQLite 27 张表：账号/组织/工作区/Project/Chat/AgentProfile/Board/Run/ReviewEvidence/空间索引与历史数据）
+  - `personal-agent.db`（SQLite 27 张表：账号/组织/工作区/Project/Chat/AgentProfile/Board/Run/空间索引与历史数据）
   - `spaces/`（全部独立 Git 资料空间仓库与 Commit 历史）
   - `skills/`（历史 PA 管理的自定义 Skills 与脚本）
   - `uploads/`（对话附件）

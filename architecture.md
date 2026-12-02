@@ -56,7 +56,7 @@ pi-extensions/*         便携纯 Pi 扩展（./index.ts + skills/，共 5 个�
 ## 核心架构决策
 
 1. **Pi RPC 子进程而非进程内嵌**：PA 服务于多项目、多人团队与跨模型 `UnifiedBoard` 并发场景。子进程模式天然隔离单个会话的崩溃、环境变量与工作目录（`cwd`），允许不同专家分身绑定不同模型/供应商并行运行，同时不把宿主绑定到单一 Pi 内部私有 API。
-2. **单轨统一引擎与 SQLite 轻总线（`UnifiedChatRuntime`）**：所有对话统一经 `orchestrator/unified/*` 驱动，不再维护平行编排轨。单会话直做与多专家异步派工共享同一套 `pi-rpc-executor`、`project-event-bus`（严格星型路由）、`subagent-scheduler`（单实例 FIFO）、`workspace-write-queue` 与 `review-evidence` 机制。
+2. **单轨统一引擎与 SQLite 轻总线（`UnifiedChatRuntime`）**：所有对话统一经 `orchestrator/unified/*` 驱动，不再维护平行编排轨。单会话直做与多专家异步派工共享同一套 `pi-rpc-executor`、`project-event-bus`（严格星型路由）、`subagent-scheduler`（单实例 FIFO）、`workspace-write-queue` 与审查报告交付流程。
 3. **双半边扩展 + 便携 Pi 扩展分层**：
    - 可脱离 PA 独立用于原生 `pi` 的能力放 `pi-extensions/*`（`ask-user-question`、`next-steps`、`visualize`、`unified-board`、`spec-graph` + `shared`），严禁依赖 `@pa/*` 或 PA 宿主表结构，并由 `npm run check:pi-packages` 在隔离环境经原生 `pi` 实测独立加载；
    - 需要与 PA 宿主状态（Space、工作流路由、对话 UI 卡片、审批桥）联动的扩展放 `pa-extensions/*`，严格分离 `./server` 与 `./web` 两半边，由宿主单一注册表装配。

@@ -27,7 +27,7 @@
 
 - **按需派生专家分身**：主会话通过 `board_spawn` 基于 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 及组织/个人自定义画像）派生分身，并按各自精确 `--tools` 白名单运行独立 Pi 子进程。
 - **并发与写保护**：异仓与只读分身并发执行；多个写入型分身指向同一本地 Git 工作区时，经 `workspace-write-queue` 串行排队防止工作树冲突。
-- **公告板与跨模型独立审验**：在右侧 `UnifiedProjectRightPane` 查看 `unified_board_posts` 协作记录、每轮 `TaskRun` 的实测模型（`actual_model_json`）与 `ReviewEvidence`（独立性 `confirmed`/`unconfirmed`、新鲜度 `fresh`/`stale` 与工作区摘要）。
+- **公告板与审查**：查看 `unified_board_posts` 协作记录、`TaskRun` 的实测模型与 reviewer 报告。报告由用户和 Main 判断；reviewer 可使用 `bash`，没有 OS 级只读隔离。
 
 ## 审阅 Git Spaces 资料与版本反馈
 

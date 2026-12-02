@@ -17,7 +17,6 @@ erDiagram
   Project ||--o{ UnifiedBoardMember : "spawns"
   AgentProfile ||--o{ UnifiedBoardMember : "instantiates"
   Chat ||--o{ TaskRun : "executes"
-  TaskRun ||--o| ReviewEvidence : "verifies"
   Space ||--o{ SpaceDocument : "stores_in_dirs"
 ```
 
@@ -33,6 +32,6 @@ erDiagram
 | **ProjectEvent & Offset（SQLite 轻总线）** | `project_events`、`project_event_offsets` | 项目级 Append-Only 事件流（`task.dispatched` / `task.steered` / `task.settled` / `command.settled`）与每消费者幂等游标，严格星型拓扑（仅作底层调度管道，不暴露为前端帖子流） | 与 `TaskRun` 状态更新同事务提交；支持单批聚合唤醒 Main、Stop 抑制与重启不自动唤醒 |
 | **TaskRun（执行轮次）** | `task_runs` | 每次实际触发 Pi 执行的可观测记录，追踪 7 态状态机（`queued` / `running` / `waiting_human` / `completed` / `failed` / `cancelled` / `interrupted`）、`title`、`trigger_source`（`user_main` / `main_delegation` / `user_direct_subagent`）、自报成果 `artifacts_json`、请求与实测模型及输出正文 | 驱动右栏「任务动态」与中栏成果汇总卡；重启恢复为 `interrupted` 并支持人工显式「带简报续接」 |
 | **BackgroundCommand（后台长命令）** | 内存 `BackgroundCommandService`（不落重库） | 会话级非交互后台命令（`start` / `list` / `output` / `stop`），有界截断日志、独立于单回合超时、不持有写队列锁，终结后向总线发布 `command.settled` | 仅对拥有 `bash` 权限的 Agent 开放；服务退出或会话销毁时清理整个进程树，重启自动失效 |
-| **ReviewEvidence（独立审验记录）** | `review_evidence` | 绑定到验收类 `TaskRun` 的结构化审验证据，记录审验者、被审运行、独立性（`confirmed` / `unconfirmed`）、新鲜度（`fresh` / `stale`）、起止工作区摘要与非沙箱提示 | 仅在真实关联不同执行者与有效工作区摘要时标记 `confirmed` + `fresh`，不伪造验收通过 |
+| **历史审验元数据** | `review_evidence` | 保留旧数据供兼容；运行时不再生成或展示自动标签 | 审查报告保存在 TaskRun 和 Pi 会话中 |
 | **Space & SpaceDocument（无 Git 资料空间）** | `spaces`、`space_documents` + `.data/spaces/` 普通目录 | 按 `ownerDir` 隔离写权限（`main` / `agents/<instanceName>`）、同项目全员可读的 `docs/` + `artifacts/` 极简双目录文件存储 | 分组织、工作区、个人（严格仅本人可读写）与自定义空间，详见 [space-model.md](space-model.md) |
 | **历史 Skill 信任数据** | `skill_trust_policies` | 旧策略表仅为兼容保留，不控制当前 Skill 执行 | 原有数据不迁移、不删除 |

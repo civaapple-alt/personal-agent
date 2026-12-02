@@ -19,13 +19,6 @@ import {
 	transitionTaskRun,
 } from "@pa/contracts";
 import { agentBusAddress, ProjectEventBus } from "./project-event-bus.ts";
-import {
-	REVIEWER_NON_SANDBOX_NOTICE,
-	type ReviewEvidenceRecord,
-	type ReviewFreshnessStatus,
-	type ReviewIndependenceStatus,
-	type WorkspaceTargetDigest,
-} from "./review-evidence.ts";
 
 export { openUnifiedDatabase, UNIFIED_DATABASE_APPLICATION_ID } from "./run-state-db.ts";
 
@@ -759,117 +752,11 @@ export class UnifiedRunStore {
 		});
 	}
 
-	recordReviewEvidence(input: {
-		taskRunId: string;
-		projectId: string;
-		reviewerInstanceName: string;
-		reviewerSessionFile: string | null;
-		authorRunId: string | null;
-		authorInstanceName: string | null;
-		independenceStatus: ReviewIndependenceStatus;
-		startDigest: WorkspaceTargetDigest;
-	}): ReviewEvidenceRecord {
-		const now = nowIso();
-		const record: ReviewEvidenceRecord = {
-			id: `rev_${randomUUID()}`,
-			taskRunId: input.taskRunId,
-			projectId: input.projectId,
-			reviewerInstanceName: input.reviewerInstanceName,
-			reviewerSessionFile: input.reviewerSessionFile,
-			authorRunId: input.authorRunId,
-			authorInstanceName: input.authorInstanceName,
-			independenceStatus: input.independenceStatus,
-			freshnessStatus: "fresh",
-			startDigest: input.startDigest,
-			endDigest: null,
-			nonSandboxNotice: REVIEWER_NON_SANDBOX_NOTICE,
-			createdAt: now,
-			updatedAt: now,
-		};
-		this.db
-			.prepare(
-				`INSERT INTO review_evidence (
-					id, task_run_id, project_id, reviewer_instance_name, reviewer_session_file,
-					author_run_id, author_instance_name, independence_status, freshness_status,
-					start_digest_json, end_digest_json, non_sandbox_notice, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			)
-			.run(
-				record.id,
-				record.taskRunId,
-				record.projectId,
-				record.reviewerInstanceName,
-				record.reviewerSessionFile,
-				record.authorRunId,
-				record.authorInstanceName,
-				record.independenceStatus,
-				record.freshnessStatus,
-				JSON.stringify(record.startDigest),
-				null,
-				record.nonSandboxNotice,
-				record.createdAt,
-				record.updatedAt,
-			);
-		return record;
-	}
-
-	finalizeReviewEvidence(
-		taskRunId: string,
-		endDigest: WorkspaceTargetDigest,
-		freshnessStatus: ReviewFreshnessStatus,
-	): ReviewEvidenceRecord | null {
-		const now = nowIso();
-		this.db
-			.prepare(
-				`UPDATE review_evidence
-				 SET end_digest_json = ?, freshness_status = ?, updated_at = ?
-				 WHERE task_run_id = ?`,
-			)
-			.run(JSON.stringify(endDigest), freshnessStatus, now, taskRunId);
-		return this.getReviewEvidenceByRunId(taskRunId);
-	}
-
-	getReviewEvidenceByRunId(taskRunId: string): ReviewEvidenceRecord | null {
-		const row = this.db.prepare("SELECT * FROM review_evidence WHERE task_run_id = ?").get(taskRunId) as
-			| Record<string, unknown>
-			| undefined;
-		return row ? this.mapReviewEvidenceRow(row) : null;
-	}
-
-	listReviewEvidence(projectId: string): ReviewEvidenceRecord[] {
-		const rows = this.db
-			.prepare("SELECT * FROM review_evidence WHERE project_id = ? ORDER BY created_at ASC, rowid ASC")
-			.all(projectId) as Record<string, unknown>[];
-		return rows.map((row) => this.mapReviewEvidenceRow(row));
-	}
-
 	listTaskRunsByChat(chatId: string): UnifiedTaskRunRecord[] {
 		const rows = this.db
 			.prepare("SELECT * FROM task_runs WHERE chat_id = ? ORDER BY created_at ASC, rowid ASC")
 			.all(chatId) as Record<string, unknown>[];
 		return rows.map((row) => this.mapTaskRunRow(row));
-	}
-
-	private mapReviewEvidenceRow(row: Record<string, unknown>): ReviewEvidenceRecord {
-		return {
-			id: String(row.id),
-			taskRunId: String(row.task_run_id),
-			projectId: String(row.project_id),
-			reviewerInstanceName: String(row.reviewer_instance_name),
-			reviewerSessionFile: row.reviewer_session_file == null ? null : String(row.reviewer_session_file),
-			authorRunId: row.author_run_id == null ? null : String(row.author_run_id),
-			authorInstanceName: row.author_instance_name == null ? null : String(row.author_instance_name),
-			independenceStatus: row.independence_status as ReviewIndependenceStatus,
-			freshnessStatus: row.freshness_status as ReviewFreshnessStatus,
-			startDigest: parseJson<WorkspaceTargetDigest>(row.start_digest_json, {
-				headCommit: null,
-				dirtyDigest: "",
-			}),
-			endDigest: parseJson<WorkspaceTargetDigest | null>(row.end_digest_json, null),
-			nonSandboxNotice: String(row.non_sandbox_notice),
-			createdAt: String(row.created_at),
-			updatedAt: String(row.updated_at),
-		};
 	}
 
 	private mapBoardMemberRow(row: Record<string, unknown>): UnifiedBoardMemberRecord {

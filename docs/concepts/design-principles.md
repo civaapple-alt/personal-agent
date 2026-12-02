@@ -7,7 +7,7 @@
 日常开发、探索与排查需要低摩擦的单会话直连；复杂需求、跨领域评估与独立验收又需要多视角并行和不同模型交叉校验。PA 采用单一执行底座 `UnifiedChatRuntime`：
 
 - **默认轻盈**：每条 `Chat` 对应一条持久 Pi RPC 会话（`--session` + `session_compact`），零额外编排开销。
-- **按需扩展**：当任务需要分工或独立把关时，主会话按需通过 `board_spawn` 基于 `AgentProfile` 派生分身在 `UnifiedBoard` 上协作，经 `board-scheduler` 与 `workspace-write-queue` 保证异仓/只读并行、同仓写串行，并生成可回溯的跨模型 `ReviewEvidence`。
+- **按需扩展**：当任务需要分工或独立把关时，主会话按需通过 `invoke_subagent` 基于 `AgentProfile` 派生分身在 `UnifiedBoard` 上协作，经 `board-scheduler` 与 `workspace-write-queue` 保证异仓/只读并行、同仓写串行，并保留可回溯的审查报告和运行记录。
 - **不强加流程**：不需要多专家时，无需配置阵型或切换模式。
 
 ## 2. 用 Git 资产实现“越用越好”

@@ -14,7 +14,7 @@ tags: [storage, sqlite, spaces]
 
 - **SQLite 元数据（`user_version = 1001`，共 27 张表）**：
   - `schema.ts` 维护 15 张基础设施表（用户与会话/令牌、组织与成员/邀请、工作区目录/链接/授权、资料空间与文档索引、上传索引、平台设置、审计日志与保留但不再使用的旧 `skill_trust_policies`）。
-  - `unified-schema.ts` 与 `UnifiedRepo` 维护 12 张统一引擎表（`projects`（含 `group_name`）、`project_workspaces`、`project_members`、`agent_profiles`、`org_agent_profile_overrides`、`chats`、`unified_board_members`、`unified_board_posts`、`task_runs`（含 `title`/`trigger_source`/`artifacts_json`）、`review_evidence`、`project_events`、`project_event_offsets`）。
+  - `unified-schema.ts` 与 `UnifiedRepo` 维护 12 张统一引擎表（`projects`（含 `group_name`）、`project_workspaces`、`project_members`、`agent_profiles`、`org_agent_profile_overrides`、`chats`、`unified_board_members`、`unified_board_posts`、`task_runs`（含 `title`/`trigger_source`/`artifacts_json`）、`review_evidence`（仅保留历史数据）、`project_events`、`project_event_offsets`）。
 - **无 Git 目录隔离资料空间（`SpaceFileStore`）**：以普通文件目录存储正文与目录产物，项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离所有权（每个 Agent 仅可写自有目录、同项目全员可读），强制 canonical 路径校验、symlink 逃逸拒绝与同 `<spaceId>/<ownerDir>` 内存串行写队列。
 
 ## 边界与不变量

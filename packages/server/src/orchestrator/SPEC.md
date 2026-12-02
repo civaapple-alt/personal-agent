@@ -12,7 +12,7 @@ tags: [orchestrator, unified-runtime, board]
 
 `packages/server/src/orchestrator` 是个人与团队协作的唯一运行编排核，由 `unified/` 单轨引擎与 `runtime/` 支撑模块组成：
 
-- **`unified/`（单轨统一引擎）**：管理 `UnifiedChatRuntime`（含中断 `TaskRun` 显式带简报续接）、`unified-runner`、`pi-rpc-executor`（按需装配 `--session` / `--skill` / `--tools` / `--offline` / `--approve`）、`project-event-bus`（SQLite 严格星型 pub-sub 事件流、幂等消费位点、单批聚合唤醒与 Stop/重启抑制）、`subagent-tools`（`define_subagent` / 纯异步 `invoke_subagent` / `report_artifacts`）、`subagent-scheduler`（单实例 FIFO 队列 + 跨实例并发调度）、`background-command-service`（会话级非交互后台长命令、有界输出、退出清理进程树与 `command.settled` 上报，不持有写队列锁）、`workspace-write-queue`（同仓写串行、异仓/只读并行）、`space-tools`（受 ACL 与 `ownerDir` 门控的无 Git 目录空间读写）、`review-evidence`（跨模型独立审验记录）与 `run-state`（运行状态机、事务化派发/收口与中断收敛）。
+- **`unified/`（单轨统一引擎）**：管理 `UnifiedChatRuntime`（含中断 `TaskRun` 显式带简报续接）、`unified-runner`、`pi-rpc-executor`（按需装配 `--session` / `--skill` / `--tools` / `--offline` / `--approve`）、`project-event-bus`（SQLite 严格星型 pub-sub 事件流、幂等消费位点、单批聚合唤醒与 Stop/重启抑制）、`subagent-tools`（`define_subagent` / 纯异步 `invoke_subagent` / `report_artifacts`）、`subagent-scheduler`（单实例 FIFO 队列 + 跨实例并发调度）、`background-command-service`（会话级非交互后台长命令、有界输出、退出清理进程树与 `command.settled` 上报，不持有写队列锁）、`workspace-write-queue`（同仓写串行、异仓/只读并行）、`space-tools`（受 ACL 与 `ownerDir` 门控的无 Git 目录空间读写）、`existing-member-model`（已有实例模型池变更守卫）与 `run-state`（运行状态机、事务化派发/收口与中断收敛）。
 - **`runtime/`（运行支撑）**：`runtime-info`（如实暴露传给 Pi 的 flags 与边界）、`board-model-pool`（平台常用模型池过滤）、`workspace-customizations`（工作区与本机 Pi 资源发现）与 `session-insights`（零模型确定性扫描真实 Pi `.jsonl` 会话日志）。
 - **`human-decision.ts`**：衔接 `DialogBroker` 的人机澄清/确认生命周期。
 
@@ -21,7 +21,7 @@ tags: [orchestrator, unified-runtime, board]
 - **单轨唯一**：不再维护任何平行编排器或角色专用执行轨；所有会话与子代理实例均经同一套 `pi-rpc-executor` 驱动。
 - **严格星型路由与事件不丢失**：`project_events` 仅由子代理状态事件单向投递给 `main`（禁止子代理互连与递归派生）；事件与状态变更同事务提交，幂等位点（`project_event_offsets`）按批次聚合唤醒 `main`，用户主动 Stop 仅标记抑制位而不丢失事件，服务重启将未完运行标记为抑制态且绝不自动唤醒。
 - **同仓写串行**：多个子代理同时写入同一 Git 工作区时必须经 `workspace-write-queue` 串行化，防止工作树损坏；只读与跨仓任务保持并发。
-- **独立审验必须可证**：`ReviewEvidence` 仅记录真实执行产生的目标版本、结论与证据，不伪造未执行或未核实作者的验收通过。
+- **审查结果可核查**：reviewer 通过 TaskRun 和会话交付范围、发现及结论；宿主不自动证明其独立性、目标版本或验收通过。reviewer 可使用 `bash`，不构成 OS 级只读沙箱。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。
 
 ## 关键决策与权衡

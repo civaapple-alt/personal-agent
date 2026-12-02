@@ -48,7 +48,7 @@ flowchart LR
 - **严格星型路由与幂等聚合**：禁止子代理互连与递归派生；多个 `task.settled` / `command.settled` 在 `main` 订阅流中排队，空闲边界单批聚合唤醒一次 Main 并推进 `project_event_offsets`；Stop 后抑制唤醒，重启后保留未消费事件但绝不自动唤醒。
 - **子 Tab 零模式切换 `steer`**：人类在运行中的子代理 Tab 发言直接经 Pi RPC `steer` 纠偏当前任务，完成后合并回流 Main；若发送瞬间原回合刚结算则原子降级为 `user_direct_subagent` 追问并提示用户；空闲态直接追问不回传 Main。
 - **后台长命令（`background_command`）**：Main 与带 `bash` 权限的子代理可运行非交互长命令（`start` / `list` / `output` / `stop`），有界截断日志、独立于单回合超时、不持有 `workspace-write-queue` 写锁；服务退出时 `dispose` 清理整个进程树；终结后发布 `command.settled`。
-- **独立审验与证据（`review-evidence`）**：验收类 `TaskRun` 记录审验者与作者运行 ID、起止工作区摘要，并如实计算 `independence_status`（`confirmed` / `unconfirmed`）与 `freshness_status`（`fresh` / `stale`）。
+- **Reviewer 审查**：明确目标和预期行为，审查报告保存在 TaskRun 和 Pi 会话中，供 Main 与用户判断；宿主不自动证明独立性或版本有效性。reviewer 可使用 `bash`，不具备 OS 级只读隔离。
 
 ## 链路三：人机确认（`DialogBroker`）与技能沉淀
 

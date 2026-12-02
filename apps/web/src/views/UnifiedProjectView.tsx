@@ -30,7 +30,7 @@ import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
-import { type UnifiedReviewEvidenceSummary, UnifiedTaskRunCard } from "../components/unified/UnifiedTaskRunCard.tsx";
+import { UnifiedTaskRunCard } from "../components/unified/UnifiedTaskRunCard.tsx";
 import { classifyToolBoundary } from "../components/unified/unified-links.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
@@ -80,7 +80,6 @@ export function UnifiedProjectView({
 	const [spaceDocs, setSpaceDocs] = useState<SpaceDocumentMetaDto[]>([]);
 	const [requestedFileDoc, setRequestedFileDoc] = useState<{ doc: SpaceDocumentMetaDto; nonce: number } | null>(null);
 	const [runs, setRuns] = useState<UnifiedTaskRunDto[]>([]);
-	const [reviewEvidence, setReviewEvidence] = useState<UnifiedReviewEvidenceSummary[]>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
 	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
@@ -152,7 +151,6 @@ export function UnifiedProjectView({
 			setBackgroundCommands([]);
 			setSpaceDocs([]);
 			setRequestedFileDoc(null);
-			setReviewEvidence([]);
 			setPendingDialogs([]);
 			setRuns([]);
 			setIsRunning(false);
@@ -176,7 +174,6 @@ export function UnifiedProjectView({
 				setPersonalChat(null);
 				setBoardMembers(board.boardMembers);
 				setBackgroundCommands(bgRes.commands);
-				setReviewEvidence(board.reviewEvidence);
 				setPendingDialogs(board.pendingDialogs ?? []);
 				setRuns(runsRes.runs);
 				setIsRunning(runsRes.runs.some((r) => r.status === "running" || r.status === "queued"));
@@ -190,7 +187,6 @@ export function UnifiedProjectView({
 				setBoardMembers([]);
 				setBackgroundCommands([]);
 				setSpaceDocs([]);
-				setReviewEvidence([]);
 				setPendingDialogs(res.pendingDialogs ?? []);
 				setRuns(res.runs);
 				setIsRunning(res.running);
@@ -398,8 +394,6 @@ export function UnifiedProjectView({
 		() => runs.filter((run) => run.instanceName === activeAgentTab),
 		[runs, activeAgentTab],
 	);
-
-	const reviewByRunId = useMemo(() => new Map(reviewEvidence.map((ev) => [ev.taskRunId, ev])), [reviewEvidence]);
 
 	const insertSlashCommand = (cmd: PiNativeCommandDto) => {
 		if (!slashState) return;
@@ -661,7 +655,6 @@ export function UnifiedProjectView({
 								<UnifiedTaskRunCard
 									key={run.id}
 									run={run}
-									review={reviewByRunId.get(run.id)}
 									knownAgentNames={knownAgentNames}
 									spaceDocs={spaceDocs}
 									sharedSpaceId={project?.sharedSpaceId ?? null}

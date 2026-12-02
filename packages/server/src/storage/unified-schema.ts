@@ -203,6 +203,9 @@ export function seedBuiltinAgentProfiles(db: DatabaseSync): void {
 			created_at, updated_at
 		) VALUES (?, ?, ?, 'builtin', NULL, NULL, ?, NULL, ?, 0, ?, ?, 1, 'builtin', ?, ?)
 	`);
+	const refreshPrompt = db.prepare(
+		"UPDATE agent_profiles SET system_prompt = ? WHERE id = ? AND name = ? AND scope = 'builtin' AND source = 'builtin'",
+	);
 	for (const preset of BUILTIN_AGENT_PROFILES) {
 		stmt.run(
 			`builtin:${preset.name}`,
@@ -215,5 +218,6 @@ export function seedBuiltinAgentProfiles(db: DatabaseSync): void {
 			now,
 			now,
 		);
+		refreshPrompt.run(preset.systemPrompt, `builtin:${preset.name}`, preset.name);
 	}
 }

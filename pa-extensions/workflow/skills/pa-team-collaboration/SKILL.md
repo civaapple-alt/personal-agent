@@ -1,6 +1,6 @@
 ---
 name: pa-team-collaboration
-description: "Use when orchestrating multi-specialist collaboration via define_subagent / invoke_subagent, running same-repo serial worker queues, or requesting independent cross-model ReviewEvidence."
+description: "Use when orchestrating multi-specialist collaboration via define_subagent / invoke_subagent, running same-repo serial worker queues, or requesting independent reviewer reports."
 ---
 
 # PA Team Collaboration
@@ -17,7 +17,7 @@ Coordinate named `AgentProfile` specialists (`scout`, `planner`, `worker`, `revi
 4. **Own user clarification and Spec closure.**
    - Subagents return blockers in their settled output; Main resolves them or escalates via **pa-asking-clarifications**.
    - Subagents carry read-only `spec_*` tools and write deliverables into their own Space directory (`agents/<instanceName>/{docs,artifacts}/`); Main Agent owns final Spec creation/updates.
-5. **Integrate evidence.** Synthesize returned `ReviewEvidence` (`fresh`/`stale`, `confirmed`/`unconfirmed`), Space deliverables, and self-reported artifacts into a concise user reply.
+5. **Integrate evidence.** Synthesize reviewer reports, Space deliverables, and self-reported artifacts into a concise user reply.
 
 ## Ending
 

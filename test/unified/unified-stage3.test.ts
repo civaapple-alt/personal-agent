@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	buildUnifiedPiSpawnConfig,
 	openUnifiedDatabase,
-	REVIEWER_NON_SANDBOX_NOTICE,
 	runUnifiedTurn,
 	type SubagentModelPolicy,
 	SubagentToolError,
@@ -33,8 +35,8 @@ const flashModel = { provider: "openai", model: "gpt-5-mini", thinkingLevel: "me
 const reviewerModel = { provider: "openai", model: "gpt-5", thinkingLevel: "low" as const };
 const outsideModel = { provider: "google", model: "gemini-2.5-pro", thinkingLevel: "high" as const };
 
-describe("P-1004-C Stage 3 independent review metadata & model pool rules", () => {
-	it("1. reviewer spawn config excludes edit/write, includes bash + read-only tools + report_artifacts, and records non-sandbox notice", () => {
+describe("Reviewer reports and model pool rules", () => {
+	it("1. reviewer spawn config excludes edit/write, includes bash + read-only tools + report_artifacts", () => {
 		const { db, store } = setupStage3Env();
 		try {
 			const reviewerProfile = store.getAgentProfileByName("reviewer");
@@ -63,115 +65,94 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 			assert.equal(toolList.includes("write"), false);
 			assert.equal(toolList.includes("invoke_subagent"), false);
 			assert.equal(toolList.includes("define_subagent"), false);
-			assert.match(REVIEWER_NON_SANDBOX_NOTICE, /不构成 OS 级只读沙箱/);
 		} finally {
 			db.close();
 		}
 	});
 
-	it("2. marks review evidence stale when target drifts mid-review, and unconfirmed when author is unlinked", async () => {
+	it("preserves the reviewer report without asserting automatic review evidence", async () => {
 		const { db, store, project, chat } = setupStage3Env();
 		try {
-			let digestStep = 0;
 			const result = await runUnifiedTurn({
 				store,
 				projectId: project.id,
 				chatId: chat.id,
 				initiatorUserId: "user-owner",
 				orgId: "org-alpha",
-				userPrompt: "Review the latest patch",
+				userPrompt: "Review the patch",
 				allowReviewerProfiles: true,
-				captureTargetDigest: () => {
-					digestStep += 1;
-					return {
-						headCommit: "abc1234",
-						dirtyDigest: digestStep === 1 ? "before-hash" : "after-hash-drifted",
-					};
-				},
 				executor: async (req) => {
 					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
 						req.subagentTools.invokeSubagent({
 							profile: "reviewer",
 							instanceName: "reviewer-1",
 							title: "Inspect patch",
-							task: "Inspect diff and run tests",
+							task: "Inspect diff",
 						});
-						return { status: "completed", finalText: "Dispatched reviewer" };
+						return { status: "completed" };
 					}
-					if (req.instanceName === "reviewer-1") {
-						return {
-							status: "completed",
-							finalText: "Ran checks; 1 minor issue found in parser.ts:42.",
-							actualModel: { provider: "openai", model: "gpt-5", thinkingLevel: "low" },
-						};
-					}
-					return { status: "completed", finalText: "Main accepted review notes" };
+					if (req.instanceName === "reviewer-1")
+						return { status: "completed", finalText: "parser.ts:42: invalid input causes a crash." };
+					return { status: "completed", finalText: "Review received" };
 				},
 			});
-
-			assert.equal(result.reviewEvidence.length, 1);
-			const evidence = result.reviewEvidence[0];
-			assert.equal(evidence?.reviewerInstanceName, "reviewer-1");
-			assert.equal(evidence?.freshnessStatus, "stale");
-			assert.equal(evidence?.startDigest.dirtyDigest, "before-hash");
-			assert.equal(evidence?.endDigest?.dirtyDigest, "after-hash-drifted");
-			assert.equal(evidence?.nonSandboxNotice, REVIEWER_NON_SANDBOX_NOTICE);
-
-			const reviewerRun = result.allRuns.find((r) => r.instanceName === "reviewer-1");
-			assert.deepEqual(reviewerRun?.actualModel, { provider: "openai", model: "gpt-5", thinkingLevel: "low" });
+			assert.match(
+				result.allRuns.find((run) => run.instanceName === "reviewer-1")?.outputText ?? "",
+				/parser.ts:42/,
+			);
+			assert.equal(
+				(db.prepare("SELECT count(*) AS count FROM review_evidence").get() as { count: number }).count,
+				0,
+			);
+			assert.equal("reviewEvidence" in result, false);
 		} finally {
 			db.close();
 		}
 	});
 
-	it("2b. marks review evidence confirmed and fresh when linked to distinct author run and target is unchanged", async () => {
-		const { db, store, project, chat } = setupStage3Env();
+	it("retains legacy evidence, task output and session across database reopen", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pa-review-history-"));
 		try {
-			const authorRun = store.createTaskRun({
+			const path = join(dir, "history.db");
+			const db = openUnifiedDatabase(path);
+			const store = new UnifiedRunStore(db);
+			const project = store.createProject({ name: "History", orgId: "org-alpha", createdByUserId: "owner" });
+			const chat = store.createChat({
+				projectId: project.id,
+				ownerUserId: "owner",
+				chatRole: "main",
+				title: "History",
+			});
+			const run = store.createTaskRun({
 				chatId: chat.id,
 				projectId: project.id,
-				instanceName: "worker-1",
-				profileId: "builtin:worker",
-				tools: ["read", "edit", "write", "bash"],
-				piSessionFile: "/tmp/sessions/worker-1.jsonl",
+				instanceName: "reviewer-1",
+				profileId: "builtin:reviewer",
+				tools: ["read", "bash"],
+				piSessionFile: "/tmp/reviewer.jsonl",
 			});
-			store.transitionTaskRunStatus(authorRun.id, "running");
-			store.transitionTaskRunStatus(authorRun.id, "completed");
-
-			const result = await runUnifiedTurn({
-				store,
-				projectId: project.id,
-				chatId: chat.id,
-				initiatorUserId: "user-owner",
-				orgId: "org-alpha",
-				userPrompt: "Verify worker-1 changes",
-				allowReviewerProfiles: true,
-				reviewAuthorRunId: authorRun.id,
-				captureTargetDigest: () => ({ headCommit: "def5678", dirtyDigest: "clean-hash" }),
-				executor: async (req) => {
-					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
-						req.subagentTools.invokeSubagent({
-							profile: "reviewer",
-							instanceName: "reviewer-1",
-							title: "Verify worker-1",
-							task: "Verify worker-1",
-						});
-						return { status: "completed" };
-					}
-					if (req.instanceName === "reviewer-1") {
-						return { status: "completed", finalText: "All tests pass." };
-					}
-					return { status: "completed", finalText: "Done" };
-				},
-			});
-
-			assert.equal(result.reviewEvidence.length, 1);
-			assert.equal(result.reviewEvidence[0]?.independenceStatus, "confirmed");
-			assert.equal(result.reviewEvidence[0]?.freshnessStatus, "fresh");
-			assert.equal(result.reviewEvidence[0]?.authorRunId, authorRun.id);
-			assert.equal(result.reviewEvidence[0]?.authorInstanceName, "worker-1");
-		} finally {
+			store.transitionTaskRunStatus(run.id, "running");
+			store.settleTaskRunWithEvent(run.id, "completed", { outputText: "Historical review report" });
+			db.prepare(`INSERT INTO review_evidence (id, task_run_id, project_id, reviewer_instance_name, independence_status, freshness_status, start_digest_json, non_sandbox_notice, created_at, updated_at)
+				VALUES (?, ?, ?, ?, 'confirmed', 'fresh', '{}', 'notice', '2026-01-01', '2026-01-01')`).run(
+				"legacy",
+				run.id,
+				project.id,
+				"reviewer-1",
+			);
 			db.close();
+			const reopened = openUnifiedDatabase(path);
+			const oldRun = new UnifiedRunStore(reopened).getTaskRun(run.id);
+			assert.equal(oldRun?.outputText, "Historical review report");
+			assert.equal(oldRun?.piSessionFile, "/tmp/reviewer.jsonl");
+			assert.equal(
+				reopened.prepare("SELECT independence_status FROM review_evidence WHERE id = 'legacy'").get()
+					?.independence_status,
+				"confirmed",
+			);
+			reopened.close();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 

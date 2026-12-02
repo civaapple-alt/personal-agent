@@ -15,7 +15,7 @@ PA is a self-hosted, cross-project collaborative AI workbench handling Org/Works
 
 - For multi-specialist work or cross-model verification, the main chat spawns isolated `AgentProfile` instances (`builtin: scout, planner, worker, reviewer` plus custom profiles) via `board_spawn` and exchanges updates through `unified_board_posts`.
 - Concurrent writes to the same repository serialize through `workspace-write-queue`; cross-repo and read-only runs execute in parallel.
-- Independent verification records `review_evidence` with `independence_status` (`confirmed`/`unconfirmed`), `freshness_status` (`fresh`/`stale`), and start/end workspace digests.
+- Reviewer reports remain in TaskRun output and sessions. Reviewer can use `bash`; it is not confined by an OS-level read-only sandbox.
 
 ## Human-in-the-Loop (`DialogBroker`)
 

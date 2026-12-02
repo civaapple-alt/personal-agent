@@ -21,7 +21,7 @@
 
 ```text
 .data/
-├── personal-agent.db   # SQLite 27 张表（元数据、RBAC、Project/Chat/Board/Run/ReviewEvidence 与历史数据）
+├── personal-agent.db   # SQLite 27 张表（元数据、RBAC、Project/Chat/Board/Run 与历史数据）
 ├── spaces/             # 独立 Git 资料空间（orgs/、workspaces/、users/、custom/）
 ├── pi-sessions/        # 持久 Pi 会话 JSONL 文件
 ├── skills/             # 历史 PA 管理的 Skill 文件目录

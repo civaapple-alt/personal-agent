@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { BUILTIN_AGENT_PROFILES } from "@pa/contracts";
 import {
 	DATABASE_APPLICATION_ID,
 	DATABASE_USER_VERSION,
@@ -99,6 +100,38 @@ test("an older 0.10.0 or unrelated database is rejected fail-closed without alte
 		const check0100 = new DatabaseSync(v0100Path);
 		assert.equal(check0100.prepare("PRAGMA user_version").get()?.user_version, 1000);
 		check0100.close();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("reopening refreshes builtin prompts while preserving custom profiles and builtin configuration", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pa-builtin-upgrade-"));
+	const path = join(dir, "data.db");
+	try {
+		const db = openPersonalAgentDatabase(path);
+		db.prepare("UPDATE agent_profiles SET system_prompt = ?, tools_json = ? WHERE id = ?").run(
+			"old prompt",
+			'["read"]',
+			"builtin:reviewer",
+		);
+		db.prepare(`INSERT INTO agent_profiles (id, name, scope, source, system_prompt, created_at, updated_at)
+			VALUES ('custom:review', 'custom-review', 'global', 'custom', 'custom prompt', '2026-01-01', '2026-01-01')`).run();
+		db.close();
+		const reopened = openPersonalAgentDatabase(path);
+		const reviewer = reopened
+			.prepare("SELECT system_prompt, tools_json FROM agent_profiles WHERE id = ?")
+			.get("builtin:reviewer");
+		assert.equal(
+			reviewer?.system_prompt,
+			BUILTIN_AGENT_PROFILES.find((profile) => profile.name === "reviewer")?.systemPrompt,
+		);
+		assert.equal(reviewer?.tools_json, '["read"]');
+		assert.equal(
+			reopened.prepare("SELECT system_prompt FROM agent_profiles WHERE id = ?").get("custom:review")?.system_prompt,
+			"custom prompt",
+		);
+		reopened.close();
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

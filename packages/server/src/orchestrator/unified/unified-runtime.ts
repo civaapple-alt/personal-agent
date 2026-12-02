@@ -609,12 +609,10 @@ export class UnifiedChatRuntime {
 	getProjectBoard(projectId: string): {
 		boardMembers: UnifiedBoardMemberRecord[];
 		posts: UnifiedBoardPostRecord[];
-		reviewEvidence: ReturnType<UnifiedRunStore["listReviewEvidence"]>;
 	} {
 		return {
 			boardMembers: this.runStore.listBoardMembers(projectId),
 			posts: this.runStore.listBoardPosts(projectId),
-			reviewEvidence: this.runStore.listReviewEvidence(projectId),
 		};
 	}
 

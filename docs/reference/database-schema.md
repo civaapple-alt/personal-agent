@@ -8,7 +8,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 
 ## 存储边界原则
 
-1. **SQLite 存结构化索引与状态**：认证会话、组织 RBAC、工作区授权、Project/Chat/Board/Run/ReviewEvidence 元数据、空间文档索引、版本反馈、上传索引、审计日志与历史 Skill 策略数据。
+1. **SQLite 存结构化索引与状态**：认证会话、组织 RBAC、工作区授权、Project/Chat/Board/Run 元数据、空间文档索引、版本反馈、上传索引、审计日志与历史 Skill 策略数据。
 2. **Git 仓库存资料正文与版本**：`.data/spaces/` 下每个空间独立维护一个 Git 仓库，正文、附件与 Commit/Diff 历史留在 Git，不往 SQLite 双写大段版本正文。
 3. **Pi 原生文件存对话历史**：会话 transcript 留在 `.data/pi-sessions/`（或 Pi 原生目录），由 Pi `--session` 与 `session_compact` 管理。
 
@@ -35,7 +35,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 | `unified_board_members` | `(project_id, instance_name)` | 项目公告板上已派生的专家分身：`profile_id`、`tools_json`、`assigned_model_json`、`last_read_post_no`、`pi_session_file` |
 | `unified_board_posts` | `id`；`UNIQUE(project_id, post_no)` | 公告板顺序板帖：`post_no`、`author_name`、`mentions_json`、`message` |
 | `task_runs` | `id` | 每次执行的运行记录：`chat_id`、`project_id`、`parent_run_id`、`instance_name`、`profile_id`、`tools_json`、`status`（`queued`/`running`/`waiting_human`/`completed`/`failed`/`cancelled`/`interrupted`）、`requested_model_json`、`actual_model_json`、`pi_session_file`、`output_text`、`error_message` |
-| `review_evidence` | `id`；`UNIQUE(task_run_id)` | 独立审验证据：`reviewer_instance_name`、`reviewer_session_file`、`author_run_id`、`author_instance_name`、`independence_status`（`confirmed`/`unconfirmed`）、`freshness_status`（`fresh`/`stale`）、`start_digest_json`、`end_digest_json`、`non_sandbox_notice` |
+| `review_evidence` | `id`；`UNIQUE(task_run_id)` | 历史数据，运行时不再写入或展示；旧字段包括 `reviewer_instance_name`、`reviewer_session_file`、`author_run_id`、`author_instance_name`、`independence_status`（`confirmed`/`unconfirmed`）、`freshness_status`（`fresh`/`stale`）、`start_digest_json`、`end_digest_json`、`non_sandbox_notice` |
 
 ## 6. 维护流程与变更记录
 

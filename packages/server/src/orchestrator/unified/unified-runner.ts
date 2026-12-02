@@ -18,15 +18,7 @@ import {
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { ImageContent } from "@pa/pi-rpc";
 import { SPEC_ALL_TOOLS, SPEC_READ_TOOLS } from "../../../../../pi-extensions/spec-graph/index.ts";
-import {
-	captureWorkspaceTargetDigest,
-	evaluateReviewFreshness,
-	evaluateReviewIndependence,
-	isReviewerInstance,
-	type ReviewEvidenceRecord,
-	validateExistingMemberModelForRewake,
-	type WorkspaceTargetDigest,
-} from "./review-evidence.ts";
+import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import type { UnifiedSpaceTools } from "./space-tools.ts";
 import { SubagentScheduler } from "./subagent-scheduler.ts";
@@ -124,8 +116,6 @@ export interface RunUnifiedTurnInput {
 	workspaceDir?: string;
 	workspacePaths?: string[];
 	writeQueue?: WorkspaceWriteQueue;
-	reviewAuthorRunId?: string | null;
-	captureTargetDigest?: () => WorkspaceTargetDigest;
 	spaceToolsFactory?: (ctx: {
 		role: "main" | "subagent";
 		instanceName: string;
@@ -139,7 +129,6 @@ export interface RunUnifiedTurnResult {
 	mainRuns: UnifiedTaskRunRecord[];
 	allRuns: UnifiedTaskRunRecord[];
 	boardPosts: UnifiedBoardPostRecord[];
-	reviewEvidence: ReviewEvidenceRecord[];
 	finalReply: string;
 	usedSubagents: boolean;
 	circuitBroken: boolean;
@@ -210,7 +199,7 @@ export function buildUnifiedSystemPrompt(input: {
 	const basePrompt = profile?.systemPrompt?.trim() || "你是受控协作子 Agent。";
 	return [
 		basePrompt,
-		"协作规则：专注完成分配给你的任务；若用户在运行中发送纠偏，请合并考虑后一并交付结果；产出文档或工件写入自己的 Space 目录并用 report_artifacts 声明，完成后系统会自动向 Main 汇报。",
+		"Collaboration: focus on your assigned task and incorporate any user steering. Save requested documents or artifacts in your own Space and declare them with report_artifacts. Your result is reported to Main automatically. Reply in the language appropriate to the user and task.",
 	].join("\n\n");
 }
 
@@ -522,46 +511,6 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			const runSubagentBody = async () => {
 				input.store.transitionTaskRunStatus(run.id, "running", { piSessionFile: sessionFile });
 
-				const captureDigest = () =>
-					input.captureTargetDigest
-						? input.captureTargetDigest()
-						: captureWorkspaceTargetDigest(input.workspaceDir);
-				const isReviewer = isReviewerInstance(member.profileName, member.tools);
-				let reviewStartDigest: WorkspaceTargetDigest | null = null;
-				if (isReviewer) {
-					reviewStartDigest = captureDigest();
-					const resolvedAuthorRun =
-						(input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null) ??
-						input.store
-							.listTaskRuns(input.projectId)
-							.filter(
-								(r) => r.id !== run.id && r.instanceName !== member.instanceName && r.status === "completed",
-							)
-							.at(-1) ??
-						null;
-					const independenceStatus = evaluateReviewIndependence({
-						reviewerInstanceName: member.instanceName,
-						reviewerSessionFile: sessionFile,
-						authorRun: resolvedAuthorRun
-							? {
-									id: resolvedAuthorRun.id,
-									instanceName: resolvedAuthorRun.instanceName,
-									piSessionFile: resolvedAuthorRun.piSessionFile,
-								}
-							: null,
-					});
-					input.store.recordReviewEvidence({
-						taskRunId: run.id,
-						projectId: input.projectId,
-						reviewerInstanceName: member.instanceName,
-						reviewerSessionFile: sessionFile,
-						authorRunId: resolvedAuthorRun?.id ?? null,
-						authorInstanceName: resolvedAuthorRun?.instanceName ?? null,
-						independenceStatus,
-						startDigest: reviewStartDigest,
-					});
-				}
-
 				const subSystemPrompt = buildUnifiedSystemPrompt({
 					role: "subagent",
 					subagentProfile: profile ?? undefined,
@@ -588,12 +537,6 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					},
 					registerSteerHandle: input.registerSteerHandle,
 				});
-
-				if (isReviewer && reviewStartDigest) {
-					const endDigest = captureDigest();
-					const freshness = evaluateReviewFreshness(reviewStartDigest, endDigest);
-					input.store.finalizeReviewEvidence(run.id, endDigest, freshness);
-				}
 
 				const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
 				const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
@@ -792,7 +735,6 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 		mainRuns,
 		allRuns: input.store.listTaskRuns(input.projectId),
 		boardPosts: input.store.listBoardPosts(input.projectId),
-		reviewEvidence: input.store.listReviewEvidence(input.projectId),
 		finalReply,
 		usedSubagents,
 		circuitBroken: scheduler.stats.circuitBroken,

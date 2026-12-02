@@ -20,7 +20,7 @@ import {
 	type TaskRunArtifactKind,
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
-import { validateExistingMemberModelForRewake } from "./review-evidence.ts";
+import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedBoardMemberRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 
 export interface DefineSubagentArgs {
