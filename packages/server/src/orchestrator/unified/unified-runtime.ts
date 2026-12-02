@@ -136,6 +136,7 @@ export class UnifiedChatRuntime {
 
 		const workspaceId = input.workspaceId ?? chat.workspaceId;
 		const workspace = workspaceId ? this.store.getWorkspace(workspaceId) : null;
+		const hasCodeWorkspace = Boolean(workspace?.repoPath);
 		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
 		mkdirSync(this.sessionsDir, { recursive: true });
 
@@ -176,6 +177,7 @@ export class UnifiedChatRuntime {
 			this.executorFactory?.({ cwd, chatId: chat.id, projectId: chat.projectId }) ??
 			createPiRpcUnifiedExecutor({
 				cwd,
+				hasCodeWorkspace,
 				workerFactory: this.workerFactory,
 				skillDirs: [
 					resolveRepoAssetPath("pa-extensions/workflow/skills"),

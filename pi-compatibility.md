@@ -21,6 +21,7 @@ tags: [pi, compatibility]
 | **静态工具边界** | `--tools <list>` 精确传参 | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts` | 严禁 `--tools *` 或 `setActiveTools(getAllTools())`（由 `npm run check:pi-contract` 全仓 0 豁免强制拦截） |
 | **Skill 与扩展装载** | `--skill <dir>`、`-e <ext>`、`--no-extensions`、`--offline`、`--approve` | `packages/server/src/orchestrator/unified/pi-rpc-executor.ts`、`packages/server/src/extensions/` | 尊重 `disable-model-invocation: true`，手动 Skill 通过 `get_commands` 暴露为 `/skill:*`，不反向正则抓取 `<available_skills>` |
 | **工具调用与人机确认门禁** | 扩展 `tool_call` hook 与 `ctx.ui`（经 `DialogBroker` 桥接至 `/api/dialogs/:id/respond`） | `pa-extensions/skill-capture`、`pa-extensions/human-question`、`packages/pi-rpc` | 脚本四步信任门禁与人机澄清均走 Pi 原生 hook 与 UI 通道 |
+| **命名系统提示段（Prompt Cache 稳定）** | `before_agent_start` 原地写入 `event.systemPromptOptions.sections[<key>]` 且不返回 `systemPrompt` | `pi-extensions/spec-graph`（`pi-spec-graph`） | 仅做分段 diff 补丁而不强制整段重写系统提示；读写/只读自适应由激活 `--tools` 白名单决定，并通过 `npm run check:pi-packages` 实测原生 `pi 1.7.0` 加载 |
 
 ## 宿主侧适配点登记
 

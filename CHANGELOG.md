@@ -4,6 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete [P-1008](docs/proposed/p-1008.md) Slice S1: add portable zero-host-dependency `pi-extensions/spec-graph` (`core/` revalidate-on-read `SpecIndex` with NFC total order, external AI dir ignores, `.pa/context/` auto `.git/info/exclude`, lossless frontmatter updates, BM25F/RRF `searchSpecs`, `grepSpecs`, `sliceGraph`, `validateSpecs`, `projectHasSpecs`; 8 `spec_*` tools; read/write-adaptive `pi-spec-graph` named `systemPromptOptions.sections` hook; and `skills/spec-graph/SKILL.md`), wire layered `main` (8 tools) / read-only & `subagent` (5 read-only tools) / unbound-workspace (0 tools) assembly into `orchestrator/unified/`, add `npm run check:pi-packages` verifying purity and vanilla `pi` RPC loadability across all 5 portable `pi-extensions/*`, and reuse `spec-graph/core` inside `scripts/check-docs.mjs`.
 - Complete [P-1007](docs/proposed/archived/p-1007.md) Slice S1: establish Spec-first living documentation with `pi-spec-graph`-compatible root specs (`goal-and-requirements.md`, `architecture.md`, `pi-compatibility.md`) and 14 fractal module `SPEC.md` files, add `docs/reference/domain-model.md`, rewrite all living reference/onboarding/ops guides for `0.10.x` unified runtime while archiving obsolete `0.9.x` concept docs to `docs/history/`, and add Spec graph integrity + living-doc anti-drift gates to `scripts/check-docs.mjs`.
 
 ## [0.10.1] - 2026-12-02

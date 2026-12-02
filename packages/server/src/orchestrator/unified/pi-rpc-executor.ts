@@ -57,6 +57,14 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	unifiedBoardExtensionPath?: string;
 	/** Path to `pa-extensions/space/pi/index.ts` (defaults to repo builtin). */
 	spaceExtensionPath?: string;
+	/** Whether the current project/chat is bound to a code workspace (gates `pi-extensions/spec-graph` loading). */
+	hasCodeWorkspace?: boolean;
+	/** Whether the active main session may write specs (false for read-only members such as `org_viewer`). */
+	canWriteSpecs?: boolean;
+	/** Optional override path to `pi-extensions/spec-graph/index.ts`. */
+	specGraphExtensionPath?: string;
+	/** Optional override path to `pi-extensions/spec-graph/skills`. */
+	specGraphSkillDir?: string;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
 	/** Optional dialog handler (bridges Pi `ctx.ui` / `skill-trust` / clarification dialogs to `DialogBroker`). */
@@ -205,6 +213,13 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		options.unifiedBoardExtensionPath ?? resolveRepoAssetPath("pi-extensions/unified-board/index.ts");
 	const defaultSpaceExtensionPath =
 		options.spaceExtensionPath ?? resolveRepoAssetPath("pa-extensions/space/pi/index.ts");
+	const shouldMountSpecGraph = Boolean(options.hasCodeWorkspace || options.specGraphExtensionPath);
+	const resolvedSpecGraphExtensionPath = shouldMountSpecGraph
+		? (options.specGraphExtensionPath ?? resolveRepoAssetPath("pi-extensions/spec-graph/index.ts"))
+		: undefined;
+	const resolvedSpecGraphSkillDir = shouldMountSpecGraph
+		? (options.specGraphSkillDir ?? resolveRepoAssetPath("pi-extensions/spec-graph/skills"))
+		: undefined;
 	const createWorker = options.workerFactory ?? ((workerOpts: PiRpcWorkerOptions) => new PiRpcWorker(workerOpts));
 
 	return async (request: UnifiedTurnExecutionRequest): Promise<UnifiedTurnExecutionResult> => {
@@ -223,6 +238,9 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			unifiedBoardExtensionPath: extensionPath,
 			spaceExtensionPath: request.spaceTools ? defaultSpaceExtensionPath : undefined,
 			canSaveSpace: request.spaceTools?.canSaveSpace,
+			specGraphExtensionPath: resolvedSpecGraphExtensionPath,
+			specGraphSkillDir: resolvedSpecGraphSkillDir,
+			canWriteSpecs: options.canWriteSpecs,
 			bridgeUrl: bridge.url,
 			bridgeToken: bridge.token,
 			projectId: request.run.projectId,

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildGraph, parseSpecDocument, validateSpecs } from "../pi-extensions/spec-graph/core/index.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const ignored = new Set(["node_modules", "dist", ".git", ".data", ".pi", "playwright-report", "test-results"]);
@@ -63,64 +64,54 @@ function isLivingDoc(relPath) {
 	);
 }
 
-function parseListValue(raw) {
-	const trimmed = raw.trim();
-	if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return [];
-	const inner = trimmed.slice(1, -1).trim();
-	if (!inner) return [];
-	return inner
-		.split(",")
-		.map((item) => item.trim().replace(/^["']|["']$/g, ""))
-		.filter(Boolean);
-}
-
-/** Parse YAML frontmatter for pi-spec-graph-compatible Spec nodes (`id` + `type`). */
+/** Parse YAML frontmatter for pi-spec-graph-compatible Spec nodes (`id` + `type`), delegating to `spec-graph/core`. */
 export function parseSpecFrontmatter(source) {
-	const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-	if (!match) return null;
-	const fields = {};
-	for (const line of match[1].split(/\r?\n/)) {
-		const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
-		if (!kv) continue;
-		const [, key, value] = kv;
-		if (key === "depends-on" || key === "references" || key === "implements" || key === "covers" || key === "tags") {
-			fields[key] = parseListValue(value);
-		} else {
-			fields[key] = value.trim().replace(/^["']|["']$/g, "");
-		}
-	}
-	if (!fields.id || !fields.type) return null;
-	return fields;
+	const parsed = parseSpecDocument(source);
+	if (!parsed) return null;
+	const fm = parsed.frontmatter;
+	return {
+		id: fm.id,
+		type: fm.type,
+		...(fm.status ? { status: fm.status } : {}),
+		...(fm.title ? { title: fm.title } : {}),
+		...(fm.parent ? { parent: fm.parent } : {}),
+		...(fm["depends-on"].length > 0 ? { "depends-on": fm["depends-on"] } : {}),
+		...(fm.references.length > 0 ? { references: fm.references } : {}),
+		...(fm.implements.length > 0 ? { implements: fm.implements } : {}),
+		...(fm.covers.length > 0 ? { covers: fm.covers } : {}),
+		...(fm.tags.length > 0 ? { tags: fm.tags } : {}),
+		...fm.extra,
+	};
 }
 
-/** Validate Spec graph nodes: unique IDs, no dangling links, and no parent cycles. */
+/** Validate Spec graph nodes via `pi-extensions/spec-graph/core` (unique IDs, no dangling links, no parent cycles). */
 export function validateSpecGraph(nodes) {
-	const byId = new Map();
-	for (const node of nodes) {
-		assert.ok(
-			!byId.has(node.id),
-			`Duplicate Spec id "${node.id}": ${byId.get(node.id)?.relPath} and ${node.relPath}`,
-		);
-		byId.set(node.id, node);
-	}
-	for (const node of nodes) {
-		if (node.parent) {
-			assert.ok(byId.has(node.parent), `${node.relPath}: dangling Spec parent "${node.parent}"`);
-		}
-		for (const field of ["depends-on", "references", "implements"]) {
-			for (const targetId of node[field] ?? []) {
-				assert.ok(byId.has(targetId), `${node.relPath}: dangling Spec ${field} "${targetId}"`);
-			}
-		}
-	}
-	for (const node of nodes) {
-		const visited = new Set([node.id]);
-		let cursor = node.parent;
-		while (cursor) {
-			assert.ok(!visited.has(cursor), `${node.relPath}: Spec parent cycle detected at "${cursor}"`);
-			visited.add(cursor);
-			cursor = byId.get(cursor)?.parent;
-		}
+	const files = nodes.map((node) => ({
+		path: node.relPath ?? `${node.id}.md`,
+		content: "",
+		parsed: {
+			frontmatter: {
+				id: node.id,
+				type: node.type,
+				status: node.status,
+				title: node.title,
+				parent: node.parent,
+				"depends-on": node["depends-on"] ?? [],
+				references: node.references ?? [],
+				implements: node.implements ?? [],
+				covers: node.covers ?? [],
+				tags: node.tags ?? [],
+				extra: {},
+			},
+			body: "",
+			bodyStartLine: 1,
+			rawFrontmatter: "",
+			eol: "\n",
+		},
+	}));
+	const result = validateSpecs(buildGraph(files));
+	if (!result.ok) {
+		assert.fail(result.issues[0]?.message ?? "Spec graph validation failed");
 	}
 }
 

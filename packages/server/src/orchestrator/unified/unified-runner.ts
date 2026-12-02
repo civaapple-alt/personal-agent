@@ -10,6 +10,7 @@ import {
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { ImageContent } from "@pa/pi-rpc";
+import { SPEC_ALL_TOOLS, SPEC_READ_TOOLS } from "../../../../../pi-extensions/spec-graph/index.ts";
 import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
 import {
 	type BoardAddArgs,
@@ -123,6 +124,9 @@ export function buildUnifiedPiSpawnConfig(input: {
 	unifiedBoardExtensionPath?: string;
 	spaceExtensionPath?: string;
 	canSaveSpace?: boolean;
+	specGraphExtensionPath?: string;
+	specGraphSkillDir?: string;
+	canWriteSpecs?: boolean;
 	bridgeUrl?: string;
 	bridgeToken?: string;
 	projectId?: string | null;
@@ -136,6 +140,11 @@ export function buildUnifiedPiSpawnConfig(input: {
 			? ["read_space"]
 			: ["read_space", "save_space_page"]
 		: [];
+	const specTools = input.specGraphExtensionPath
+		? input.role === "main" && input.canWriteSpecs !== false
+			? [...SPEC_ALL_TOOLS]
+			: [...SPEC_READ_TOOLS]
+		: [];
 	const normalizedTools = normalizePiTools([
 		...input.tools,
 		...(input.unifiedBoardExtensionPath
@@ -144,6 +153,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 				: ["board_post"]
 			: []),
 		...spaceTools,
+		...specTools,
 	]);
 	const args: string[] = ["--mode", "rpc", "--no-extensions", "--session", input.sessionFile];
 
@@ -162,7 +172,15 @@ export function buildUnifiedPiSpawnConfig(input: {
 		args.push("--extension", input.spaceExtensionPath);
 		extraExtensions.push(input.spaceExtensionPath);
 	}
-	for (const skillDir of input.skillDirs ?? []) {
+	if (input.specGraphExtensionPath) {
+		args.push("--extension", input.specGraphExtensionPath);
+		extraExtensions.push(input.specGraphExtensionPath);
+	}
+	const combinedSkillDirs = [
+		...(input.skillDirs ?? []),
+		...(input.specGraphExtensionPath && input.specGraphSkillDir ? [input.specGraphSkillDir] : []),
+	];
+	for (const skillDir of combinedSkillDirs) {
 		args.push("--skill", skillDir);
 	}
 

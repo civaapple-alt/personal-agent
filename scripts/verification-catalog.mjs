@@ -43,6 +43,7 @@ export const groups = {
 			"runtime-settings",
 			"session-insights",
 			"skill-trust",
+			"spec-graph",
 			"visualize-extension",
 		],
 	},

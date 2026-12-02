@@ -1,0 +1,16 @@
+{
+  "name": "pa-spec-graph",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Portable Pi extension for navigating, searching, validating, and managing a repository's fractal SPEC.md graph (zero host dependencies).",
+  "exports": {
+    ".": "./index.ts",
+    "./core": "./core/index.ts"
+  },
+  "pi": {
+    "extensions": ["./index.ts"],
+    "skills": ["./skills"]
+  }
+}
