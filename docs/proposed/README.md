@@ -63,7 +63,8 @@ P-0906 按[存储拆分](archived/p-0906/storage.md)、[Board 编排](archived/p
 | P-1005 | [0.10.1 彻底拆旧与单轨架构瘦身](p-1005.md) | 已完成 | 2026-12-02 |
 | P-1006 | [0.10.x 单轨全量活文档对齐、领域模型补齐与防漂移门禁](archived/p-1006.md) | 已拒绝 | 2026-12-02 |
 | P-1007 | [0.10.x → 0.11 运作模式与工程纪律升级（S1 已交付，S2/S3 由 P-1008 取代）](archived/p-1007.md) | 已拒绝 | 2026-12-02 |
-| P-1008 | [Specs as First-Class 产品化融合：便携 spec-graph、PA 纯 Skill 工作流、UI Specs 图谱面板与按需 Worktree](p-1008.md) | 已接受 | 2026-12-02 |
+| P-1008 | [Specs as First-Class 产品化融合：便携 spec-graph、PA 纯 Skill 工作流与只读 UI Specs 图谱面板](p-1008.md) | 已接受 | 2026-12-02 |
+| P-1009 | [编码任务按需 Git Worktree 隔离执行](p-1009.md) | 拟议 | 2026-12-02 |
 
 ## 无编号路线图
 
