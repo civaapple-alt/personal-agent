@@ -115,13 +115,13 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		}
 		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
 		const selfInspectSkillsDir = resolveRepoAssetPath("pa-extensions/self-inspect/skills");
-		const humanQuestionSkillsDir = resolveRepoAssetPath("pi-extensions/human-question/skills");
+		const portableSkillsDir = resolveRepoAssetPath("pi-extensions/skills");
 		const loader =
 			options.readPiNativeSkills ??
 			(async (o: { inheritLocalPiResources: boolean }) => {
 				const raw = await readPiDiscoveredSkills({
 					inheritLocalPiResources: o.inheritLocalPiResources,
-					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, humanQuestionSkillsDir],
+					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, portableSkillsDir],
 				});
 				return raw.map((item) => {
 					const fullPath = item.filePath ? resolve(item.filePath) : "";
@@ -131,8 +131,8 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 					if (fullPath.startsWith(`${selfInspectSkillsDir}${sep}`)) {
 						return { ...item, source: "pa-builtin:self-inspect", origin: "package" };
 					}
-					if (fullPath.startsWith(`${humanQuestionSkillsDir}${sep}`)) {
-						return { ...item, source: "pa-builtin:human-question", origin: "package" };
+					if (fullPath.startsWith(`${portableSkillsDir}${sep}`)) {
+						return { ...item, source: "pa-builtin:skills", origin: "package" };
 					}
 					return item;
 				});
@@ -151,13 +151,13 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		}
 		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
 		const selfInspectSkillsDir = resolveRepoAssetPath("pa-extensions/self-inspect/skills");
-		const humanQuestionSkillsDir = resolveRepoAssetPath("pi-extensions/human-question/skills");
+		const portableSkillsDir = resolveRepoAssetPath("pi-extensions/skills");
 		const loader =
 			options.readPiNativeCommands ??
 			(async (o: { inheritLocalPiResources: boolean }) =>
 				readPiDiscoveredCommands({
 					inheritLocalPiResources: o.inheritLocalPiResources,
-					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, humanQuestionSkillsDir],
+					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, portableSkillsDir],
 				}));
 		const commands = await loader({ inheritLocalPiResources: opts.inheritLocalPiResources });
 		piCommandsCache.set(opts.inheritLocalPiResources, { expiresAt: now + 30_000, commands });

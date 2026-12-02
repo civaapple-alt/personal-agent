@@ -24,6 +24,7 @@ for (const asset of [
 	"examples/skills/repo-preflight/scripts/preflight.mjs",
 	"examples/roles/security-reviewer.md",
 	"pa-extensions/self-inspect/skills/pa-self-inspection/SKILL.md",
+	"pi-extensions/skills/grill-me/SKILL.md",
 ]) {
 	assert.ok((await stat(resolve(asset))).isFile(), `Missing bundled documentation/example asset: ${asset}`);
 }

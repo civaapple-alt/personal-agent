@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Move `grill-me` into an independently discoverable portable Skill directory, separate from the question extension (P-1012 S1, partial).
+
 ## [0.10.3] - 2026-12-02
 
 See the [0.10.3 release guide](docs/releases/v0.10.3.md) for P-1010 three-pane workbench, SQLite pub-sub delegation, gitless Spaces, `background_command`, and `grill-me` portable skill highlights.

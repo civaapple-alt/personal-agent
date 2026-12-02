@@ -19,12 +19,12 @@
 ## 在原生终端 `pi`（Pi Console）中使用
 
 ```bash
-pi -e ./pi-extensions/human-question/index.ts --skill ./pi-extensions/human-question/skills
+pi -e ./pi-extensions/human-question/index.ts --skill ./pi-extensions/skills
 ```
 
 ### 配套便携技能
 
-- [`/skill:grill-me`](skills/grill-me/SKILL.md)：沿设计决策树每次一问（先查代码再问、带推荐答案），借 `request_clarification`（或纯文本优雅降级）深度挖掘意图并在动手前收敛所有关键取舍。
+- [`/skill:grill-me`](../skills/grill-me/SKILL.md)：独立访谈 Skill，沿设计决策树每次一问，并在提问工具不可用时回退到纯文本。
 
 ### 在控制台里怎么触发和调用？
 
