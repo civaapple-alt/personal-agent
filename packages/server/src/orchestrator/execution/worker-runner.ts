@@ -254,13 +254,7 @@ export async function executeWithWorkerPass(
 			envFilePath: resolve(deps.defaultCwd, ".env"),
 		});
 		if (webAccess) requestedTools.push(...webAccess.tools);
-		const requiredTools = [
-			...requestedTools,
-			"list_available_skills",
-			"load_available_skill",
-			...teamExtension.tools,
-			...humanQuestion.tools,
-		];
+		const requiredTools = [...requestedTools, ...teamExtension.tools, ...humanQuestion.tools];
 		const stagedSkillProposals: SkillProposalItem[] = [];
 		const stagedRoleBlueprints: MetaArchitectBlueprintProposal[] = [];
 		const stagedRoleAdjustments: MetaArchitectRoleAdjustment[] = [];
@@ -342,6 +336,7 @@ export async function executeWithWorkerPass(
 		}
 		args.push("--skill", resolveRepoAssetPath("pa-extensions/self-inspect/skills"));
 		for (const path of skillPaths) args.push("--skill", path);
+		args.push("--tools", "+grep,+find,+ls");
 		if (!canUseWriteTools) args.push("--exclude-tools", "edit,write");
 
 		const effectiveMember = activeOrgId ? deps.store.resolveMemberForOrg(activeOrgId, input.member) : input.member;

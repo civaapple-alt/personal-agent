@@ -45,26 +45,25 @@ test("personal workbench renders SPA views, creates discussion matter, and switc
 	await expect(leadModeBtn).toHaveAttribute("aria-pressed", "true");
 	await expect(page.getByRole("group", { name: "可委托成员设置" })).toBeVisible();
 
-	// Navigate across secondary workbench views via the sidebar footer menu.
-	const menuTrigger = page.getByRole("button", { name: "展开工作台与设置菜单" });
-	await menuTrigger.click();
-	await page.getByRole("menuitem", { name: "资料空间" }).click();
+	// Navigate across primary and secondary workbench views via the 0.10.0 Sidebar.
+	const nav = page.getByRole("navigation", { name: "主导航" });
+	await nav.getByRole("button", { name: /资料空间/ }).click();
 	await expect(page.getByRole("heading", { name: "资料空间", level: 1 })).toBeVisible();
 
-	await menuTrigger.click();
-	await page.getByRole("menuitem", { name: /AI 团队/ }).click();
-	await expect(page.getByRole("heading", { name: "AI 团队", level: 1 })).toBeVisible();
+	await nav.getByRole("button", { name: /自定义/ }).click();
+	await expect(page.getByRole("heading", { name: /自定义/, level: 1 })).toBeVisible();
 
+	const menuTrigger = page.getByRole("button", { name: "展开工作台与设置菜单" });
 	await menuTrigger.click();
 	await page.getByRole("menuitem", { name: /^设置/ }).click();
 	await expect(page.getByRole("heading", { name: "设置", level: 1 })).toBeVisible();
 
-	// Create a no-LLM discussion matter via HTTP API, open it, and toggle Lead <-> Board in the L1 strip.
+	// Create a no-LLM discussion matter via HTTP API and verify the pure observation strip stays hidden with 0 mode-switch buttons.
 	const created = await page.request.post(`${activeServer.baseUrl}/api/matters`, {
 		data: {
 			mode: "discussion",
-			title: "E2E 模式切换验证事项",
-			prompt: "仅用于无模型模式切换验证",
+			title: "E2E 纯观察状态条验证事项",
+			prompt: "仅用于无模型纯观察状态条验证",
 			collaborationMode: "lead",
 		},
 	});
@@ -74,17 +73,9 @@ test("personal workbench renders SPA views, creates discussion matter, and switc
 
 	const strip = page.getByRole("region", { name: "公告板协作状态" });
 	await expect(strip).toBeVisible();
-	await expect(strip.getByText("当前为轻量主责模式（Lead）")).toBeVisible();
-	await strip.getByRole("button", { name: "打开看板" }).click();
-	const boardPane = page.getByRole("complementary", { name: "团队公告板面板" });
-	await expect(boardPane.getByRole("tab", { name: /参与者/ })).toHaveAttribute("aria-selected", "true");
-	await expect(boardPane.getByRole("region", { name: "参与者" })).toBeVisible();
-	await boardPane.getByRole("button", { name: "关闭" }).click();
-
-	await strip.getByRole("button", { name: "升级为 Board 团队交付" }).click();
-	await expect(strip.getByRole("button", { name: "切回轻量主责" })).toBeVisible();
-	await strip.getByRole("button", { name: "打开看板" }).click();
-	await expect(boardPane.getByText("当前尚未组建公告板成员。")).toBeVisible();
+	await expect(strip.getByRole("button", { name: "打开看板" })).toBeVisible();
+	await expect(strip.getByRole("button", { name: "升级为 Board 团队交付" })).toHaveCount(0);
+	await expect(strip.getByRole("button", { name: "切回轻量主责" })).toHaveCount(0);
 
 	expect(pageErrors, `Unexpected uncaught page errors: ${pageErrors.map((e) => e.message).join("; ")}`).toEqual([]);
 });
@@ -144,7 +135,7 @@ test("solo matters hide Lead/Board controls and reject Board transitions through
 	expect(created.status()).toBe(201);
 	const { matter } = (await created.json()) as { matter: { id: string } };
 	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matter.id)}`);
-	await expect(page.getByRole("button", { name: "Pi Default", exact: true }).first()).toBeVisible();
+	await expect(page.getByText("Solo 单兵边界验证").first()).toBeVisible();
 	await expect(page.getByRole("region", { name: "公告板协作状态" })).toHaveCount(0);
 	await expect(page.getByText("当前为轻量主责模式（Lead）")).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "升级为 Board 团队交付" })).toHaveCount(0);

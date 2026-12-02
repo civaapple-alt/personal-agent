@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete [P-1004-F](docs/proposed/p-1004-f.md) slice F1: remove leftover `list_available_skills` / `load_available_skill` from `worker-runner.ts` `requiredTools` and pass Pi additive `--tools +grep,+find,+ls` (restoring all real Pi RPC browser E2E tests), keep `ChatBoardStrip` pure-observation bar accessible without Lead/Board mode switching, add `e2e/customizations.spec.ts` covering `CustomizationsView` 4 collapsible groups, search, custom `AgentProfile` create/delete, and builtin name-hijacking rejection, and verify the full no-agent browser E2E suite.
+
 - Implement [P-1004](docs/proposed/p-1004.md) Stage 5.3 ([P-1004-E](docs/proposed/p-1004-e.md)): remove `pi-extensions/skill-catalog` and `pa-extensions/skill-catalog`, remove legacy `escapeWebAccessSlashCommand`, `--tools *`, and `worker-runtime` `setActiveTools(getAllTools())` / dynamic `Active tools:` patches, and clear `LEGACY_PI_CONTRACT_ALLOWLIST` in `scripts/check-pi-contract.mjs` to enforce 0 exemptions across the entire repository.
 
 - Implement [P-1004](docs/proposed/p-1004.md) Stage 5.2 ([P-1004-E](docs/proposed/p-1004-e.md)): add `apps/web/src/api/unified.ts` and unified `CustomizationsView` (`#/customizations`, global search + 4 collapsible counted groups for Custom Agents, Skills & Rules, Pi Extensions / Plugins, and MCP Servers), converge `Sidebar.tsx` by replacing the fixed-role avatar grid with `+ New Chat`, `自定义（Customizations）`, and `资料空间（Spaces）`, and simplify `ChatBoardStrip.tsx` into a pure observation bar without Lead/Board mode switching.

@@ -28,37 +28,41 @@ interface ChatBoardStripProps {
 }
 
 export function ChatBoardStrip(props: ChatBoardStripProps) {
-	if (!props.hasActivity && !props.paneOpen) return null;
-
 	const pillToneClass = props.paneOpen
 		? "border-accent bg-accent-soft text-accent"
-		: BOARD_PILL_TONES[props.status.tone];
-	const dotToneClass = BOARD_DOT_TONES[props.status.tone];
+		: BOARD_PILL_TONES[props.hasActivity ? props.status.tone : "idle"];
+	const dotToneClass = BOARD_DOT_TONES[props.hasActivity ? props.status.tone : "idle"];
 
 	return (
 		<section
 			className="flex items-center justify-between gap-2.5 px-4 py-1.5 border-b border-line bg-subtle shrink-0 min-h-[38px]"
-			aria-label="公告板观察状态"
+			aria-label="公告板协作状态"
 		>
 			<div className="flex items-center gap-2.5 min-w-0 flex-1">
-				<button
-					type="button"
-					className={cn(BOARD_PILL_BASE_CLASSES, pillToneClass)}
-					aria-expanded={props.paneOpen}
-					onClick={() => props.onTogglePane()}
-				>
-					<span className={cn("size-2 rounded-full shrink-0", dotToneClass)} aria-hidden="true" />
-					<span>{props.status.label}</span>
-				</button>
-				{props.latestPost && (
-					<button
-						type="button"
-						className="border-0 bg-transparent px-1 py-0.5 text-xs text-ink-secondary text-left truncate min-w-0 cursor-pointer hover:text-ink hover:underline"
-						title="打开公告板查看最新交接"
-						onClick={() => props.onTogglePane("board")}
-					>
-						#{props.latestPost.postNo} @{props.latestPost.authorId} · {props.latestPost.summary}
-					</button>
+				{props.hasActivity ? (
+					<>
+						<button
+							type="button"
+							className={cn(BOARD_PILL_BASE_CLASSES, pillToneClass)}
+							aria-expanded={props.paneOpen}
+							onClick={() => props.onTogglePane()}
+						>
+							<span className={cn("size-2 rounded-full shrink-0", dotToneClass)} aria-hidden="true" />
+							<span>{props.status.label}</span>
+						</button>
+						{props.latestPost && (
+							<button
+								type="button"
+								className="border-0 bg-transparent px-1 py-0.5 text-xs text-ink-secondary text-left truncate min-w-0 cursor-pointer hover:text-ink hover:underline"
+								title="打开公告板查看最新交接"
+								onClick={() => props.onTogglePane("board")}
+							>
+								#{props.latestPost.postNo} @{props.latestPost.authorId} · {props.latestPost.summary}
+							</button>
+						)}
+					</>
+				) : (
+					<span className="text-xs text-ink-muted truncate">公告板（纯观察）</span>
 				)}
 			</div>
 			<div className="flex items-center gap-2 shrink-0">

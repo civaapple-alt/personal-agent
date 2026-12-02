@@ -38,7 +38,8 @@ Board 验收帖测试还覆盖缺少结构化记录时的提示、有记录的�
 Board 展示回归还覆盖历史参与者及长标识、Lead 真实主责根节点与三角分层、Board 总控布局保持、关系图节点鼠标与键盘跳转、历史筛选、当前任务直达和长摘要展开；使用隔离服务与测试数据库，不修改真实事项。
 Board 切回 Lead 的浏览器回归覆盖刷新后重新打开看板，以及历史板帖和事件的读取。
 
-- [workbench-personal.spec.ts](workbench-personal.spec.ts)：个人版冷启动、侧栏导航（资料空间 / AI 团队 / 设置）、新事项 `Lead ↔ Board` 切换及已有事项 L1 状态条模式切换；另验证输入区组织/仓库/新事项在桌面端同一行左右分布、420px 窄屏无横向溢出，以及 Solo 事项不显示 Lead/Board 控件且创建或修改 Solo 为 Board 均被 API 拒绝。
+- [workbench-personal.spec.ts](workbench-personal.spec.ts)：个人版冷启动、侧栏导航（资料空间 / 自定义 / 设置）、纯观察状态条（无活动时隐藏且无模式切换按钮）；另验证输入区组织/仓库/新事项在桌面端同一行左右分布、420px 窄屏无横向溢出，以及 Solo 事项不显示 Lead/Board 控件且创建或修改 Solo 为 Board 均被 API 拒绝。
+- [customizations.spec.ts](customizations.spec.ts)：`CustomizationsView`（`#/customizations`）4 个可折叠计数分组、全局搜索、新建与删除自定义 `AgentProfile` 及保留内置名（`reviewer`）防劫持报错提示。
 - [streaming-segments.spec.ts](streaming-segments.spec.ts)：通过本地假 OpenAI 端点和真实 Pi RPC 产生两条带工具调用的阶段回复及最终回复，暂停最终响应结束事件，验证运行中分段、页面刷新后的 `activeRun` 恢复，以及收尾和再次刷新后的阶段消息历史；不访问外部模型。
 - [model-runs-live.spec.ts](model-runs-live.spec.ts)：通过本地假模型慢流与真实 Pi RPC/HTTP/SSE，在侧栏已打开的情况下验证运行中显示「本轮实际」且保留上一回合模型历史；不访问真实供应商。
 - [org-role-model-inherit.spec.ts](org-role-model-inherit.spec.ts)：验证组织 AI 角色页使用「沿用默认配置」并显示实际平台/Pi 继承模型。

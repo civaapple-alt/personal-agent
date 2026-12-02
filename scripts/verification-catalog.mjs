@@ -110,6 +110,7 @@ export const groups = {
 		],
 		e2e: [
 			"workbench-personal.spec.ts",
+			"customizations.spec.ts",
 			"board-ui.spec.ts",
 			"board-failures.spec.ts",
 			"board-sse.spec.ts",

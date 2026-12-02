@@ -28,10 +28,15 @@ test("Board history stays accessible after switching to Lead and reloading", asy
 		{ data: { action: "pause" } },
 	);
 	expect(paused.status()).toBe(200);
+	const switched = await page.request.patch(
+		`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId)}`,
+		{ data: { collaborationMode: "lead" } },
+	);
+	expect(switched.status()).toBe(200);
 	await page.goto(`${activeServer.baseUrl}/#/chats/${encodeURIComponent(matterId)}`);
 	const strip = page.getByRole("region", { name: "公告板协作状态" });
-	await strip.getByRole("button", { name: "切回轻量主责" }).click();
-	await expect(strip.getByRole("button", { name: "升级为 Board 团队交付" })).toBeVisible();
+	await expect(strip.getByRole("button", { name: "切回轻量主责" })).toHaveCount(0);
+	await expect(strip.getByRole("button", { name: "升级为 Board 团队交付" })).toHaveCount(0);
 	await strip.getByRole("button", { name: "打开看板" }).click();
 	const pane = page.getByRole("complementary", { name: "团队公告板面板" });
 	await expect(pane.getByText("Lead · 协作记录", { exact: true })).toBeVisible();
