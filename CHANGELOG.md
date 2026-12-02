@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+See the [0.10.0 release guide](docs/releases/v0.10.0.md) for downloads, breaking upgrade instructions (`PA10` fail-closed database opening), and verification scope.
+
 - Advance [P-1004-F](docs/proposed/p-1004-f.md) slice F3: remove `pa-extensions/workflow` forced `PA_WORKFLOW_ROUTING_RULE` / `before_agent_start` systemPrompt injection (workflow Skills remain discovered via Pi native `--skill`), delete deprecated frontend components (`TeamView.tsx`, `DeliverablesView.tsx`, `RoleProposalCard.tsx`, `MatterInitiationPanel.tsx`, `BoardMembersTab.tsx`, `BoardParticipantsTab.tsx`), redirect `#/team` to `#/customizations`, inline Git Spaces directly in `AppStageRouter.tsx`, and consolidate `MatterBoardPane.tsx` into pure-observation `BoardActivityTab.tsx` without manual pause / model-swap / retire controls.
 
 - Complete [P-1004-F](docs/proposed/p-1004-f.md) slice F2: wire real `PiRpcWorker` + loopback `unified-board` HTTP bridge (`createPiRpcUnifiedExecutor` and `UnifiedChatRuntime`) into live unified HTTP routes (`POST /api/chats/:chatId/messages`, `POST /api/chats/:chatId/abort`, `GET /api/chats/:chatId/runs`, `GET /api/projects/:id/board`, `GET /api/projects/:id/runs`, `GET /api/pi/commands` via Pi native `get_commands`), add `Projects` (`+ Create Project`) & `Repositories` sidebar containers, `UnifiedProjectView` (`Main` + named subagent multi-Tab observation, `+ Invite` collaborator modal, collapsible `Agents` strip, pure-observation right activity pane), and `/` Pi native command autocomplete in both `ComposerDock` and `UnifiedProjectView`.
