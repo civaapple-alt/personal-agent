@@ -17,6 +17,8 @@ export interface WorkbenchStoreState {
 	activeTab: NavTab;
 	settingsSection: SettingsSection;
 	spaceRoute: { pageId?: string };
+	activeProjectId: string | null;
+	activeUnifiedChatId: string | null;
 	searchQuery: string;
 	mobileNavOpen: boolean;
 	errorBanner: string | null;
@@ -28,6 +30,7 @@ export interface WorkbenchStoreState {
 	setActiveTab: (next: StateUpdater<NavTab>) => void;
 	setSettingsSection: (next: StateUpdater<SettingsSection>) => void;
 	setSpaceRoute: (next: StateUpdater<{ pageId?: string }>) => void;
+	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
 	setSearchQuery: (next: StateUpdater<string>) => void;
 	setMobileNavOpen: (next: StateUpdater<boolean>) => void;
 	setErrorBanner: (next: StateUpdater<string | null>) => void;
@@ -51,6 +54,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	activeTab: initialRoute.tab,
 	settingsSection: initialRoute.settingsSection ?? "all",
 	spaceRoute: { pageId: initialRoute.spacePageId },
+	activeProjectId: initialRoute.projectId ?? null,
+	activeUnifiedChatId: initialRoute.unifiedChatId ?? null,
 	searchQuery: "",
 	mobileNavOpen: false,
 	errorBanner: null,
@@ -63,10 +68,14 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 			activeTab: route.tab,
 			settingsSection: route.settingsSection ?? "all",
 			spaceRoute: { pageId: route.spacePageId },
+			activeProjectId: route.projectId ?? null,
+			activeUnifiedChatId: route.unifiedChatId ?? null,
 		}),
 	setActiveTab: (next) => set((state) => ({ activeTab: resolveUpdater(state.activeTab, next) })),
 	setSettingsSection: (next) => set((state) => ({ settingsSection: resolveUpdater(state.settingsSection, next) })),
 	setSpaceRoute: (next) => set((state) => ({ spaceRoute: resolveUpdater(state.spaceRoute, next) })),
+	setUnifiedContainer: (projectId, unifiedChatId) =>
+		set({ activeProjectId: projectId, activeUnifiedChatId: unifiedChatId }),
 	setSearchQuery: (next) => set((state) => ({ searchQuery: resolveUpdater(state.searchQuery, next) })),
 	setMobileNavOpen: (next) => set((state) => ({ mobileNavOpen: resolveUpdater(state.mobileNavOpen, next) })),
 	setErrorBanner: (next) => set((state) => ({ errorBanner: resolveUpdater(state.errorBanner, next) })),

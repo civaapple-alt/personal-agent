@@ -256,4 +256,102 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		});
 		return c.json({ chat }, 201);
 	});
+
+	// ---- F2: Live unified execution, board/run observation, and Pi native slash commands ----
+	app.post("/api/chats/:chatId/messages", async (c) => {
+		const { unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const orgId = resolveActorOrgId(actor);
+		const chatId = c.req.param("chatId");
+		const body = await parseJsonBody(c);
+		const prompt =
+			typeof body.prompt === "string" ? body.prompt : typeof body.content === "string" ? body.content : "";
+		const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : null;
+		const confirmFallbackToMain = body.confirmFallbackToMain === true;
+		const started = unifiedRuntime.startTurn({
+			chatId,
+			userId,
+			orgId,
+			prompt,
+			workspaceId,
+			confirmFallbackToMain,
+		});
+		return c.json(started, 202);
+	});
+
+	app.post("/api/chats/:chatId/abort", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const chatId = c.req.param("chatId");
+		const chat = store.unified.getChat(chatId);
+		if (!chat) throw new HttpRequestError(404, `未找到对话：${chatId}`);
+		if (chat.projectId) {
+			const role = store.unified.getProjectMemberRole(chat.projectId, userId);
+			if (!role || role === "viewer") throw new HttpRequestError(403, "无权中止该 Project 的运行");
+		} else if (chat.ownerUserId !== userId) {
+			throw new HttpRequestError(403, "无权中止其他用户的个人对话");
+		}
+		const aborted = unifiedRuntime.abortTurn(chatId);
+		return c.json({ ok: true, aborted });
+	});
+
+	app.get("/api/chats/:chatId/runs", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const chatId = c.req.param("chatId");
+		const chat = store.unified.getChat(chatId);
+		if (!chat) throw new HttpRequestError(404, `未找到对话：${chatId}`);
+		if (chat.projectId) {
+			const role = store.unified.getProjectMemberRole(chat.projectId, userId);
+			if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		} else if (chat.ownerUserId !== userId) {
+			throw new HttpRequestError(403, "无权访问其他用户的个人对话");
+		}
+		const runs = unifiedRuntime.listChatRuns(chatId);
+		return c.json({ chat, runs, running: unifiedRuntime.isRunning(chatId) });
+	});
+
+	app.get("/api/projects/:id/board", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const project = store.unified.getProject(projectId);
+		if (!project) throw new HttpRequestError(404, "Project 不存在");
+		const members = store.unified.listProjectMembers(projectId);
+		const board = unifiedRuntime.getProjectBoard(projectId);
+		return c.json({ project, members, ...board });
+	});
+
+	app.get("/api/projects/:id/runs", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const runs = unifiedRuntime.listProjectRuns(projectId);
+		return c.json({ runs });
+	});
+
+	app.get("/api/pi/commands", async (c) => {
+		const { readPiNativeCommands, getServerRuntimeConfig } = c.var.routeCtx;
+		const runtimeConfig = getServerRuntimeConfig?.();
+		const inheritLocalPiResources = Boolean(runtimeConfig?.inheritLocalPiResources);
+		const refresh = c.req.query("refresh") === "1";
+		const commands = readPiNativeCommands
+			? await readPiNativeCommands({ inheritLocalPiResources, refresh }).catch(() => [])
+			: [];
+		return c.json({ commands });
+	});
 }

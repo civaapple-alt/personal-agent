@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { dirname, resolve, sep } from "node:path";
 import type { PiNativeSkillDto } from "@pa/contracts/skill-trust";
-import { readPiDiscoveredSkills } from "@pa/pi-rpc";
+import { type PiNativeCommandDto, readPiDiscoveredCommands, readPiDiscoveredSkills } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../build-support.ts";
 import { resolveBuiltinExtensionPath } from "../extensions/builtin-paths.ts";
 import { type InstalledPiWebAccess, installPiWebAccess } from "../extensions/web-access/package.ts";
@@ -13,6 +13,7 @@ import {
 	type ServerRuntimeConfig,
 } from "../orchestrator/runtime/runtime-info.ts";
 import type { TeamOrchestrator } from "../orchestrator/team-orchestrator.ts";
+import { UnifiedChatRuntime, type UnifiedChatRuntimeOptions } from "../orchestrator/unified/unified-runtime.ts";
 import type { RoleTemplate } from "../roles/types.ts";
 import { type PersonalAgentStore, WorkspaceMutationError } from "../storage/repositories.ts";
 import { canActorAccessUpload } from "./acl.ts";
@@ -64,6 +65,8 @@ export interface PersonalAgentServerOptions {
 	dataDir?: string;
 	probePiCli?: () => Promise<PiCliProbeResult>;
 	readPiNativeSkills?: (options: { inheritLocalPiResources: boolean }) => Promise<PiNativeSkillDto[]>;
+	readPiNativeCommands?: (options: { inheritLocalPiResources: boolean }) => Promise<PiNativeCommandDto[]>;
+	unifiedExecutorFactory?: UnifiedChatRuntimeOptions["executorFactory"];
 	runtimeMeta?: Pick<ServerRuntimeConfig, "host" | "port" | "dbPath" | "builtinRolesDir">;
 }
 
@@ -167,6 +170,36 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		return skills;
 	};
 
+	const piCommandsCache = new Map<boolean, { expiresAt: number; commands: PiNativeCommandDto[] }>();
+	const readPiNativeCommands = async (opts: { inheritLocalPiResources: boolean; refresh?: boolean }) => {
+		const now = Date.now();
+		const cached = piCommandsCache.get(opts.inheritLocalPiResources);
+		if (!opts.refresh && cached && cached.expiresAt > now) {
+			return cached.commands;
+		}
+		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
+		const selfInspectSkillsDir = resolveRepoAssetPath("pa-extensions/self-inspect/skills");
+		const loader =
+			options.readPiNativeCommands ??
+			(async (o: { inheritLocalPiResources: boolean }) =>
+				readPiDiscoveredCommands({
+					inheritLocalPiResources: o.inheritLocalPiResources,
+					extraExtensions: [resolveBuiltinExtensionPath("role-skills")],
+					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir],
+				}));
+		const commands = await loader({ inheritLocalPiResources: opts.inheritLocalPiResources });
+		piCommandsCache.set(opts.inheritLocalPiResources, { expiresAt: now + 30_000, commands });
+		return commands;
+	};
+
+	const unifiedRuntime = new UnifiedChatRuntime({
+		store,
+		broadcast: sse.broadcast,
+		defaultCwd: options.defaultWorkspacesRoot ?? process.cwd(),
+		sessionsDir: options.dataDir ? resolve(options.dataDir, "unified-sessions") : undefined,
+		executorFactory: options.unifiedExecutorFactory,
+	});
+
 	const routeCtx: ServerRouteContext = {
 		store,
 		orchestrator,
@@ -174,6 +207,8 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		dialogBroker,
 		probePiCli: probeRuntimePi,
 		readPiNativeSkills,
+		readPiNativeCommands,
+		unifiedRuntime,
 		installWebAccess: () => {
 			webAccessInstallation ??= queuePiInstall(installPiWebAccess).finally(() => {
 				webAccessInstallation = undefined;
@@ -325,6 +360,7 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 
 	server.once("close", () => {
 		offDialog();
+		unifiedRuntime.closeAll();
 		dialogBroker.cancelAll();
 		sse.closeAll();
 	});

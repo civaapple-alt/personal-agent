@@ -57,6 +57,37 @@ export interface SseEventPayloadMap {
 	space_updated: { spaceId: string };
 	space_page_updated: { spaceId: string; documentId: string; matterId?: string | null; [key: string]: unknown };
 	collaborator_updated: { [key: string]: unknown };
+	unified_chat_started: {
+		chatId: string;
+		projectId: string | null;
+		runId: string;
+		instanceName: string;
+		role: "main" | "subagent";
+	};
+	unified_chat_delta: {
+		chatId: string;
+		projectId: string | null;
+		runId: string;
+		instanceName: string;
+		delta: string;
+	};
+	unified_board_updated: {
+		projectId: string;
+		chatId: string;
+		action: "member_added" | "post_created";
+		memberName?: string;
+		postNo: number;
+		wakeTargets?: string[];
+	};
+	unified_chat_settled: {
+		chatId: string;
+		projectId: string | null;
+		finalReply: string;
+		cancelled: boolean;
+		circuitBroken: boolean;
+		usedBoardCollaboration: boolean;
+		errorMessage?: string | null;
+	};
 }
 
 export type SseEventName = keyof SseEventPayloadMap;

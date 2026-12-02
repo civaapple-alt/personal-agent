@@ -58,6 +58,11 @@ export class PersonalAgentStore {
 		this.orgRbac = new OrgRbacRepo(db, this.members);
 	}
 
+	/** Exposes the underlying SQLite handle for 0.10.0 unified runtime state. */
+	getDatabase(): DatabaseSync {
+		return this.db;
+	}
+
 	// ---- Members ----
 	upsertMember(input: Parameters<MemberRepo["upsertMember"]>[0]) {
 		return this.members.upsertMember(input);

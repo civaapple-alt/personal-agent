@@ -529,6 +529,13 @@ export class UnifiedRepo {
 		});
 	}
 
+	getChat(chatId: string): ChatDto | null {
+		const row = this.db.prepare("SELECT * FROM chats WHERE id = ?").get(chatId) as
+			| Record<string, unknown>
+			| undefined;
+		return row ? this.mapChatRow(row) : null;
+	}
+
 	listChatsForUser(userId: string, projectId?: string | null): ChatDto[] {
 		if (projectId) {
 			const role = this.getProjectMemberRole(projectId, userId);

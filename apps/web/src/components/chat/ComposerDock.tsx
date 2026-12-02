@@ -10,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { PiNativeCommandDto } from "../../api/unified.ts";
 import type {
 	ComposerFileAttachment,
 	ComposerImageAttachment,
@@ -17,6 +18,7 @@ import type {
 	OrganizationDto,
 	WorkspaceDto,
 } from "../../api.ts";
+import { usePiSlashCommands } from "../../hooks/usePiSlashCommands.ts";
 import {
 	COMPOSER_FILE_ACCEPT,
 	MAX_COMPOSER_FILES,
@@ -138,10 +140,21 @@ export function ComposerDock({
 	} | null>(null);
 	const [mentionIdx, setMentionIdx] = useState(0);
 	const mentionListId = useId();
+	const slashListId = useId();
 	const mentionMenuRef = useRef<HTMLDivElement | null>(null);
 	const mentionTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const dragDepthRef = useRef(0);
+	const {
+		slashState,
+		slashIdx,
+		setSlashIdx,
+		filteredCommands,
+		loading: slashLoading,
+		syncSlashFromCursor,
+		closeSlash,
+	} = usePiSlashCommands();
+	const showSlashPicker = Boolean(slashState);
 
 	const composerScope = selectedMatterId ?? (isArchitectMode ? "new:architect" : "new:matter");
 	const [mentionScope, setMentionScope] = useState(composerScope);
@@ -258,6 +271,20 @@ export function ComposerDock({
 		});
 	};
 
+	const insertSlashCommand = (cmd: PiNativeCommandDto) => {
+		if (!slashState) return;
+		const el = composerRef.current;
+		const inserted = `/${cmd.name} `;
+		const next = composerText.slice(0, slashState.start) + inserted + composerText.slice(slashState.end);
+		const nextCaret = slashState.start + inserted.length;
+		onComposerTextChange(next);
+		closeSlash();
+		requestAnimationFrame(() => {
+			el?.focus();
+			el?.setSelectionRange(nextCaret, nextCaret);
+		});
+	};
+
 	const isNewMatter = !selectedMatterId;
 	const hasAttachments = pendingImages.length > 0 || pendingFiles.length > 0;
 	const canSend =
@@ -283,6 +310,29 @@ export function ComposerDock({
 
 	const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.nativeEvent.isComposing) return;
+		if (showSlashPicker && e.key === "Escape") {
+			e.preventDefault();
+			closeSlash();
+			return;
+		}
+		if (showSlashPicker && filteredCommands.length > 0) {
+			if (e.key === "ArrowDown") {
+				e.preventDefault();
+				setSlashIdx((idx) => (idx + 1) % filteredCommands.length);
+				return;
+			}
+			if (e.key === "ArrowUp") {
+				e.preventDefault();
+				setSlashIdx((idx) => (idx - 1 + filteredCommands.length) % filteredCommands.length);
+				return;
+			}
+			if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
+				e.preventDefault();
+				const picked = filteredCommands[slashIdx] ?? filteredCommands[0];
+				if (picked) insertSlashCommand(picked);
+				return;
+			}
+		}
 		if (showMentionPicker && e.key === "Escape") {
 			e.preventDefault();
 			setMentionState(null);
@@ -663,6 +713,45 @@ export function ComposerDock({
 								)}
 							</div>
 						)}
+						{showSlashPicker && (
+							<div
+								id={slashListId}
+								role="listbox"
+								aria-label="Pi 原生命令"
+								className="absolute left-0 right-0 bottom-[calc(100%+6px)] z-30 max-h-[220px] overflow-y-auto p-1.5 border border-line rounded-lg bg-stage shadow-lg flex flex-col gap-0.5"
+							>
+								{slashLoading && filteredCommands.length === 0 ? (
+									<div className="px-2.5 py-1.5 text-xs text-ink-muted">正在加载 Pi 命令…</div>
+								) : filteredCommands.length === 0 ? (
+									<div className="px-2.5 py-1.5 text-xs text-ink-muted">无匹配的 Pi 命令</div>
+								) : (
+									filteredCommands.map((cmd, idx) => (
+										<button
+											key={`${cmd.source}:${cmd.name}`}
+											type="button"
+											role="option"
+											aria-selected={idx === slashIdx}
+											className={cn(
+												"flex items-center justify-between gap-2.5 w-full border-0 rounded-sm px-2.5 py-1.5 text-xs text-left cursor-pointer transition-colors",
+												idx === slashIdx
+													? "bg-info-bg text-info-text"
+													: "bg-transparent text-ink hover:bg-hover",
+											)}
+											onMouseDown={(e) => e.preventDefault()}
+											onClick={() => insertSlashCommand(cmd)}
+										>
+											<span className="min-w-0 flex items-center gap-2 truncate">
+												<strong className="font-mono">/{cmd.name}</strong>
+												{cmd.description && (
+													<span className="text-micro text-ink-muted truncate">{cmd.description}</span>
+												)}
+											</span>
+											<span className="text-micro text-ink-muted shrink-0">{cmd.source}</span>
+										</button>
+									))
+								)}
+							</div>
+						)}
 						<input
 							ref={fileInputRef}
 							type="file"
@@ -688,14 +777,17 @@ export function ComposerDock({
 							onChange={(e) => {
 								onComposerTextChange(e.target.value);
 								handleMentionInput(e.target.value, e.currentTarget.selectionStart);
+								syncSlashFromCursor(e.target.value, e.currentTarget.selectionStart);
 							}}
 							onClick={(e) => {
 								if (showMentionPicker) setMentionState(null);
 								else syncMentionFromCursor(e.currentTarget.value, e.currentTarget.selectionStart);
+								syncSlashFromCursor(e.currentTarget.value, e.currentTarget.selectionStart);
 							}}
 							onKeyUp={(e) => {
 								if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
 									syncMentionFromCursor(e.currentTarget.value, e.currentTarget.selectionStart);
+									syncSlashFromCursor(e.currentTarget.value, e.currentTarget.selectionStart);
 								}
 							}}
 							onKeyDown={handleComposerKeyDown}

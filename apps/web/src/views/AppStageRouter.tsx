@@ -25,6 +25,7 @@ import { MaterialsView } from "./MaterialsView.tsx";
 import { OrganizationsView } from "./OrganizationsView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { TeamView } from "./TeamView.tsx";
+import { UnifiedProjectView } from "./UnifiedProjectView.tsx";
 
 export interface AppStageRouterProps {
 	currentUser: CollaboratorDto | null;
@@ -101,6 +102,8 @@ export function AppStageRouter({
 	setComposerText,
 }: AppStageRouterProps) {
 	const activeTab = useWorkbenchStore((s) => s.activeTab);
+	const activeProjectId = useWorkbenchStore((s) => s.activeProjectId);
+	const activeUnifiedChatId = useWorkbenchStore((s) => s.activeUnifiedChatId);
 	const settingsSection = useWorkbenchStore((s) => s.settingsSection);
 	const spaceRoute = useWorkbenchStore((s) => s.spaceRoute);
 	const setNoticeBanner = useWorkbenchStore((s) => s.setNoticeBanner);
@@ -344,6 +347,18 @@ export function AppStageRouter({
 					<CustomizationsView
 						orgId={effectiveOrgIdForScope}
 						onOpenSkillsTrust={() => navigateRoute({ tab: "settings", settingsSection: "skills" })}
+						onNotice={(msg) => setNoticeBanner(msg)}
+						onError={(msg) => setErrorBanner(msg)}
+					/>
+				</ViewFade>
+			)}
+
+			{activeTab === "projects" && (
+				<ViewFade>
+					<UnifiedProjectView
+						projectId={activeProjectId}
+						unifiedChatId={activeUnifiedChatId}
+						onOpenSpace={(spaceId) => navigateRoute({ tab: "deliverables", spacePageId: spaceId })}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
 					/>

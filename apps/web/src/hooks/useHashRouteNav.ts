@@ -29,6 +29,8 @@ export function useHashRouteNav({ initialRoute, explicitNewMatterRef }: UseHashR
 						useSessionStore.getState().setSelectedMemberId("auto");
 						useMatterRuntimeStore.getState().setSelectedMatterId(next.matterId || null);
 					}
+				} else if (next.tab === "projects") {
+					workbench.setUnifiedContainer(next.projectId ?? null, next.unifiedChatId ?? null);
 				} else if (next.tab === "settings") {
 					workbench.setSettingsSection(next.settingsSection ?? "all");
 				}

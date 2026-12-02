@@ -797,6 +797,13 @@ export class UnifiedRunStore {
 		return rows.map((row) => this.mapReviewEvidenceRow(row));
 	}
 
+	listTaskRunsByChat(chatId: string): UnifiedTaskRunRecord[] {
+		const rows = this.db
+			.prepare("SELECT * FROM task_runs WHERE chat_id = ? ORDER BY created_at ASC, rowid ASC")
+			.all(chatId) as Record<string, unknown>[];
+		return rows.map((row) => this.mapTaskRunRow(row));
+	}
+
 	private mapReviewEvidenceRow(row: Record<string, unknown>): ReviewEvidenceRecord {
 		return {
 			id: String(row.id),

@@ -8,9 +8,62 @@ import type {
 	ProjectDto,
 	ProjectMemberDto,
 	ProjectMemberRole,
+	TaskRunDto,
 } from "@pa/contracts";
 import type { PiNativeSkillDto } from "@pa/contracts/skill-trust";
 import { requestJson } from "./client.ts";
+
+export interface PiNativeCommandDto {
+	name: string;
+	description: string;
+	source: string;
+	scope: string;
+	origin: string;
+	filePath: string | null;
+}
+
+export interface UnifiedTaskRunDto extends TaskRunDto {
+	outputText: string;
+}
+
+export interface UnifiedBoardMemberDto {
+	projectId: string;
+	instanceName: string;
+	profileId: string;
+	profileName: string;
+	tools: string[];
+	assignedModel: ModelSelection | null;
+	lastReadPostNo: number;
+	piSessionFile: string | null;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface UnifiedBoardPostDto {
+	id: string;
+	projectId: string;
+	postNo: number;
+	authorName: string;
+	mentions: string[];
+	message: string;
+	createdAt: string;
+}
+
+export interface UnifiedProjectBoardPayload {
+	project: ProjectDto;
+	members: ProjectMemberDto[];
+	boardMembers: UnifiedBoardMemberDto[];
+	posts: UnifiedBoardPostDto[];
+	reviewEvidence: Array<{
+		id: string;
+		taskRunId: string;
+		reviewerInstanceName: string;
+		independenceStatus: "confirmed" | "unconfirmed";
+		freshnessStatus: "fresh" | "stale";
+		nonSandboxNotice: string;
+		createdAt: string;
+	}>;
+}
 
 export interface AgentProfileWithOverrideDto extends AgentProfileDto {
 	orgOverride?: OrgAgentProfileOverrideDto | null;
@@ -128,4 +181,42 @@ export function createChat(input: {
 		method: "POST",
 		body: JSON.stringify(input),
 	});
+}
+
+export function sendUnifiedChatMessage(
+	chatId: string,
+	input: { prompt: string; workspaceId?: string | null; confirmFallbackToMain?: boolean },
+): Promise<{ chatId: string; projectId: string | null; accepted: true }> {
+	return requestJson<{ chatId: string; projectId: string | null; accepted: true }>(
+		`/api/chats/${encodeURIComponent(chatId)}/messages`,
+		{
+			method: "POST",
+			body: JSON.stringify(input),
+		},
+	);
+}
+
+export function abortUnifiedChat(chatId: string): Promise<{ ok: true; aborted: boolean }> {
+	return requestJson<{ ok: true; aborted: boolean }>(`/api/chats/${encodeURIComponent(chatId)}/abort`, {
+		method: "POST",
+	});
+}
+
+export function fetchProjectBoard(projectId: string): Promise<UnifiedProjectBoardPayload> {
+	return requestJson<UnifiedProjectBoardPayload>(`/api/projects/${encodeURIComponent(projectId)}/board`);
+}
+
+export function fetchProjectRuns(projectId: string): Promise<{ runs: UnifiedTaskRunDto[] }> {
+	return requestJson<{ runs: UnifiedTaskRunDto[] }>(`/api/projects/${encodeURIComponent(projectId)}/runs`);
+}
+
+export function fetchChatRuns(chatId: string): Promise<{ chat: ChatDto; runs: UnifiedTaskRunDto[]; running: boolean }> {
+	return requestJson<{ chat: ChatDto; runs: UnifiedTaskRunDto[]; running: boolean }>(
+		`/api/chats/${encodeURIComponent(chatId)}/runs`,
+	);
+}
+
+export function fetchPiCommands(refresh = false): Promise<{ commands: PiNativeCommandDto[] }> {
+	const qs = refresh ? "?refresh=1" : "";
+	return requestJson<{ commands: PiNativeCommandDto[] }>(`/api/pi/commands${qs}`);
 }

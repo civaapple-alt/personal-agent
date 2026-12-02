@@ -56,6 +56,7 @@ export const groups = {
 			"unified/unified-stage4",
 			"unified/stage5-step1-db-and-routes",
 			"unified/unified-pi-rpc-protocol",
+			"unified-f2-runtime",
 		],
 		e2e: [
 			"board-model-pool-admin.spec.ts",
@@ -111,6 +112,7 @@ export const groups = {
 		e2e: [
 			"workbench-personal.spec.ts",
 			"customizations.spec.ts",
+			"unified-projects.spec.ts",
 			"board-ui.spec.ts",
 			"board-failures.spec.ts",
 			"board-sse.spec.ts",

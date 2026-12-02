@@ -2,14 +2,23 @@ import { tmpdir } from "node:os";
 import type { PiNativeSkillDto } from "@pa/contracts/skill-trust";
 import { PiRpcWorker } from "./pi-rpc-worker.ts";
 
-/** Query Pi natively via RPC `get_commands` for all Skills discovered by Pi itself (zero model calls, zero host FS scanning). */
-export async function readPiDiscoveredSkills(options?: {
+export interface PiNativeCommandDto {
+	name: string;
+	description: string;
+	source: string;
+	scope: string;
+	origin: string;
+	filePath: string | null;
+}
+
+/** Query Pi natively via RPC `get_commands` for all slash commands (skills, extensions, prompts) discovered by Pi. */
+export async function readPiDiscoveredCommands(options?: {
 	cwd?: string;
 	inheritLocalPiResources?: boolean;
 	extraExtensions?: string[];
 	extraSkillPaths?: string[];
 	commandTimeoutMs?: number;
-}): Promise<PiNativeSkillDto[]> {
+}): Promise<PiNativeCommandDto[]> {
 	const inheritLocal = options?.inheritLocalPiResources !== false;
 	const worker = new PiRpcWorker({
 		cwd: options?.cwd ?? tmpdir(),
@@ -29,11 +38,10 @@ export async function readPiDiscoveredSkills(options?: {
 		await worker.start();
 		const commands = await worker.getCommands();
 		return commands
-			.filter((cmd) => cmd.source === "skill")
 			.map((cmd) => ({
-				name: cmd.name.startsWith("skill:") ? cmd.name.slice("skill:".length) : cmd.name,
+				name: cmd.name,
 				description: cmd.description?.trim() ?? "",
-				source: cmd.sourceInfo?.source ?? "local",
+				source: cmd.source ?? cmd.sourceInfo?.source ?? "local",
 				scope: cmd.sourceInfo?.scope ?? "user",
 				origin: cmd.sourceInfo?.origin ?? "top-level",
 				filePath: cmd.sourceInfo?.path ?? null,
@@ -42,4 +50,26 @@ export async function readPiDiscoveredSkills(options?: {
 	} finally {
 		await worker.stop();
 	}
+}
+
+/** Query Pi natively via RPC `get_commands` for all Skills discovered by Pi itself (zero model calls, zero host FS scanning). */
+export async function readPiDiscoveredSkills(options?: {
+	cwd?: string;
+	inheritLocalPiResources?: boolean;
+	extraExtensions?: string[];
+	extraSkillPaths?: string[];
+	commandTimeoutMs?: number;
+}): Promise<PiNativeSkillDto[]> {
+	const commands = await readPiDiscoveredCommands(options);
+	return commands
+		.filter((cmd) => cmd.source === "skill")
+		.map((cmd) => ({
+			name: cmd.name.startsWith("skill:") ? cmd.name.slice("skill:".length) : cmd.name,
+			description: cmd.description,
+			source: cmd.source,
+			scope: cmd.scope,
+			origin: cmd.origin,
+			filePath: cmd.filePath,
+		}))
+		.sort((a, b) => a.name.localeCompare(b.name));
 }

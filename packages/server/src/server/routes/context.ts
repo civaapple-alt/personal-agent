@@ -1,10 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename } from "node:path";
 import type { PiNativeSkillDto } from "@pa/contracts/skill-trust";
+import type { PiNativeCommandDto } from "@pa/pi-rpc";
 import type { InstalledPiWebAccess } from "../../extensions/web-access/package.ts";
 import { resolveRepoGitUserIdentity } from "../../orchestrator/execution/execution-context.ts";
 import type { PiCliProbeResult, ServerRuntimeConfig } from "../../orchestrator/runtime/runtime-info.ts";
 import type { TeamOrchestrator } from "../../orchestrator/team-orchestrator.ts";
+import type { UnifiedChatRuntime } from "../../orchestrator/unified/unified-runtime.ts";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { WorkspaceLink } from "../../storage/types.ts";
 import { canManageOrganization } from "../acl.ts";
@@ -24,6 +26,11 @@ export interface ServerRouteContext {
 		inheritLocalPiResources: boolean;
 		refresh?: boolean;
 	}) => Promise<PiNativeSkillDto[]>;
+	readPiNativeCommands?: (options: {
+		inheritLocalPiResources: boolean;
+		refresh?: boolean;
+	}) => Promise<PiNativeCommandDto[]>;
+	unifiedRuntime?: UnifiedChatRuntime;
 	installWebAccess: () => Promise<InstalledPiWebAccess>;
 	getServerRuntimeConfig?: () => ServerRuntimeConfig;
 	rolesDir?: string;
