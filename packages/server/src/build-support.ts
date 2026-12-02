@@ -27,6 +27,7 @@ export const PA_RUNTIME_ASSET_MANIFEST = {
 	legacyWebDistDir: "web/dist",
 	workflowSkillsDir: "pa-extensions/workflow/skills",
 	selfInspectSkillsDir: "pa-extensions/self-inspect/skills",
+	humanQuestionSkillsDir: "pi-extensions/human-question/skills",
 	builtinExtensions: builtinExtensionPaths,
 } as const;
 

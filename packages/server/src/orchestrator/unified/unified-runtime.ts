@@ -261,6 +261,7 @@ export class UnifiedChatRuntime {
 				skillDirs: [
 					resolveRepoAssetPath("pa-extensions/workflow/skills"),
 					resolveRepoAssetPath("pa-extensions/self-inspect/skills"),
+					resolveRepoAssetPath("pi-extensions/human-question/skills"),
 				],
 				onDialog: this.dialogBroker
 					? (dialogCtx) =>

@@ -115,12 +115,13 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		}
 		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
 		const selfInspectSkillsDir = resolveRepoAssetPath("pa-extensions/self-inspect/skills");
+		const humanQuestionSkillsDir = resolveRepoAssetPath("pi-extensions/human-question/skills");
 		const loader =
 			options.readPiNativeSkills ??
 			(async (o: { inheritLocalPiResources: boolean }) => {
 				const raw = await readPiDiscoveredSkills({
 					inheritLocalPiResources: o.inheritLocalPiResources,
-					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir],
+					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, humanQuestionSkillsDir],
 				});
 				return raw.map((item) => {
 					const fullPath = item.filePath ? resolve(item.filePath) : "";
@@ -129,6 +130,9 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 					}
 					if (fullPath.startsWith(`${selfInspectSkillsDir}${sep}`)) {
 						return { ...item, source: "pa-builtin:self-inspect", origin: "package" };
+					}
+					if (fullPath.startsWith(`${humanQuestionSkillsDir}${sep}`)) {
+						return { ...item, source: "pa-builtin:human-question", origin: "package" };
 					}
 					return item;
 				});
@@ -147,12 +151,13 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		}
 		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
 		const selfInspectSkillsDir = resolveRepoAssetPath("pa-extensions/self-inspect/skills");
+		const humanQuestionSkillsDir = resolveRepoAssetPath("pi-extensions/human-question/skills");
 		const loader =
 			options.readPiNativeCommands ??
 			(async (o: { inheritLocalPiResources: boolean }) =>
 				readPiDiscoveredCommands({
 					inheritLocalPiResources: o.inheritLocalPiResources,
-					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir],
+					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, humanQuestionSkillsDir],
 				}));
 		const commands = await loader({ inheritLocalPiResources: opts.inheritLocalPiResources });
 		piCommandsCache.set(opts.inheritLocalPiResources, { expiresAt: now + 30_000, commands });

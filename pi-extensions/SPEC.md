@@ -14,7 +14,7 @@ tags: [extensions, pi-extensions, portable]
 
 ## 当前扩展家族（5 个功能扩展 + `shared`）
 
-- `human-question`：提供 `request_clarification` 工具，借 Pi `ctx.ui` 发起结构化澄清提问。
+- `human-question`：提供 `request_clarification` 工具，借 Pi `ctx.ui` 发起结构化澄清提问，并配套便携访谈技能 [grill-me](human-question/skills/grill-me/SKILL.md)。
 - `next-steps`：提供 `suggest_next_steps` 工具，输出结构化后续建议。
 - `unified-board`：提供纯异步子代理委派与成果汇报工具（`define_subagent`、`invoke_subagent`、`report_artifacts`）与配套 Skills（`independent-review`、`team-queue`）。
 - `visualize`：提供内联图表与 HTML 预览工具。
