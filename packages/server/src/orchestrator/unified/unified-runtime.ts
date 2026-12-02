@@ -2,11 +2,12 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { canProjectMemberExecute } from "@pa/contracts";
+import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contracts";
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
+import { type BackgroundCommandOutputResult, BackgroundCommandService } from "./background-command-service.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
 import { agentBusAddress } from "./project-event-bus.ts";
 import {
@@ -22,6 +23,7 @@ import {
 	type RunUnifiedTurnResult,
 	runDirectSubagentTurn,
 	runUnifiedTurn,
+	type UnifiedBackgroundCommandTools,
 	type UnifiedTurnExecutor,
 } from "./unified-runner.ts";
 import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
@@ -98,6 +100,7 @@ export class UnifiedChatRuntime {
 	private readonly broadcast: UnifiedSseBroadcastFn;
 	private readonly dialogBroker?: UnifiedDialogBrokerLike;
 	private readonly writeQueue = new WorkspaceWriteQueue();
+	private readonly backgroundCommands: BackgroundCommandService;
 	private readonly activeRuns = new Map<string, ActiveUnifiedRun>();
 	private readonly activeSteerHandles = new Map<string, ActiveWorkerSteerHandle>();
 	private readonly defaultCwd: string;
@@ -115,6 +118,45 @@ export class UnifiedChatRuntime {
 		this.sessionsDir = options.sessionsDir ?? resolve(this.defaultCwd, ".unified-sessions");
 		this.executorFactory = options.executorFactory;
 		this.workerFactory = options.workerFactory;
+		this.backgroundCommands = new BackgroundCommandService({
+			onSettled: (cmd, outputTail) => {
+				if (cmd.projectId) {
+					try {
+						this.runStore.events.publish({
+							projectId: cmd.projectId,
+							eventType: "command.settled",
+							producer: "background_command",
+							consumer: "main",
+							runId: null,
+							payload: {
+								commandId: cmd.id,
+								ownerInstanceName: cmd.ownerInstanceName,
+								command: cmd.command,
+								status: cmd.status,
+								exitCode: cmd.exitCode,
+								signal: cmd.signal,
+								outputTruncated: cmd.outputTruncated,
+								outputTail,
+							},
+						});
+					} catch {
+						// Best-effort event publication.
+					}
+					this.broadcast("unified_board_updated", {
+						projectId: cmd.projectId,
+						chatId: cmd.chatId,
+						action: "post_created",
+						memberName: cmd.ownerInstanceName,
+						postNo: 0,
+					});
+				}
+			},
+		});
+	}
+
+	/** Exposes the session-scoped background command service (P-1010 S4). */
+	getBackgroundCommands(): BackgroundCommandService {
+		return this.backgroundCommands;
 	}
 
 	isRunning(chatId: string): boolean {
@@ -284,8 +326,61 @@ export class UnifiedChatRuntime {
 				instanceName: req.instanceName,
 				role: req.role,
 			});
+			const bgTools: UnifiedBackgroundCommandTools | undefined = req.tools.includes("bash")
+				? {
+						execute: async (args) => {
+							if (args.action === "start") {
+								const started = this.backgroundCommands.start({
+									projectId: req.run.projectId,
+									chatId: req.run.chatId,
+									ownerInstanceName: req.instanceName,
+									command: args.command ?? "",
+									cwd,
+								});
+								if (req.run.projectId) {
+									this.broadcast("unified_board_updated", {
+										projectId: req.run.projectId,
+										chatId: req.run.chatId,
+										action: "post_created",
+										memberName: req.instanceName,
+										postNo: 0,
+									});
+								}
+								return { command: started };
+							}
+							if (args.action === "list") {
+								return {
+									commands: this.backgroundCommands.list(
+										req.run.projectId ? { projectId: req.run.projectId } : { chatId: req.run.chatId },
+									),
+								};
+							}
+							if (args.action === "output") {
+								if (!args.id) throw new Error("background_command output 需要提供 id");
+								return this.backgroundCommands.output(args.id, { tailBytes: args.tailBytes });
+							}
+							if (args.action === "stop") {
+								if (!args.id) throw new Error("background_command stop 需要提供 id");
+								const stopped = await this.backgroundCommands.stop(args.id);
+								if (req.run.projectId) {
+									this.broadcast("unified_board_updated", {
+										projectId: req.run.projectId,
+										chatId: req.run.chatId,
+										action: "post_created",
+										memberName: req.instanceName,
+										postNo: 0,
+									});
+								}
+								return { command: stopped };
+							}
+							throw new Error(`未知 background_command action: ${String(args.action)}`);
+						},
+					}
+				: undefined;
+
 			const wrappedReq = {
 				...req,
+				backgroundCommandTools: req.backgroundCommandTools ?? bgTools,
 				emitTextDelta: (delta: string) => {
 					req.emitTextDelta(delta);
 					this.broadcast("unified_chat_delta", {
@@ -531,11 +626,96 @@ export class UnifiedChatRuntime {
 		return this.runStore.listTaskRunsByChat(chatId);
 	}
 
+	listProjectBackgroundCommands(projectId: string): BackgroundCommandDto[] {
+		return this.backgroundCommands.list({ projectId });
+	}
+
+	getProjectBackgroundCommandOutput(
+		projectId: string,
+		cmdId: string,
+		tailBytes?: number,
+	): BackgroundCommandOutputResult {
+		const cmd = this.backgroundCommands.get(cmdId);
+		if (!cmd || cmd.projectId !== projectId) {
+			throw new UnifiedRepoError(404, `未找到该项目下的后台命令：${cmdId}`);
+		}
+		return this.backgroundCommands.output(cmdId, { tailBytes });
+	}
+
+	async stopProjectBackgroundCommand(projectId: string, cmdId: string): Promise<BackgroundCommandDto> {
+		const cmd = this.backgroundCommands.get(cmdId);
+		if (!cmd || cmd.projectId !== projectId) {
+			throw new UnifiedRepoError(404, `未找到该项目下的后台命令：${cmdId}`);
+		}
+		const stopped = await this.backgroundCommands.stop(cmdId);
+		this.broadcast("unified_board_updated", {
+			projectId,
+			chatId: cmd.chatId,
+			action: "post_created",
+			memberName: cmd.ownerInstanceName,
+			postNo: 0,
+		});
+		return stopped;
+	}
+
+	/** Explicit user-initiated resume with briefing for an `interrupted` TaskRun (P-1010 S4). */
+	async resumeInterruptedRun(input: {
+		projectId: string;
+		runId: string;
+		userId: string;
+		orgId?: string | null;
+		note?: string;
+	}): Promise<StartUnifiedChatTurnResult & { resumedFromRunId: string }> {
+		const role = this.store.unified.getProjectMemberRole(input.projectId, input.userId);
+		if (!role || !canProjectMemberExecute(role)) {
+			throw new UnifiedRepoError(403, "当前用户无权续接该 Project 中的任务");
+		}
+		const run = this.runStore.getTaskRun(input.runId);
+		if (!run || run.projectId !== input.projectId) {
+			throw new UnifiedRepoError(404, `未找到 TaskRun：${input.runId}`);
+		}
+		if (run.status !== "interrupted") {
+			throw new UnifiedRepoError(409, `仅支持续接 interrupted 状态的 TaskRun（当前为 ${run.status}）`);
+		}
+
+		const partialSnippet = run.outputText.trim().slice(-1200);
+		const lines = [
+			`[显式续接简报 · 原任务 ${run.id}]`,
+			`原目标：${run.title || (run.instanceName === "main" ? "Main 对话回合" : `@${run.instanceName} 任务`)}`,
+			`原执行者：${run.instanceName === "main" ? "Main Agent" : `@${run.instanceName}`}`,
+		];
+		if (partialSnippet) {
+			lines.push(`中断前已输出片段：\n${partialSnippet}`);
+		}
+		if (run.instanceName === "main") {
+			const unconsumed = this.runStore.events.listUnconsumedEvents(input.projectId, "main");
+			if (unconsumed.length > 0) {
+				lines.push(`重启/中止前未消费事件数：${unconsumed.length} 条（请结合现有产物核实后继续推进）。`);
+			}
+		}
+		if (input.note?.trim()) {
+			lines.push(`用户补充说明：${input.note.trim()}`);
+		}
+		lines.push("请基于上述简报与当前会话上下文继续完成未完工作。");
+
+		const started = await this.startTurn({
+			chatId: run.chatId,
+			userId: input.userId,
+			orgId: input.orgId,
+			prompt: lines.join("\n\n"),
+		});
+		return {
+			...started,
+			resumedFromRunId: run.id,
+		};
+	}
+
 	closeAll(): void {
 		for (const active of this.activeRuns.values()) {
 			active.controller.abort(new Error("Server shutting down"));
 		}
 		this.activeRuns.clear();
 		this.activeSteerHandles.clear();
+		void this.backgroundCommands.dispose({ timeoutMs: 1500 });
 	}
 }

@@ -1,17 +1,26 @@
-import type { TaskRunArtifactDto, TaskRunStatus } from "@pa/contracts";
+import type { BackgroundCommandDto, TaskRunArtifactDto, TaskRunStatus } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
-import { useMemo } from "react";
-import type { UnifiedBoardMemberDto, UnifiedTaskRunDto } from "../../api/unified.ts";
-import { Badge } from "../../primitives/index.ts";
+import { useMemo, useState } from "react";
+import {
+	fetchProjectBackgroundCommandOutput,
+	type UnifiedBoardMemberDto,
+	type UnifiedTaskRunDto,
+} from "../../api/unified.ts";
+import { Badge, Button } from "../../primitives/index.ts";
 import { classifyToolBoundary, resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 
 interface UnifiedTaskActivityPaneProps {
+	projectId: string;
 	runs: UnifiedTaskRunDto[];
 	boardMembers: UnifiedBoardMemberDto[];
+	backgroundCommands: BackgroundCommandDto[];
 	spaceDocs: SpaceDocumentMetaDto[];
+	readOnly?: boolean;
 	onSelectAgentTab: (instanceName: string) => void;
 	onOpenSpaceDocTab: (doc: SpaceDocumentMetaDto) => void;
 	onOpenSpacePane: () => void;
+	onStopCommand?: (cmdId: string) => Promise<void> | void;
+	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
 }
 
 interface StatusGroup {
@@ -41,13 +50,45 @@ function summarizeRunTitle(run: UnifiedTaskRunDto): string {
 
 /** Right-pane TaskRun activity feed grouped by status with @agent jump and clickable artifact chips (P-1010 S3). */
 export function UnifiedTaskActivityPane({
+	projectId,
 	runs,
 	boardMembers,
+	backgroundCommands,
 	spaceDocs,
+	readOnly = false,
 	onSelectAgentTab,
 	onOpenSpaceDocTab,
 	onOpenSpacePane,
+	onStopCommand,
+	onResumeInterruptedRun,
 }: UnifiedTaskActivityPaneProps) {
+	const runningBgCount = useMemo(
+		() => backgroundCommands.filter((c) => c.status === "running").length,
+		[backgroundCommands],
+	);
+	const [bgOpen, setBgOpen] = useState(true);
+	const [expandedCmdId, setExpandedCmdId] = useState<string | null>(null);
+	const [cmdOutputText, setCmdOutputText] = useState<string>("");
+	const [cmdOutputLoading, setCmdOutputLoading] = useState(false);
+
+	const handleToggleCmdOutput = async (cmdId: string) => {
+		if (expandedCmdId === cmdId) {
+			setExpandedCmdId(null);
+			setCmdOutputText("");
+			return;
+		}
+		setExpandedCmdId(cmdId);
+		setCmdOutputLoading(true);
+		try {
+			const res = await fetchProjectBackgroundCommandOutput(projectId, cmdId, 8192);
+			setCmdOutputText(res.output || "（暂无输出）");
+		} catch (err: unknown) {
+			setCmdOutputText(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCmdOutputLoading(false);
+		}
+	};
+
 	const groupedRuns = useMemo(() => {
 		const sorted = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 		return STATUS_GROUPS.map((group) => ({
@@ -69,6 +110,81 @@ export function UnifiedTaskActivityPane({
 
 	return (
 		<div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-4" data-testid="task-activity-pane">
+			{backgroundCommands.length > 0 && (
+				<section
+					aria-label="后台长命令"
+					className="rounded-md border border-line bg-stage p-2.5 flex flex-col gap-2"
+				>
+					<button
+						type="button"
+						aria-expanded={bgOpen}
+						className="w-full border-0 bg-transparent p-0 flex items-center justify-between gap-1 text-xs font-semibold text-ink cursor-pointer"
+						onClick={() => setBgOpen((v) => !v)}
+					>
+						<span className="inline-flex items-center gap-1">
+							<span aria-hidden="true">{bgOpen ? "▾" : "▸"}</span>
+							<span>后台长命令</span>
+						</span>
+						<Badge size="xs" tone={runningBgCount > 0 ? "accent" : "neutral"}>
+							{runningBgCount > 0 ? `${runningBgCount} 运行中` : `${backgroundCommands.length}`}
+						</Badge>
+					</button>
+					{bgOpen && (
+						<div className="flex flex-col gap-1.5">
+							{backgroundCommands.map((cmd) => (
+								<div
+									key={cmd.id}
+									className="rounded-sm border border-line bg-surface px-2 py-1.5 flex flex-col gap-1"
+								>
+									<div className="flex items-center justify-between gap-1">
+										<span className="text-micro font-mono text-ink truncate" title={cmd.command}>
+											{cmd.command}
+										</span>
+										<Badge
+											size="xs"
+											tone={
+												cmd.status === "running"
+													? "accent"
+													: cmd.status === "completed"
+														? "success"
+														: "danger"
+											}
+										>
+											{cmd.status}
+										</Badge>
+									</div>
+									<div className="flex items-center justify-between gap-1 text-micro text-ink-muted">
+										<span>
+											@{cmd.ownerInstanceName}
+											{cmd.exitCode !== null ? ` · exit ${cmd.exitCode}` : ""}
+											{cmd.outputTruncated ? " · 已截断" : ""}
+										</span>
+										<div className="flex items-center gap-1">
+											<button
+												type="button"
+												className="border-0 bg-transparent p-0 text-micro text-accent hover:underline cursor-pointer"
+												onClick={() => void handleToggleCmdOutput(cmd.id)}
+											>
+												{expandedCmdId === cmd.id ? "收起日志" : "日志"}
+											</button>
+											{cmd.status === "running" && !readOnly && onStopCommand && (
+												<Button size="xs" variant="secondary" onClick={() => void onStopCommand(cmd.id)}>
+													停止
+												</Button>
+											)}
+										</div>
+									</div>
+									{expandedCmdId === cmd.id && (
+										<pre className="m-0 max-h-[160px] overflow-auto rounded-sm bg-stage border border-line p-2 text-micro font-mono text-ink whitespace-pre-wrap break-words">
+											{cmdOutputLoading ? "加载日志中…" : cmdOutputText}
+										</pre>
+									)}
+								</div>
+							))}
+						</div>
+					)}
+				</section>
+			)}
 			<section className="flex flex-col gap-1.5" aria-label="子 Agent 实例">
 				<div className="flex items-center justify-between">
 					<h2 className="m-0 text-xs font-semibold text-ink">子 Agent 实例</h2>
@@ -154,9 +270,20 @@ export function UnifiedTaskActivityPane({
 													{summarizeRunTitle(run)}
 												</p>
 											</div>
-											<Badge size="xs" tone={group.tone}>
-												{run.status}
-											</Badge>
+											<div className="flex items-center gap-1 shrink-0">
+												{run.status === "interrupted" && !readOnly && onResumeInterruptedRun && (
+													<Button
+														size="xs"
+														variant="secondary"
+														onClick={() => void onResumeInterruptedRun(run.id)}
+													>
+														带简报续接
+													</Button>
+												)}
+												<Badge size="xs" tone={group.tone}>
+													{run.status}
+												</Badge>
+											</div>
 										</div>
 
 										{artifacts.length > 0 && (

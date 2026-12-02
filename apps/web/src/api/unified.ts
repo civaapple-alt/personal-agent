@@ -1,6 +1,7 @@
 import type {
 	AgentProfileDto,
 	AgentProfileScope,
+	BackgroundCommandDto,
 	ChatDto,
 	ModelSelection,
 	OrgAgentProfileOverrideDto,
@@ -308,6 +309,51 @@ export function fetchProjectBoard(projectId: string): Promise<UnifiedProjectBoar
 
 export function fetchProjectRuns(projectId: string): Promise<{ runs: UnifiedTaskRunDto[] }> {
 	return requestJson<{ runs: UnifiedTaskRunDto[] }>(`/api/projects/${encodeURIComponent(projectId)}/runs`);
+}
+
+export function resumeInterruptedProjectRun(
+	projectId: string,
+	runId: string,
+	note?: string,
+): Promise<{
+	chatId: string;
+	projectId: string | null;
+	accepted: true;
+	resumedFromRunId: string;
+	delivery?: "started" | "steered" | "direct" | "fallback_direct";
+	notice?: string;
+}> {
+	return requestJson(`/api/projects/${encodeURIComponent(projectId)}/runs/${encodeURIComponent(runId)}/resume`, {
+		method: "POST",
+		body: JSON.stringify(note ? { note } : {}),
+	});
+}
+
+export function fetchProjectBackgroundCommands(projectId: string): Promise<{ commands: BackgroundCommandDto[] }> {
+	return requestJson<{ commands: BackgroundCommandDto[] }>(
+		`/api/projects/${encodeURIComponent(projectId)}/background-commands`,
+	);
+}
+
+export function fetchProjectBackgroundCommandOutput(
+	projectId: string,
+	cmdId: string,
+	tailBytes?: number,
+): Promise<{ command: BackgroundCommandDto; output: string }> {
+	const qs = tailBytes ? `?tailBytes=${encodeURIComponent(String(tailBytes))}` : "";
+	return requestJson<{ command: BackgroundCommandDto; output: string }>(
+		`/api/projects/${encodeURIComponent(projectId)}/background-commands/${encodeURIComponent(cmdId)}/output${qs}`,
+	);
+}
+
+export function stopProjectBackgroundCommand(
+	projectId: string,
+	cmdId: string,
+): Promise<{ command: BackgroundCommandDto }> {
+	return requestJson<{ command: BackgroundCommandDto }>(
+		`/api/projects/${encodeURIComponent(projectId)}/background-commands/${encodeURIComponent(cmdId)}/stop`,
+		{ method: "POST" },
+	);
 }
 
 export function fetchChatRuns(chatId: string): Promise<{

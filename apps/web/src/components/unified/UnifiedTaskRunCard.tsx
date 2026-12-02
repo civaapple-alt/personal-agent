@@ -21,10 +21,12 @@ interface UnifiedTaskRunCardProps {
 	knownAgentNames: ReadonlySet<string>;
 	spaceDocs: readonly SpaceDocumentMetaDto[];
 	sharedSpaceId?: string | null;
+	canExecute?: boolean;
 	onSelectAgentTab: (instanceName: string) => void;
 	onOpenSpaceDocTab: (doc: SpaceDocumentMetaDto) => void;
 	onOpenSpacePane: () => void;
 	onOpenSpace: (spaceId?: string) => void;
+	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
 }
 
 const INLINE_TOKEN_RE =
@@ -37,10 +39,12 @@ export function UnifiedTaskRunCard({
 	knownAgentNames,
 	spaceDocs,
 	sharedSpaceId,
+	canExecute = false,
 	onSelectAgentTab,
 	onOpenSpaceDocTab,
 	onOpenSpacePane,
 	onOpenSpace,
+	onResumeInterruptedRun,
 }: UnifiedTaskRunCardProps) {
 	const triggerLabel = triggerSourceLabel(run.triggerSource);
 	const artifacts = run.artifacts ?? [];
@@ -149,6 +153,15 @@ export function UnifiedTaskRunCard({
 					)}
 				</div>
 				<div className="flex items-center gap-1.5 shrink-0">
+					{run.status === "interrupted" && canExecute && onResumeInterruptedRun && (
+						<button
+							type="button"
+							className="border border-accent-border rounded-sm bg-accent-soft px-2 py-0.5 text-micro font-medium text-accent hover:bg-hover cursor-pointer"
+							onClick={() => void onResumeInterruptedRun(run.id)}
+						>
+							带简报续接
+						</button>
+					)}
 					{sharedSpaceId && (
 						<button
 							type="button"

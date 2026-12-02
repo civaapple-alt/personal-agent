@@ -20,6 +20,8 @@ import type { ReadSpaceArgs, SaveSpacePageArgs, UnifiedSpaceTools } from "./spac
 import type { DefineSubagentArgs, InvokeSubagentArgs, ReportArtifactsArgs } from "./subagent-tools.ts";
 import {
 	buildUnifiedPiSpawnConfig,
+	type UnifiedBackgroundCommandArgs,
+	type UnifiedBackgroundCommandTools,
 	type UnifiedTurnExecutionRequest,
 	type UnifiedTurnExecutionResult,
 	type UnifiedTurnExecutor,
@@ -102,6 +104,7 @@ export async function createUnifiedBoardHttpBridge(
 	subagentTools: UnifiedTurnTools,
 	signal: AbortSignal,
 	spaceTools?: UnifiedSpaceTools,
+	backgroundCommandTools?: UnifiedBackgroundCommandTools,
 ): Promise<UnifiedBoardHttpBridge> {
 	const token = randomBytes(24).toString("hex");
 	let readyTelemetry: UnifiedReadyTelemetry | null = null;
@@ -149,6 +152,11 @@ export async function createUnifiedBoardHttpBridge(
 					result = subagentTools.invokeSubagent(body as unknown as InvokeSubagentArgs);
 				} else if (req.url === "/subagents/artifacts") {
 					result = subagentTools.reportArtifacts(body as unknown as ReportArtifactsArgs);
+				} else if (req.url === "/background-commands") {
+					if (!backgroundCommandTools) {
+						throw new Error("当前 Agent 未启用 background_command（需要 bash 权限）");
+					}
+					result = await backgroundCommandTools.execute(body as unknown as UnifiedBackgroundCommandArgs);
 				} else if (req.url === "/tool") {
 					const toolName = typeof body.tool === "string" ? body.tool : "";
 					const toolArgs =
@@ -241,7 +249,12 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		const sessionFile = request.run.piSessionFile ?? resolve(options.cwd, `.pi-unified-${request.run.id}.jsonl`);
 		mkdirSync(dirname(sessionFile), { recursive: true });
 
-		const bridge = await createUnifiedBoardHttpBridge(request.subagentTools, request.signal, request.spaceTools);
+		const bridge = await createUnifiedBoardHttpBridge(
+			request.subagentTools,
+			request.signal,
+			request.spaceTools,
+			request.backgroundCommandTools,
+		);
 		const mountUnifiedBoard = request.run.projectId !== null;
 		const extensionPath = mountUnifiedBoard ? defaultExtensionPath : undefined;
 		const resolvedSpecGraphExtensionPath = options.hasCodeWorkspace ? defaultSpecGraphExtensionPath : undefined;

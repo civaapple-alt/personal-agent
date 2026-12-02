@@ -1,4 +1,4 @@
-import type { ChatDto, ProjectDto } from "@pa/contracts";
+import type { BackgroundCommandDto, ChatDto, ProjectDto } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UnifiedBoardMemberDto, UnifiedTaskRunDto } from "../../api/unified.ts";
@@ -31,6 +31,7 @@ interface UnifiedProjectRightPaneProps {
 	onChangeTab: (tab: UnifiedRightPaneTab) => void;
 	boardMembers: UnifiedBoardMemberDto[];
 	runs: UnifiedTaskRunDto[];
+	backgroundCommands?: BackgroundCommandDto[];
 	spaceDocs: SpaceDocumentMetaDto[];
 	requestedFileDoc?: { doc: SpaceDocumentMetaDto; nonce: number } | null;
 	spaceRefreshToken: number;
@@ -39,6 +40,8 @@ interface UnifiedProjectRightPaneProps {
 	onSelectAgentTab: (instanceName: string) => void;
 	onOpenSpace: (spaceId?: string) => void;
 	onTriggerSpecSetup?: () => void;
+	onStopCommand?: (cmdId: string) => Promise<void> | void;
+	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
 }
 
 /** Resizable multi-tab right workbench pane: pinned Task Activity + openable Spaces, Specs, and Space file tabs (P-1010). */
@@ -50,6 +53,7 @@ export function UnifiedProjectRightPane({
 	onChangeTab,
 	boardMembers,
 	runs,
+	backgroundCommands = [],
 	spaceDocs,
 	requestedFileDoc = null,
 	spaceRefreshToken,
@@ -58,6 +62,8 @@ export function UnifiedProjectRightPane({
 	onSelectAgentTab,
 	onOpenSpace,
 	onTriggerSpecSetup,
+	onStopCommand,
+	onResumeInterruptedRun,
 }: UnifiedProjectRightPaneProps) {
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 	const workspaces = bootstrap?.workspaces ?? [];
@@ -355,12 +361,17 @@ export function UnifiedProjectRightPane({
 					/>
 				) : (
 					<UnifiedTaskActivityPane
+						projectId={project.id}
 						runs={runs}
 						boardMembers={boardMembers}
+						backgroundCommands={backgroundCommands}
 						spaceDocs={spaceDocs}
+						readOnly={readOnly}
 						onSelectAgentTab={onSelectAgentTab}
 						onOpenSpaceDocTab={handleOpenDocumentTab}
 						onOpenSpacePane={() => handleOpenBuiltinTab("spaces")}
+						onStopCommand={onStopCommand}
+						onResumeInterruptedRun={onResumeInterruptedRun}
 					/>
 				)}
 			</aside>

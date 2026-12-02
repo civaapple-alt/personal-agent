@@ -66,6 +66,17 @@ export interface UnifiedTurnTools {
 	reportArtifacts(args: ReportArtifactsArgs): { artifacts: TaskRunArtifactDto[] };
 }
 
+export interface UnifiedBackgroundCommandArgs {
+	action: "start" | "list" | "output" | "stop";
+	command?: string;
+	id?: string;
+	tailBytes?: number;
+}
+
+export interface UnifiedBackgroundCommandTools {
+	execute(args: UnifiedBackgroundCommandArgs): Promise<unknown> | unknown;
+}
+
 export interface UnifiedTurnExecutionRequest {
 	run: UnifiedTaskRunRecord;
 	role: "main" | "subagent";
@@ -79,6 +90,7 @@ export interface UnifiedTurnExecutionRequest {
 	emitTextDelta: (delta: string) => void;
 	subagentTools: UnifiedTurnTools;
 	spaceTools?: UnifiedSpaceTools;
+	backgroundCommandTools?: UnifiedBackgroundCommandTools;
 	markWaitingHuman: () => void;
 	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
 }
@@ -235,6 +247,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 			? [...SPEC_ALL_TOOLS]
 			: [...SPEC_READ_TOOLS]
 		: [];
+	const hasBash = input.tools.includes("bash");
 	const normalizedTools = normalizePiTools([
 		...input.tools,
 		...(input.unifiedBoardExtensionPath
@@ -242,6 +255,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 				? ["define_subagent", "invoke_subagent"]
 				: ["report_artifacts"]
 			: []),
+		...(input.unifiedBoardExtensionPath && hasBash ? ["background_command"] : []),
 		...spaceTools,
 		...specTools,
 	]);
@@ -285,6 +299,9 @@ export function buildUnifiedPiSpawnConfig(input: {
 	if (input.projectId) env.PA_UNIFIED_PROJECT_ID = input.projectId;
 	if (input.bridgeUrl) env.PA_TEAM_BRIDGE_URL = input.bridgeUrl;
 	if (input.bridgeToken) env.PA_TEAM_BRIDGE_TOKEN = input.bridgeToken;
+	if (input.unifiedBoardExtensionPath && hasBash) {
+		env.PA_UNIFIED_HAS_BASH = "1";
+	}
 	if (input.spaceExtensionPath && input.canSaveSpace === false) {
 		env.PA_CAN_SAVE_SPACE = "false";
 	}

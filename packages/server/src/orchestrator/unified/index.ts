@@ -1,3 +1,4 @@
+export * from "./background-command-service.ts";
 export * from "./pi-rpc-executor.ts";
 export * from "./project-event-bus.ts";
 export * from "./review-evidence.ts";

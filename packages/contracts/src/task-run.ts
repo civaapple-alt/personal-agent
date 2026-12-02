@@ -54,6 +54,26 @@ export interface TaskRunArtifactDto {
 export const PROJECT_EVENT_TYPES = ["task.dispatched", "task.steered", "task.settled", "command.settled"] as const;
 export type ProjectEventType = (typeof PROJECT_EVENT_TYPES)[number];
 
+export const BACKGROUND_COMMAND_STATUSES = ["running", "completed", "failed", "stopped"] as const;
+export type BackgroundCommandStatus = (typeof BACKGROUND_COMMAND_STATUSES)[number];
+
+/** Lightweight session-scoped background command summary (P-1010 S4; in-memory bounded output, expires on restart). */
+export interface BackgroundCommandDto {
+	id: string;
+	projectId: string | null;
+	chatId: string;
+	ownerInstanceName: string;
+	command: string;
+	cwd: string;
+	status: BackgroundCommandStatus;
+	exitCode: number | null;
+	signal: string | null;
+	outputTruncated: boolean;
+	outputBytes: number;
+	startedAt: string;
+	endedAt: string | null;
+}
+
 /** Immutable SQLite pub-sub event record (strict star topology, never rendered as a board post feed). */
 export interface ProjectEventDto {
 	seq: number;

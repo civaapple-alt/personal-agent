@@ -203,4 +203,45 @@ export default function unifiedBoardExtension(
 			},
 		});
 	}
+
+	if (env.PA_UNIFIED_HAS_BASH === "1") {
+		pi.registerTool({
+			name: "background_command",
+			label: "后台长命令",
+			description:
+				"Manage session-scoped non-interactive background shell commands (tests, builds, CI waits) without blocking the agent turn. Supports start, list, output, and stop. Output is bounded in memory and expires on server restart; does not hold workspace write locks.",
+			promptSnippet: "Run or inspect a non-blocking background shell command (start/list/output/stop)",
+			parameters: {
+				type: "object",
+				properties: {
+					action: {
+						type: "string",
+						enum: ["start", "list", "output", "stop"],
+						description: "Action to perform on background commands",
+					},
+					command: {
+						type: "string",
+						description: "Shell command to run (required for action='start')",
+					},
+					id: {
+						type: "string",
+						description: "Background command ID (required for action='output' or 'stop')",
+					},
+					tailBytes: {
+						type: "number",
+						description: "Optional max tail bytes to return for action='output'",
+					},
+				},
+				required: ["action"],
+				additionalProperties: false,
+			},
+			async execute(_callId, args, signal) {
+				const result = await post("/background-commands", args, signal);
+				return {
+					content: [{ type: "text", text: JSON.stringify(result) }],
+					details: result,
+				};
+			},
+		});
+	}
 }

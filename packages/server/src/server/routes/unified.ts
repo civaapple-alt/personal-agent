@@ -531,6 +531,80 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		return c.json({ runs });
 	});
 
+	app.post("/api/projects/:id/runs/:runId/resume", async (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const runId = c.req.param("runId");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role || !canProjectMemberExecute(role)) {
+			throw new HttpRequestError(403, "当前成员无权续接该 Project 中的任务");
+		}
+		let note: string | undefined;
+		try {
+			const body = await parseJsonBody(c);
+			if (typeof body.note === "string") note = body.note;
+		} catch {
+			// Optional JSON body.
+		}
+		const resumed = await unifiedRuntime.resumeInterruptedRun({
+			projectId,
+			runId,
+			userId,
+			orgId: store.unified.getProject(projectId)?.orgId ?? null,
+			note,
+		});
+		return c.json(resumed, 202);
+	});
+
+	app.get("/api/projects/:id/background-commands", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const commands = unifiedRuntime.listProjectBackgroundCommands(projectId);
+		return c.json({ commands });
+	});
+
+	app.get("/api/projects/:id/background-commands/:cmdId/output", (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const cmdId = c.req.param("cmdId");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		const tailRaw = c.req.query("tailBytes");
+		const tailBytes = tailRaw ? Number(tailRaw) : undefined;
+		const res = unifiedRuntime.getProjectBackgroundCommandOutput(
+			projectId,
+			cmdId,
+			Number.isFinite(tailBytes) ? tailBytes : undefined,
+		);
+		return c.json(res);
+	});
+
+	app.post("/api/projects/:id/background-commands/:cmdId/stop", async (c) => {
+		const { store, unifiedRuntime } = c.var.routeCtx;
+		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const cmdId = c.req.param("cmdId");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role || !canProjectMemberExecute(role)) {
+			throw new HttpRequestError(403, "当前成员无权停止该 Project 中的后台命令");
+		}
+		const command = await unifiedRuntime.stopProjectBackgroundCommand(projectId, cmdId);
+		return c.json({ command });
+	});
+
 	app.get("/api/pi/commands", async (c) => {
 		const { readPiNativeCommands, getServerRuntimeConfig } = c.var.routeCtx;
 		const runtimeConfig = getServerRuntimeConfig?.();

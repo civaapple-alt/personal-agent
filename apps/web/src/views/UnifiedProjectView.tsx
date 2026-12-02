@@ -1,4 +1,5 @@
 import {
+	type BackgroundCommandDto,
 	type ChatDto,
 	canProjectMemberExecute,
 	type ProjectDto,
@@ -11,12 +12,15 @@ import {
 	abortUnifiedChat,
 	createChat,
 	fetchChatRuns,
+	fetchProjectBackgroundCommands,
 	fetchProjectBoard,
 	fetchProjectDetail,
 	fetchProjectRuns,
 	inviteProjectMember,
 	type PiNativeCommandDto,
+	resumeInterruptedProjectRun,
 	sendUnifiedChatMessage,
+	stopProjectBackgroundCommand,
 	type UnifiedBoardMemberDto,
 	type UnifiedTaskRunDto,
 } from "../api/unified.ts";
@@ -72,6 +76,7 @@ export function UnifiedProjectView({
 	const [chats, setChats] = useState<ChatDto[]>([]);
 	const [personalChat, setPersonalChat] = useState<ChatDto | null>(null);
 	const [boardMembers, setBoardMembers] = useState<UnifiedBoardMemberDto[]>([]);
+	const [backgroundCommands, setBackgroundCommands] = useState<BackgroundCommandDto[]>([]);
 	const [spaceDocs, setSpaceDocs] = useState<SpaceDocumentMetaDto[]>([]);
 	const [requestedFileDoc, setRequestedFileDoc] = useState<{ doc: SpaceDocumentMetaDto; nonce: number } | null>(null);
 	const [runs, setRuns] = useState<UnifiedTaskRunDto[]>([]);
@@ -144,6 +149,7 @@ export function UnifiedProjectView({
 			setChats([]);
 			setPersonalChat(null);
 			setBoardMembers([]);
+			setBackgroundCommands([]);
 			setSpaceDocs([]);
 			setRequestedFileDoc(null);
 			setReviewEvidence([]);
@@ -157,10 +163,11 @@ export function UnifiedProjectView({
 		setLoadError(null);
 		try {
 			if (projectId) {
-				const [detail, board, runsRes] = await Promise.all([
+				const [detail, board, runsRes, bgRes] = await Promise.all([
 					fetchProjectDetail(projectId),
 					fetchProjectBoard(projectId),
 					fetchProjectRuns(projectId),
+					fetchProjectBackgroundCommands(projectId).catch(() => ({ commands: [] as BackgroundCommandDto[] })),
 				]);
 				setProject(detail.project);
 				setProjectMembers(detail.members);
@@ -168,6 +175,7 @@ export function UnifiedProjectView({
 				setChats(detail.chats);
 				setPersonalChat(null);
 				setBoardMembers(board.boardMembers);
+				setBackgroundCommands(bgRes.commands);
 				setReviewEvidence(board.reviewEvidence);
 				setPendingDialogs(board.pendingDialogs ?? []);
 				setRuns(runsRes.runs);
@@ -180,6 +188,7 @@ export function UnifiedProjectView({
 				setChats([]);
 				setPersonalChat(res.chat);
 				setBoardMembers([]);
+				setBackgroundCommands([]);
 				setSpaceDocs([]);
 				setReviewEvidence([]);
 				setPendingDialogs(res.pendingDialogs ?? []);
@@ -473,6 +482,29 @@ export function UnifiedProjectView({
 		}
 	};
 
+	const handleStopBackgroundCommand = async (cmdId: string) => {
+		if (!projectId || !canExecute) return;
+		try {
+			await stopProjectBackgroundCommand(projectId, cmdId);
+			onNotice?.("已停止后台命令");
+			await reload();
+		} catch (err: unknown) {
+			onError?.(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleResumeInterruptedRun = async (runId: string) => {
+		if (!projectId || !canExecute) return;
+		try {
+			const res = await resumeInterruptedProjectRun(projectId, runId);
+			onNotice?.(res.notice ?? "已带简报发起中断任务续接");
+			setIsRunning(true);
+			await reload();
+		} catch (err: unknown) {
+			onError?.(err instanceof Error ? err.message : String(err));
+		}
+	};
+
 	const handleInvite = async () => {
 		if (!projectId || !inviteUserId.trim() || inviteBusy) return;
 		setInviteBusy(true);
@@ -633,10 +665,12 @@ export function UnifiedProjectView({
 									knownAgentNames={knownAgentNames}
 									spaceDocs={spaceDocs}
 									sharedSpaceId={project?.sharedSpaceId ?? null}
+									canExecute={canExecute}
 									onSelectAgentTab={setActiveAgentTab}
 									onOpenSpaceDocTab={handleOpenSpaceDocTab}
 									onOpenSpacePane={() => setRightPaneTab("spaces")}
 									onOpenSpace={onOpenSpace}
+									onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 								/>
 							))
 						)}
@@ -762,6 +796,7 @@ export function UnifiedProjectView({
 						onChangeTab={setRightPaneTab}
 						boardMembers={boardMembers}
 						runs={runs}
+						backgroundCommands={backgroundCommands}
 						spaceDocs={spaceDocs}
 						requestedFileDoc={requestedFileDoc}
 						spaceRefreshToken={spaceRefreshToken}
@@ -769,6 +804,8 @@ export function UnifiedProjectView({
 						readOnly={!canExecute}
 						onSelectAgentTab={setActiveAgentTab}
 						onOpenSpace={onOpenSpace}
+						onStopCommand={project ? handleStopBackgroundCommand : undefined}
+						onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 						onTriggerSpecSetup={
 							canExecute
 								? () => {
