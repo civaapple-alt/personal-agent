@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
 	type AgentProfileScope,
 	canProjectMemberExecute,
@@ -209,17 +210,20 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const orgId = typeof body.orgId === "string" ? body.orgId : resolveActorOrgId(actor);
 		const rawName = typeof body.name === "string" ? body.name.trim() : "";
 		if (!rawName) throw new HttpRequestError(400, "Project 名称不能为空");
-		const sharedSpace = store.spaces.createCustomSpace({
-			name: `${rawName.slice(0, 80)} · 资料空间`,
-			description: `Project「${rawName}」共享资料空间`,
+		const groupName = typeof body.groupName === "string" ? body.groupName.trim() || null : null;
+		const projectId = `proj_${randomUUID()}`;
+		const sharedSpace = store.spaces.ensureProjectSpace({
+			id: projectId,
+			name: rawName.slice(0, 80),
 			orgId,
 			ownerUserId: orgId ? null : userId,
-			visibility: orgId ? "org" : "private",
 			createdBy: userId,
 		});
 		const created = store.unified.createProject({
+			id: projectId,
 			name: rawName,
 			summary: typeof body.summary === "string" ? body.summary : "",
+			groupName,
 			orgId,
 			sharedSpaceId: sharedSpace.id,
 			createdByUserId: userId,
@@ -239,7 +243,28 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		if (!project) throw new HttpRequestError(404, "Project 不存在");
 		const members = store.unified.listProjectMembers(projectId);
 		const chats = store.unified.listChatsForUser(userId, projectId);
-		return c.json({ project, members, chats });
+		return c.json({ project, members, chats, myRole: role, canExecute: canProjectMemberExecute(role) });
+	});
+
+	app.patch("/api/projects/:id", async (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role || !canProjectMemberExecute(role)) {
+			throw new HttpRequestError(403, "当前成员无权修改该 Project");
+		}
+		const body = await parseJsonBody(c);
+		const updated = store.unified.updateProject(projectId, {
+			...(typeof body.name === "string" ? { name: body.name } : {}),
+			...(typeof body.summary === "string" ? { summary: body.summary } : {}),
+			...(body.groupName !== undefined
+				? { groupName: typeof body.groupName === "string" ? body.groupName : null }
+				: {}),
+		});
+		if (!updated) throw new HttpRequestError(404, "Project 不存在");
+		return c.json({ project: updated });
 	});
 
 	// ---- Read-only Project Specs Graph (P-1008 S3: zero disk write routes) ----
@@ -449,7 +474,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		if (!chat) throw new HttpRequestError(404, `未找到对话：${chatId}`);
 		if (chat.projectId) {
 			const role = store.unified.getProjectMemberRole(chat.projectId, userId);
-			if (!role || role === "viewer") throw new HttpRequestError(403, "无权中止该 Project 的运行");
+			if (!role || !canProjectMemberExecute(role)) throw new HttpRequestError(403, "无权中止该 Project 的运行");
 		} else if (chat.ownerUserId !== userId) {
 			throw new HttpRequestError(403, "无权中止其他用户的个人对话");
 		}

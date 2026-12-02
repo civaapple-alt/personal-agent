@@ -13,8 +13,6 @@ export const queryKeys = {
 		list: () => ["spaces", "list"] as const,
 		documents: (spaceId: string) => ["spaces", "documents", spaceId] as const,
 		document: (docId: string) => ["spaces", "document", docId] as const,
-		documentCommits: (docId: string) => ["spaces", "commits", docId] as const,
-		commitDetail: (docId: string, hash: string) => ["spaces", "commitDetail", docId, hash] as const,
 	},
 	workspaces: {
 		all: ["workspaces"] as const,

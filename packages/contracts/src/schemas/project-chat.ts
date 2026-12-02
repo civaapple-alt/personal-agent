@@ -11,12 +11,19 @@ export const ProjectDtoSchema = v.object({
 	id: nonEmptyString("project id is required"),
 	name: nonEmptyString("project name is required"),
 	summary: v.string(),
+	groupName: v.optional(v.nullable(v.string()), null),
 	status: ProjectStatusSchema,
 	orgId: v.nullable(nonEmptyString("orgId must be non-empty when present")),
 	sharedSpaceId: v.nullable(nonEmptyString("sharedSpaceId must be non-empty when present")),
 	createdByUserId: nonEmptyString("createdByUserId is required"),
 	createdAt: nonEmptyString("createdAt is required"),
 	updatedAt: nonEmptyString("updatedAt is required"),
+});
+
+export const UpdateProjectSchema = v.object({
+	name: v.optional(nonEmptyString("project name cannot be empty")),
+	summary: v.optional(v.string()),
+	groupName: v.optional(v.nullable(v.string())),
 });
 
 export const ProjectWorkspaceDtoSchema = v.object({

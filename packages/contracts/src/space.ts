@@ -1,28 +1,26 @@
 export type SpaceKind = "org" | "workspace" | "user" | "member" | "custom";
 export type SpaceVisibility = "org" | "private";
-export type SpaceDocumentType = "plan" | "spec" | "decision" | "rule" | "note";
+export type SpaceDocumentType = "docs" | "artifacts";
 export type SpaceEntryKind = "file" | "folder";
-export type FeedbackRating = "positive" | "negative" | "neutral";
 
-export const SPACE_DOCUMENT_TYPES: readonly SpaceDocumentType[] = ["plan", "spec", "decision", "rule", "note"];
+export const SPACE_DOCUMENT_TYPES: readonly SpaceDocumentType[] = ["docs", "artifacts"];
 
 export const SPACE_DOC_TYPE_OPTIONS: Array<{ value: SpaceDocumentType; label: string; hint: string }> = [
-	{ value: "plan", label: "方案", hint: "实现计划、架构方案、落地路线图" },
-	{ value: "spec", label: "规格", hint: "PRD、需求规格、接口契约、验收标准" },
-	{ value: "decision", label: "决策", hint: "ADR、方案取舍结论、评审纪要与复盘" },
-	{ value: "rule", label: "规范", hint: "团队约定、SOP 手册、检查清单" },
-	{ value: "note", label: "资料", hint: "调研分析、参考资料、README 镜像与草稿" },
+	{ value: "docs", label: "文档", hint: "方案、规格、调研稿、审验报告与说明文档" },
+	{ value: "artifacts", label: "产物", hint: "交接工件、脚本输出、静态页面与结构化产物" },
 ];
+
+const SAFE_OWNER_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 
 export function spaceDocTypeLabel(docType?: SpaceDocumentType | string | null): string {
 	const found = SPACE_DOC_TYPE_OPTIONS.find((item) => item.value === docType);
-	return found ? found.label : "资料";
+	return found ? found.label : "文档";
 }
 
-export function normalizeSpaceDocumentType(value: unknown, fallback: SpaceDocumentType = "note"): SpaceDocumentType {
+export function normalizeSpaceDocumentType(value: unknown, fallback: SpaceDocumentType = "docs"): SpaceDocumentType {
 	if (typeof value !== "string") return fallback;
 	const trimmed = value.trim().toLowerCase();
-	if (trimmed === "plan" || trimmed === "spec" || trimmed === "decision" || trimmed === "rule" || trimmed === "note") {
+	if (trimmed === "docs" || trimmed === "artifacts") {
 		return trimmed;
 	}
 	return fallback;
@@ -32,6 +30,33 @@ export function normalizeSpaceEntryKind(value: unknown, fallback: SpaceEntryKind
 	if (value === "folder") return "folder";
 	if (value === "file") return "file";
 	return fallback;
+}
+
+/** Validates and normalizes a Space owner directory (`main` or `agents/<instanceName>`). */
+export function normalizeSpaceOwnerDir(value: unknown, fallback = "main"): string {
+	if (value === undefined || value === null) return fallback;
+	if (typeof value !== "string") {
+		throw new Error("Invalid space ownerDir");
+	}
+	const cleaned = value
+		.replace(/\\/g, "/")
+		.trim()
+		.replace(/^\/+|\/+$/g, "");
+	if (!cleaned) return fallback;
+	if (cleaned === "main") return "main";
+	if (cleaned.startsWith("agents/")) {
+		const rest = cleaned.slice("agents/".length);
+		if (rest && !rest.includes("/") && rest !== "." && rest !== ".." && SAFE_OWNER_SEGMENT_RE.test(rest)) {
+			return `agents/${rest}`;
+		}
+	}
+	throw new Error(`Invalid space ownerDir: ${value}`);
+}
+
+/** Resolves the canonical Space owner directory for Main (`main`) or a named subagent (`agents/<instanceName>`). */
+export function agentSpaceOwnerDir(instanceName?: string | null): string {
+	if (!instanceName || !instanceName.trim()) return "main";
+	return normalizeSpaceOwnerDir(`agents/${instanceName.trim()}`);
 }
 
 export interface SpaceDocumentFileDto {
@@ -60,6 +85,7 @@ export interface SpaceDocumentMetaDto {
 	id: string;
 	spaceId: string;
 	matterId: string | null;
+	ownerDir: string;
 	filePath: string;
 	title: string;
 	docType: SpaceDocumentType;
@@ -67,7 +93,6 @@ export interface SpaceDocumentMetaDto {
 	linkedOrgId: string | null;
 	linkedWorkspaceId: string | null;
 	linkedFilePath: string | null;
-	headCommit: string;
 	revision: number;
 	createdBy: string;
 	updatedBy: string;
@@ -77,30 +102,4 @@ export interface SpaceDocumentMetaDto {
 
 export interface SpaceDocumentDto extends SpaceDocumentMetaDto {
 	content: string;
-}
-
-export interface SpaceDocumentFeedbackDto {
-	documentId: string;
-	commitHash: string;
-	actorId: string;
-	actorName: string;
-	feedback: string;
-	rating: FeedbackRating | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface SpaceGitCommitDto {
-	hash: string;
-	shortHash: string;
-	authorName: string;
-	authorEmail: string;
-	committedAt: string;
-	subject: string;
-}
-
-export interface SpaceGitCommitDetailDto {
-	commit: SpaceGitCommitDto;
-	diff: string;
-	content: string | null;
 }

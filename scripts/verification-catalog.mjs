@@ -17,7 +17,7 @@ export const groups = {
 	},
 	storage: {
 		label: "存储、空间与工作区",
-		tests: ["database-baseline", "space-git-store", "workspace-folders"],
+		tests: ["database-baseline", "space-file-store", "workspace-folders"],
 	},
 	server: {
 		label: "HTTP、鉴权与多租户",

@@ -4,7 +4,7 @@ import { Button, Card, Input } from "../../primitives/index.ts";
 
 export function DialogApprovalCard(p: {
 	dlg: PendingDialogDto;
-	isOwner: boolean;
+	canRespond: boolean;
 	dialogInput: string;
 	onChangeInput: (val: string) => void;
 	onClearInput: () => void;
@@ -35,9 +35,9 @@ export function DialogApprovalCard(p: {
 					{line}
 				</p>
 			))}
-			{!p.isOwner ? (
+			{!p.canRespond ? (
 				<p className="m-0 text-xs text-ink-muted">
-					当前处于协同成员受限模式，工具/操作确认弹窗仅可由团队所有者处理。
+					当前处于只读观察模式（viewer），工具/操作确认弹窗仅可由有执行权限的成员处理。
 				</p>
 			) : (
 				<div className="flex items-center gap-2 flex-wrap">

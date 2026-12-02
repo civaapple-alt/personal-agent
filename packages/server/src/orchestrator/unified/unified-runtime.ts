@@ -140,29 +140,30 @@ export class UnifiedChatRuntime {
 		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
 		mkdirSync(this.sessionsDir, { recursive: true });
 
-		const spaceId = resolveUnifiedSpaceId(this.store, {
-			projectId: chat.projectId,
-			workspaceId,
-			userId: input.userId,
-		});
 		const spaceToolsFactory = (ctx: {
 			role: "main" | "subagent";
 			instanceName: string;
 			tools: readonly string[];
 		}): UnifiedSpaceTools | undefined => {
 			const isMain = ctx.role === "main";
-			const explicitRead = ctx.tools.includes("read_space");
-			const explicitSave = ctx.tools.includes("save_space_page");
-			if (!isMain && !explicitRead && !explicitSave) return undefined;
+			const resolvedSpaceId = resolveUnifiedSpaceId(this.store, {
+				projectId: chat.projectId,
+				workspaceId,
+				userId: input.userId,
+				isSubagent: !isMain,
+			});
+			if (!resolvedSpaceId) return undefined;
+			const allowedOwnerDir = isMain ? "main" : `agents/${ctx.instanceName}`;
 			return createUnifiedSpaceTools({
 				store: this.store,
-				spaceId,
+				spaceId: resolvedSpaceId,
 				cwd,
 				orgId: input.orgId ?? workspace?.orgId ?? null,
 				workspaceId,
 				actorId: ctx.instanceName,
 				actorName: isMain ? "Main Agent" : `@${ctx.instanceName}`,
-				canSaveSpace: isMain || explicitSave,
+				allowedOwnerDir,
+				canSaveSpace: true,
 				onSpacePageUpdated: (payload) => {
 					this.broadcast("space_page_updated", {
 						spaceId: payload.spaceId,

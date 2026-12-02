@@ -236,6 +236,11 @@ export function canAccessSpace(
 		return false;
 	}
 	if (space.kind === "custom" && space.visibility === "private") {
+		const linkedProject = store.unified.getProjectBySharedSpaceId(space.id);
+		if (linkedProject) {
+			const actorUserId = actor.user?.id ?? actor.collaborator.id;
+			if (store.unified.getProjectMemberRole(linkedProject.id, actorUserId)) return true;
+		}
 		if (actor.user) return space.ownerUserId === actor.user.id || space.createdBy === actor.user.id;
 		if (actor.authKind === "loopback") {
 			return space.ownerUserId === "usr_local_owner" || space.createdBy === "usr_local_owner";
@@ -271,12 +276,25 @@ export function canWriteSpace(
 	if (!actor || !space) return false;
 	if (!canAccessSpace(store, actor, space)) return false;
 
+	const linkedProject = store.unified.getProjectBySharedSpaceId(space.id);
+	if (linkedProject && !isGlobalUnscopedActor(actor) && !isSuperAdminActor(actor)) {
+		const actorUserId = actor.user?.id ?? actor.collaborator.id;
+		const projectRole = store.unified.getProjectMemberRole(linkedProject.id, actorUserId);
+		if (projectRole === "viewer") return false;
+	}
+
 	if (space.kind === "user") {
 		if (actor.user) return space.ownerUserId === actor.user.id;
 		if (actor.authKind === "loopback") return space.ownerUserId === "usr_local_owner";
 		return false;
 	}
 	if (space.kind === "custom" && space.visibility === "private") {
+		if (linkedProject) {
+			const actorUserId = actor.user?.id ?? actor.collaborator.id;
+			const projectRole = store.unified.getProjectMemberRole(linkedProject.id, actorUserId);
+			if (projectRole === "owner" || projectRole === "member") return true;
+			if (projectRole === "viewer") return false;
+		}
 		if (actor.user) return space.ownerUserId === actor.user.id || space.createdBy === actor.user.id;
 		if (actor.authKind === "loopback") {
 			return space.ownerUserId === "usr_local_owner" || space.createdBy === "usr_local_owner";

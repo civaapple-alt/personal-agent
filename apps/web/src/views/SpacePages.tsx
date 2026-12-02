@@ -4,9 +4,7 @@ import {
 	createCustomSpace,
 	createSpaceDocument,
 	getSpaceDocument,
-	getSpaceDocumentCommitDetail,
 	listRecentSpaceDocuments,
-	listSpaceDocumentCommits,
 	listSpaceDocuments,
 	listSpaces,
 	promoteSpaceDocumentToFolder,
@@ -16,7 +14,6 @@ import {
 	type SpaceDocumentType,
 	type SpaceDto,
 	type SpaceEntryKind,
-	type SpaceGitCommitDto,
 	type SpaceKind,
 	type SpaceVisibility,
 	spaceDocTypeLabel,
@@ -43,7 +40,6 @@ const RECENT_SPACE_ID = "__recent__";
 const EMPTY_SPACES: SpaceDto[] = [];
 const EMPTY_DOCS: SpaceDocumentMetaDto[] = [];
 const EMPTY_DOC_FILES: SpaceDocumentFileDto[] = [];
-const EMPTY_COMMITS: SpaceGitCommitDto[] = [];
 
 const SPACE_KIND_SECTIONS: Array<{ kind: SpaceKind; label: string }> = [
 	{ kind: "org", label: "组织空间" },
@@ -54,11 +50,8 @@ const SPACE_KIND_SECTIONS: Array<{ kind: SpaceKind; label: string }> = [
 ];
 
 const DOC_TYPE_TONE: Record<SpaceDocumentType, BadgeTone> = {
-	plan: "accent",
-	spec: "info",
-	decision: "warn",
-	rule: "observer",
-	note: "neutral",
+	docs: "info",
+	artifacts: "accent",
 };
 
 export function SpacePages({
@@ -76,7 +69,6 @@ export function SpacePages({
 	const appliedPageIdRef = useRef<string | null>(null);
 	const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
 	const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-	const [selectedCommitHash, setSelectedCommitHash] = useState<string | null>(null);
 
 	const [editing, setEditing] = useState(false);
 	const [navCollapsed, setNavCollapsed] = useState(false);
@@ -88,14 +80,13 @@ export function SpacePages({
 	const [newSpaceOrgId, setNewSpaceOrgId] = useState<string>("");
 
 	const [title, setTitle] = useState("");
-	const [docType, setDocType] = useState<SpaceDocumentType>("note");
+	const [docType, setDocType] = useState<SpaceDocumentType>("docs");
 	const [entryKind, setEntryKind] = useState<SpaceEntryKind>("file");
 	const [extraFiles, setExtraFiles] = useState<Array<{ id: string; path: string; content: string }>>([]);
 	const [docTypeFilter, setDocTypeFilter] = useState<"all" | SpaceDocumentType>("all");
 	const [content, setContent] = useState("");
 	const [linkedWorkspaceId, setLinkedWorkspaceId] = useState("");
 	const [linkedFilePath, setLinkedFilePath] = useState("");
-	const [commitMessage, setCommitMessage] = useState("");
 	const [matterId, setMatterId] = useState("");
 	const [search, setSearch] = useState("");
 	const [error, setError] = useState("");
@@ -118,16 +109,6 @@ export function SpacePages({
 		queryFn: () => getSpaceDocument(selectedDocId ?? ""),
 		enabled: Boolean(selectedDocId),
 	});
-	const commitsQuery = useQuery({
-		queryKey: queryKeys.spaces.documentCommits(selectedDocId ?? ""),
-		queryFn: async () => (await listSpaceDocumentCommits(selectedDocId ?? "")).commits,
-		enabled: Boolean(selectedDocId),
-	});
-	const commitDetailQuery = useQuery({
-		queryKey: queryKeys.spaces.commitDetail(selectedDocId ?? "", selectedCommitHash ?? ""),
-		queryFn: async () => (await getSpaceDocumentCommitDetail(selectedDocId ?? "", selectedCommitHash ?? "")).detail,
-		enabled: Boolean(selectedDocId && selectedCommitHash),
-	});
 
 	const spaces = spacesQuery.data ?? EMPTY_SPACES;
 	const documents = documentsQuery.data ?? EMPTY_DOCS;
@@ -135,14 +116,7 @@ export function SpacePages({
 	const docFiles = selectedDocId ? (docDetailQuery.data?.files ?? EMPTY_DOC_FILES) : EMPTY_DOC_FILES;
 	const docPreviewPath = selectedDocId ? (docDetailQuery.data?.previewEntryPath ?? null) : null;
 	const docCanWrite = selectedDocId ? Boolean(docDetailQuery.data?.canWrite) : false;
-	const commits = selectedDocId ? (commitsQuery.data ?? EMPTY_COMMITS) : EMPTY_COMMITS;
-	const commitDetail = selectedCommitHash ? (commitDetailQuery.data ?? null) : null;
-	const queryError =
-		spacesQuery.error ??
-		documentsQuery.error ??
-		docDetailQuery.error ??
-		commitsQuery.error ??
-		commitDetailQuery.error;
+	const queryError = spacesQuery.error ?? documentsQuery.error ?? docDetailQuery.error;
 	const displayError =
 		error || (queryError instanceof Error ? queryError.message : queryError ? String(queryError) : "");
 
@@ -171,7 +145,7 @@ export function SpacePages({
 	const openDocument = useCallback((docId: string) => {
 		setError("");
 		setEditing(false);
-		setSelectedCommitHash(null);
+
 		setSelectedDocId(docId);
 	}, []);
 
@@ -198,7 +172,7 @@ export function SpacePages({
 				appliedPageIdRef.current = pageId;
 				setSelectedSpaceId(target.id);
 				setSelectedDocId(null);
-				setSelectedCommitHash(null);
+
 				return;
 			}
 		}
@@ -213,7 +187,6 @@ export function SpacePages({
 				appliedPageIdRef.current = pageId;
 				setSelectedSpaceId(docRes.document.spaceId);
 				setSelectedDocId(docRes.document.id);
-				setSelectedCommitHash(null);
 			})
 			.catch(() => {
 				if (cancelled || selectedSpaceId) return;
@@ -237,17 +210,10 @@ export function SpacePages({
 		const firstDoc = loadedDocs[0];
 		if (firstDoc) {
 			setSelectedDocId(firstDoc.id);
-			setSelectedCommitHash(null);
 		} else if (selectedDocId) {
 			setSelectedDocId(null);
-			setSelectedCommitHash(null);
 		}
 	}, [selectedSpaceId, documentsQuery.data, selectedDocId, editing]);
-
-	const handleToggleCommit = (hash: string) => {
-		if (!selectedDoc) return;
-		setSelectedCommitHash((prev) => (prev === hash ? null : hash));
-	};
 
 	const handleCreateCustomSpace = async (event: React.FormEvent) => {
 		event.preventDefault();
@@ -268,7 +234,6 @@ export function SpacePages({
 			await queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
 			setSelectedSpaceId(space.id);
 			setSelectedDocId(null);
-			setSelectedCommitHash(null);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -278,15 +243,13 @@ export function SpacePages({
 
 	const startNewDocument = () => {
 		setSelectedDocId(null);
-		setSelectedCommitHash(null);
 		setTitle("");
-		setDocType(docTypeFilter === "all" ? "note" : docTypeFilter);
+		setDocType(docTypeFilter === "all" ? "docs" : docTypeFilter);
 		setEntryKind("file");
 		setExtraFiles([]);
 		setContent("");
 		setLinkedWorkspaceId(selectedSpace?.workspaceId ?? "");
 		setLinkedFilePath("");
-		setCommitMessage("");
 		setMatterId("");
 		setEditing(true);
 		setError("");
@@ -324,7 +287,6 @@ export function SpacePages({
 					linkedOrgId: linkedFilePath.trim() ? resolvedLinkedOrgId : null,
 					linkedWorkspaceId: linkedFilePath.trim() ? linkedWorkspaceId || null : null,
 					linkedFilePath: linkedFilePath.trim() || null,
-					commitMessage: commitMessage.trim() || undefined,
 				});
 				await queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
 				openDocument(document.id);
@@ -343,13 +305,11 @@ export function SpacePages({
 					linkedOrgId: linkedFilePath.trim() ? resolvedLinkedOrgId : null,
 					linkedWorkspaceId: linkedFilePath.trim() ? linkedWorkspaceId || null : null,
 					linkedFilePath: linkedFilePath.trim() || null,
-					commitMessage: commitMessage.trim() || undefined,
 				});
 				await queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
 				openDocument(document.id);
 			}
 			setEditing(false);
-			setCommitMessage("");
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -367,7 +327,7 @@ export function SpacePages({
 	}, [documents, search, docTypeFilter]);
 
 	const docTypeCounts = useMemo(() => {
-		const counts: Record<SpaceDocumentType, number> = { plan: 0, spec: 0, decision: 0, rule: 0, note: 0 };
+		const counts: Record<SpaceDocumentType, number> = { docs: 0, artifacts: 0 };
 		for (const doc of documents) {
 			counts[doc.docType] = (counts[doc.docType] ?? 0) + 1;
 		}
@@ -484,7 +444,6 @@ export function SpacePages({
 									onClick={() => {
 										setSelectedSpaceId(RECENT_SPACE_ID);
 										setEditing(false);
-										setSelectedCommitHash(null);
 									}}
 								>
 									<span className="min-w-0 truncate">最近修改</span>
@@ -524,7 +483,6 @@ export function SpacePages({
 												onClick={() => {
 													setSelectedSpaceId(space.id);
 													setEditing(false);
-													setSelectedCommitHash(null);
 												}}
 											>
 												<span className="min-w-0 truncate">{space.name}</span>
@@ -635,8 +593,7 @@ export function SpacePages({
 										</div>
 										<span className="text-micro text-ink-muted truncate w-full font-mono">
 											{isRecentView ? `${spaceNameById.get(doc.spaceId) ?? doc.spaceId} · ` : ""}
-											rev {doc.revision} · {doc.headCommit.slice(0, 7)} ·{" "}
-											{new Date(doc.updatedAt).toLocaleDateString()}
+											{doc.ownerDir} · rev {doc.revision} · {new Date(doc.updatedAt).toLocaleDateString()}
 										</span>
 									</button>
 								))
@@ -687,8 +644,6 @@ export function SpacePages({
 							onLinkedWorkspaceIdChange={setLinkedWorkspaceId}
 							linkedFilePath={linkedFilePath}
 							onLinkedFilePathChange={setLinkedFilePath}
-							commitMessage={commitMessage}
-							onCommitMessageChange={setCommitMessage}
 							onSubmit={(e) => void handleSaveDocument(e)}
 							onCancel={() => setEditing(false)}
 						/>
@@ -701,9 +656,6 @@ export function SpacePages({
 							docPreviewPath={docPreviewPath}
 							docCanWrite={docCanWrite}
 							busy={busy}
-							commits={commits}
-							selectedCommitHash={selectedCommitHash}
-							commitDetail={commitDetail}
 							resolveActorLabel={resolveActorLabel}
 							onPromoteToFolder={() => void handlePromoteToFolder()}
 							onStartEdit={() => {
@@ -712,7 +664,6 @@ export function SpacePages({
 								setContent(selectedDoc.content);
 								setLinkedWorkspaceId(selectedDoc.linkedWorkspaceId ?? "");
 								setLinkedFilePath(selectedDoc.linkedFilePath ?? "");
-								setCommitMessage("");
 								setEditing(true);
 							}}
 							onOpenMatter={onOpenMatter}
@@ -720,7 +671,6 @@ export function SpacePages({
 								await queryClient.invalidateQueries({ queryKey: queryKeys.spaces.all });
 								openDocument(selectedDoc.id);
 							}}
-							onToggleCommit={handleToggleCommit}
 						/>
 					) : (
 						<EmptyState

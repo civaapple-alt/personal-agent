@@ -206,6 +206,7 @@ export function fetchProjects(orgId?: string | null): Promise<{ projects: Projec
 export function createProject(input: {
 	name: string;
 	summary?: string;
+	groupName?: string | null;
 	orgId?: string | null;
 }): Promise<{ project: ProjectDto; mainChat: ChatDto }> {
 	return requestJson<{ project: ProjectDto; mainChat: ChatDto }>("/api/projects", {
@@ -214,12 +215,30 @@ export function createProject(input: {
 	});
 }
 
-export function fetchProjectDetail(
+export function updateProject(
 	projectId: string,
-): Promise<{ project: ProjectDto; members: ProjectMemberDto[]; chats: ChatDto[] }> {
-	return requestJson<{ project: ProjectDto; members: ProjectMemberDto[]; chats: ChatDto[] }>(
-		`/api/projects/${encodeURIComponent(projectId)}`,
-	);
+	patch: { name?: string; summary?: string; groupName?: string | null },
+): Promise<{ project: ProjectDto }> {
+	return requestJson<{ project: ProjectDto }>(`/api/projects/${encodeURIComponent(projectId)}`, {
+		method: "PATCH",
+		body: JSON.stringify(patch),
+	});
+}
+
+export function fetchProjectDetail(projectId: string): Promise<{
+	project: ProjectDto;
+	members: ProjectMemberDto[];
+	chats: ChatDto[];
+	myRole?: ProjectMemberRole;
+	canExecute?: boolean;
+}> {
+	return requestJson<{
+		project: ProjectDto;
+		members: ProjectMemberDto[];
+		chats: ChatDto[];
+		myRole?: ProjectMemberRole;
+		canExecute?: boolean;
+	}>(`/api/projects/${encodeURIComponent(projectId)}`);
 }
 
 export function inviteProjectMember(

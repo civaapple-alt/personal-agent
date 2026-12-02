@@ -1,4 +1,10 @@
-import type { ChatDto, ProjectDto, ProjectMemberDto, ProjectMemberRole } from "@pa/contracts";
+import {
+	type ChatDto,
+	canProjectMemberExecute,
+	type ProjectDto,
+	type ProjectMemberDto,
+	type ProjectMemberRole,
+} from "@pa/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	abortUnifiedChat,
@@ -54,6 +60,7 @@ export function UnifiedProjectView({
 }: UnifiedProjectViewProps) {
 	const [project, setProject] = useState<ProjectDto | null>(null);
 	const [projectMembers, setProjectMembers] = useState<ProjectMemberDto[]>([]);
+	const [myProjectRole, setMyProjectRole] = useState<ProjectMemberRole | null>(null);
 	const [chats, setChats] = useState<ChatDto[]>([]);
 	const [personalChat, setPersonalChat] = useState<ChatDto | null>(null);
 	const [boardMembers, setBoardMembers] = useState<UnifiedBoardMemberDto[]>([]);
@@ -134,6 +141,7 @@ export function UnifiedProjectView({
 		if (!projectId && !unifiedChatId) {
 			setProject(null);
 			setProjectMembers([]);
+			setMyProjectRole(null);
 			setChats([]);
 			setPersonalChat(null);
 			setBoardMembers([]);
@@ -156,6 +164,7 @@ export function UnifiedProjectView({
 				]);
 				setProject(detail.project);
 				setProjectMembers(detail.members);
+				setMyProjectRole(detail.myRole ?? null);
 				setChats(detail.chats);
 				setPersonalChat(null);
 				setBoardMembers(board.boardMembers);
@@ -168,6 +177,7 @@ export function UnifiedProjectView({
 				const res = await fetchChatRuns(unifiedChatId);
 				setProject(null);
 				setProjectMembers([]);
+				setMyProjectRole(null);
 				setChats([]);
 				setPersonalChat(res.chat);
 				setBoardMembers([]);
@@ -331,7 +341,11 @@ export function UnifiedProjectView({
 		});
 	};
 
+	const canExecute = !project || (myProjectRole ? canProjectMemberExecute(myProjectRole) : true);
+	const isProjectOwner = Boolean(project) && myProjectRole === "owner";
+
 	const handleSend = async (overridePrompt?: string) => {
+		if (!canExecute) return;
 		const isOverride = typeof overridePrompt === "string";
 		const trimmed = (isOverride ? overridePrompt : promptText).trim();
 		const hasAttachments = !isOverride && (pendingImages.length > 0 || pendingFiles.length > 0);
@@ -370,7 +384,7 @@ export function UnifiedProjectView({
 	};
 
 	const handleAbort = async () => {
-		if (!mainChatId) return;
+		if (!canExecute || !mainChatId) return;
 		try {
 			await abortUnifiedChat(mainChatId);
 			onNotice?.("已发送中止信号，将保留已生成文本");
@@ -434,7 +448,7 @@ export function UnifiedProjectView({
 								Spaces 资料空间
 							</Button>
 						))}
-					{project && (
+					{isProjectOwner && (
 						<Button size="xs" variant="primary" onClick={() => setInviteOpen(true)}>
 							+ Invite
 						</Button>
@@ -633,7 +647,7 @@ export function UnifiedProjectView({
 								<DialogApprovalCard
 									key={dlg.id}
 									dlg={dlg}
-									isOwner
+									canRespond={canExecute}
 									dialogInput={dialogInputs[dlg.id] ?? ""}
 									onChangeInput={(val) => setDialogInputs((prev) => ({ ...prev, [dlg.id]: val }))}
 									onClearInput={() =>
@@ -654,15 +668,20 @@ export function UnifiedProjectView({
 							aria-label="统一对话输入区"
 							className="relative rounded-xl border border-line bg-stage p-3 flex flex-col gap-2 shadow-sm"
 							onDragOver={(e) => {
-								if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+								if (canExecute && e.dataTransfer.types.includes("Files")) e.preventDefault();
 							}}
 							onDrop={(e) => {
-								if (e.dataTransfer.files?.length) {
+								if (canExecute && e.dataTransfer.files?.length) {
 									e.preventDefault();
 									void handleAddComposerAttachments(e.dataTransfer.files);
 								}
 							}}
 						>
+							{!canExecute && (
+								<output className="block m-0 text-xs text-ink-muted">
+									当前为只读观察者（viewer），仅可浏览对话、资料空间与 Specs，无法发送指令或审批操作。
+								</output>
+							)}
 							<input
 								ref={fileInputRef}
 								type="file"
@@ -782,11 +801,14 @@ export function UnifiedProjectView({
 							<textarea
 								ref={composerRef}
 								rows={2}
+								disabled={!canExecute}
 								aria-label="统一对话输入框"
 								placeholder={
-									activeAgentTab === "main"
-										? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
-										: "消息将发送给 Main Agent（子 Agent 视图仅支持观察）…"
+									!canExecute
+										? "只读观察者（viewer）无法发送消息…"
+										: activeAgentTab === "main"
+											? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
+											: "消息将发送给 Main Agent（子 Agent 视图仅支持观察）…"
 								}
 								className="w-full resize-none border-0 outline-none bg-transparent text-sm text-ink placeholder:text-ink-muted"
 								value={promptText}
@@ -843,6 +865,7 @@ export function UnifiedProjectView({
 									<Button
 										size="xs"
 										variant="secondary"
+										disabled={!canExecute}
 										title="上传图片或文本/代码文件"
 										onClick={() => fileInputRef.current?.click()}
 									>
@@ -852,7 +875,12 @@ export function UnifiedProjectView({
 								</div>
 								<div className="flex items-center gap-1.5">
 									{isRunning && (
-										<Button size="xs" variant="secondary" onClick={() => void handleAbort()}>
+										<Button
+											size="xs"
+											variant="secondary"
+											disabled={!canExecute}
+											onClick={() => void handleAbort()}
+										>
 											中止
 										</Button>
 									)}
@@ -860,6 +888,7 @@ export function UnifiedProjectView({
 										size="xs"
 										variant="primary"
 										disabled={
+											!canExecute ||
 											sending ||
 											(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0)
 										}
@@ -889,11 +918,16 @@ export function UnifiedProjectView({
 						boardPosts={boardPosts}
 						spaceRefreshToken={spaceRefreshToken}
 						specRefreshToken={specRefreshToken}
+						readOnly={!canExecute}
 						onSelectAgentTab={setActiveAgentTab}
 						onOpenSpace={onOpenSpace}
-						onTriggerSpecSetup={() => {
-							void handleSend("/skill:pa-setting-up-a-project");
-						}}
+						onTriggerSpecSetup={
+							canExecute
+								? () => {
+										void handleSend("/skill:pa-setting-up-a-project");
+									}
+								: undefined
+						}
 					/>
 				)}
 			</div>

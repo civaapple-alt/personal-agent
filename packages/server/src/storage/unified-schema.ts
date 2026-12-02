@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS projects (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
 	summary TEXT NOT NULL DEFAULT '',
+	group_name TEXT,
 	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
 	org_id TEXT REFERENCES organizations(id) ON DELETE RESTRICT,
 	shared_space_id TEXT REFERENCES spaces(id) ON DELETE SET NULL,

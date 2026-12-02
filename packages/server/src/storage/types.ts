@@ -33,7 +33,6 @@ import type {
 	WebSearchProviderPreference,
 } from "@pa/contracts/organization";
 import type { WorkerSessionRecordDto, WorkerSessionStatus } from "@pa/contracts/runtime";
-import type { FeedbackRating } from "@pa/contracts/space";
 import type { RoleScope, TeamMemberDto } from "@pa/contracts/team";
 import type { ThinkingLevel } from "@pa/contracts/thinking-levels";
 import type { WorkspaceDto, WorkspaceSourceType, WorkspaceVisibility } from "@pa/contracts/workspace";
@@ -44,7 +43,6 @@ export type {
 	BoardPostDto,
 	BoardPostSummaryDto,
 	CollaboratorRole,
-	FeedbackRating,
 	MatterCollaborationMode,
 	MatterDecisionStatus,
 	MatterEventDto,

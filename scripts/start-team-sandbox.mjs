@@ -257,61 +257,47 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 		const alphaDocumentV1 = await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsAlphaOpen.id}`,
 			title: "Q4 发布计划与架构方案",
-			docType: "plan",
+			docType: "docs",
 			content: "# Q4 发布计划（V1 初稿）\n\n- 完成多组织隔离。\n- 补充灰度监控指标与回滚手册。",
 			actorId: ownerAlpha.id,
-			actorName: ownerAlpha.displayName,
-		});
-		await store.spaces.saveDocumentFeedback({
-			documentId: alphaDocumentV1.id,
-			commitHash: alphaDocumentV1.headCommit,
-			actorId: ownerAlpha.id,
-			actorName: ownerAlpha.displayName,
-			feedback: "V1 结构完整，请补充具体放量梯度与回滚演练清单。",
-			rating: "positive",
 		});
 		await store.spaces.updateDocument(alphaDocumentV1.id, {
 			revision: alphaDocumentV1.revision,
 			title: "Q4 发布计划与架构方案",
-			docType: "plan",
+			docType: "docs",
 			content: "# Q4 发布计划（V2）\n\n按 5% → 25% → 100% 灰度放量，错误率超阈值时回滚。",
 			actorId: ownerAlpha.id,
-			actorName: ownerAlpha.displayName,
 		});
 
 		await store.spaces.createDocument({
 			spaceId: `spc_usr_${ownerAlpha.id}`,
 			title: "高风险灰度应急预案",
-			docType: "decision",
+			docType: "docs",
 			content: "# 高风险灰度应急预案\n\n一级告警关闭非核心接口，二级告警切换只读模式。",
 			actorId: ownerAlpha.id,
-			actorName: ownerAlpha.displayName,
 		});
 
 		await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsAlphaSecret.id}`,
 			title: "核心密钥轮换与审计清单",
-			docType: "rule",
+			docType: "docs",
 			content: "# 核心密钥轮换与审计清单\n\n每 90 天双密钥平滑切换，核查仓库访问权限。",
 			actorId: ownerAlpha.id,
-			actorName: ownerAlpha.displayName,
 		});
 
 		const betaDocumentV1 = await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsBetaOpen.id}`,
 			title: "Beta 开放平台接口规范",
-			docType: "spec",
+			docType: "docs",
 			content: "# Beta 开放平台接口规范（V1）\n\n定义认证 Header 与统一错误信封。",
 			actorId: ownerBeta.id,
-			actorName: ownerBeta.displayName,
 		});
 		await store.spaces.updateDocument(betaDocumentV1.id, {
 			revision: betaDocumentV1.revision,
 			title: betaDocumentV1.title,
-			docType: "spec",
+			docType: "docs",
 			content: "# Beta 开放平台接口规范（V2）\n\n限流返回 HTTP 429 与 Retry-After，Webhook 按指数退避重试。",
 			actorId: ownerBeta.id,
-			actorName: ownerBeta.displayName,
 		});
 
 		// Seed 0.10.x unified Projects, Project RBAC members, and personal repo chats

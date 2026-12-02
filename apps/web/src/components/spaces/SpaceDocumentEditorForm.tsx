@@ -36,8 +36,6 @@ export interface SpaceDocumentEditorFormProps {
 	onLinkedWorkspaceIdChange: (value: string) => void;
 	linkedFilePath: string;
 	onLinkedFilePathChange: (value: string) => void;
-	commitMessage: string;
-	onCommitMessageChange: (value: string) => void;
 	onSubmit: (event: FormEvent) => void;
 	onCancel: () => void;
 }
@@ -63,8 +61,6 @@ export function SpaceDocumentEditorForm({
 	onLinkedWorkspaceIdChange,
 	linkedFilePath,
 	onLinkedFilePathChange,
-	commitMessage,
-	onCommitMessageChange,
 	onSubmit,
 	onCancel,
 }: SpaceDocumentEditorFormProps) {
@@ -75,7 +71,6 @@ export function SpaceDocumentEditorForm({
 	const contentId = useId();
 	const linkedWorkspaceIdInput = useId();
 	const linkedFilePathId = useId();
-	const commitMessageId = useId();
 
 	const isFolder = (!selectedDoc && entryKind === "folder") || selectedDoc?.entryKind === "folder";
 
@@ -270,19 +265,9 @@ export function SpaceDocumentEditorForm({
 				</FieldGroup>
 			</div>
 
-			<FieldGroup label="提交说明（Git Commit Message，可选）" htmlFor={commitMessageId}>
-				<Input
-					id={commitMessageId}
-					value={commitMessage}
-					onChange={(e) => onCommitMessageChange(e.target.value)}
-					placeholder={selectedDoc ? `Update ${title || selectedDoc.title}` : "Create document"}
-					maxLength={200}
-				/>
-			</FieldGroup>
-
 			<div className="flex items-center gap-2">
 				<Button variant="primary" size="sm" type="submit" disabled={busy}>
-					{busy ? "提交中…" : "保存并提交 Git"}
+					{busy ? "保存中…" : "保存"}
 				</Button>
 				<Button variant="secondary" size="sm" type="button" onClick={onCancel} disabled={busy}>
 					取消

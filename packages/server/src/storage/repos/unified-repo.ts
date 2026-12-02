@@ -315,6 +315,7 @@ export class UnifiedRepo {
 			id: String(row.id),
 			name: String(row.name),
 			summary: String(row.summary),
+			groupName: row.group_name == null ? null : String(row.group_name),
 			status: row.status as ProjectDto["status"],
 			orgId: row.org_id == null ? null : String(row.org_id),
 			sharedSpaceId: row.shared_space_id == null ? null : String(row.shared_space_id),
@@ -325,8 +326,10 @@ export class UnifiedRepo {
 	}
 
 	createProject(input: {
+		id?: string;
 		name: string;
 		summary?: string;
+		groupName?: string | null;
 		orgId?: string | null;
 		sharedSpaceId?: string | null;
 		createdByUserId: string;
@@ -336,12 +339,14 @@ export class UnifiedRepo {
 	} {
 		const name = input.name.trim();
 		if (!name) throw new UnifiedRepoError(400, "Project 名称不能为空");
+		const groupName = input.groupName?.trim() || null;
 		return runInImmediateTransaction(this.db, () => {
 			const now = nowIso();
 			const project: ProjectDto = {
-				id: `proj_${randomUUID()}`,
+				id: input.id?.trim() || `proj_${randomUUID()}`,
 				name,
 				summary: (input.summary ?? "").trim(),
+				groupName,
 				status: "open",
 				orgId: input.orgId ?? null,
 				sharedSpaceId: input.sharedSpaceId ?? null,
@@ -351,13 +356,14 @@ export class UnifiedRepo {
 			};
 			this.db
 				.prepare(
-					`INSERT INTO projects (id, name, summary, status, org_id, shared_space_id, created_by_user_id, created_at, updated_at)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO projects (id, name, summary, group_name, status, org_id, shared_space_id, created_by_user_id, created_at, updated_at)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
 				.run(
 					project.id,
 					project.name,
 					project.summary,
+					project.groupName ?? null,
 					project.status,
 					project.orgId,
 					project.sharedSpaceId,
@@ -381,6 +387,30 @@ export class UnifiedRepo {
 			});
 			return { project, mainChat };
 		});
+	}
+
+	updateProject(
+		projectId: string,
+		patch: { name?: string; summary?: string; groupName?: string | null },
+	): ProjectDto | null {
+		const current = this.getProject(projectId);
+		if (!current) return null;
+		const name = patch.name !== undefined ? patch.name.trim() : current.name;
+		if (!name) throw new UnifiedRepoError(400, "Project 名称不能为空");
+		const summary = patch.summary !== undefined ? patch.summary.trim() : current.summary;
+		const groupName = patch.groupName !== undefined ? patch.groupName?.trim() || null : (current.groupName ?? null);
+		const now = nowIso();
+		this.db
+			.prepare("UPDATE projects SET name = ?, summary = ?, group_name = ?, updated_at = ? WHERE id = ?")
+			.run(name, summary, groupName, now, projectId);
+		return this.getProject(projectId);
+	}
+
+	getProjectBySharedSpaceId(spaceId: string): ProjectDto | null {
+		const row = this.db.prepare("SELECT * FROM projects WHERE shared_space_id = ? LIMIT 1").get(spaceId) as
+			| Record<string, unknown>
+			| undefined;
+		return row ? this.mapProjectRow(row) : null;
 	}
 
 	listAllProjects(): ProjectDto[] {

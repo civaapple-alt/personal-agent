@@ -16,6 +16,7 @@ export interface ProjectDto {
 	id: string;
 	name: string;
 	summary: string;
+	groupName?: string | null;
 	status: ProjectStatus;
 	orgId: string | null;
 	sharedSpaceId: string | null;

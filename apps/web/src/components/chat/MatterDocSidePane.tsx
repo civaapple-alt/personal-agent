@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import {
 	getSpaceDocument,
-	getSpaceDocumentCommitDetail,
-	listSpaceDocumentCommits,
 	SPACE_DOC_TYPE_OPTIONS,
 	type SpaceDocumentDto,
 	type SpaceDocumentFileDto,
 	type SpaceDocumentType,
-	type SpaceGitCommitDetailDto,
-	type SpaceGitCommitDto,
 	spaceDocTypeLabel,
 	updateSpaceDocument,
 } from "../../api/space.ts";
@@ -23,61 +19,50 @@ import {
 	IconButton,
 	Input,
 	Select,
-	Tabs,
 	Textarea,
 } from "../../primitives/index.ts";
-import { cn } from "../../utils/cn.ts";
-import { SpaceDocumentFeedback } from "../SpaceDocumentFeedback.tsx";
 import { SpaceFolderFilesPanel } from "../SpaceFolderFilesPanel.tsx";
 
 interface MatterDocSidePaneProps {
 	activeDocId: string;
 	isActive: boolean;
 	onEditingChange: (docId: string, editing: boolean) => void;
-	autoExpandDiff?: boolean;
 	openNonce?: number;
 	workspaces: WorkspaceDto[];
 	memberName: (id: string) => string;
 	onOpenFullSpace: (docId: string) => void;
+	readOnly?: boolean;
 }
 
 const DOC_TYPE_TONE: Record<SpaceDocumentType, BadgeTone> = {
-	plan: "accent",
-	spec: "info",
-	decision: "warn",
-	rule: "observer",
-	note: "neutral",
+	docs: "info",
+	artifacts: "accent",
 };
 
-/** Right-hand split document pane inside a matter conversation: supports multi-tab docs, live SSE refresh, inline editing, and Git diff. */
+/** Right-hand split document pane inside a Project/Chat: supports live SSE refresh, inline editing, and folder artifacts. */
 export function MatterDocSidePane({
 	activeDocId,
 	isActive,
 	onEditingChange,
-	autoExpandDiff = false,
 	openNonce = 0,
 	workspaces,
 	memberName,
 	onOpenFullSpace,
+	readOnly = false,
 }: MatterDocSidePaneProps) {
 	const [doc, setDoc] = useState<SpaceDocumentDto | null>(null);
 	const [docFiles, setDocFiles] = useState<SpaceDocumentFileDto[]>([]);
 	const [previewEntryPath, setPreviewEntryPath] = useState<string | null>(null);
 	const [canWrite, setCanWrite] = useState(false);
-	const [commits, setCommits] = useState<SpaceGitCommitDto[]>([]);
-	const [selectedCommitHash, setSelectedCommitHash] = useState<string | null>(null);
-	const [commitDetail, setCommitDetail] = useState<SpaceGitCommitDetailDto | null>(null);
-	const [viewMode, setViewMode] = useState<"content" | "diff">(autoExpandDiff ? "diff" : "content");
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 
 	const [editing, setEditing] = useState(false);
 	const [title, setTitle] = useState("");
-	const [docType, setDocType] = useState<SpaceDocumentType>("note");
+	const [docType, setDocType] = useState<SpaceDocumentType>("docs");
 	const [content, setContent] = useState("");
 	const [linkedWorkspaceId, setLinkedWorkspaceId] = useState("");
 	const [linkedFilePath, setLinkedFilePath] = useState("");
-	const [commitMessage, setCommitMessage] = useState("");
 	const [saving, setSaving] = useState(false);
 
 	const titleInputId = useId();
@@ -85,27 +70,16 @@ export function MatterDocSidePane({
 	const contentInputId = useId();
 	const wsInputId = useId();
 	const fileInputId = useId();
-	const commitMsgId = useId();
 
-	const loadDoc = useCallback(async (docId: string, expandLatestDiff: boolean, preserveSelection = false) => {
+	const loadDoc = useCallback(async (docId: string) => {
 		setLoading(true);
 		setError("");
 		try {
-			const [docRes, commitsRes] = await Promise.all([getSpaceDocument(docId), listSpaceDocumentCommits(docId)]);
+			const docRes = await getSpaceDocument(docId);
 			setDoc(docRes.document);
 			setDocFiles(docRes.files ?? []);
 			setPreviewEntryPath(docRes.previewEntryPath ?? null);
 			setCanWrite(docRes.canWrite);
-			setCommits(commitsRes.commits);
-			if (expandLatestDiff && commitsRes.commits[0]) {
-				const latestHash = commitsRes.commits[0].hash;
-				setSelectedCommitHash(latestHash);
-				const detailRes = await getSpaceDocumentCommitDetail(docId, latestHash);
-				setCommitDetail(detailRes.detail);
-			} else if (!preserveSelection) {
-				setSelectedCommitHash(null);
-				setCommitDetail(null);
-			}
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -116,62 +90,28 @@ export function MatterDocSidePane({
 	useEffect(() => {
 		if (!isActive || editing) return;
 		void openNonce;
-		if (autoExpandDiff) setViewMode("diff");
-		void loadDoc(activeDocId, autoExpandDiff, !autoExpandDiff);
-	}, [activeDocId, autoExpandDiff, openNonce, loadDoc, isActive, editing]);
+		void loadDoc(activeDocId);
+	}, [activeDocId, openNonce, loadDoc, isActive, editing]);
 
 	useEffect(() => {
 		onEditingChange(activeDocId, editing);
 		return () => onEditingChange(activeDocId, false);
 	}, [activeDocId, editing, onEditingChange]);
 
-	const handleSwitchMode = async (mode: "content" | "diff") => {
-		setViewMode(mode);
-		if (mode === "diff" && doc && !selectedCommitHash && commits[0]) {
-			const latestHash = commits[0].hash;
-			setSelectedCommitHash(latestHash);
-			setCommitDetail(null);
-			try {
-				const res = await getSpaceDocumentCommitDetail(doc.id, latestHash);
-				setCommitDetail(res.detail);
-			} catch (err) {
-				setError(err instanceof Error ? err.message : String(err));
-			}
-		}
-	};
-
-	// Keep the side pane in sync when the AI or another collaborator updates the active document.
 	useEffect(() => {
 		if (!isActive) return;
 		const events = new EventSource(resolveApiUrl("/api/events"));
 		const sync = () => {
 			if (!editing) {
-				void loadDoc(activeDocId, false, true);
+				void loadDoc(activeDocId);
 			}
 		};
 		events.addEventListener("space_page_updated", sync);
-		events.addEventListener("matter_settled", sync);
+		events.addEventListener("unified_chat_settled", sync);
 		return () => {
 			events.close();
 		};
 	}, [activeDocId, editing, loadDoc, isActive]);
-
-	const handleToggleCommit = async (hash: string) => {
-		if (!doc) return;
-		if (selectedCommitHash === hash) {
-			setSelectedCommitHash(null);
-			setCommitDetail(null);
-			return;
-		}
-		setSelectedCommitHash(hash);
-		setCommitDetail(null);
-		try {
-			const res = await getSpaceDocumentCommitDetail(doc.id, hash);
-			setCommitDetail(res.detail);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
-		}
-	};
 
 	const handleSave = async (event: React.FormEvent) => {
 		event.preventDefault();
@@ -188,11 +128,9 @@ export function MatterDocSidePane({
 				linkedOrgId: linkedFilePath.trim() ? (matchedWs?.orgId ?? doc.linkedOrgId) : null,
 				linkedWorkspaceId: linkedFilePath.trim() ? linkedWorkspaceId || null : null,
 				linkedFilePath: linkedFilePath.trim() || null,
-				commitMessage: commitMessage.trim() || undefined,
 			});
 			setEditing(false);
-			setCommitMessage("");
-			await loadDoc(doc.id, false);
+			await loadDoc(doc.id);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -205,6 +143,8 @@ export function MatterDocSidePane({
 		return name || actorId;
 	};
 
+	const effectiveCanWrite = canWrite && !readOnly;
+
 	return (
 		<aside className="flex flex-col min-w-0 min-h-0 h-full bg-surface overflow-hidden" aria-label="空间文档侧栏">
 			<div className="flex items-center justify-end gap-0.5 px-3 py-1 border-b border-line bg-stage shrink-0">
@@ -214,7 +154,7 @@ export function MatterDocSidePane({
 					title="刷新最新内容"
 					aria-label="刷新最新内容"
 					disabled={editing}
-					onClick={() => void loadDoc(activeDocId, false)}
+					onClick={() => void loadDoc(activeDocId)}
 				>
 					↻
 				</IconButton>
@@ -229,7 +169,7 @@ export function MatterDocSidePane({
 				</IconButton>
 			</div>
 
-			<div className="flex-1 overflow-y-auto px-6 pt-5 pb-8 overscroll-contain">
+			<div className="flex-1 overflow-y-auto px-5 pt-4 pb-8 overscroll-contain">
 				{error && (
 					<Banner tone="danger" className="mb-3">
 						{error}
@@ -249,7 +189,7 @@ export function MatterDocSidePane({
 									required
 								/>
 							</FieldGroup>
-							<FieldGroup label="内容类型" htmlFor={typeInputId}>
+							<FieldGroup label="目录分类" htmlFor={typeInputId}>
 								<Select
 									id={typeInputId}
 									value={docType}
@@ -297,18 +237,9 @@ export function MatterDocSidePane({
 								/>
 							</FieldGroup>
 						</div>
-						<FieldGroup label="提交说明（可选）" htmlFor={commitMsgId}>
-							<Input
-								id={commitMsgId}
-								value={commitMessage}
-								onChange={(e) => setCommitMessage(e.target.value)}
-								placeholder={`Update ${title || doc.title}`}
-								maxLength={200}
-							/>
-						</FieldGroup>
 						<div className="flex items-center gap-2.5 pt-1">
 							<Button type="submit" variant="primary" size="xs" disabled={saving}>
-								{saving ? "提交中…" : "保存并提交 Git"}
+								{saving ? "保存中…" : "保存"}
 							</Button>
 							<Button variant="secondary" size="xs" onClick={() => setEditing(false)} disabled={saving}>
 								取消
@@ -324,8 +255,11 @@ export function MatterDocSidePane({
 									<Badge tone={DOC_TYPE_TONE[doc.docType]} size="xs">
 										{spaceDocTypeLabel(doc.docType)}
 									</Badge>
-									<Badge tone="neutral" size="xs">
-										rev {doc.revision} · <code className="font-mono">{doc.headCommit.slice(0, 7)}</code>
+									<Badge tone="neutral" size="xs" className="font-mono">
+										{doc.ownerDir}
+									</Badge>
+									<Badge tone="neutral" size="xs" className="font-mono">
+										rev {doc.revision}
 									</Badge>
 									{doc.linkedFilePath && (
 										<Badge tone="neutral" size="xs">
@@ -341,7 +275,7 @@ export function MatterDocSidePane({
 									</span>
 								</div>
 							</div>
-							{canWrite && (
+							{effectiveCanWrite && (
 								<Button
 									variant="secondary"
 									size="xs"
@@ -351,7 +285,6 @@ export function MatterDocSidePane({
 										setContent(doc.content);
 										setLinkedWorkspaceId(doc.linkedWorkspaceId ?? "");
 										setLinkedFilePath(doc.linkedFilePath ?? "");
-										setCommitMessage("");
 										setEditing(true);
 									}}
 								>
@@ -360,97 +293,24 @@ export function MatterDocSidePane({
 							)}
 						</div>
 
-						{commits.length > 0 && (
-							<div className="mt-3.5">
-								<Tabs
-									variant="pill"
-									size="sm"
-									ariaLabel="文档视图"
-									value={viewMode}
-									onChange={(id) => {
-										if (id === "content" || id === "diff") void handleSwitchMode(id);
-									}}
-									items={[
-										{ id: "content", label: "正文" },
-										{ id: "diff", label: "变更对比", count: commits.length },
-									]}
-								/>
-							</div>
-						)}
-
-						<SpaceDocumentFeedback
-							key={`${doc.id}:${viewMode === "diff" && selectedCommitHash ? selectedCommitHash : doc.headCommit}`}
-							documentId={doc.id}
-							commitHash={viewMode === "diff" && selectedCommitHash ? selectedCommitHash : doc.headCommit}
-							canWrite={canWrite}
-						/>
-						{viewMode === "content" ? (
-							doc.entryKind === "folder" ? (
-								<SpaceFolderFilesPanel
-									docId={doc.id}
-									readmeContent={doc.content}
-									files={docFiles}
-									previewEntryPath={previewEntryPath}
-									canWrite={canWrite}
-									onChanged={() => loadDoc(activeDocId, false)}
-								/>
-							) : (
-								<div className="mt-4">
-									<MarkdownView content={doc.content || "（空白）"} />
-								</div>
-							)
+						{doc.entryKind === "folder" ? (
+							<SpaceFolderFilesPanel
+								docId={doc.id}
+								readmeContent={doc.content}
+								files={docFiles}
+								previewEntryPath={previewEntryPath}
+								canWrite={effectiveCanWrite}
+								onChanged={() => loadDoc(activeDocId)}
+							/>
 						) : (
-							<div className="mt-3.5">
-								<ul className="list-none m-0 mt-2.5 p-0 flex flex-col gap-1.5">
-									{commits.map((commit) => (
-										<li key={commit.hash} className="flex flex-col gap-1">
-											<button
-												type="button"
-												className={cn(
-													"flex flex-wrap items-center gap-2 w-full px-2.5 py-2 border rounded-md text-left text-xs cursor-pointer transition-colors",
-													selectedCommitHash === commit.hash
-														? "bg-stage border-accent text-ink"
-														: "bg-transparent border-line text-ink hover:bg-hover/40",
-												)}
-												onClick={() => void handleToggleCommit(commit.hash)}
-											>
-												<code className="font-mono font-semibold text-accent">{commit.shortHash}</code>
-												<span className="flex-1 font-medium">{commit.subject}</span>
-												<span className="text-ink-muted">
-													{resolveLabel(commit.authorName)} ·{" "}
-													{new Date(commit.committedAt).toLocaleString()}
-												</span>
-											</button>
-											{selectedCommitHash === commit.hash && commitDetail && (
-												<div className="mt-1.5 rounded-md overflow-hidden border border-line">
-													<pre className="space-diff-pre m-0 px-3 py-2.5 bg-zinc-950 text-zinc-100 font-mono text-xs overflow-x-auto leading-relaxed">
-														{(commitDetail.diff || "（无文本差异）").split("\n").map((line, index) => (
-															<span
-																key={`${commit.hash}-${index}`}
-																className={
-																	line.startsWith("+") && !line.startsWith("+++")
-																		? "diff-add"
-																		: line.startsWith("-") && !line.startsWith("---")
-																			? "diff-del"
-																			: line.startsWith("@@")
-																				? "diff-hunk"
-																				: ""
-																}
-															>
-																{line}
-																{"\n"}
-															</span>
-														))}
-													</pre>
-												</div>
-											)}
-										</li>
-									))}
-								</ul>
+							<div className="mt-4">
+								<MarkdownView content={doc.content || "（空白）"} />
 							</div>
 						)}
 					</>
-				) : null}
+				) : (
+					<p className="m-0 text-xs text-ink-muted">未能加载文档。</p>
+				)}
 			</div>
 		</aside>
 	);

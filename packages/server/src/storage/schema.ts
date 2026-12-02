@@ -62,32 +62,20 @@ CREATE TABLE space_documents (
 	id TEXT PRIMARY KEY,
 	space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
 	matter_id TEXT,
+	owner_dir TEXT NOT NULL DEFAULT 'main',
 	file_path TEXT NOT NULL,
 	title TEXT NOT NULL,
-	doc_type TEXT NOT NULL DEFAULT 'note',
+	doc_type TEXT NOT NULL DEFAULT 'docs',
 	entry_kind TEXT NOT NULL DEFAULT 'file' CHECK (entry_kind IN ('file', 'folder')),
 	linked_org_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
 	linked_workspace_id TEXT REFERENCES workspace_links(id) ON DELETE SET NULL,
 	linked_file_path TEXT,
-	head_commit TEXT NOT NULL DEFAULT '',
 	revision INTEGER NOT NULL DEFAULT 1,
 	created_by TEXT NOT NULL,
 	updated_by TEXT NOT NULL,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
 	UNIQUE (space_id, file_path)
-);
-
-CREATE TABLE space_document_feedback (
-	document_id TEXT NOT NULL REFERENCES space_documents(id) ON DELETE CASCADE,
-	commit_hash TEXT NOT NULL,
-	actor_id TEXT NOT NULL,
-	actor_name TEXT NOT NULL,
-	feedback TEXT NOT NULL DEFAULT '',
-	rating TEXT CHECK (rating IS NULL OR rating IN ('positive', 'negative', 'neutral')),
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL,
-	PRIMARY KEY (document_id, commit_hash, actor_id)
 );
 
 CREATE TABLE spaces (
@@ -206,6 +194,7 @@ CREATE TABLE skill_trust_policies (
 CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
 CREATE INDEX idx_org_members_user ON organization_members(user_id, org_id);
 CREATE INDEX idx_space_documents_space ON space_documents(space_id, updated_at DESC);
+CREATE INDEX idx_space_documents_owner ON space_documents(space_id, owner_dir, updated_at DESC);
 CREATE INDEX idx_space_documents_type ON space_documents(space_id, doc_type, updated_at DESC);
 CREATE INDEX idx_spaces_kind ON spaces(kind, org_id, updated_at DESC);
 CREATE INDEX idx_user_sessions_user ON user_sessions(user_id);

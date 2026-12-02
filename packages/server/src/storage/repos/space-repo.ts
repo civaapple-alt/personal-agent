@@ -1,17 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
-	normalizeSafeRepoFilePath,
-	SpaceConflictError,
-	type SpaceGitCommit,
-	type SpaceGitCommitDetail,
-	SpaceGitStore,
-} from "../space-git-store.ts";
+	assertPathWithinOwnerDir,
+	normalizeSafeSpaceFilePath,
+	SpaceFileStore,
+	SpacePermissionError,
+} from "../space-file-store.ts";
 import { DEFAULT_LOCAL_ADMIN_USER_ID, DEFAULT_ORGANIZATION_ID, nowIso } from "./helpers.ts";
 import {
-	DEFAULT_FOLDER_ENTRY_GITIGNORE,
 	type DocumentRow,
-	defaultAuthorEmail,
 	defaultDocFilePath,
 	detectPreviewEntryPath,
 	mapDocumentMeta,
@@ -19,9 +16,10 @@ import {
 	memberSpaceId,
 	normalizeSpaceDocumentType,
 	normalizeSpaceEntryKind,
+	normalizeSpaceOwnerDir,
 	orgSpaceId,
+	projectSpaceId,
 	type SpaceDocument,
-	type SpaceDocumentFeedback,
 	type SpaceDocumentFile,
 	type SpaceDocumentMeta,
 	type SpaceDocumentType,
@@ -34,15 +32,16 @@ import {
 	workspaceSpaceId,
 } from "./space-types.ts";
 
+export { SpacePathError, SpacePermissionError } from "../space-file-store.ts";
 export * from "./space-types.ts";
 
 export class SpaceRepo {
 	private readonly db: DatabaseSync;
-	readonly git: SpaceGitStore;
+	readonly files: SpaceFileStore;
 
-	constructor(db: DatabaseSync, gitStore?: SpaceGitStore) {
+	constructor(db: DatabaseSync, fileStore?: SpaceFileStore) {
 		this.db = db;
-		this.git = gitStore ?? new SpaceGitStore();
+		this.files = fileStore ?? new SpaceFileStore();
 	}
 
 	private selectSpaceWithCounts(whereSql: string, params: Array<string | number>): SpaceRow[] {
@@ -74,6 +73,46 @@ export class SpaceRepo {
 					[],
 				);
 		return rows.map(mapSpace);
+	}
+
+	ensureProjectSpace(project: {
+		id: string;
+		name: string;
+		orgId?: string | null;
+		ownerUserId?: string | null;
+		createdBy: string;
+	}): SpaceRecord {
+		const id = projectSpaceId(project.id);
+		const now = nowIso();
+		const name = `${project.name.trim()} · 资料空间`;
+		const visibility: SpaceVisibility = project.orgId ? "org" : "private";
+		const existing = this.getSpace(id);
+		if (existing) {
+			if (existing.name !== name || existing.orgId !== (project.orgId ?? null)) {
+				this.db
+					.prepare("UPDATE spaces SET name = ?, org_id = ?, visibility = ?, updated_at = ? WHERE id = ?")
+					.run(name, project.orgId ?? null, visibility, now, id);
+				return this.getSpace(id)!;
+			}
+			return existing;
+		}
+		this.db
+			.prepare(
+				`INSERT INTO spaces (id, kind, org_id, workspace_id, owner_user_id, member_id, name, description, visibility, created_by, created_at, updated_at)
+				 VALUES (?, 'custom', ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+			)
+			.run(
+				id,
+				project.orgId ?? null,
+				project.ownerUserId ?? null,
+				name,
+				`Project ${project.name.trim()} 共享资料空间`,
+				visibility,
+				project.createdBy,
+				now,
+				now,
+			);
+		return this.getSpace(id)!;
 	}
 
 	ensureOrgSpace(org: { id: string; name: string }): SpaceRecord {
@@ -290,7 +329,12 @@ export class SpaceRepo {
 		return this.getSpace(fallbackId)!;
 	}
 
-	listDocuments(filter?: { spaceId?: string; matterId?: string; docType?: SpaceDocumentType }): SpaceDocumentMeta[] {
+	listDocuments(filter?: {
+		spaceId?: string;
+		matterId?: string;
+		ownerDir?: string;
+		docType?: SpaceDocumentType;
+	}): SpaceDocumentMeta[] {
 		const conditions: string[] = [];
 		const params: Array<string | number> = [];
 		if (filter?.spaceId) {
@@ -300,6 +344,10 @@ export class SpaceRepo {
 		if (filter?.matterId) {
 			conditions.push("matter_id = ?");
 			params.push(filter.matterId);
+		}
+		if (filter?.ownerDir) {
+			conditions.push("owner_dir = ?");
+			params.push(normalizeSpaceOwnerDir(filter.ownerDir));
 		}
 		if (filter?.docType) {
 			conditions.push("doc_type = ?");
@@ -314,12 +362,16 @@ export class SpaceRepo {
 
 	listRecentDocumentsForSpaces(
 		spaceIds: string[],
-		filter?: { docType?: SpaceDocumentType; query?: string; limit?: number },
+		filter?: { docType?: SpaceDocumentType; ownerDir?: string; query?: string; limit?: number },
 	): SpaceDocumentMeta[] {
 		if (spaceIds.length === 0) return [];
 		const placeholders = spaceIds.map(() => "?").join(", ");
 		const conditions: string[] = [`space_id IN (${placeholders})`];
 		const params: Array<string | number> = [...spaceIds];
+		if (filter?.ownerDir) {
+			conditions.push("owner_dir = ?");
+			params.push(normalizeSpaceOwnerDir(filter.ownerDir));
+		}
 		if (filter?.docType) {
 			conditions.push("doc_type = ?");
 			params.push(filter.docType);
@@ -351,7 +403,7 @@ export class SpaceRepo {
 		const meta = this.getDocumentMeta(docId);
 		if (!meta) return null;
 		const entryFile = meta.entryKind === "folder" ? `${meta.filePath}/README.md` : meta.filePath;
-		const content = (await this.git.readDocument(meta.spaceId, entryFile)) ?? "";
+		const content = (await this.files.readDocument(meta.spaceId, entryFile)) ?? "";
 		return { ...meta, content };
 	}
 
@@ -363,27 +415,39 @@ export class SpaceRepo {
 		if (meta.entryKind !== "folder") {
 			return { files: [], previewEntryPath: null };
 		}
-		const files = await this.git.listDirectoryFiles(meta.spaceId, meta.filePath);
+		const files = await this.files.listDirectoryFiles(meta.spaceId, meta.filePath);
 		return { files, previewEntryPath: detectPreviewEntryPath(files) };
 	}
 
 	async readDocumentFile(docId: string, subPath: string): Promise<string | null> {
 		const meta = this.getDocumentMeta(docId);
 		if (!meta || meta.entryKind !== "folder") return null;
-		const safeSub = normalizeSafeRepoFilePath(subPath);
-		return this.git.readDocument(meta.spaceId, `${meta.filePath}/${safeSub}`);
+		const safeSub = normalizeSafeSpaceFilePath(subPath);
+		return this.files.readDocument(meta.spaceId, `${meta.filePath}/${safeSub}`);
 	}
 
 	async readDocumentFileRaw(docId: string, subPath: string): Promise<Buffer | null> {
 		const meta = this.getDocumentMeta(docId);
 		if (!meta || meta.entryKind !== "folder") return null;
-		const safeSub = normalizeSafeRepoFilePath(subPath);
-		return this.git.readRawFile(meta.spaceId, `${meta.filePath}/${safeSub}`);
+		const safeSub = normalizeSafeSpaceFilePath(subPath);
+		return this.files.readRawFile(meta.spaceId, `${meta.filePath}/${safeSub}`);
+	}
+
+	private assertAllowedOwner(targetOwnerDir: string, allowedOwnerDir?: string): void {
+		if (!allowedOwnerDir) return;
+		const normalizedAllowed = normalizeSpaceOwnerDir(allowedOwnerDir);
+		if (targetOwnerDir !== normalizedAllowed) {
+			throw new SpacePermissionError(
+				`不允许越权写入他人目录：当前身份仅允许写入 ${normalizedAllowed}/，无法写入 ${targetOwnerDir}/`,
+			);
+		}
 	}
 
 	async createDocument(input: {
 		spaceId: string;
 		matterId?: string | null;
+		ownerDir?: string;
+		allowedOwnerDir?: string;
 		title: string;
 		docType?: SpaceDocumentType;
 		entryKind?: SpaceEntryKind;
@@ -393,62 +457,59 @@ export class SpaceRepo {
 		linkedWorkspaceId?: string | null;
 		linkedFilePath?: string | null;
 		actorId: string;
-		actorName?: string;
-		actorEmail?: string;
 		filePath?: string;
-		commitMessage?: string;
 	}): Promise<SpaceDocument> {
 		const space = this.getSpace(input.spaceId);
 		if (!space) throw new Error(`Space not found: ${input.spaceId}`);
 		const id = `doc_${randomUUID()}`;
 		const docType = normalizeSpaceDocumentType(input.docType);
 		const entryKind = normalizeSpaceEntryKind(input.entryKind);
+		const ownerDir = normalizeSpaceOwnerDir(input.ownerDir ?? input.allowedOwnerDir, "main");
+		this.assertAllowedOwner(ownerDir, input.allowedOwnerDir);
+
 		const filePath = input.filePath
-			? normalizeSafeRepoFilePath(input.filePath)
-			: defaultDocFilePath(id, docType, entryKind);
+			? normalizeSafeSpaceFilePath(input.filePath)
+			: defaultDocFilePath(id, docType, entryKind, ownerDir);
+		assertPathWithinOwnerDir(filePath, ownerDir);
+
 		const title = input.title.trim();
 		const linkedOrgId = input.linkedOrgId?.trim() || null;
 		const linkedWorkspaceId = input.linkedWorkspaceId?.trim() || null;
 		const linkedFilePath = input.linkedFilePath?.trim() || null;
 		const now = nowIso();
-		const folderFilesMap = new Map<string, string>();
+
 		if (entryKind === "folder") {
+			const folderFilesMap = new Map<string, string>();
 			folderFilesMap.set("README.md", input.content);
-			folderFilesMap.set(".gitignore", DEFAULT_FOLDER_ENTRY_GITIGNORE);
 			for (const extra of input.extraFiles ?? []) {
-				const safeSub = normalizeSafeRepoFilePath(extra.subPath);
+				const safeSub = normalizeSafeSpaceFilePath(extra.subPath);
 				folderFilesMap.set(safeSub, extra.content);
 			}
+			await this.files.writeFolderFiles({
+				spaceId: space.id,
+				ownerDir,
+				dirPath: filePath,
+				files: Array.from(folderFilesMap.entries()).map(([subPath, content]) => ({ subPath, content })),
+			});
+		} else {
+			await this.files.writeDocument({
+				spaceId: space.id,
+				ownerDir,
+				filePath,
+				content: input.content,
+			});
 		}
-		const { commitHash } =
-			entryKind === "folder"
-				? await this.git.writeFolderFiles({
-						spaceId: space.id,
-						dirPath: filePath,
-						files: Array.from(folderFilesMap.entries()).map(([subPath, content]) => ({ subPath, content })),
-						authorName: input.actorName || input.actorId,
-						authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-						commitMessage: input.commitMessage || `Create ${title}`,
-						allowEmpty: true,
-					})
-				: await this.git.writeDocument({
-						spaceId: space.id,
-						filePath,
-						content: input.content,
-						authorName: input.actorName || input.actorId,
-						authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-						commitMessage: input.commitMessage || `Create ${title}`,
-						allowEmpty: true,
-					});
+
 		this.db
 			.prepare(
-				`INSERT INTO space_documents (id, space_id, matter_id, file_path, title, doc_type, entry_kind, linked_org_id, linked_workspace_id, linked_file_path, head_commit, revision, created_by, updated_by, created_at, updated_at)
+				`INSERT INTO space_documents (id, space_id, matter_id, owner_dir, file_path, title, doc_type, entry_kind, linked_org_id, linked_workspace_id, linked_file_path, revision, created_by, updated_by, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
 				space.id,
 				input.matterId ?? null,
+				ownerDir,
 				filePath,
 				title,
 				docType,
@@ -456,7 +517,6 @@ export class SpaceRepo {
 				linkedOrgId,
 				linkedWorkspaceId,
 				linkedFilePath,
-				commitHash,
 				input.actorId,
 				input.actorId,
 				now,
@@ -467,6 +527,7 @@ export class SpaceRepo {
 			id,
 			spaceId: space.id,
 			matterId: input.matterId ?? null,
+			ownerDir,
 			filePath,
 			title,
 			docType,
@@ -475,7 +536,6 @@ export class SpaceRepo {
 			linkedWorkspaceId,
 			linkedFilePath,
 			content: input.content,
-			headCommit: commitHash,
 			revision: 1,
 			createdBy: input.actorId,
 			updatedBy: input.actorId,
@@ -488,7 +548,7 @@ export class SpaceRepo {
 		docId: string,
 		input: {
 			revision?: number;
-			expectedCommit?: string;
+			allowedOwnerDir?: string;
 			title: string;
 			docType?: SpaceDocumentType;
 			content: string;
@@ -496,17 +556,12 @@ export class SpaceRepo {
 			linkedWorkspaceId?: string | null;
 			linkedFilePath?: string | null;
 			actorId: string;
-			actorName?: string;
-			actorEmail?: string;
-			commitMessage?: string;
 		},
 	): Promise<SpaceDocument | null> {
 		const current = this.getDocumentMeta(docId);
 		if (!current) return null;
+		this.assertAllowedOwner(current.ownerDir, input.allowedOwnerDir);
 		if (input.revision !== undefined && input.revision !== current.revision) {
-			return null;
-		}
-		if (input.expectedCommit !== undefined && input.expectedCommit !== current.headCommit) {
 			return null;
 		}
 		const title = input.title.trim();
@@ -517,46 +572,28 @@ export class SpaceRepo {
 		const linkedFilePath =
 			input.linkedFilePath !== undefined ? input.linkedFilePath?.trim() || null : current.linkedFilePath;
 		const now = nowIso();
-		const metaChanged =
-			title !== current.title ||
-			docType !== current.docType ||
-			linkedOrgId !== current.linkedOrgId ||
-			linkedWorkspaceId !== current.linkedWorkspaceId ||
-			linkedFilePath !== current.linkedFilePath;
-		let commitHash: string;
-		try {
-			const committed =
-				current.entryKind === "folder"
-					? await this.git.writeFolderFiles({
-							spaceId: current.spaceId,
-							dirPath: current.filePath,
-							files: [{ subPath: "README.md", content: input.content }],
-							authorName: input.actorName || input.actorId,
-							authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-							commitMessage: input.commitMessage || `Update ${title}`,
-							expectedCommit: current.headCommit || null,
-							allowEmpty: metaChanged,
-						})
-					: await this.git.writeDocument({
-							spaceId: current.spaceId,
-							filePath: current.filePath,
-							content: input.content,
-							authorName: input.actorName || input.actorId,
-							authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-							commitMessage: input.commitMessage || `Update ${title}`,
-							expectedCommit: current.headCommit || null,
-							allowEmpty: metaChanged,
-						});
-			commitHash = committed.commitHash;
-		} catch (error) {
-			if (error instanceof SpaceConflictError) return null;
-			throw error;
+
+		if (current.entryKind === "folder") {
+			await this.files.writeFolderFiles({
+				spaceId: current.spaceId,
+				ownerDir: current.ownerDir,
+				dirPath: current.filePath,
+				files: [{ subPath: "README.md", content: input.content }],
+			});
+		} else {
+			await this.files.writeDocument({
+				spaceId: current.spaceId,
+				ownerDir: current.ownerDir,
+				filePath: current.filePath,
+				content: input.content,
+			});
 		}
+
 		const nextRevision = current.revision + 1;
 		const changed = this.db
 			.prepare(
 				`UPDATE space_documents
-				 SET title = ?, doc_type = ?, linked_org_id = ?, linked_workspace_id = ?, linked_file_path = ?, head_commit = ?, revision = ?, updated_by = ?, updated_at = ?
+				 SET title = ?, doc_type = ?, linked_org_id = ?, linked_workspace_id = ?, linked_file_path = ?, revision = ?, updated_by = ?, updated_at = ?
 				 WHERE id = ? AND revision = ?`,
 			)
 			.run(
@@ -565,7 +602,6 @@ export class SpaceRepo {
 				linkedOrgId,
 				linkedWorkspaceId,
 				linkedFilePath,
-				commitHash,
 				nextRevision,
 				input.actorId,
 				now,
@@ -582,7 +618,6 @@ export class SpaceRepo {
 			linkedWorkspaceId,
 			linkedFilePath,
 			content: input.content,
-			headCommit: commitHash,
 			revision: nextRevision,
 			updatedBy: input.actorId,
 			updatedAt: now,
@@ -591,32 +626,30 @@ export class SpaceRepo {
 
 	async promoteDocumentToFolder(
 		docId: string,
-		input: { actorId: string; actorName?: string; actorEmail?: string; commitMessage?: string },
+		input: { actorId: string; allowedOwnerDir?: string },
 	): Promise<SpaceDocument | null> {
 		const current = this.getDocumentMeta(docId);
 		if (!current) return null;
+		this.assertAllowedOwner(current.ownerDir, input.allowedOwnerDir);
 		if (current.entryKind === "folder") {
 			return this.getDocument(docId);
 		}
-		const targetDir = defaultDocFilePath(current.id, current.docType, "folder");
+		const targetDir = defaultDocFilePath(current.id, current.docType, "folder", current.ownerDir);
 		const now = nowIso();
-		const { commitHash } = await this.git.promoteFileToFolder({
+		await this.files.promoteFileToFolder({
 			spaceId: current.spaceId,
+			ownerDir: current.ownerDir,
 			oldFilePath: current.filePath,
 			dirPath: targetDir,
-			defaultGitignore: DEFAULT_FOLDER_ENTRY_GITIGNORE,
-			authorName: input.actorName || input.actorId,
-			authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-			commitMessage: input.commitMessage || `Convert ${current.title} to folder entry`,
 		});
 		const nextRevision = current.revision + 1;
 		this.db
 			.prepare(
 				`UPDATE space_documents
-				 SET file_path = ?, entry_kind = 'folder', head_commit = ?, revision = ?, updated_by = ?, updated_at = ?
+				 SET file_path = ?, entry_kind = 'folder', revision = ?, updated_by = ?, updated_at = ?
 				 WHERE id = ?`,
 			)
-			.run(targetDir, commitHash, nextRevision, input.actorId, now, docId);
+			.run(targetDir, nextRevision, input.actorId, now, docId);
 		this.db.prepare("UPDATE spaces SET updated_at = ? WHERE id = ?").run(now, current.spaceId);
 		return this.getDocument(docId);
 	}
@@ -626,9 +659,7 @@ export class SpaceRepo {
 		input: {
 			files: Array<{ subPath: string; content: string }>;
 			actorId: string;
-			actorName?: string;
-			actorEmail?: string;
-			commitMessage?: string;
+			allowedOwnerDir?: string;
 		},
 	): Promise<{
 		document: SpaceDocument;
@@ -637,42 +668,35 @@ export class SpaceRepo {
 	} | null> {
 		if (input.files.length === 0) return null;
 		const normalized = input.files.map((item) => ({
-			subPath: normalizeSafeRepoFilePath(item.subPath),
+			subPath: normalizeSafeSpaceFilePath(item.subPath),
 			content: item.content,
 		}));
 		let current = this.getDocumentMeta(docId);
 		if (!current) return null;
+		this.assertAllowedOwner(current.ownerDir, input.allowedOwnerDir);
 		if (current.entryKind !== "folder") {
 			await this.promoteDocumentToFolder(docId, {
 				actorId: input.actorId,
-				actorName: input.actorName,
-				actorEmail: input.actorEmail,
+				allowedOwnerDir: input.allowedOwnerDir,
 			});
 			current = this.getDocumentMeta(docId);
 			if (!current || current.entryKind !== "folder") return null;
 		}
 		const now = nowIso();
-		const defaultMsg =
-			normalized.length === 1
-				? `Update ${normalized[0]!.subPath} in ${current.title}`
-				: `Add/update ${normalized.length} files in ${current.title}`;
-		const { commitHash } = await this.git.writeFolderFiles({
+		await this.files.writeFolderFiles({
 			spaceId: current.spaceId,
+			ownerDir: current.ownerDir,
 			dirPath: current.filePath,
 			files: normalized,
-			authorName: input.actorName || input.actorId,
-			authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-			commitMessage: input.commitMessage || defaultMsg,
-			allowEmpty: true,
 		});
 		const nextRevision = current.revision + 1;
 		this.db
 			.prepare(
 				`UPDATE space_documents
-				 SET head_commit = ?, revision = ?, updated_by = ?, updated_at = ?
+				 SET revision = ?, updated_by = ?, updated_at = ?
 				 WHERE id = ?`,
 			)
-			.run(commitHash, nextRevision, input.actorId, now, docId);
+			.run(nextRevision, input.actorId, now, docId);
 		this.db.prepare("UPDATE spaces SET updated_at = ? WHERE id = ?").run(now, current.spaceId);
 		const doc = await this.getDocument(docId);
 		if (!doc) return null;
@@ -690,9 +714,7 @@ export class SpaceRepo {
 			subPath: string;
 			content: string;
 			actorId: string;
-			actorName?: string;
-			actorEmail?: string;
-			commitMessage?: string;
+			allowedOwnerDir?: string;
 		},
 	): Promise<{
 		document: SpaceDocument;
@@ -700,13 +722,11 @@ export class SpaceRepo {
 		files: SpaceDocumentFile[];
 		previewEntryPath: string | null;
 	} | null> {
-		const safeSub = normalizeSafeRepoFilePath(input.subPath);
+		const safeSub = normalizeSafeSpaceFilePath(input.subPath);
 		const res = await this.writeDocumentFiles(docId, {
 			files: [{ subPath: safeSub, content: input.content }],
 			actorId: input.actorId,
-			actorName: input.actorName,
-			actorEmail: input.actorEmail,
-			commitMessage: input.commitMessage,
+			allowedOwnerDir: input.allowedOwnerDir,
 		});
 		return res ? { ...res, subPath: safeSub } : null;
 	}
@@ -716,9 +736,7 @@ export class SpaceRepo {
 		input: {
 			subPath: string;
 			actorId: string;
-			actorName?: string;
-			actorEmail?: string;
-			commitMessage?: string;
+			allowedOwnerDir?: string;
 		},
 	): Promise<{
 		document: SpaceDocument;
@@ -727,27 +745,26 @@ export class SpaceRepo {
 	} | null> {
 		const current = this.getDocumentMeta(docId);
 		if (!current || current.entryKind !== "folder") return null;
-		const safeSub = normalizeSafeRepoFilePath(input.subPath);
+		this.assertAllowedOwner(current.ownerDir, input.allowedOwnerDir);
+		const safeSub = normalizeSafeSpaceFilePath(input.subPath);
 		if (safeSub === "README.md") {
 			throw new Error("不能删除目录条目的主入口文件 README.md");
 		}
 		const now = nowIso();
-		const { commitHash } = await this.git.deleteFolderFile({
+		await this.files.deleteFolderFile({
 			spaceId: current.spaceId,
+			ownerDir: current.ownerDir,
 			dirPath: current.filePath,
 			subPath: safeSub,
-			authorName: input.actorName || input.actorId,
-			authorEmail: input.actorEmail || defaultAuthorEmail(input.actorId),
-			commitMessage: input.commitMessage || `Delete ${safeSub} from ${current.title}`,
 		});
 		const nextRevision = current.revision + 1;
 		this.db
 			.prepare(
 				`UPDATE space_documents
-				 SET head_commit = ?, revision = ?, updated_by = ?, updated_at = ?
+				 SET revision = ?, updated_by = ?, updated_at = ?
 				 WHERE id = ?`,
 			)
-			.run(commitHash, nextRevision, input.actorId, now, docId);
+			.run(nextRevision, input.actorId, now, docId);
 		this.db.prepare("UPDATE spaces SET updated_at = ? WHERE id = ?").run(now, current.spaceId);
 		const doc = await this.getDocument(docId);
 		if (!doc) return null;
@@ -757,83 +774,5 @@ export class SpaceRepo {
 			files: listed?.files ?? [],
 			previewEntryPath: listed?.previewEntryPath ?? null,
 		};
-	}
-
-	async listDocumentCommits(docId: string, limit = 50): Promise<SpaceGitCommit[]> {
-		const meta = this.getDocumentMeta(docId);
-		if (!meta) return [];
-		return this.git.listCommits(meta.spaceId, meta.filePath, limit);
-	}
-
-	listDocumentFeedback(docId: string): SpaceDocumentFeedback[] {
-		const rows = this.db
-			.prepare("SELECT * FROM space_document_feedback WHERE document_id = ? ORDER BY updated_at DESC, actor_id")
-			.all(docId) as unknown as Array<{
-			document_id: string;
-			commit_hash: string;
-			actor_id: string;
-			actor_name: string;
-			feedback: string;
-			rating: SpaceDocumentFeedback["rating"];
-			created_at: string;
-			updated_at: string;
-		}>;
-		return rows.map((row) => ({
-			documentId: row.document_id,
-			commitHash: row.commit_hash,
-			actorId: row.actor_id,
-			actorName: row.actor_name,
-			feedback: row.feedback,
-			rating: row.rating,
-			createdAt: row.created_at,
-			updatedAt: row.updated_at,
-		}));
-	}
-
-	async saveDocumentFeedback(input: {
-		documentId: string;
-		commitHash: string;
-		actorId: string;
-		actorName: string;
-		feedback: string;
-		rating: SpaceDocumentFeedback["rating"];
-	}): Promise<SpaceDocumentFeedback | null> {
-		const document = this.getDocumentMeta(input.documentId);
-		if (!document) return null;
-		const hash = input.commitHash.toLowerCase();
-		if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash)) throw new Error("Invalid document commit hash");
-		if (
-			hash !== document.headCommit &&
-			!(await this.git.isDocumentCommit(document.spaceId, document.filePath, hash))
-		) {
-			throw new Error("Commit does not belong to this document");
-		}
-		const now = nowIso();
-		this.db.exec("BEGIN IMMEDIATE");
-		try {
-			this.db
-				.prepare(`INSERT INTO space_document_feedback
-				(document_id, commit_hash, actor_id, actor_name, feedback, rating, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT(document_id, commit_hash, actor_id) DO UPDATE SET
-				actor_name = excluded.actor_name, feedback = excluded.feedback,
-				rating = excluded.rating, updated_at = excluded.updated_at`)
-				.run(input.documentId, hash, input.actorId, input.actorName, input.feedback, input.rating, now, now);
-			this.db.exec("COMMIT");
-		} catch (error) {
-			this.db.exec("ROLLBACK");
-			throw error;
-		}
-		return (
-			this.listDocumentFeedback(input.documentId).find(
-				(entry) => entry.commitHash === hash && entry.actorId === input.actorId,
-			) ?? null
-		);
-	}
-
-	async getDocumentCommitDetail(docId: string, commitHash: string): Promise<SpaceGitCommitDetail | null> {
-		const meta = this.getDocumentMeta(docId);
-		if (!meta) return null;
-		return this.git.getCommitDetail(meta.spaceId, commitHash, meta.filePath);
 	}
 }

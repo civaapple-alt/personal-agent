@@ -80,9 +80,8 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 				{
 					data: {
 						title: "S2 设计规格",
-						docType: "spec",
+						docType: "docs",
 						content: "# S2 初始规格\n\n第一版正文",
-						commitMessage: "Seed S2 spec",
 					},
 				},
 			);
@@ -143,11 +142,32 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			);
 			await expect(page.getByText("真SSE增量流式内容_OK")).toBeVisible();
 
-			// 2. Right-pane Spaces linkage: switch to 资料空间 tab, inspect & edit Git document
+			// 2. Right-pane Spaces linkage: switch to 资料空间 tab, click doc to open dedicated file tab, and verify drag-resize persists across reload
 			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
 			await rightPane.getByRole("button", { name: "资料空间" }).click();
 			await expect(rightPane.getByText("S2 设计规格")).toBeVisible();
+			await rightPane.getByRole("button", { name: /S2 设计规格/ }).click();
 			await expect(rightPane.getByText("第一版正文")).toBeVisible();
+			await expect(rightPane.getByRole("button", { name: "关闭 S2 设计规格" })).toBeVisible();
+
+			const resizer = page.getByTestId("right-pane-resizer");
+			const box = await resizer.boundingBox();
+			expect(box).toBeTruthy();
+			const beforeBox = await rightPane.boundingBox();
+			expect(beforeBox).toBeTruthy();
+			await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(box!.x - 100, box!.y + box!.height / 2, { steps: 5 });
+			await page.mouse.up();
+			const afterBox = await rightPane.boundingBox();
+			expect(afterBox).toBeTruthy();
+			expect(afterBox!.width).toBeGreaterThan(beforeBox!.width + 60);
+
+			await page.reload();
+			await expect(page.getByRole("heading", { name: "S2 对等能力验证" })).toBeVisible();
+			const persistedBox = await page.getByLabel("Project 右侧协作与资料面板").boundingBox();
+			expect(persistedBox).toBeTruthy();
+			expect(Math.abs(persistedBox!.width - afterBox!.width)).toBeLessThanOrEqual(4);
 
 			// 3. DialogBroker approval card rendered via SSE dialog_requested & resolved via POST /api/dialogs/:id/respond
 			const dialogCapture: { payload: Record<string, unknown> | null } = { payload: null };

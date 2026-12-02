@@ -30,6 +30,8 @@ export function SidebarContainersSection({
 	const [reposCollapsed, setReposCollapsed] = useState(false);
 	const [creatingProject, setCreatingProject] = useState(false);
 	const [newProjectName, setNewProjectName] = useState("");
+	const [newProjectGroup, setNewProjectGroup] = useState("");
+	const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -51,10 +53,34 @@ export function SidebarContainersSection({
 	const filteredProjects = useMemo(
 		() =>
 			query
-				? projects.filter((p) => p.name.toLowerCase().includes(query) || p.summary.toLowerCase().includes(query))
+				? projects.filter(
+						(p) =>
+							p.name.toLowerCase().includes(query) ||
+							p.summary.toLowerCase().includes(query) ||
+							(p.groupName ?? "").toLowerCase().includes(query),
+					)
 				: projects,
 		[projects, query],
 	);
+
+	const groupedProjects = useMemo(() => {
+		const ungrouped: ProjectDto[] = [];
+		const byGroup = new Map<string, ProjectDto[]>();
+		for (const project of filteredProjects) {
+			const group = project.groupName?.trim() ?? "";
+			if (!group) {
+				ungrouped.push(project);
+			} else {
+				const list = byGroup.get(group) ?? [];
+				list.push(project);
+				byGroup.set(group, list);
+			}
+		}
+		return {
+			ungrouped,
+			groups: Array.from(byGroup.entries()).sort(([a], [b]) => a.localeCompare(b)),
+		};
+	}, [filteredProjects]);
 
 	const chatsByWorkspace = useMemo(() => {
 		const map = new Map<string, ChatDto[]>();
@@ -74,9 +100,11 @@ export function SidebarContainersSection({
 		setBusy(true);
 		setError(null);
 		try {
-			const created = await createProject({ name });
+			const groupName = newProjectGroup.trim() || null;
+			const created = await createProject({ name, groupName });
 			setProjects((prev) => [created.project, ...prev]);
 			setNewProjectName("");
+			setNewProjectGroup("");
 			setCreatingProject(false);
 			onNavigate({ tab: "projects", projectId: created.project.id });
 		} catch (err: unknown) {
@@ -134,27 +162,41 @@ export function SidebarContainersSection({
 				</div>
 
 				{creatingProject && (
-					<div className="flex items-center gap-1 px-1 pt-0.5">
+					<div className="flex flex-col gap-1 px-1 pt-0.5">
+						<div className="flex items-center gap-1">
+							<Input
+								size="sm"
+								aria-label="新 Project 名称"
+								placeholder="输入 Project 名称…"
+								value={newProjectName}
+								disabled={busy}
+								onChange={(e) => setNewProjectName(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") void handleCreateProject();
+									if (e.key === "Escape") setCreatingProject(false);
+								}}
+							/>
+							<Button
+								size="xs"
+								variant="primary"
+								disabled={busy || !newProjectName.trim()}
+								onClick={() => void handleCreateProject()}
+							>
+								创建
+							</Button>
+						</div>
 						<Input
 							size="sm"
-							aria-label="新 Project 名称"
-							placeholder="输入 Project 名称…"
-							value={newProjectName}
+							aria-label="新 Project 分组（可选）"
+							placeholder="分组名（可选）"
+							value={newProjectGroup}
 							disabled={busy}
-							onChange={(e) => setNewProjectName(e.target.value)}
+							onChange={(e) => setNewProjectGroup(e.target.value)}
 							onKeyDown={(e) => {
 								if (e.key === "Enter") void handleCreateProject();
 								if (e.key === "Escape") setCreatingProject(false);
 							}}
 						/>
-						<Button
-							size="xs"
-							variant="primary"
-							disabled={busy || !newProjectName.trim()}
-							onClick={() => void handleCreateProject()}
-						>
-							创建
-						</Button>
 					</div>
 				)}
 
@@ -169,27 +211,71 @@ export function SidebarContainersSection({
 						{filteredProjects.length === 0 ? (
 							<span className="px-2 py-1 text-micro text-ink-muted">暂无 Project，点击上方创建</span>
 						) : (
-							filteredProjects.map((project) => {
-								const isActive = activeTab === "projects" && activeProjectId === project.id;
-								return (
-									<button
-										key={project.id}
-										type="button"
-										className={cn(
-											"w-full border rounded-md px-2 py-1.5 text-left text-xs flex items-center justify-between gap-1.5 cursor-pointer transition-colors",
-											isActive
-												? "bg-stage border-line text-ink font-semibold shadow-sm"
-												: "border-transparent bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
-										)}
-										onClick={() => onNavigate({ tab: "projects", projectId: project.id })}
-									>
-										<span className="truncate">{project.name}</span>
-										<Badge tone={isActive ? "accent" : "neutral"} size="xs">
-											Project
-										</Badge>
-									</button>
-								);
-							})
+							<>
+								{groupedProjects.ungrouped.map((project) => {
+									const isActive = activeTab === "projects" && activeProjectId === project.id;
+									return (
+										<button
+											key={project.id}
+											type="button"
+											className={cn(
+												"w-full border rounded-md px-2 py-1.5 text-left text-xs flex items-center justify-between gap-1.5 cursor-pointer transition-colors",
+												isActive
+													? "bg-stage border-line text-ink font-semibold shadow-sm"
+													: "border-transparent bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
+											)}
+											onClick={() => onNavigate({ tab: "projects", projectId: project.id })}
+										>
+											<span className="truncate">{project.name}</span>
+											<Badge tone={isActive ? "accent" : "neutral"} size="xs">
+												Project
+											</Badge>
+										</button>
+									);
+								})}
+								{groupedProjects.groups.map(([groupName, groupItems]) => {
+									const groupCollapsed = Boolean(collapsedGroups[groupName]);
+									return (
+										<div key={groupName} className="flex flex-col gap-0.5 mt-1">
+											<button
+												type="button"
+												className="border-0 bg-transparent px-1.5 py-0.5 text-left text-micro font-semibold text-ink-muted hover:text-ink cursor-pointer inline-flex items-center justify-between gap-1"
+												aria-expanded={!groupCollapsed}
+												onClick={() =>
+													setCollapsedGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }))
+												}
+											>
+												<span className="truncate">
+													{groupCollapsed ? "▸" : "▾"} {groupName}
+												</span>
+												<span className="shrink-0">{groupItems.length}</span>
+											</button>
+											{!groupCollapsed &&
+												groupItems.map((project) => {
+													const isActive = activeTab === "projects" && activeProjectId === project.id;
+													return (
+														<button
+															key={project.id}
+															type="button"
+															className={cn(
+																"w-full border rounded-md pl-4 pr-2 py-1.5 text-left text-xs flex items-center justify-between gap-1.5 cursor-pointer transition-colors",
+																isActive
+																	? "bg-stage border-line text-ink font-semibold shadow-sm"
+																	: "border-transparent bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
+															)}
+															onClick={() => onNavigate({ tab: "projects", projectId: project.id })}
+														>
+															<span className="truncate">{project.name}</span>
+															<Badge tone={isActive ? "accent" : "neutral"} size="xs">
+																Project
+															</Badge>
+														</button>
+													);
+												})}
+										</div>
+									);
+								})}
+							</>
 						)}
 					</div>
 				)}

@@ -21,6 +21,8 @@ export interface WorkbenchStoreState {
 	activeUnifiedChatId: string | null;
 	searchQuery: string;
 	mobileNavOpen: boolean;
+	sidebarCollapsed: boolean;
+	rightPaneWidth: number;
 	errorBanner: string | null;
 	noticeBanner: string | null;
 	pendingArchiveConfirm: PendingArchiveConfirm | null;
@@ -33,6 +35,8 @@ export interface WorkbenchStoreState {
 	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
 	setSearchQuery: (next: StateUpdater<string>) => void;
 	setMobileNavOpen: (next: StateUpdater<boolean>) => void;
+	setSidebarCollapsed: (next: StateUpdater<boolean>) => void;
+	setRightPaneWidth: (width: number) => void;
 	setErrorBanner: (next: StateUpdater<string | null>) => void;
 	setNoticeBanner: (next: StateUpdater<string | null>) => void;
 	dismissError: () => void;
@@ -41,6 +45,35 @@ export interface WorkbenchStoreState {
 	closeArchiveConfirm: () => void;
 	setArchivingMatter: (next: StateUpdater<boolean>) => void;
 	resetUiState: () => void;
+}
+
+const SIDEBAR_COLLAPSED_KEY = "pa.sidebarCollapsed";
+const RIGHT_PANE_WIDTH_KEY = "pa.rightPaneWidth";
+export const RIGHT_PANE_MIN_WIDTH = 280;
+export const RIGHT_PANE_MAX_WIDTH = 760;
+export const RIGHT_PANE_DEFAULT_WIDTH = 380;
+
+export function clampRightPaneWidth(width: number): number {
+	if (!Number.isFinite(width)) return RIGHT_PANE_DEFAULT_WIDTH;
+	return Math.max(RIGHT_PANE_MIN_WIDTH, Math.min(RIGHT_PANE_MAX_WIDTH, Math.round(width)));
+}
+
+function readStoredSidebarCollapsed(): boolean {
+	try {
+		return globalThis.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+function readStoredRightPaneWidth(): number {
+	try {
+		const raw = globalThis.localStorage?.getItem(RIGHT_PANE_WIDTH_KEY);
+		if (!raw) return RIGHT_PANE_DEFAULT_WIDTH;
+		return clampRightPaneWidth(Number(raw));
+	} catch {
+		return RIGHT_PANE_DEFAULT_WIDTH;
+	}
 }
 
 function readInitialRoute(): HashRoute {
@@ -58,6 +91,8 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	activeUnifiedChatId: initialRoute.unifiedChatId ?? null,
 	searchQuery: "",
 	mobileNavOpen: false,
+	sidebarCollapsed: readStoredSidebarCollapsed(),
+	rightPaneWidth: readStoredRightPaneWidth(),
 	errorBanner: null,
 	noticeBanner: null,
 	pendingArchiveConfirm: null,
@@ -78,6 +113,26 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 		set({ activeProjectId: projectId, activeUnifiedChatId: unifiedChatId }),
 	setSearchQuery: (next) => set((state) => ({ searchQuery: resolveUpdater(state.searchQuery, next) })),
 	setMobileNavOpen: (next) => set((state) => ({ mobileNavOpen: resolveUpdater(state.mobileNavOpen, next) })),
+	setSidebarCollapsed: (next) =>
+		set((state) => {
+			const collapsed = resolveUpdater(state.sidebarCollapsed, next);
+			try {
+				globalThis.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+			} catch {
+				// Ignore storage errors in restricted environments.
+			}
+			return { sidebarCollapsed: collapsed };
+		}),
+	setRightPaneWidth: (width) =>
+		set(() => {
+			const clamped = clampRightPaneWidth(width);
+			try {
+				globalThis.localStorage?.setItem(RIGHT_PANE_WIDTH_KEY, String(clamped));
+			} catch {
+				// Ignore storage errors in restricted environments.
+			}
+			return { rightPaneWidth: clamped };
+		}),
 	setErrorBanner: (next) => set((state) => ({ errorBanner: resolveUpdater(state.errorBanner, next) })),
 	setNoticeBanner: (next) => set((state) => ({ noticeBanner: resolveUpdater(state.noticeBanner, next) })),
 	dismissError: () => set({ errorBanner: null }),

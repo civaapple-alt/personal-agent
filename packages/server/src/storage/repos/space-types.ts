@@ -1,48 +1,29 @@
-import { normalizeSafeRepoFilePath } from "../space-git-store.ts";
+import {
+	normalizeSpaceDocumentType,
+	normalizeSpaceEntryKind,
+	normalizeSpaceOwnerDir,
+	SPACE_DOCUMENT_TYPES,
+	type SpaceDocumentType,
+	type SpaceEntryKind,
+	type SpaceKind,
+	type SpaceVisibility,
+} from "@pa/contracts/space";
+import { normalizeSafeSpaceFilePath } from "../space-file-store.ts";
 
-export type SpaceKind = "org" | "workspace" | "user" | "member" | "custom";
-export type SpaceVisibility = "org" | "private";
-export type SpaceDocumentType = "plan" | "spec" | "decision" | "rule" | "note";
-export type SpaceEntryKind = "file" | "folder";
+export {
+	normalizeSpaceDocumentType,
+	normalizeSpaceEntryKind,
+	normalizeSpaceOwnerDir,
+	SPACE_DOCUMENT_TYPES,
+	type SpaceDocumentType,
+	type SpaceEntryKind,
+	type SpaceKind,
+	type SpaceVisibility,
+};
 
 export interface SpaceDocumentFile {
 	path: string;
 	sizeBytes: number;
-}
-
-export interface SpaceDocumentFeedback {
-	documentId: string;
-	commitHash: string;
-	actorId: string;
-	actorName: string;
-	feedback: string;
-	rating: "positive" | "negative" | "neutral" | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export const SPACE_DOCUMENT_TYPES: readonly SpaceDocumentType[] = ["plan", "spec", "decision", "rule", "note"];
-
-export const DEFAULT_FOLDER_ENTRY_GITIGNORE = `# Entry-level ignore rules
-.DS_Store
-node_modules/
-*.log
-.env
-.env.*
-`;
-
-const SPACE_DOC_TYPE_DIRS: Record<SpaceDocumentType, string> = {
-	plan: "plans",
-	spec: "specs",
-	decision: "decisions",
-	rule: "rules",
-	note: "notes",
-};
-
-export function normalizeSpaceEntryKind(value: unknown, fallback: SpaceEntryKind = "file"): SpaceEntryKind {
-	if (value === "folder") return "folder";
-	if (value === "file") return "file";
-	return fallback;
 }
 
 export function detectPreviewEntryPath(files: SpaceDocumentFile[]): string | null {
@@ -51,15 +32,6 @@ export function detectPreviewEntryPath(files: SpaceDocumentFile[]): string | nul
 	if (paths.has("demo/index.html")) return "demo/index.html";
 	const anyHtml = files.find((f) => f.path.toLowerCase().endsWith(".html"));
 	return anyHtml ? anyHtml.path : null;
-}
-
-export function normalizeSpaceDocumentType(value: unknown, fallback: SpaceDocumentType = "note"): SpaceDocumentType {
-	if (typeof value !== "string") return fallback;
-	const trimmed = value.trim().toLowerCase();
-	if (trimmed === "plan" || trimmed === "spec" || trimmed === "decision" || trimmed === "rule" || trimmed === "note") {
-		return trimmed;
-	}
-	return fallback;
 }
 
 export interface SpaceRecord {
@@ -82,6 +54,7 @@ export interface SpaceDocument {
 	id: string;
 	spaceId: string;
 	matterId: string | null;
+	ownerDir: string;
 	filePath: string;
 	title: string;
 	docType: SpaceDocumentType;
@@ -90,7 +63,6 @@ export interface SpaceDocument {
 	linkedWorkspaceId: string | null;
 	linkedFilePath: string | null;
 	content: string;
-	headCommit: string;
 	revision: number;
 	createdBy: string;
 	updatedBy: string;
@@ -122,6 +94,7 @@ export interface DocumentRow {
 	id: string;
 	space_id: string;
 	matter_id: string | null;
+	owner_dir?: string | null;
 	file_path: string;
 	title: string;
 	doc_type?: string | null;
@@ -129,7 +102,6 @@ export interface DocumentRow {
 	linked_org_id: string | null;
 	linked_workspace_id: string | null;
 	linked_file_path: string | null;
-	head_commit: string;
 	revision: number;
 	created_by: string;
 	updated_by: string;
@@ -160,6 +132,7 @@ export function mapDocumentMeta(row: DocumentRow): SpaceDocumentMeta {
 		id: row.id,
 		spaceId: row.space_id,
 		matterId: row.matter_id,
+		ownerDir: normalizeSpaceOwnerDir(row.owner_dir, "main"),
 		filePath: row.file_path,
 		title: row.title,
 		docType: normalizeSpaceDocumentType(row.doc_type),
@@ -167,13 +140,16 @@ export function mapDocumentMeta(row: DocumentRow): SpaceDocumentMeta {
 		linkedOrgId: row.linked_org_id ?? null,
 		linkedWorkspaceId: row.linked_workspace_id ?? null,
 		linkedFilePath: row.linked_file_path ?? null,
-		headCommit: row.head_commit,
 		revision: row.revision,
 		createdBy: row.created_by,
 		updatedBy: row.updated_by,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,
 	};
+}
+
+export function projectSpaceId(projectId: string): string {
+	return `spc_prj_${projectId}`;
 }
 
 export function orgSpaceId(orgId: string): string {
@@ -194,17 +170,12 @@ export function memberSpaceId(memberId: string): string {
 
 export function defaultDocFilePath(
 	docId: string,
-	docType: SpaceDocumentType = "note",
+	docType: SpaceDocumentType = "docs",
 	entryKind: SpaceEntryKind = "file",
+	ownerDir = "main",
 ): string {
-	return normalizeSafeRepoFilePath(
-		entryKind === "folder"
-			? `${SPACE_DOC_TYPE_DIRS[docType]}/${docId}`
-			: `${SPACE_DOC_TYPE_DIRS[docType]}/${docId}.md`,
+	const safeOwner = normalizeSpaceOwnerDir(ownerDir, "main");
+	return normalizeSafeSpaceFilePath(
+		entryKind === "folder" ? `${safeOwner}/${docType}/${docId}` : `${safeOwner}/${docType}/${docId}.md`,
 	);
-}
-
-export function defaultAuthorEmail(actorId: string): string {
-	const cleaned = actorId.replace(/[^A-Za-z0-9._-]/g, "-").replace(/^-+|-+$/g, "") || "agent";
-	return `${cleaned}@personal-agent.local`;
 }

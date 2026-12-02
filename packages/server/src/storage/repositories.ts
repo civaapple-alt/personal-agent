@@ -7,7 +7,7 @@ import { UnifiedRepo, UnifiedRepoError } from "./repos/unified-repo.ts";
 import { UserAuthRepo } from "./repos/user-auth-repo.ts";
 import { WorkspaceFolderRepo } from "./repos/workspace-folder-repo.ts";
 import { WorkspaceRepo } from "./repos/workspace-repo.ts";
-import { SpaceGitStore } from "./space-git-store.ts";
+import { SpaceFileStore } from "./space-file-store.ts";
 
 export {
 	DEFAULT_LOCAL_ADMIN_USER_ID,
@@ -33,7 +33,7 @@ export class PersonalAgentStore {
 
 	constructor(db: DatabaseSync, options?: { spacesDir?: string }) {
 		this.db = db;
-		this.spaces = new SpaceRepo(db, new SpaceGitStore(options?.spacesDir));
+		this.spaces = new SpaceRepo(db, new SpaceFileStore(options?.spacesDir));
 		this.workspaceFolders = new WorkspaceFolderRepo(db);
 		this.skillTrust = new SkillTrustRepo(db);
 		this.unified = new UnifiedRepo(db);

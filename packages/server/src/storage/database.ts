@@ -12,6 +12,12 @@ export const DATABASE_APPLICATION_ID = 0x50413130;
 /** 0.10.1 single-track user_version (rejects 0.10.0 dual-table user_version 1000 fail-closed). */
 export const DATABASE_USER_VERSION = 1001;
 
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string): void {
+	const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+	if (cols.some((c) => c.name === column)) return;
+	db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
 /**
  * Open a Personal Agent 0.10.1 single-track database.
  * Fail-closed zero-write guard: detects legacy 0.9.x (PA70), transitional 0.10.0 (user_version 1000),
@@ -51,6 +57,8 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 				db.exec(`PRAGMA user_version = ${DATABASE_USER_VERSION}`);
 			} else {
 				db.exec(UNIFIED_010_SCHEMA_SQL);
+				ensureColumn(db, "projects", "group_name", "TEXT");
+				ensureColumn(db, "space_documents", "owner_dir", "TEXT NOT NULL DEFAULT 'main'");
 				seedBuiltinAgentProfiles(db);
 			}
 		});

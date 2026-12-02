@@ -411,14 +411,13 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 				assert.ok(req.spaceTools, "Main turn must mount spaceTools");
 				const saved = (await req.spaceTools.saveSpacePage({
 					title: "S2 架构方案",
-					docType: "plan",
+					docType: "docs",
 					content: "# S2 方案\n\n已通过统一底座保存。",
-					changeNote: "初始方案",
 				})) as { page: { id: string; revision: number } };
 				capturedSpaceDocId = saved.page.id;
 				assert.equal(saved.page.revision, 1);
 
-				const listed = (await req.spaceTools.readSpace({ docType: "plan" })) as {
+				const listed = (await req.spaceTools.readSpace({ docType: "docs" })) as {
 					pages: Array<{ id: string; title: string }>;
 				};
 				assert.ok(listed.pages.some((p) => p.id === saved.page.id));

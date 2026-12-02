@@ -1,14 +1,11 @@
 import {
 	SPACE_DOC_TYPE_OPTIONS,
 	type SpaceDocumentDto,
-	type SpaceDocumentFeedbackDto,
 	type SpaceDocumentFileDto,
 	type SpaceDocumentMetaDto,
 	type SpaceDocumentType,
 	type SpaceDto,
 	type SpaceEntryKind,
-	type SpaceGitCommitDetailDto,
-	type SpaceGitCommitDto,
 	type SpaceKind,
 	type SpaceVisibility,
 	spaceDocTypeLabel,
@@ -18,34 +15,15 @@ import { requestJson } from "./client.ts";
 export {
 	SPACE_DOC_TYPE_OPTIONS,
 	type SpaceDocumentDto,
-	type SpaceDocumentFeedbackDto,
 	type SpaceDocumentFileDto,
 	type SpaceDocumentMetaDto,
 	type SpaceDocumentType,
 	type SpaceDto,
 	type SpaceEntryKind,
-	type SpaceGitCommitDetailDto,
-	type SpaceGitCommitDto,
 	type SpaceKind,
 	type SpaceVisibility,
 	spaceDocTypeLabel,
 };
-
-export function listSpaceDocumentFeedback(docId: string) {
-	return requestJson<{ feedback: SpaceDocumentFeedbackDto[] }>(
-		`/api/spaces/documents/${encodeURIComponent(docId)}/feedback`,
-	);
-}
-
-export function saveSpaceDocumentFeedback(
-	docId: string,
-	input: { commitHash: string; feedback: string; rating: SpaceDocumentFeedbackDto["rating"] },
-) {
-	return requestJson<{ feedback: SpaceDocumentFeedbackDto }>(
-		`/api/spaces/documents/${encodeURIComponent(docId)}/feedback`,
-		{ method: "POST", body: JSON.stringify(input) },
-	);
-}
 
 export function listSpaces() {
 	return requestJson<{ spaces: SpaceDto[] }>("/api/spaces");
@@ -63,17 +41,26 @@ export function createCustomSpace(input: {
 	});
 }
 
-export function listSpaceDocuments(spaceId: string, options?: { docType?: SpaceDocumentType }) {
-	const query = options?.docType ? `?docType=${encodeURIComponent(options.docType)}` : "";
+export function listSpaceDocuments(spaceId: string, options?: { docType?: SpaceDocumentType; ownerDir?: string }) {
+	const params = new URLSearchParams();
+	if (options?.docType) params.set("docType", options.docType);
+	if (options?.ownerDir) params.set("ownerDir", options.ownerDir);
+	const qs = params.toString();
 	return requestJson<{
 		space: SpaceDto;
 		documents: SpaceDocumentMetaDto[];
-	}>(`/api/spaces/${encodeURIComponent(spaceId)}/documents${query}`);
+	}>(`/api/spaces/${encodeURIComponent(spaceId)}/documents${qs ? `?${qs}` : ""}`);
 }
 
-export function listRecentSpaceDocuments(options?: { docType?: SpaceDocumentType; q?: string; limit?: number }) {
+export function listRecentSpaceDocuments(options?: {
+	docType?: SpaceDocumentType;
+	ownerDir?: string;
+	q?: string;
+	limit?: number;
+}) {
 	const params = new URLSearchParams();
 	if (options?.docType) params.set("docType", options.docType);
+	if (options?.ownerDir) params.set("ownerDir", options.ownerDir);
 	if (options?.q) params.set("q", options.q);
 	if (options?.limit) params.set("limit", String(options.limit));
 	const qs = params.toString();
@@ -84,8 +71,10 @@ export function createSpaceDocument(
 	spaceId: string,
 	input: {
 		title: string;
+		ownerDir?: string;
 		docType?: SpaceDocumentType;
 		entryKind?: SpaceEntryKind;
+		filePath?: string;
 		content: string;
 		extraFiles?: Array<{ path: string; content: string }>;
 		matterId?: string | null;
@@ -93,7 +82,6 @@ export function createSpaceDocument(
 		linkedOrgId?: string | null;
 		linkedWorkspaceId?: string | null;
 		linkedFilePath?: string | null;
-		commitMessage?: string;
 	},
 ) {
 	return requestJson<{ document: SpaceDocumentDto }>(`/api/spaces/${encodeURIComponent(spaceId)}/documents`, {
@@ -127,10 +115,7 @@ export function readSpaceDocumentFile(docId: string, subPath: string) {
 	);
 }
 
-export function writeSpaceDocumentFile(
-	docId: string,
-	input: { path: string; content: string; commitMessage?: string },
-) {
+export function writeSpaceDocumentFile(docId: string, input: { path: string; content: string }) {
 	return requestJson<{
 		document: SpaceDocumentDto;
 		subPath: string;
@@ -142,10 +127,7 @@ export function writeSpaceDocumentFile(
 	});
 }
 
-export function writeSpaceDocumentFiles(
-	docId: string,
-	input: { files: Array<{ path: string; content: string }>; commitMessage?: string },
-) {
+export function writeSpaceDocumentFiles(docId: string, input: { files: Array<{ path: string; content: string }> }) {
 	return requestJson<{
 		document: SpaceDocumentDto;
 		files: SpaceDocumentFileDto[];
@@ -185,21 +167,10 @@ export function updateSpaceDocument(
 		linkedOrgId?: string | null;
 		linkedWorkspaceId?: string | null;
 		linkedFilePath?: string | null;
-		commitMessage?: string;
 	},
 ) {
 	return requestJson<{ document: SpaceDocumentDto }>(`/api/spaces/documents/${encodeURIComponent(docId)}`, {
 		method: "PATCH",
 		body: JSON.stringify(input),
 	});
-}
-
-export function listSpaceDocumentCommits(docId: string) {
-	return requestJson<{ commits: SpaceGitCommitDto[] }>(`/api/spaces/documents/${encodeURIComponent(docId)}/commits`);
-}
-
-export function getSpaceDocumentCommitDetail(docId: string, hash: string) {
-	return requestJson<{ detail: SpaceGitCommitDetailDto }>(
-		`/api/spaces/documents/${encodeURIComponent(docId)}/commits/${encodeURIComponent(hash)}`,
-	);
 }

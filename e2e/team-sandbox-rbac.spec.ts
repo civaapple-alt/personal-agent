@@ -93,11 +93,18 @@ test("team sandbox enforces auth gate, multi-org Spaces isolation, and Project/C
 	await signIn(viewerPage, activeServer.baseUrl, "viewer@alpha.local", activeServer.sandboxPassword);
 
 	await viewerPage.goto(`${activeServer.baseUrl}/#/deliverables`);
-	await expect(viewerPage.getByRole("button", { name: /^(方案|资料) Q4 发布计划与架构方案/ })).toBeVisible();
+	await expect(viewerPage.getByRole("button", { name: /^(文档|产物) Q4 发布计划与架构方案/ })).toBeVisible();
 	await expect(viewerPage.getByText("Beta 开放平台接口规范")).toHaveCount(0);
 
 	await viewerPage.goto(`${activeServer.baseUrl}/#/projects/${encodeURIComponent(alphaProject!.id)}`);
 	await expect(viewerPage.getByRole("heading", { name: "Q4 发布计划与灰度架构" })).toBeVisible();
+
+	// P-1010 S1: viewer role disables composer, attachments, send, and hides + Invite
+	await expect(viewerPage.getByText(/当前为只读观察者（viewer）/)).toBeVisible();
+	await expect(viewerPage.getByLabel("统一对话输入框")).toBeDisabled();
+	await expect(viewerPage.getByRole("button", { name: "+ 附件" })).toBeDisabled();
+	await expect(viewerPage.getByRole("button", { name: "发送" })).toBeDisabled();
+	await expect(viewerPage.getByRole("button", { name: "+ Invite" })).toHaveCount(0);
 
 	const deniedExec = await viewerPage.request.post(
 		`${activeServer.baseUrl}/api/chats/${encodeURIComponent(alphaMainChatId)}/messages`,

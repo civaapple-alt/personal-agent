@@ -187,9 +187,8 @@ export function SpaceFolderFilesPanel({
 		setError("");
 		try {
 			await writeSpaceDocumentFile(docId, {
-				path: `${cleaned}/.gitkeep`,
+				path: `${cleaned}/.keep`,
 				content: "",
-				commitMessage: `Create directory ${cleaned}/`,
 			});
 			setAddingDir(false);
 			setNewDirPath("");
@@ -210,7 +209,6 @@ export function SpaceFolderFilesPanel({
 		try {
 			await writeSpaceDocumentFiles(docId, {
 				files: valid,
-				commitMessage: batchCommitMsg.trim() || undefined,
 			});
 			setAddingFiles(false);
 			setDraftRows([createDraftRow()]);

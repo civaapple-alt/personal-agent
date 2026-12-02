@@ -709,7 +709,7 @@ export function WorkspaceDetailPanel({
 										<div className="flex items-center justify-between gap-2.5 text-sm text-ink">
 											<strong className="min-w-0 truncate">{doc.title}</strong>
 											<span className="font-mono text-xs text-ink-muted shrink-0">
-												rev {doc.revision} · {doc.headCommit.slice(0, 7)}
+												{doc.ownerDir} · rev {doc.revision}
 											</span>
 										</div>
 										<div className="flex items-center justify-between gap-2.5 text-micro text-ink-muted">

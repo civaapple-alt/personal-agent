@@ -31,7 +31,7 @@ test("createWorkbenchQueryClient configures defaults and supports hierarchical S
 test("queryKeys expose stable domain prefixes for all query-driven views", () => {
 	assert.deepEqual(queryKeys.admin.overview(), ["admin", "overview"]);
 	assert.deepEqual(queryKeys.runtime.overview(), ["runtime", "overview"]);
-	assert.deepEqual(queryKeys.spaces.commitDetail("doc_1", "abc"), ["spaces", "commitDetail", "doc_1", "abc"]);
+	assert.deepEqual(queryKeys.spaces.document("doc_1"), ["spaces", "document", "doc_1"]);
 	assert.deepEqual(queryKeys.workspaces.customizations("ws_1"), ["workspaces", "customizations", "ws_1", ""]);
 	assert.deepEqual(queryKeys.team.memberSkill("role_1", "pstack"), ["team", "memberSkill", "role_1", "pstack"]);
 	assert.deepEqual(queryKeys.organizations.invites("org_1"), ["organizations", "invites", "org_1"]);

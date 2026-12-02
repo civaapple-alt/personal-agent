@@ -2,23 +2,16 @@ import {
 	type SpaceDocumentDto,
 	type SpaceDocumentFileDto,
 	type SpaceDocumentType,
-	type SpaceGitCommitDetailDto,
-	type SpaceGitCommitDto,
 	spaceDocTypeLabel,
 } from "../../api/space.ts";
 import type { BootstrapPayload } from "../../api.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
-import { Badge, type BadgeTone, Button, SettingsDisclosure } from "../../primitives/index.ts";
-import { cn } from "../../utils/cn.ts";
-import { SpaceDocumentFeedback } from "../SpaceDocumentFeedback.tsx";
+import { Badge, type BadgeTone, Button } from "../../primitives/index.ts";
 import { SpaceFolderFilesPanel } from "../SpaceFolderFilesPanel.tsx";
 
 const DOC_TYPE_TONE: Record<SpaceDocumentType, BadgeTone> = {
-	plan: "accent",
-	spec: "info",
-	decision: "warn",
-	rule: "observer",
-	note: "neutral",
+	docs: "info",
+	artifacts: "accent",
 };
 
 export interface SpaceDocumentDetailPaneProps {
@@ -29,15 +22,11 @@ export interface SpaceDocumentDetailPaneProps {
 	docPreviewPath: string | null;
 	docCanWrite: boolean;
 	busy: boolean;
-	commits: SpaceGitCommitDto[];
-	selectedCommitHash: string | null;
-	commitDetail: SpaceGitCommitDetailDto | null;
 	resolveActorLabel: (actorId: string) => string | undefined;
 	onPromoteToFolder: () => void;
 	onStartEdit: () => void;
 	onOpenMatter: (matterId: string) => void;
 	onReloadFolderFiles: () => Promise<void>;
-	onToggleCommit: (hash: string) => void;
 }
 
 export function SpaceDocumentDetailPane({
@@ -48,15 +37,11 @@ export function SpaceDocumentDetailPane({
 	docPreviewPath,
 	docCanWrite,
 	busy,
-	commits,
-	selectedCommitHash,
-	commitDetail,
 	resolveActorLabel,
 	onPromoteToFolder,
 	onStartEdit,
 	onOpenMatter,
 	onReloadFolderFiles,
-	onToggleCommit,
 }: SpaceDocumentDetailPaneProps) {
 	return (
 		<>
@@ -67,11 +52,14 @@ export function SpaceDocumentDetailPane({
 						<Badge tone={DOC_TYPE_TONE[selectedDoc.docType]} dot size="xs">
 							{spaceDocTypeLabel(selectedDoc.docType)}
 						</Badge>
+						<Badge tone="neutral" size="xs" className="font-mono">
+							{selectedDoc.ownerDir}
+						</Badge>
 						<Badge tone="neutral" size="xs">
 							{spaceNameById.get(selectedDoc.spaceId) ?? selectedDoc.spaceId}
 						</Badge>
 						<Badge tone="neutral" size="xs" className="font-mono">
-							rev {selectedDoc.revision} · <code>{selectedDoc.headCommit.slice(0, 7)}</code>
+							rev {selectedDoc.revision}
 						</Badge>
 						{selectedDoc.linkedFilePath && (
 							<Badge tone="info" size="xs">
@@ -95,7 +83,7 @@ export function SpaceDocumentDetailPane({
 								variant="secondary"
 								size="xs"
 								disabled={busy}
-								title="转为目录条目，便于追加参考文件、.gitignore 或演示站点"
+								title="转为目录条目，便于追加参考文件或静态演示站点"
 								onClick={onPromoteToFolder}
 							>
 								转为目录条目
@@ -130,65 +118,6 @@ export function SpaceDocumentDetailPane({
 					<MarkdownView content={selectedDoc.content || "（空白）"} />
 				</div>
 			)}
-
-			<SpaceDocumentFeedback
-				key={`${selectedDoc.id}:${selectedCommitHash ?? selectedDoc.headCommit}`}
-				documentId={selectedDoc.id}
-				commitHash={selectedCommitHash ?? selectedDoc.headCommit}
-				canWrite={docCanWrite}
-			/>
-
-			<SettingsDisclosure
-				summary={`Git 提交历史（${commits.length}）`}
-				defaultOpen={commits.length > 1}
-				className="mt-6 pt-3.5"
-			>
-				<ul className="list-none m-0 mt-2.5 p-0 flex flex-col gap-1.5">
-					{commits.map((commit) => (
-						<li key={commit.hash} className="flex flex-col gap-1">
-							<button
-								type="button"
-								className={cn(
-									"flex flex-wrap items-center gap-2 w-full px-2.5 py-2 border rounded-md text-left text-xs cursor-pointer transition-colors",
-									selectedCommitHash === commit.hash
-										? "bg-subtle border-accent"
-										: "bg-transparent border-line hover:bg-hover/60",
-								)}
-								onClick={() => onToggleCommit(commit.hash)}
-							>
-								<code className="font-mono font-semibold text-accent">{commit.shortHash}</code>
-								<span className="flex-1 min-w-0 font-medium text-ink truncate">{commit.subject}</span>
-								<span className="text-ink-muted shrink-0">
-									{resolveActorLabel(commit.authorName)} · {new Date(commit.committedAt).toLocaleString()}
-								</span>
-							</button>
-							{selectedCommitHash === commit.hash && commitDetail && (
-								<div className="mt-1 rounded-md overflow-hidden border border-line bg-sidebar">
-									<pre className="m-0 p-3 font-mono text-xs leading-relaxed text-ink overflow-x-auto">
-										{(commitDetail.diff || "（无文本差异）").split("\n").map((line, index) => (
-											<span
-												key={`${commit.hash}-${index}`}
-												className={cn(
-													line.startsWith("+") && !line.startsWith("+++")
-														? "text-success-text"
-														: line.startsWith("-") && !line.startsWith("---")
-															? "text-danger-text"
-															: line.startsWith("@@")
-																? "text-info-text"
-																: "",
-												)}
-											>
-												{line}
-												{"\n"}
-											</span>
-										))}
-									</pre>
-								</div>
-							)}
-						</li>
-					))}
-				</ul>
-			</SettingsDisclosure>
 		</>
 	);
 }

@@ -169,8 +169,14 @@ export async function createUnifiedBoardHttpBridge(
 				res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ result }));
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
+				const statusCode =
+					error && typeof error === "object" && "statusCode" in error && typeof error.statusCode === "number"
+						? error.statusCode
+						: 400;
 				if (!res.writableEnded) {
-					res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ error: message }));
+					res.writeHead(statusCode, { "Content-Type": "application/json" }).end(
+						JSON.stringify({ error: message }),
+					);
 				}
 			}
 		})();

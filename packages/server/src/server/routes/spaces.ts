@@ -3,7 +3,10 @@ import type { Hono } from "hono";
 import {
 	normalizeSpaceDocumentType,
 	normalizeSpaceEntryKind,
+	normalizeSpaceOwnerDir,
 	type SpaceDocumentType,
+	SpacePathError,
+	SpacePermissionError,
 } from "../../storage/repos/space-repo.ts";
 import {
 	canAccessOrganization,
@@ -49,7 +52,14 @@ function canActorReadSpaceDoc(
 	return project ? canAccessOrganization(store, actor, project.orgId) : true;
 }
 
-/** Register Git space and versioned document/folder/feedback routes. */
+function rethrowSpaceError(error: unknown, fallbackMessage: string): never {
+	if (error instanceof HttpRequestError) throw error;
+	if (error instanceof SpacePermissionError) throw new HttpRequestError(403, error.message);
+	if (error instanceof SpacePathError) throw new HttpRequestError(400, error.message);
+	throw new HttpRequestError(400, error instanceof Error ? error.message : fallbackMessage);
+}
+
+/** Register directory-isolated Space document and folder routes (P-1010: zero Git repositories). */
 export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 	app.get("/api/spaces", (c) => {
 		const { store } = c.var.routeCtx;
@@ -114,7 +124,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			visibility,
 			createdBy: actorId,
 		});
-		await store.spaces.git.ensureRepo(created.id);
+		await store.spaces.files.ensureSpaceDir(created.id);
 		broadcast("space_updated", { spaceId: created.id });
 		return c.json(
 			{
@@ -137,13 +147,22 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 		const rawDocType = c.req.query("docType");
 		const docType: SpaceDocumentType | undefined =
 			rawDocType && rawDocType !== "all" ? normalizeSpaceDocumentType(rawDocType) : undefined;
+		const rawOwnerDir = c.req.query("ownerDir");
+		let ownerDir: string | undefined;
+		if (rawOwnerDir && rawOwnerDir !== "all") {
+			try {
+				ownerDir = normalizeSpaceOwnerDir(rawOwnerDir);
+			} catch (error) {
+				rethrowSpaceError(error, "非法 ownerDir 参数");
+			}
+		}
 		const query = c.req.query("q") ?? undefined;
 		const rawLimit = Number(c.req.query("limit"));
 		const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(200, Math.floor(rawLimit)) : 60;
 		const documents = store.spaces
 			.listRecentDocumentsForSpaces(
 				accessibleSpaces.map((s) => s.id),
-				{ docType, query, limit },
+				{ docType, ownerDir, query, limit },
 			)
 			.filter((doc) => canActorReadSpaceDoc(store, actor, doc));
 		return c.json({ documents });
@@ -166,8 +185,17 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 		const rawDocType = c.req.query("docType");
 		const docType: SpaceDocumentType | undefined =
 			rawDocType && rawDocType !== "all" ? normalizeSpaceDocumentType(rawDocType) : undefined;
+		const rawOwnerDir = c.req.query("ownerDir");
+		let ownerDir: string | undefined;
+		if (rawOwnerDir && rawOwnerDir !== "all") {
+			try {
+				ownerDir = normalizeSpaceOwnerDir(rawOwnerDir);
+			} catch (error) {
+				rethrowSpaceError(error, "非法 ownerDir 参数");
+			}
+		}
 		const documents = store.spaces
-			.listDocuments({ spaceId, docType })
+			.listDocuments({ spaceId, docType, ownerDir })
 			.filter((doc) => canActorReadSpaceDoc(store, actor, doc));
 		return c.json({
 			space: {
@@ -203,6 +231,8 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 		const docType = normalizeSpaceDocumentType(body.docType);
 		const entryKind = normalizeSpaceEntryKind(body.entryKind);
 		const content = typeof body.content === "string" ? body.content : null;
+		const rawOwnerDir = typeof body.ownerDir === "string" ? body.ownerDir : undefined;
+		const rawFilePath = typeof body.filePath === "string" && body.filePath.trim() ? body.filePath.trim() : undefined;
 		const rawExtraFiles = Array.isArray(body.extraFiles) ? body.extraFiles : [];
 		const extraFiles: Array<{ subPath: string; content: string }> = [];
 		for (const item of rawExtraFiles) {
@@ -226,7 +256,6 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 				: null;
 		const linkedFilePath =
 			typeof body.linkedFilePath === "string" && body.linkedFilePath.trim() ? body.linkedFilePath.trim() : null;
-		const commitMessage = typeof body.commitMessage === "string" ? body.commitMessage.trim() : undefined;
 		if (!title || title.length > 200 || content === null || content.length > 512_000) {
 			throw new HttpRequestError(400, "请提供标题和正文，标题最多 200 字，正文最多 512000 字");
 		}
@@ -237,129 +266,27 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			}
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
-		const actorName = actor.user?.displayName ?? actor.collaborator.name;
-		const document = await store.spaces.createDocument({
-			spaceId: space.id,
-			matterId,
-			title,
-			docType,
-			entryKind,
-			content,
-			extraFiles,
-			linkedOrgId,
-			linkedWorkspaceId,
-			linkedFilePath,
-			actorId,
-			actorName,
-			commitMessage,
-		});
-		broadcast("space_page_updated", { spaceId: space.id, documentId: document.id, matterId });
-		return c.json({ document }, 201);
-	});
-
-	app.get("/api/spaces/documents/:docId/feedback", (c) => {
-		const { store } = c.var.routeCtx;
-		const actor = c.var.actor;
-		const res = c.var.nodeRes!;
-		if (!requireActiveActor(res, actor)) return c.body(null);
-		const docId = c.req.param("docId");
-		const document = store.spaces.getDocumentMeta(docId);
-		if (!document) {
-			throw new HttpRequestError(404, "资料不存在");
-		}
-		const space = store.spaces.getSpace(document.spaceId);
-		if (!space || !canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, document)) {
-			throw new HttpRequestError(403, "无权访问该资料");
-		}
-		return c.json({ feedback: store.spaces.listDocumentFeedback(docId) });
-	});
-
-	app.post("/api/spaces/documents/:docId/feedback", async (c) => {
-		const { store } = c.var.routeCtx;
-		const actor = c.var.actor;
-		const res = c.var.nodeRes!;
-		if (!requireActiveActor(res, actor)) return c.body(null);
-		const docId = c.req.param("docId");
-		const document = store.spaces.getDocumentMeta(docId);
-		if (!document) {
-			throw new HttpRequestError(404, "资料不存在");
-		}
-		const space = store.spaces.getSpace(document.spaceId);
-		if (!space || !canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, document)) {
-			throw new HttpRequestError(403, "无权访问该资料");
-		}
-		if (!canWriteSpace(store, actor, space)) {
-			throw new HttpRequestError(403, "无权评价该资料");
-		}
-		const body = await parseJsonBody(c);
-		const commitHash = typeof body.commitHash === "string" ? body.commitHash.trim() : "";
-		const feedback = typeof body.feedback === "string" ? body.feedback.trim() : "";
-		const rating = body.rating === undefined || body.rating === null ? null : body.rating;
-		if (
-			!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(commitHash) ||
-			feedback.length > 5000 ||
-			(rating !== null && rating !== "positive" && rating !== "negative" && rating !== "neutral") ||
-			(!feedback && !rating)
-		) {
-			throw new HttpRequestError(400, "请提供文档提交号和评价或反馈（最多 5000 字）");
-		}
 		try {
-			const saved = await store.spaces.saveDocumentFeedback({
-				documentId: docId,
-				commitHash,
-				actorId: actor.user?.id ?? actor.collaborator.id,
-				actorName: actor.user?.displayName ?? actor.collaborator.name,
-				feedback,
-				rating,
+			const document = await store.spaces.createDocument({
+				spaceId: space.id,
+				matterId,
+				ownerDir: rawOwnerDir,
+				filePath: rawFilePath,
+				title,
+				docType,
+				entryKind,
+				content,
+				extraFiles,
+				linkedOrgId,
+				linkedWorkspaceId,
+				linkedFilePath,
+				actorId,
 			});
-			if (!saved) {
-				throw new HttpRequestError(404, "资料不存在");
-			}
-			return c.json({ feedback: saved });
+			broadcast("space_page_updated", { spaceId: space.id, documentId: document.id, matterId });
+			return c.json({ document }, 201);
 		} catch (error) {
-			if (error instanceof HttpRequestError) throw error;
-			throw new HttpRequestError(400, error instanceof Error ? error.message : "无法保存反馈");
+			rethrowSpaceError(error, "创建资料失败");
 		}
-	});
-
-	app.get("/api/spaces/documents/:docId/commits/:commitHash", async (c) => {
-		const { store } = c.var.routeCtx;
-		const actor = c.var.actor;
-		const res = c.var.nodeRes!;
-		if (!requireActiveActor(res, actor)) return c.body(null);
-		const docId = c.req.param("docId");
-		const commitHash = c.req.param("commitHash");
-		const meta = store.spaces.getDocumentMeta(docId);
-		if (!meta) {
-			throw new HttpRequestError(404, "资料不存在");
-		}
-		const space = store.spaces.getSpace(meta.spaceId);
-		if (!canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, meta)) {
-			throw new HttpRequestError(403, "无权访问该资料");
-		}
-		const detail = await store.spaces.getDocumentCommitDetail(docId, commitHash);
-		if (!detail) {
-			throw new HttpRequestError(404, "提交记录不存在");
-		}
-		return c.json({ detail });
-	});
-
-	app.get("/api/spaces/documents/:docId/commits", async (c) => {
-		const { store } = c.var.routeCtx;
-		const actor = c.var.actor;
-		const res = c.var.nodeRes!;
-		if (!requireActiveActor(res, actor)) return c.body(null);
-		const docId = c.req.param("docId");
-		const meta = store.spaces.getDocumentMeta(docId);
-		if (!meta) {
-			throw new HttpRequestError(404, "资料不存在");
-		}
-		const space = store.spaces.getSpace(meta.spaceId);
-		if (!canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, meta)) {
-			throw new HttpRequestError(403, "无权访问该资料");
-		}
-		const commits = await store.spaces.listDocumentCommits(docId);
-		return c.json({ commits });
 	});
 
 	app.post("/api/spaces/documents/:docId/promote", async (c) => {
@@ -377,18 +304,21 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(403, "无权编辑该资料");
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
-		const actorName = actor.user?.displayName ?? actor.collaborator.name;
-		const promoted = await store.spaces.promoteDocumentToFolder(docId, { actorId, actorName });
-		if (!promoted) {
-			throw new HttpRequestError(404, "资料不存在");
+		try {
+			const promoted = await store.spaces.promoteDocumentToFolder(docId, { actorId });
+			if (!promoted) {
+				throw new HttpRequestError(404, "资料不存在");
+			}
+			const listed = await store.spaces.listDocumentFiles(docId);
+			broadcast("space_page_updated", { spaceId: space.id, documentId: promoted.id, matterId: promoted.matterId });
+			return c.json({
+				document: promoted,
+				files: listed?.files ?? [],
+				previewEntryPath: listed?.previewEntryPath ?? null,
+			});
+		} catch (error) {
+			rethrowSpaceError(error, "转换为目录条目失败");
 		}
-		const listed = await store.spaces.listDocumentFiles(docId);
-		broadcast("space_page_updated", { spaceId: space.id, documentId: promoted.id, matterId: promoted.matterId });
-		return c.json({
-			document: promoted,
-			files: listed?.files ?? [],
-			previewEntryPath: listed?.previewEntryPath ?? null,
-		});
 	});
 
 	app.get("/api/spaces/documents/:docId/preview/*", async (c) => {
@@ -425,8 +355,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 				},
 			});
 		} catch (error) {
-			if (error instanceof HttpRequestError) throw error;
-			throw new HttpRequestError(400, error instanceof Error ? error.message : "非法预览路径");
+			rethrowSpaceError(error, "非法预览路径");
 		}
 	});
 
@@ -453,8 +382,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 				}
 				return c.json({ path: subPath, content });
 			} catch (error) {
-				if (error instanceof HttpRequestError) throw error;
-				throw new HttpRequestError(400, error instanceof Error ? error.message : "非法文件路径");
+				rethrowSpaceError(error, "非法文件路径");
 			}
 		}
 		const listed = await store.spaces.listDocumentFiles(docId);
@@ -482,7 +410,6 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(403, "无权编辑该资料");
 		}
 		const body = await parseJsonBody(c);
-		const commitMessage = typeof body.commitMessage === "string" ? body.commitMessage.trim() : undefined;
 		const batchFiles: Array<{ subPath: string; content: string }> = [];
 		if (Array.isArray(body.files)) {
 			for (const item of body.files) {
@@ -510,13 +437,10 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(400, "请至少提供一个子文件");
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
-		const actorName = actor.user?.displayName ?? actor.collaborator.name;
 		try {
 			const result = await store.spaces.writeDocumentFiles(docId, {
 				files: batchFiles,
 				actorId,
-				actorName,
-				commitMessage,
 			});
 			if (!result) {
 				throw new HttpRequestError(404, "资料不存在");
@@ -528,8 +452,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			});
 			return c.json(result);
 		} catch (error) {
-			if (error instanceof HttpRequestError) throw error;
-			throw new HttpRequestError(400, error instanceof Error ? error.message : "写入子文件失败");
+			rethrowSpaceError(error, "写入子文件失败");
 		}
 	});
 
@@ -555,9 +478,8 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(400, "请指定要删除的子文件路径");
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
-		const actorName = actor.user?.displayName ?? actor.collaborator.name;
 		try {
-			const result = await store.spaces.deleteDocumentFile(docId, { subPath, actorId, actorName });
+			const result = await store.spaces.deleteDocumentFile(docId, { subPath, actorId });
 			if (!result) {
 				throw new HttpRequestError(404, "资料或子文件不存在");
 			}
@@ -568,8 +490,7 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 			});
 			return c.json(result);
 		} catch (error) {
-			if (error instanceof HttpRequestError) throw error;
-			throw new HttpRequestError(400, error instanceof Error ? error.message : "删除子文件失败");
+			rethrowSpaceError(error, "删除子文件失败");
 		}
 	});
 
@@ -587,14 +508,18 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 		if (!space || !canAccessSpace(store, actor, space) || !canActorReadSpaceDoc(store, actor, meta)) {
 			throw new HttpRequestError(403, "无权访问该资料");
 		}
-		const document = await store.spaces.getDocument(docId);
-		const listed = document?.entryKind === "folder" ? await store.spaces.listDocumentFiles(docId) : null;
-		return c.json({
-			document,
-			canWrite: canWriteSpace(store, actor, space),
-			files: listed?.files ?? [],
-			previewEntryPath: listed?.previewEntryPath ?? null,
-		});
+		try {
+			const document = await store.spaces.getDocument(docId);
+			const listed = document?.entryKind === "folder" ? await store.spaces.listDocumentFiles(docId) : null;
+			return c.json({
+				document,
+				canWrite: canWriteSpace(store, actor, space),
+				files: listed?.files ?? [],
+				previewEntryPath: listed?.previewEntryPath ?? null,
+			});
+		} catch (error) {
+			rethrowSpaceError(error, "读取资料失败");
+		}
 	});
 
 	app.patch("/api/spaces/documents/:docId", async (c) => {
@@ -636,42 +561,40 @@ export function registerSpaceRoutes(app: Hono<ApiRouterEnv>): void {
 				: typeof body.linkedFilePath === "string" && body.linkedFilePath.trim()
 					? body.linkedFilePath.trim()
 					: null;
-		const commitMessage = typeof body.commitMessage === "string" ? body.commitMessage.trim() : undefined;
 		if (!title || title.length > 200 || content === null || content.length > 512_000) {
 			throw new HttpRequestError(400, "请提供标题和正文，标题最多 200 字，正文最多 512000 字");
 		}
 		const revision =
 			Number.isSafeInteger(body.revision) && Number(body.revision) >= 1 ? Number(body.revision) : undefined;
-		const expectedCommit = typeof body.expectedCommit === "string" ? body.expectedCommit.trim() : undefined;
-		if (revision === undefined && expectedCommit === undefined) {
-			throw new HttpRequestError(400, "请提供资料修订号或基线提交号");
+		if (revision === undefined) {
+			throw new HttpRequestError(400, "请提供资料修订号");
 		}
 		const actorId = actor.user?.id ?? actor.collaborator.id;
-		const actorName = actor.user?.displayName ?? actor.collaborator.name;
-		const updated = await store.spaces.updateDocument(docId, {
-			revision,
-			expectedCommit,
-			title,
-			docType,
-			content,
-			linkedOrgId,
-			linkedWorkspaceId,
-			linkedFilePath,
-			actorId,
-			actorName,
-			commitMessage,
-		});
-		if (!updated) {
-			const latest = await store.spaces.getDocument(docId);
-			return c.json(
-				{
-					error: "资料已被修改，请重新加载后再保存",
-					latest,
-				},
-				409,
-			);
+		try {
+			const updated = await store.spaces.updateDocument(docId, {
+				revision,
+				title,
+				docType,
+				content,
+				linkedOrgId,
+				linkedWorkspaceId,
+				linkedFilePath,
+				actorId,
+			});
+			if (!updated) {
+				const latest = await store.spaces.getDocument(docId);
+				return c.json(
+					{
+						error: "资料已被修改，请重新加载后再保存",
+						latest,
+					},
+					409,
+				);
+			}
+			broadcast("space_page_updated", { spaceId: space.id, documentId: updated.id, matterId: updated.matterId });
+			return c.json({ document: updated });
+		} catch (error) {
+			rethrowSpaceError(error, "更新资料失败");
 		}
-		broadcast("space_page_updated", { spaceId: space.id, documentId: updated.id, matterId: updated.matterId });
-		return c.json({ document: updated });
 	});
 }

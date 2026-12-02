@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 			chatId: mainChat.id,
 			userId: owner.id,
 			prompt:
-				"请简短回复「UNIFIED_SMOKE_OK」并用 save_space_page 保存一篇标题为「Unified Smoke Note」的 note 文档，正文包含 UNIFIED_SPACE_OK。",
+				"请简短回复「UNIFIED_SMOKE_OK」并用 save_space_page 保存一篇标题为「Unified Smoke Note」的 docs 文档，正文包含 UNIFIED_SPACE_OK。",
 		});
 		await runtime.waitForIdle(mainChat.id);
 

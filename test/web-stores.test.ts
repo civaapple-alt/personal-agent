@@ -143,6 +143,18 @@ test("workbenchStore manages route initialization, banners, and archive confirma
 	state = useWorkbenchStore.getState();
 	assert.equal(state.searchQuery, "");
 	assert.equal(state.mobileNavOpen, false);
+
+	useWorkbenchStore.getState().setSidebarCollapsed(true);
+	assert.equal(useWorkbenchStore.getState().sidebarCollapsed, true);
+	useWorkbenchStore.getState().setSidebarCollapsed(false);
+	assert.equal(useWorkbenchStore.getState().sidebarCollapsed, false);
+
+	useWorkbenchStore.getState().setRightPaneWidth(100);
+	assert.equal(useWorkbenchStore.getState().rightPaneWidth, 280);
+	useWorkbenchStore.getState().setRightPaneWidth(520);
+	assert.equal(useWorkbenchStore.getState().rightPaneWidth, 520);
+	useWorkbenchStore.getState().setRightPaneWidth(9999);
+	assert.equal(useWorkbenchStore.getState().rightPaneWidth, 760);
 	assert.equal(state.pendingArchiveConfirm, null);
 	assert.equal(state.archivingMatter, false);
 });

@@ -114,23 +114,7 @@ test("Space documents enforce org, restricted workspace, and org_viewer access b
 			body: JSON.stringify({ title: "Working plan", content: "Draft" }),
 		});
 		assert.equal(createPage.status, 201);
-		const spacePage = (
-			(await createPage.json()) as { document: { id: string; revision: number; headCommit: string } }
-		).document;
-		const sendFeedback = (cookie: string) =>
-			fetch(`${base}/api/spaces/documents/${spacePage.id}/feedback`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json", Cookie: cookie },
-				body: JSON.stringify({ commitHash: spacePage.headCommit, feedback: "Needs work", rating: "negative" }),
-			});
-		assert.equal((await sendFeedback(viewerACookie)).status, 403);
-		assert.equal((await sendFeedback(ownerBCookie)).status, 403);
-		assert.equal((await sendFeedback(memberACookie)).status, 200);
-		const feedbackResponse = await fetch(`${base}/api/spaces/documents/${spacePage.id}/feedback`, {
-			headers: { Cookie: viewerACookie },
-		});
-		assert.equal(feedbackResponse.status, 200);
-		assert.equal(((await feedbackResponse.json()) as { feedback: unknown[] }).feedback.length, 1);
+		const spacePage = ((await createPage.json()) as { document: { id: string; revision: number } }).document;
 		const editPage = (cookie: string, revision: number, content: string) =>
 			fetch(`${base}/api/spaces/documents/${spacePage.id}`, {
 				method: "PATCH",
@@ -140,18 +124,6 @@ test("Space documents enforce org, restricted workspace, and org_viewer access b
 		assert.equal((await editPage(viewerACookie, 1, "Forbidden")).status, 403);
 		assert.equal((await editPage(memberACookie, 1, "Second draft")).status, 200);
 		assert.equal((await editPage(memberACookie, 1, "Stale draft")).status, 409);
-		assert.equal((await sendFeedback(memberACookie)).status, 200);
-		const invalidFeedback = await fetch(`${base}/api/spaces/documents/${spacePage.id}/feedback`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", Cookie: memberACookie },
-			body: JSON.stringify({ commitHash: "a".repeat(40), feedback: "unrelated" }),
-		});
-		assert.equal(invalidFeedback.status, 400);
-		const pageHistory = await fetch(`${base}/api/spaces/documents/${spacePage.id}/commits`, {
-			headers: { Cookie: viewerACookie },
-		});
-		assert.equal(pageHistory.status, 200);
-		assert.equal(((await pageHistory.json()) as { commits: unknown[] }).commits.length, 2);
 		assert.equal(
 			(await fetch(`${base}/api/spaces/documents/${spacePage.id}`, { headers: { Cookie: ownerBCookie } })).status,
 			403,
