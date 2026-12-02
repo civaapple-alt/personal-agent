@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import {
 	addWorkspace,
-	type MatterDto,
 	type OrganizationDto,
 	type OrganizationMemberDto,
 	updateWorkspace,
@@ -25,39 +24,33 @@ import {
 } from "../primitives/index.ts";
 import { cn } from "../utils/cn.ts";
 
-interface MaterialsViewProps {
+interface WorkspacesViewProps {
 	workspaces: WorkspaceDto[];
 	organizations: OrganizationDto[];
 	orgMembersByOrgId?: Record<string, OrganizationMemberDto[]>;
-	matters?: MatterDto[];
-	memberName?: (id: string) => string;
 	selectedWorkspaceId: string;
 	allowLocalWorkspacePath?: boolean;
 	isAccountMode?: boolean;
 	onRefresh: () => Promise<void>;
 	onNotice: (message: string) => void;
 	onError: (message: string) => void;
-	onOpenMatter?: (matterId: string) => void;
 	onOpenSpace?: (targetId: string) => void;
 	onUseWorkspace: (workspaceId: string) => void;
 }
 
-export function MaterialsView({
+export function WorkspacesView({
 	workspaces,
 	organizations,
 	orgMembersByOrgId = {},
-	matters = [],
-	memberName = (id) => id,
 	selectedWorkspaceId,
 	allowLocalWorkspacePath = true,
 	isAccountMode = false,
 	onRefresh,
 	onNotice,
 	onError,
-	onOpenMatter,
 	onOpenSpace,
 	onUseWorkspace,
-}: MaterialsViewProps) {
+}: WorkspacesViewProps) {
 	const defaultOrganization = organizations.find((o) => o.isDefault) ?? organizations[0] ?? null;
 	const [activeWsId, setActiveWsId] = useState<string>(selectedWorkspaceId || workspaces[0]?.id || "");
 	const [showAddModal, setShowAddModal] = useState(false);
@@ -253,9 +246,6 @@ export function MaterialsView({
 									</div>
 									{group.items.map((ws) => {
 										const isSelected = activeWorkspace?.id === ws.id;
-										const matterCount = matters.filter(
-											(m) => m.workspaceId === ws.id && m.status !== "archived",
-										).length;
 										return (
 											<button
 												key={ws.id}
@@ -269,11 +259,6 @@ export function MaterialsView({
 												onClick={() => setActiveWsId(ws.id)}
 											>
 												<span className="min-w-0 truncate">{ws.name}</span>
-												{matterCount > 0 && (
-													<span className="text-micro text-ink-muted tabular-nums shrink-0">
-														{matterCount}
-													</span>
-												)}
 											</button>
 										);
 									})}
@@ -288,15 +273,12 @@ export function MaterialsView({
 						workspace={activeWorkspace}
 						allWorkspaces={workspaces}
 						organizations={organizations}
-						matters={matters}
 						canManage={activeCanManage}
 						canEditAccess={activeCanEditAccess}
 						isAccountMode={isAccountMode}
-						memberName={memberName}
 						onChangeOrg={handleChangeWorkspaceOrg}
 						onOpenAccess={openEditAccessModal}
 						onUseWorkspace={onUseWorkspace}
-						onOpenMatter={onOpenMatter}
 						onOpenSpace={onOpenSpace}
 						onNotice={onNotice}
 						onChanged={onRefresh}

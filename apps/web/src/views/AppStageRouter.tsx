@@ -12,11 +12,11 @@ import { AccountView } from "./AccountView.tsx";
 import { AdminView } from "./AdminView.tsx";
 import { ChatStage } from "./ChatStage.tsx";
 import { CustomizationsView } from "./CustomizationsView.tsx";
-import { MaterialsView } from "./MaterialsView.tsx";
 import { OrganizationsView } from "./OrganizationsView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
 import { SpacePages } from "./SpacePages.tsx";
 import { UnifiedProjectView } from "./UnifiedProjectView.tsx";
+import { WorkspacesView } from "./WorkspacesView.tsx";
 
 export interface AppStageRouterProps {
 	currentUser: CollaboratorDto | null;
@@ -260,23 +260,20 @@ export function AppStageRouter({
 
 			{activeTab === "materials" && (
 				<ViewFade>
-					<MaterialsView
+					<WorkspacesView
 						workspaces={bootstrap?.workspaces ?? []}
 						organizations={bootstrap?.organizations ?? []}
 						orgMembersByOrgId={bootstrap?.orgMembersByOrgId ?? {}}
-						matters={bootstrap?.matters ?? []}
-						memberName={memberName}
 						selectedWorkspaceId={selectedWorkspaceId}
 						allowLocalWorkspacePath={bootstrap?.platformPolicy?.allowLocalWorkspacePath ?? true}
 						isAccountMode={Boolean(accountUser)}
 						onRefresh={refreshBootstrap}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
-						onOpenMatter={(matterId) => navigateRoute({ tab: "chats", matterId })}
 						onOpenSpace={(targetId) => navigateRoute({ tab: "deliverables", spacePageId: targetId })}
 						onUseWorkspace={(workspaceId) => {
 							setSelectedWorkspaceId(workspaceId);
-							startNewMatter();
+							navigateRoute({ tab: "projects" });
 						}}
 					/>
 				</ViewFade>
@@ -298,6 +295,9 @@ export function AppStageRouter({
 					<UnifiedProjectView
 						projectId={activeProjectId}
 						unifiedChatId={activeUnifiedChatId}
+						defaultWorkspaceId={selectedWorkspaceId || null}
+						onSelectChat={(chatId) => navigateRoute({ tab: "projects", unifiedChatId: chatId })}
+						onSelectProject={(projectId) => navigateRoute({ tab: "projects", projectId })}
 						onOpenSpace={(spaceId) => navigateRoute({ tab: "deliverables", spacePageId: spaceId })}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}

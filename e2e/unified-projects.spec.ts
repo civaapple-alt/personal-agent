@@ -227,4 +227,106 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await srv.stop();
 		}
 	});
+
+	test("P-1005 S3: default home & + New Chat use UnifiedProjectView, WorkspacesView has no matters, SSE reconnect & hard-kill recovery show interrupted TaskRun + actualModel", async ({
+		page,
+	}) => {
+		const { mkdtempSync, rmSync } = await import("node:fs");
+		const { tmpdir } = await import("node:os");
+		const { join } = await import("node:path");
+		const { openPersonalAgentDatabase } = await import("@pa/server");
+		const persistentRunDir = mkdtempSync(join(tmpdir(), "pa-s3-recovery-"));
+		let firstServer = await startIsolatedPaServer({ persistentRunDir });
+		let restartedServer: Awaited<ReturnType<typeof startIsolatedPaServer>> | undefined;
+		try {
+			// 1. Default home (#/) lands directly on UnifiedProjectView ("新对话" / "Main Agent")
+			await page.goto(firstServer.baseUrl);
+			await expect(page.getByRole("heading", { name: "新对话", level: 1 })).toBeVisible();
+			await expect(page.getByLabel("统一对话输入框")).toBeVisible();
+
+			// 2. WorkspacesView (#/workspaces) renders without legacy matters activity section
+			await page.goto(`${firstServer.baseUrl}/#/workspaces`);
+			await expect(page.getByRole("heading", { name: "工作区", level: 1 })).toBeVisible();
+			await expect(page.getByText("关联事项动态")).toHaveCount(0);
+
+			// 3. Create a Project and seed an in-flight `running` TaskRun with partial output & actualModel, then killHard()
+			const createRes = await page.request.post(`${firstServer.baseUrl}/api/projects`, {
+				data: { name: "S3 强杀恢复与模型记录" },
+			});
+			expect(createRes.status()).toBe(201);
+			const { project, mainChat } = (await createRes.json()) as {
+				project: { id: string };
+				mainChat: { id: string };
+			};
+
+			const db = openPersonalAgentDatabase(firstServer.dbPath);
+			const now = new Date().toISOString();
+			db.prepare(
+				`INSERT INTO task_runs (
+					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json, status,
+					initiator_user_id, trigger_post_no, requested_model_json, actual_model_json, pi_session_file,
+					output_text, error_message, started_at, ended_at, created_at
+				) VALUES (?, ?, ?, NULL, 'main', NULL, '["read"]', 'running', 'local-owner', NULL, NULL, ?, ?, ?, NULL, ?, NULL, ?)`,
+			).run(
+				"run_s3_kill_1",
+				mainChat.id,
+				project.id,
+				JSON.stringify({ provider: "openai", model: "gpt-5-mini", thinkingLevel: "low" }),
+				"/tmp/s3-recovery-main.jsonl",
+				"强杀前保留的半截正文",
+				now,
+				now,
+			);
+			db.close();
+
+			await firstServer.killHard();
+			restartedServer = await startIsolatedPaServer({ persistentRunDir });
+
+			// 4. After restart on same DB, UnifiedChatRuntime recovers the running TaskRun to `interrupted` with actualModel preserved
+			await page.addInitScript(() => {
+				const g = globalThis as unknown as {
+					EventSource: new (url: string | URL, init?: unknown) => EventTarget;
+					__paEventSources?: EventTarget[];
+				};
+				const NativeEventSource = g.EventSource;
+				const instances: EventTarget[] = [];
+				class TrackedEventSource extends NativeEventSource {
+					constructor(url: string | URL, init?: unknown) {
+						super(url, init);
+						instances.push(this);
+					}
+				}
+				g.__paEventSources = instances;
+				g.EventSource = TrackedEventSource;
+			});
+
+			await page.goto(`${restartedServer.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
+			await expect(page.getByRole("heading", { name: "S3 强杀恢复与模型记录" })).toBeVisible();
+			await expect(page.getByText("interrupted")).toBeVisible();
+			await expect(page.getByText("openai/gpt-5-mini (low)")).toBeVisible();
+			await expect(page.getByText("强杀前保留的半截正文")).toBeVisible();
+
+			// 5. SSE reconnect (`connected` dispatched after initial connect) triggers automatic snapshot refresh
+			let runsFetchCount = 0;
+			await page.route(`**/api/projects/${encodeURIComponent(project.id)}/runs`, async (route) => {
+				runsFetchCount += 1;
+				await route.continue();
+			});
+			await page.evaluate(() => {
+				const sources =
+					(globalThis as unknown as { __paEventSources?: EventTarget[] }).__paEventSources ?? [];
+				for (const es of sources) {
+					es.dispatchEvent(new MessageEvent("connected", { data: JSON.stringify({ ok: true }) }));
+				}
+			});
+			await expect.poll(() => runsFetchCount).toBeGreaterThan(0);
+
+			// 6. Clicking Sidebar "+ New Chat" navigates back to unified new-chat stage
+			await page.getByRole("button", { name: "+ New Chat" }).click();
+			await expect(page.getByRole("heading", { name: "新对话", level: 1 })).toBeVisible();
+		} finally {
+			await restartedServer?.stop();
+			rmSync(persistentRunDir, { recursive: true, force: true });
+		}
+	});
 });

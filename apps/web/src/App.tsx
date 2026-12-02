@@ -399,7 +399,7 @@ export function App() {
 	useEffect(() => {
 		if (authStatus !== "authenticated" || activeTab !== "admin") return;
 		if (!isSuperAdmin) {
-			navigateRoute({ tab: "chats" }, { replace: true });
+			navigateRoute({ tab: "projects" }, { replace: true });
 			return;
 		}
 		openAdminPanel();
@@ -496,7 +496,7 @@ export function App() {
 	});
 	const handleSidebarNewMatter = useStableCallback(() => {
 		setMobileNavOpen(false);
-		startNewMatter();
+		navigateRoute({ tab: "projects" });
 	});
 	const handleSidebarSwitchOrLogout = useStableCallback(() => {
 		setMobileNavOpen(false);

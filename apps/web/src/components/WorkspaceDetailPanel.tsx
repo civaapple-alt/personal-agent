@@ -9,23 +9,12 @@ import {
 	updateWorkspacePiTrust,
 	type WorkspaceFolderDto,
 } from "../api/workspaceFolders.ts";
-import type { MatterDto, OrganizationDto, WorkspaceDto } from "../api.ts";
+import type { OrganizationDto, WorkspaceDto } from "../api.ts";
 import { copyTextToClipboard } from "../clipboard.ts";
-import {
-	Badge,
-	type BadgeTone,
-	Banner,
-	Button,
-	Card,
-	EmptyState,
-	IconButton,
-	Input,
-	Select,
-	Tabs,
-} from "../primitives/index.ts";
+import { Badge, Banner, Button, Card, EmptyState, IconButton, Input, Select, Tabs } from "../primitives/index.ts";
 import { queryKeys } from "../queries/index.ts";
 import { cn } from "../utils/cn.ts";
-import { formatClockTime, stripMarkdownFormatting } from "../utils.ts";
+import { stripMarkdownFormatting } from "../utils.ts";
 import { ServerDirectoryPicker } from "./ServerDirectoryPicker.tsx";
 
 const EMPTY_FOLDERS: WorkspaceFolderDto[] = [];
@@ -34,15 +23,12 @@ interface WorkspaceDetailPanelProps {
 	workspace: WorkspaceDto;
 	allWorkspaces: WorkspaceDto[];
 	organizations: OrganizationDto[];
-	matters: MatterDto[];
 	canManage: boolean;
 	canEditAccess: boolean;
 	isAccountMode: boolean;
-	memberName: (id: string) => string;
 	onChangeOrg: (workspaceId: string, orgId: string) => Promise<void>;
 	onOpenAccess: (workspace: WorkspaceDto) => void;
 	onUseWorkspace: (workspaceId: string) => void;
-	onOpenMatter?: (matterId: string) => void;
 	onOpenSpace?: (targetId: string) => void;
 	onNotice: (message: string) => void;
 	onChanged?: () => Promise<void>;
@@ -72,37 +58,22 @@ function FolderGlyph() {
 	);
 }
 
-const MATTER_STATUS_LABEL: Record<MatterDto["status"], string> = {
-	open: "进行中",
-	waiting_user: "待确认",
-	archived: "已归档",
-};
-
-const MATTER_STATUS_TONE: Record<MatterDto["status"], BadgeTone> = {
-	open: "accent",
-	waiting_user: "warn",
-	archived: "neutral",
-};
-
 const TOGGLE_PILL_BASE =
 	"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill border text-xs font-medium cursor-pointer transition-colors disabled:opacity-45";
 const TOGGLE_PILL_ON = "bg-accent-soft border-accent-border text-accent font-semibold";
 const TOGGLE_PILL_OFF = "bg-transparent border-line text-ink-muted hover:border-line-strong hover:text-ink";
 
-/** Right-hand detail pane for the unified Workspaces view: header config, inline Folders & Customizations, and live workspace activity. */
+/** Right-hand detail pane for the unified Workspaces view: header config, inline Folders & Customizations, and Git Space docs. */
 export function WorkspaceDetailPanel({
 	workspace,
 	allWorkspaces,
 	organizations,
-	matters,
 	canManage,
 	canEditAccess,
 	isAccountMode,
-	memberName,
 	onChangeOrg,
 	onOpenAccess,
 	onUseWorkspace,
-	onOpenMatter,
 	onOpenSpace,
 	onNotice,
 	onChanged,
@@ -154,10 +125,6 @@ export function WorkspaceDetailPanel({
 		setNewLabel("");
 		setError("");
 	}, [workspace.id]);
-
-	const workspaceMatters = matters
-		.filter((m) => m.workspaceId === workspace.id && m.status !== "archived")
-		.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 	const handleFilterChange = (nextFilter: string) => {
 		setFolderFilter(nextFilter);
@@ -301,7 +268,7 @@ export function WorkspaceDetailPanel({
 					onChange={(id) => setSubTab(id as "config" | "activity")}
 					items={[
 						{ id: "config", label: "目录与规则", count: folders.length },
-						{ id: "activity", label: "工作区动态", count: workspaceMatters.length + spaceDocs.length },
+						{ id: "activity", label: "空间资料", count: spaceDocs.length },
 					]}
 				/>
 
@@ -718,43 +685,7 @@ export function WorkspaceDetailPanel({
 					</section>
 				</div>
 			) : (
-				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-					<section className="flex flex-col gap-3">
-						<div className="flex items-baseline justify-between gap-3">
-							<h3 className="m-0 text-sm font-semibold text-ink">关联事项动态 ({workspaceMatters.length})</h3>
-						</div>
-						{workspaceMatters.length === 0 ? (
-							<EmptyState compact title="该工作区暂无活跃事项。" />
-						) : (
-							<div className="flex flex-col gap-2">
-								{workspaceMatters.slice(0, 15).map((matter) => (
-									<button
-										type="button"
-										key={matter.id}
-										className="flex flex-col gap-1.5 w-full p-3 border border-line rounded-lg bg-card text-left cursor-pointer transition-colors hover:border-line-strong hover:bg-hover/40"
-										onClick={() => onOpenMatter?.(matter.id)}
-									>
-										<div className="flex items-center justify-between gap-2.5 text-sm text-ink">
-											<strong className="min-w-0 truncate">{matter.title}</strong>
-											<Badge tone={MATTER_STATUS_TONE[matter.status]} dot size="xs">
-												{MATTER_STATUS_LABEL[matter.status]}
-											</Badge>
-										</div>
-										{matter.summary && (
-											<p className="m-0 text-xs text-ink-secondary leading-relaxed line-clamp-2">
-												{stripMarkdownFormatting(matter.summary)}
-											</p>
-										)}
-										<div className="flex items-center justify-between gap-2.5 text-micro text-ink-muted">
-											<span>{matter.leadMemberId ? memberName(matter.leadMemberId) : "待分配"}</span>
-											<span>更新于 {formatClockTime(matter.updatedAt)}</span>
-										</div>
-									</button>
-								))}
-							</div>
-						)}
-					</section>
-
+				<div className="flex flex-col gap-6">
 					<section className="flex flex-col gap-3">
 						<div className="flex items-baseline justify-between gap-3">
 							<h3 className="m-0 text-sm font-semibold text-ink">工作区空间资料 ({spaceDocs.length})</h3>
@@ -782,7 +713,7 @@ export function WorkspaceDetailPanel({
 											</span>
 										</div>
 										<div className="flex items-center justify-between gap-2.5 text-micro text-ink-muted">
-											<span>{memberName(doc.updatedBy)}</span>
+											<span>{doc.updatedBy}</span>
 											<span>{new Date(doc.updatedAt).toLocaleString()}</span>
 										</div>
 									</button>

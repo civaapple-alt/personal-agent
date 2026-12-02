@@ -96,6 +96,7 @@ export class UnifiedChatRuntime {
 	constructor(options: UnifiedChatRuntimeOptions) {
 		this.store = options.store;
 		this.runStore = new UnifiedRunStore(options.store.getDatabase());
+		this.runStore.recoverInterruptedRunsOnRestart();
 		this.broadcast = options.broadcast;
 		this.dialogBroker = options.dialogBroker;
 		this.defaultCwd = options.defaultCwd ?? process.cwd();

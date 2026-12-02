@@ -493,21 +493,21 @@ test("Server emits matter_progress via SSE and supports team build, export/impor
 });
 
 test("hashRouter parses and formats deliverable, chat, team, materials, and settings hash routes", () => {
-	assert.deepEqual(parseHashRoute(""), { tab: "chats" });
-	assert.deepEqual(parseHashRoute("#/unknown"), { tab: "chats" });
+	assert.deepEqual(parseHashRoute(""), { tab: "projects" });
+	assert.deepEqual(parseHashRoute("#/unknown"), { tab: "projects" });
 	assert.deepEqual(parseHashRoute("#/deliverables"), { tab: "deliverables" });
 	assert.deepEqual(parseHashRoute("#/chats/matter%2042"), {
 		tab: "chats",
 		matterId: "matter 42",
 	});
 	assert.deepEqual(parseHashRoute("#/chats/new"), {
-		tab: "chats",
-		isNewMatter: true,
+		tab: "projects",
 	});
 	assert.deepEqual(parseHashRoute("#/team"), { tab: "customizations" });
 	assert.deepEqual(parseHashRoute("#/customizations"), { tab: "customizations" });
 	assert.deepEqual(parseHashRoute("#/projects/proj-1"), { tab: "projects", projectId: "proj-1" });
 	assert.deepEqual(parseHashRoute("#/materials"), { tab: "materials" });
+	assert.deepEqual(parseHashRoute("#/workspaces"), { tab: "materials" });
 	assert.deepEqual(parseHashRoute("#/settings"), { tab: "settings" });
 	assert.deepEqual(parseHashRoute("#/settings/base"), { tab: "settings", settingsSection: "base" });
 	assert.deepEqual(parseHashRoute("#/settings/extensions"), { tab: "settings", settingsSection: "extensions" });

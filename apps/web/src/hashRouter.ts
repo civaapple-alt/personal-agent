@@ -26,7 +26,7 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>(["base", "extensions", 
 export function parseHashRoute(rawHash: string): HashRoute {
 	const cleaned = rawHash.replace(/^#\/?/, "").trim();
 	if (!cleaned) {
-		return { tab: "chats" };
+		return { tab: "projects" };
 	}
 	const parts = cleaned.split("/");
 	const segment0 = parts[0] ? decodeURIComponent(parts[0]) : "";
@@ -43,9 +43,9 @@ export function parseHashRoute(rawHash: string): HashRoute {
 		if (segment1 === "new") {
 			return segment2 && segment2 !== "auto"
 				? { tab: "chats", isNewMatter: true, newMatterLeadId: segment2 }
-				: { tab: "chats", isNewMatter: true };
+				: { tab: "projects" };
 		}
-		return segment1 ? { tab: "chats", matterId: segment1 } : { tab: "chats" };
+		return segment1 ? { tab: "chats", matterId: segment1 } : { tab: "projects" };
 	}
 	if (segment0 === "customizations") {
 		return { tab: "customizations" };
@@ -62,7 +62,7 @@ export function parseHashRoute(rawHash: string): HashRoute {
 	if (segment0 === "organizations") {
 		return { tab: "organizations" };
 	}
-	if (segment0 === "materials") {
+	if (segment0 === "materials" || segment0 === "workspaces") {
 		return { tab: "materials" };
 	}
 	if (segment0 === "settings") {
@@ -77,7 +77,7 @@ export function parseHashRoute(rawHash: string): HashRoute {
 	if (segment0 === "account") {
 		return { tab: "account" };
 	}
-	return { tab: "chats" };
+	return { tab: "projects" };
 }
 
 export function formatHashRoute(route: HashRoute): string {

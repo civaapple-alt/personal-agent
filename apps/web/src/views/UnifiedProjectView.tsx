@@ -2,6 +2,7 @@ import type { ChatDto, ProjectDto, ProjectMemberDto, ProjectMemberRole } from "@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	abortUnifiedChat,
+	createChat,
 	fetchChatRuns,
 	fetchProjectBoard,
 	fetchProjectDetail,
@@ -27,20 +28,26 @@ import { cn } from "../utils/cn.ts";
 interface UnifiedProjectViewProps {
 	projectId: string | null;
 	unifiedChatId: string | null;
+	defaultWorkspaceId?: string | null;
+	onSelectChat?: (chatId: string) => void;
+	onSelectProject?: (projectId: string) => void;
 	onOpenSpace: (spaceId?: string) => void;
 	onNotice?: (message: string) => void;
 	onError?: (message: string) => void;
 }
 
 /**
- * 0.10.0 unified container stage (P-1004-F2):
+ * 0.10.0 unified container stage (P-1004-F2 / P-1005 S2–S3):
+ * - Default landing (`#/` / `+ New Chat`): quick-start single-track unified composer that creates a lightweight chat on send.
  * - Project mode: top `Main` + named sub-agent multi-Tab observation, top-right `+ Invite` modal,
- *   collapsible `Agents` active strip, `/` Pi native command autocomplete, and pure-observation activity pane.
+ *   collapsible `Agents` active strip, `/` Pi native command autocomplete, and pure-observation activity + Git Spaces pane.
  * - Personal single-repo Chat mode: lightweight single-Main conversation without Board/Invite chrome.
  */
 export function UnifiedProjectView({
 	projectId,
 	unifiedChatId,
+	defaultWorkspaceId = null,
+	onSelectChat,
 	onOpenSpace,
 	onNotice,
 	onError,
@@ -123,7 +130,20 @@ export function UnifiedProjectView({
 	}, [projectId, chats, unifiedChatId]);
 
 	const reload = useCallback(async () => {
-		if (!projectId && !unifiedChatId) return;
+		if (!projectId && !unifiedChatId) {
+			setProject(null);
+			setProjectMembers([]);
+			setChats([]);
+			setPersonalChat(null);
+			setBoardMembers([]);
+			setBoardPosts([]);
+			setReviewEvidence([]);
+			setPendingDialogs([]);
+			setRuns([]);
+			setIsRunning(false);
+			setLoadError(null);
+			return;
+		}
 		setLoading(true);
 		setLoadError(null);
 		try {
@@ -311,10 +331,19 @@ export function UnifiedProjectView({
 	const handleSend = async () => {
 		const trimmed = promptText.trim();
 		const hasAttachments = pendingImages.length > 0 || pendingFiles.length > 0;
-		if ((!trimmed && !hasAttachments) || !mainChatId || sending) return;
+		if ((!trimmed && !hasAttachments) || sending) return;
 		setSending(true);
 		try {
-			await sendUnifiedChatMessage(mainChatId, {
+			let targetChatId = mainChatId;
+			if (!targetChatId) {
+				const created = await createChat({
+					workspaceId: defaultWorkspaceId,
+					title: trimmed ? trimmed.slice(0, 48) : "新对话",
+				});
+				targetChatId = created.chat.id;
+				onSelectChat?.(targetChatId);
+			}
+			await sendUnifiedChatMessage(targetChatId, {
 				prompt: trimmed,
 				images:
 					pendingImages.length > 0
@@ -367,13 +396,7 @@ export function UnifiedProjectView({
 		}
 	};
 
-	if (!projectId && !unifiedChatId) {
-		return (
-			<div className="flex-1 flex items-center justify-center p-8 text-sm text-ink-muted">
-				请从左侧 Projects 或 Repositories 选择一个容器开始对话。
-			</div>
-		);
-	}
+	const isLandingNewChat = !projectId && !unifiedChatId;
 
 	return (
 		<div className="flex-1 min-h-0 flex flex-col bg-stage overflow-hidden">
@@ -381,39 +404,42 @@ export function UnifiedProjectView({
 			<header className="px-4 py-2.5 border-b border-line flex items-center justify-between gap-3 shrink-0">
 				<div className="min-w-0 flex items-center gap-2">
 					<h1 className="m-0 text-base font-semibold text-ink truncate">
-						{project ? project.name : personalChat?.title || "轻量仓库对话"}
+						{project ? project.name : isLandingNewChat ? "新对话" : personalChat?.title || "轻量仓库对话"}
 					</h1>
 					<Badge tone={project ? "accent" : "neutral"} size="xs">
-						{project ? "Project" : "Repository Chat"}
+						{project ? "Project" : isLandingNewChat ? "Main Agent" : "Repository Chat"}
 					</Badge>
 					{project && <span className="text-xs text-ink-muted">{projectMembers.length} 位协作者</span>}
 				</div>
 				<div className="flex items-center gap-2 shrink-0">
-					{project ? (
-						<Button
-							size="xs"
-							variant={rightPaneTab === "spaces" ? "primary" : "secondary"}
-							onClick={() => setRightPaneTab((t) => (t === "spaces" ? "activity" : "spaces"))}
-						>
-							Spaces 资料空间
-						</Button>
-					) : (
-						<Button
-							size="xs"
-							variant={personalSpacesOpen ? "primary" : "secondary"}
-							onClick={() => setPersonalSpacesOpen((v) => !v)}
-						>
-							Spaces 资料空间
-						</Button>
-					)}
+					{!isLandingNewChat &&
+						(project ? (
+							<Button
+								size="xs"
+								variant={rightPaneTab === "spaces" ? "primary" : "secondary"}
+								onClick={() => setRightPaneTab((t) => (t === "spaces" ? "activity" : "spaces"))}
+							>
+								Spaces 资料空间
+							</Button>
+						) : (
+							<Button
+								size="xs"
+								variant={personalSpacesOpen ? "primary" : "secondary"}
+								onClick={() => setPersonalSpacesOpen((v) => !v)}
+							>
+								Spaces 资料空间
+							</Button>
+						))}
 					{project && (
 						<Button size="xs" variant="primary" onClick={() => setInviteOpen(true)}>
 							+ Invite
 						</Button>
 					)}
-					<Button size="xs" variant="secondary" disabled={loading} onClick={() => void reload()}>
-						{loading ? "刷新中…" : "刷新"}
-					</Button>
+					{!isLandingNewChat && (
+						<Button size="xs" variant="secondary" disabled={loading} onClick={() => void reload()}>
+							{loading ? "刷新中…" : "刷新"}
+						</Button>
+					)}
 				</div>
 			</header>
 
@@ -831,8 +857,7 @@ export function UnifiedProjectView({
 										variant="primary"
 										disabled={
 											sending ||
-											(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0) ||
-											!mainChatId
+											(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0)
 										}
 										onClick={() => void handleSend()}
 									>

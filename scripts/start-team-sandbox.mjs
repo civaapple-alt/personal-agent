@@ -5,9 +5,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TeamOrchestrator } from "../packages/server/src/orchestrator/team-orchestrator.ts";
-import { BUILTIN_ROLE_ARCHITECT_TEMPLATE } from "../packages/server/src/roles/role-architect.ts";
-import { loadRoleTemplatesFromDir } from "../packages/server/src/roles/template-loader.ts";
 import { openPersonalAgentDatabase } from "../packages/server/src/storage/database.ts";
 import { PersonalAgentStore } from "../packages/server/src/storage/repositories.ts";
 
@@ -121,8 +118,6 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 
 	const db = openPersonalAgentDatabase(dbPath);
 	const store = new PersonalAgentStore(db, { spacesDir: join(sandboxRoot, "spaces") });
-	const templates = [...(await loadRoleTemplatesFromDir(resolve(ROOT_DIR, "roles"))), BUILTIN_ROLE_ARCHITECT_TEMPLATE];
-	new TeamOrchestrator({ store, templates, noSession: true, defaultCwd: ROOT_DIR });
 
 	try {
 		if (
@@ -268,28 +263,12 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 			description: "Beta Labs 开放平台网关仓库",
 		});
 
-		const mAlphaShared = store.createMatter({
-			title: "Q4 发布计划与灰度架构",
-			summary: "覆盖 Alpha Platform 多版本发布规范与灰度验证",
-			leadMemberId: "product-manager",
-			workspaceId: wsAlphaOpen.id,
-			orgId: alphaOrg.id,
-			createdByUserId: ownerAlpha.id,
-			visibility: "org",
-		});
-		store.appendMessage({
-			matterId: mAlphaShared.id,
-			channel: "user",
-			senderType: "user",
-			senderId: ownerAlpha.id,
-			senderName: ownerAlpha.displayName,
-			content: "请结合 Alpha Platform 当前结构产出 Q4 发布计划与灰度回滚方案。",
-		});
 		store.spaces.ensureAllDefaultSpaces();
+
 		const alphaDocumentV1 = await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsAlphaOpen.id}`,
-			matterId: mAlphaShared.id,
 			title: "Q4 发布计划与架构方案",
+			docType: "plan",
 			content: "# Q4 发布计划（V1 初稿）\n\n- 完成多组织隔离。\n- 补充灰度监控指标与回滚手册。",
 			actorId: ownerAlpha.id,
 			actorName: ownerAlpha.displayName,
@@ -302,102 +281,76 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 			feedback: "V1 结构完整，请补充具体放量梯度与回滚演练清单。",
 			rating: "positive",
 		});
-
-		const alphaDocumentV2 = await store.spaces.updateDocument(alphaDocumentV1.id, {
+		await store.spaces.updateDocument(alphaDocumentV1.id, {
 			revision: alphaDocumentV1.revision,
 			title: "Q4 发布计划与架构方案",
+			docType: "plan",
 			content: "# Q4 发布计划（V2）\n\n按 5% → 25% → 100% 灰度放量，错误率超阈值时回滚。",
 			actorId: ownerAlpha.id,
 			actorName: ownerAlpha.displayName,
 		});
-		store.appendMessage({
-			matterId: mAlphaShared.id,
-			channel: "user",
-			senderType: "member",
-			senderId: "product-manager",
-			senderName: "Product Manager",
-			content: "已依据 V1 反馈发布《Q4 发布计划与架构方案》V2，补充灰度比例与回滚阈值。",
-			metadata: { spaceDocuments: [alphaDocumentV2] },
-		});
 
-		const mAlphaPrivate = store.createMatter({
-			title: "高风险故障应急预案（私密）",
-			summary: "仅发起人、受邀成员（Alpha 成员）与组织管理员可见",
-			leadMemberId: "engineering-manager",
-			workspaceId: wsAlphaOpen.id,
-			orgId: alphaOrg.id,
-			createdByUserId: ownerAlpha.id,
-			visibility: "private",
-			collaboratorIds: [memberAlpha.id],
-		});
-		const alphaPrivateDoc = await store.spaces.createDocument({
+		await store.spaces.createDocument({
 			spaceId: `spc_usr_${ownerAlpha.id}`,
-			matterId: mAlphaPrivate.id,
 			title: "高风险灰度应急预案",
+			docType: "decision",
 			content: "# 高风险灰度应急预案\n\n一级告警关闭非核心接口，二级告警切换只读模式。",
 			actorId: ownerAlpha.id,
 			actorName: ownerAlpha.displayName,
 		});
-		store.appendMessage({
-			matterId: mAlphaPrivate.id,
-			channel: "user",
-			senderType: "member",
-			senderId: "engineering-manager",
-			senderName: "Engineering Manager",
-			content: "已归档私密交付成果《高风险灰度应急预案》。",
-			metadata: { spaceDocuments: [alphaPrivateDoc] },
-		});
 
-		const mAlphaSecret = store.createMatter({
-			title: "核心密钥轮换与审计清单",
-			summary: "绑定受限仓库 Alpha Secret，非授权成员与访客不可见",
-			leadMemberId: "engineering-manager",
-			workspaceId: wsAlphaSecret.id,
-			orgId: alphaOrg.id,
-			createdByUserId: ownerAlpha.id,
-			visibility: "org",
-		});
 		await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsAlphaSecret.id}`,
-			matterId: mAlphaSecret.id,
 			title: "核心密钥轮换与审计清单",
+			docType: "rule",
 			content: "# 核心密钥轮换与审计清单\n\n每 90 天双密钥平滑切换，核查仓库访问权限。",
 			actorId: ownerAlpha.id,
 			actorName: ownerAlpha.displayName,
 		});
 
-		const mBetaShared = store.createMatter({
-			title: "Beta 开放平台接口规范",
-			summary: "Beta Labs 团队交付示例（验证跨组织成果筛选）",
-			leadMemberId: "engineering-manager",
-			workspaceId: wsBetaOpen.id,
-			orgId: betaOrg.id,
-			createdByUserId: ownerBeta.id,
-			visibility: "org",
-		});
 		const betaDocumentV1 = await store.spaces.createDocument({
 			spaceId: `spc_ws_${wsBetaOpen.id}`,
-			matterId: mBetaShared.id,
 			title: "Beta 开放平台接口规范",
+			docType: "spec",
 			content: "# Beta 开放平台接口规范（V1）\n\n定义认证 Header 与统一错误信封。",
 			actorId: ownerBeta.id,
 			actorName: ownerBeta.displayName,
 		});
-		const betaDocumentV2 = await store.spaces.updateDocument(betaDocumentV1.id, {
+		await store.spaces.updateDocument(betaDocumentV1.id, {
 			revision: betaDocumentV1.revision,
 			title: betaDocumentV1.title,
+			docType: "spec",
 			content: "# Beta 开放平台接口规范（V2）\n\n限流返回 HTTP 429 与 Retry-After，Webhook 按指数退避重试。",
 			actorId: ownerBeta.id,
 			actorName: ownerBeta.displayName,
 		});
-		store.appendMessage({
-			matterId: mBetaShared.id,
-			channel: "user",
-			senderType: "member",
-			senderId: "engineering-manager",
-			senderName: "Engineering Manager",
-			content: "已发布《Beta 开放平台接口规范》V2。",
-			metadata: { spaceDocuments: [betaDocumentV2] },
+
+		// Seed 0.10.x unified Projects, Project RBAC members, and personal repo chats
+		const alphaProject = store.unified.createProject({
+			name: "Q4 发布计划与灰度架构",
+			summary: "覆盖 Alpha Platform 多版本发布规范与灰度验证",
+			orgId: alphaOrg.id,
+			sharedSpaceId: `spc_ws_${wsAlphaOpen.id}`,
+			createdByUserId: ownerAlpha.id,
+		});
+		store.unified.upsertProjectMember(alphaProject.project.id, adminAlpha.id, "owner");
+		store.unified.upsertProjectMember(alphaProject.project.id, memberAlpha.id, "member");
+		store.unified.upsertProjectMember(alphaProject.project.id, viewerAlpha.id, "viewer");
+
+		const betaProject = store.unified.createProject({
+			name: "Beta 开放平台网关",
+			summary: "Beta Labs 团队跨组织隔离示例 Project",
+			orgId: betaOrg.id,
+			sharedSpaceId: `spc_ws_${wsBetaOpen.id}`,
+			createdByUserId: ownerBeta.id,
+		});
+		store.unified.upsertProjectMember(betaProject.project.id, ownerAlpha.id, "member");
+
+		store.unified.createChat({
+			workspaceId: wsAlphaOpen.id,
+			ownerUserId: ownerAlpha.id,
+			chatRole: "main",
+			title: "Alpha Platform 轻量对话",
 		});
 
 		const { rawToken: inviteToken } = store.createOrgInvite({
@@ -415,6 +368,7 @@ export async function seedTeamSandbox({ sandboxRoot, password = DEFAULT_SANDBOX_
 			password,
 			inviteToken,
 			organizations: [alphaOrg.name, betaOrg.name],
+			projects: [alphaProject.project.name, betaProject.project.name],
 			documentCount: store.spaces.listDocuments({}).length,
 			accounts: [
 				{ email: "admin@sandbox.local", role: "super_admin", note: "平台超级管理员（#/admin 有 1 条待审核用户）" },
