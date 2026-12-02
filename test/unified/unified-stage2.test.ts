@@ -1,488 +1,543 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+	agentBusAddress,
 	buildUnifiedPiSpawnConfig,
 	buildUnifiedSystemPrompt,
 	measurePaEnvBytes,
 	openUnifiedDatabase,
+	ProjectEventRouteError,
+	runDirectSubagentTurn,
 	runUnifiedTurn,
-	startUnifiedBoardBridge,
+	SubagentToolError,
 	UNIFIED_MAIN_PROMPT_BUDGET_CHARS,
 	UNIFIED_PA_ENV_BUDGET_BYTES,
 	UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS,
-	UnifiedBoardToolHandler,
+	UnifiedChatRuntime,
 	UnifiedRunStore,
 } from "../../packages/server/src/orchestrator/unified/index.ts";
-import unifiedBoardExtension, { type UnifiedBoardExtensionApi } from "../../pi-extensions/unified-board/index.ts";
+import { openPersonalAgentDatabase } from "../../packages/server/src/storage/database.ts";
+import { PersonalAgentStore } from "../../packages/server/src/storage/repositories.ts";
+import unifiedBoardExtension, { type UnifiedDelegationExtensionApi } from "../../pi-extensions/unified-board/index.ts";
 
-function setupIsolatedEnv() {
+function setupStage2Env() {
 	const db = openUnifiedDatabase(":memory:");
 	const store = new UnifiedRunStore(db);
 	const project = store.createProject({
-		name: "Unified Stage 2",
+		name: "Unified S2 Project",
 		orgId: "org-alpha",
-		createdByUserId: "user-owner",
+		createdByUserId: "user-alice",
 	});
 	const chat = store.createChat({
 		projectId: project.id,
-		ownerUserId: "user-owner",
+		ownerUserId: "user-alice",
 		chatRole: "main",
 		title: "Main Thread",
 	});
 	return { db, store, project, chat };
 }
 
-describe("P-1004-B Stage 2 unified minimal vertical loop", () => {
-	it("1. Main Agent handles simple tasks directly with 0 board posts and 0 subagents", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
+describe("P-1010 S2 SQLite pub-sub bus, define_subagent / pure-async invoke_subagent, FIFO, and steer loop", () => {
+	it("1. simple task completes in 1 Main turn with 0 subagent dispatches", async () => {
+		const { db, store, project, chat } = setupStage2Env();
 		try {
 			const result = await runUnifiedTurn({
 				store,
 				projectId: project.id,
 				chatId: chat.id,
-				initiatorUserId: "user-owner",
+				initiatorUserId: "user-alice",
 				orgId: "org-alpha",
-				userPrompt: "Fix typo in README",
+				userPrompt: "What is 2 + 2?",
 				executor: async (req) => {
 					assert.equal(req.role, "main");
-					req.emitTextDelta("Fixed the typo directly.");
-					return { status: "completed" };
+					req.emitTextDelta("4");
+					return { status: "completed", finalText: "4" };
 				},
 			});
 
-			assert.equal(result.usedBoardCollaboration, false);
-			assert.equal(result.boardPosts.length, 0);
+			assert.equal(result.usedSubagents, false);
 			assert.equal(result.mainRuns.length, 1);
 			assert.equal(result.allRuns.length, 1);
-			assert.equal(result.finalReply, "Fixed the typo directly.");
+			assert.equal(result.finalReply, "4");
+			assert.equal(store.events.listProjectEvents(project.id).length, 0);
 		} finally {
 			db.close();
 		}
 	});
 
-	it("2. board_add spawns 2 read-only subagents (scout + planner) that execute concurrently", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
+	it("2. enforces strict star-topology routing: rejects subagent-to-subagent events and subagent invoke/define (403)", async () => {
+		const { db, store, project, chat } = setupStage2Env();
 		try {
-			let inFlightSubagents = 0;
-			let maxConcurrentSubagents = 0;
-
-			const result = await runUnifiedTurn({
-				store,
-				projectId: project.id,
-				chatId: chat.id,
-				initiatorUserId: "user-owner",
-				orgId: "org-alpha",
-				userPrompt: "Inspect architecture and draft plan",
-				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Locate entry points" });
-						req.boardTools.boardAdd({ profile: "planner", name: "planner-1", brief: "Draft step plan" });
-						return { status: "completed", finalText: "Dispatched scout-1 and planner-1." };
-					}
-					if (req.role === "subagent") {
-						inFlightSubagents += 1;
-						maxConcurrentSubagents = Math.max(maxConcurrentSubagents, inFlightSubagents);
-						await new Promise((resolve) => setTimeout(resolve, 40));
-						inFlightSubagents -= 1;
-						req.boardTools.boardPost({
-							mentions: ["main"],
-							message: `${req.instanceName} findings ready`,
-						});
-						return { status: "completed", finalText: `${req.instanceName} done` };
-					}
-					return { status: "completed", finalText: `Final summary from ${req.unreadPosts.length} posts` };
-				},
-			});
-
-			assert.equal(result.usedBoardCollaboration, true);
-			assert.equal(maxConcurrentSubagents, 2, "two read-only subagents should overlap concurrently");
-			assert.equal(result.mainRuns.length, 2);
-			assert.equal(result.boardPosts.length, 4);
-			assert.match(result.finalReply, /Final summary/);
-		} finally {
-			db.close();
-		}
-	});
-
-	it("3. supports member-to-member @mention (scout -> planner -> main) and coalesced single-concurrency rewake", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
-		try {
-			const executionOrder: string[] = [];
-			let plannerActive = 0;
-			let plannerMaxConcurrent = 0;
-			let plannerRuns = 0;
-
-			const result = await runUnifiedTurn({
-				store,
-				projectId: project.id,
-				chatId: chat.id,
-				initiatorUserId: "user-owner",
-				orgId: "org-alpha",
-				userPrompt: "Scout then hand off to planner",
-				executor: async (req) => {
-					executionOrder.push(`${req.instanceName}:${req.unreadPosts.length}`);
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Find symbols" });
-						req.boardTools.boardAdd({ profile: "planner", name: "planner-1", brief: "Wait for scout" });
-						return { status: "completed", finalText: "Spawned team" };
-					}
-					if (req.instanceName === "scout-1") {
-						await new Promise((resolve) => setTimeout(resolve, 15));
-						req.boardTools.boardPost({ mentions: ["planner-1"], message: "Found symbol A at src/a.ts:10" });
-						req.boardTools.boardPost({ mentions: ["planner-1"], message: "Found symbol B at src/b.ts:20" });
-						return { status: "completed", finalText: "Scouted A and B" };
-					}
-					if (req.instanceName === "planner-1") {
-						plannerActive += 1;
-						plannerRuns += 1;
-						plannerMaxConcurrent = Math.max(plannerMaxConcurrent, plannerActive);
-						await new Promise((resolve) => setTimeout(resolve, 35));
-						plannerActive -= 1;
-						if (req.unreadPosts.some((p) => p.message.includes("symbol B"))) {
-							req.boardTools.boardPost({ mentions: ["main"], message: "Plan ready using A & B" });
-						}
-						return { status: "completed", finalText: "Planner turn done" };
-					}
-					return { status: "completed", finalText: "Main settled with planner output" };
-				},
-			});
-
-			assert.equal(plannerMaxConcurrent, 1, "single concurrency per member must be preserved");
-			assert.equal(plannerRuns, 2, "two mentions during planner's first run should coalesce into 1 rewake");
-			assert.equal(result.finalReply, "Main settled with planner output");
-			const plannerMember = store.getBoardMember(project.id, "planner-1");
-			assert.equal(plannerMember?.lastReadPostNo, 4);
-		} finally {
-			db.close();
-		}
-	});
-
-	it("4. rejects @all, rejects write profiles in Stage 2, ignores self-@, and trips circuit breaker on ping-pong", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
-		try {
-			const result = await runUnifiedTurn({
-				store,
-				projectId: project.id,
-				chatId: chat.id,
-				initiatorUserId: "user-owner",
-				orgId: "org-alpha",
-				userPrompt: "Test board guardrails",
-				limits: { maxSteps: 5, maxConsecutiveTurns: 3 },
-				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						// Stage 2 rejects write-capable worker profile
-						assert.throws(
-							() => req.boardTools.boardAdd({ profile: "worker", name: "worker-1", brief: "Edit files" }),
-							/阶段 2 仅开放纯只读/,
-						);
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-a", brief: "Ping scout-b" });
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-b", brief: "Ping scout-a" });
-						assert.throws(
-							() => req.boardTools.boardPost({ mentions: ["@all"], message: "Broadcast" }),
-							/禁止使用 @all/,
-						);
-						const selfPost = req.boardTools.boardPost({ mentions: ["main"], message: "Self note" });
-						assert.equal(selfPost.ignoredSelfMention, true);
-						assert.deepEqual(selfPost.wakeTargets, []);
-						return { status: "completed", finalText: "Started ping-pong" };
-					}
-					if (req.instanceName === "scout-a") {
-						req.boardTools.boardPost({ mentions: ["scout-b"], message: "Ping to b" });
-						return { status: "completed" };
-					}
-					if (req.instanceName === "scout-b") {
-						req.boardTools.boardPost({ mentions: ["scout-a"], message: "Pong to a" });
-						return { status: "completed" };
-					}
-					return { status: "completed", finalText: "Main reported circuit break" };
-				},
-			});
-
-			assert.equal(result.circuitBroken, true);
-			assert.ok(result.circuitBreakReason);
-			assert.equal(result.finalReply, "Main reported circuit break");
-			assert.ok(result.boardPosts.some((p) => p.authorName === "board-scheduler" && p.message.includes("熔断截断")));
-		} finally {
-			db.close();
-		}
-	});
-
-	it("5. subagents escalate blockers via @main and cannot directly enter waiting_human", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
-		try {
-			let subagentBlockedHumanThrew = false;
-
-			const result = await runUnifiedTurn({
-				store,
-				projectId: project.id,
-				chatId: chat.id,
-				initiatorUserId: "user-owner",
-				orgId: "org-alpha",
-				userPrompt: "Investigate ambiguous spec",
-				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Check requirement" });
-						return { status: "completed", finalText: "Dispatched" };
-					}
-					if (req.instanceName === "scout-1") {
-						try {
-							req.markWaitingHuman();
-						} catch {
-							subagentBlockedHumanThrew = true;
-						}
-						req.boardTools.boardPost({
-							mentions: ["main"],
-							message: "Blocker: spec has two conflicting options; need user decision.",
-						});
-						return { status: "completed", finalText: "Escalated to main" };
-					}
-					// Main consolidates and enters waiting_human as single human-facing exit.
-					req.markWaitingHuman();
-					return { status: "waiting_human", finalText: "Please choose option A or B." };
-				},
-			});
-
-			assert.equal(subagentBlockedHumanThrew, true);
-			assert.equal(result.waitingHuman, true);
-			assert.equal(result.mainRuns.at(-1)?.status, "waiting_human");
-			const subRuns = result.allRuns.filter((r) => r.instanceName === "scout-1");
-			assert.equal(
-				subRuns.every((r) => r.status === "completed"),
-				true,
+			// Event bus rejects subagent -> subagent
+			assert.throws(
+				() =>
+					store.events.publish({
+						projectId: project.id,
+						eventType: "task.dispatched",
+						producer: agentBusAddress("scout-1"),
+						consumer: agentBusAddress("worker-1"),
+						payload: { task: "forbidden peer chat" },
+					}),
+				(err: unknown) => err instanceof ProjectEventRouteError && err.statusCode === 403,
 			);
+			assert.throws(
+				() =>
+					store.events.publish({
+						projectId: project.id,
+						eventType: "task.settled",
+						producer: agentBusAddress("scout-1"),
+						consumer: agentBusAddress("planner-1"),
+						payload: { status: "completed" },
+					}),
+				(err: unknown) => err instanceof ProjectEventRouteError && err.statusCode === 403,
+			);
+
+			// Subagent calling invokeSubagent or defineSubagent is rejected with 403
+			let subagentRejected = false;
+			await runUnifiedTurn({
+				store,
+				projectId: project.id,
+				chatId: chat.id,
+				initiatorUserId: "user-alice",
+				orgId: "org-alpha",
+				userPrompt: "Test star topology",
+				executor: async (req) => {
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-1",
+							title: "Inspect",
+							task: "Inspect files",
+						});
+						return { status: "completed" };
+					}
+					if (req.instanceName === "scout-1") {
+						assert.throws(
+							() =>
+								req.subagentTools.invokeSubagent({
+									profile: "planner",
+									instanceName: "planner-1",
+									title: "Illegal peer dispatch",
+									task: "nope",
+								}),
+							(err: unknown) => err instanceof SubagentToolError && err.statusCode === 403,
+						);
+						assert.throws(
+							() =>
+								req.subagentTools.defineSubagent({
+									name: "rogue",
+									tools: ["read"],
+								}),
+							(err: unknown) => err instanceof SubagentToolError && err.statusCode === 403,
+						);
+						subagentRejected = true;
+						return { status: "completed", finalText: "Scout ok" };
+					}
+					return { status: "completed", finalText: "Main settled" };
+				},
+			});
+			assert.equal(subagentRejected, true);
 		} finally {
 			db.close();
 		}
 	});
 
-	it("6. cancellation aborts active runs and preserves partial assistant text as cancelled", async () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
+	it("3. define_subagent + pure-async invoke_subagent runs different instances concurrently, queues same-instance FIFO, and wakes Main in ONE aggregated batch", async () => {
+		const { db, store, project, chat } = setupStage2Env();
+		try {
+			const mainWakeBatches: number[] = [];
+			const scoutOrder: string[] = [];
+			let activeConcurrent = 0;
+			let maxConcurrent = 0;
+
+			const result = await runUnifiedTurn({
+				store,
+				projectId: project.id,
+				chatId: chat.id,
+				initiatorUserId: "user-alice",
+				orgId: "org-alpha",
+				userPrompt: "Define custom auditor, run scout FIFO + auditor concurrently",
+				executor: async (req) => {
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						const defined = req.subagentTools.defineSubagent({
+							name: "auditor",
+							description: "Read-only contract auditor",
+							tools: ["read", "grep"],
+							systemPrompt: "Audit contracts carefully.",
+						});
+						assert.equal(defined.profile.name, "auditor");
+
+						// Pure-async dispatches return immediately with running / queued status
+						const r1 = req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-1",
+							title: "Scout slice A",
+							task: "SLICE_A",
+						});
+						const r2 = req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-1",
+							title: "Scout slice B",
+							task: "SLICE_B",
+						});
+						const r3 = req.subagentTools.invokeSubagent({
+							profile: "auditor",
+							instanceName: "auditor-1",
+							title: "Audit contracts",
+							task: "AUDIT",
+						});
+
+						assert.equal(r1.status, "running");
+						assert.equal(r2.status, "queued");
+						assert.equal(r3.status, "running");
+						return { status: "completed", finalText: "Dispatched 3 tasks" };
+					}
+
+					if (req.role === "subagent") {
+						activeConcurrent += 1;
+						maxConcurrent = Math.max(maxConcurrent, activeConcurrent);
+						await new Promise((r) => setTimeout(r, 25));
+						if (req.instanceName === "scout-1") {
+							scoutOrder.push(req.prompt.includes("SLICE_A") ? "A" : "B");
+						}
+						req.subagentTools.reportArtifacts({
+							artifacts: [{ kind: "note", label: `${req.instanceName}:${req.run.title}` }],
+						});
+						activeConcurrent -= 1;
+						return { status: "completed", finalText: `${req.instanceName} finished ${req.run.title}` };
+					}
+
+					mainWakeBatches.push(req.settledEvents?.length ?? 0);
+					return { status: "completed", finalText: "Main aggregated all 3 results" };
+				},
+			});
+
+			assert.equal(result.usedSubagents, true);
+			assert.deepEqual(scoutOrder, ["A", "B"], "same-instance tasks must execute strictly FIFO");
+			assert.equal(maxConcurrent, 2, "scout-1 and auditor-1 must execute concurrently");
+			assert.deepEqual(mainWakeBatches, [3], "all 3 settled events must wake Main in ONE single aggregated batch");
+			assert.equal(result.mainRuns.length, 2, "Main runs once to dispatch and once to settle");
+			assert.equal(result.finalReply, "Main aggregated all 3 results");
+
+			// Consumer offset for main must be idempotently advanced so 0 unconsumed events remain
+			assert.equal(store.events.listUnconsumedEvents(project.id, "main").length, 0);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("4. Stop suppression prevents pending settled events from waking Main after abort", async () => {
+		const { db, store, project, chat } = setupStage2Env();
 		try {
 			const abortController = new AbortController();
+			let mainRounds = 0;
 
 			const result = await runUnifiedTurn({
 				store,
 				projectId: project.id,
 				chatId: chat.id,
-				initiatorUserId: "user-owner",
+				initiatorUserId: "user-alice",
 				orgId: "org-alpha",
-				userPrompt: "Long running investigation",
+				userPrompt: "Dispatch and abort",
 				signal: abortController.signal,
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Scan codebase" });
-						return { status: "completed", finalText: "Started scout" };
+					if (req.role === "main") {
+						mainRounds += 1;
+						req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-stop",
+							title: "Slow scan",
+							task: "Scan slowly",
+						});
+						// Abort during subagent execution
+						setTimeout(() => abortController.abort(new Error("User stopped Main")), 15);
+						return { status: "completed", finalText: "Dispatched" };
 					}
-					req.emitTextDelta("Partial findings before stop: src/index.ts:12");
-					await new Promise<void>((resolve) => {
-						const timer = setTimeout(resolve, 200);
-						req.signal.addEventListener(
-							"abort",
-							() => {
-								clearTimeout(timer);
-								resolve();
-							},
-							{ once: true },
-						);
-						setTimeout(() => abortController.abort("user_stop"), 20);
-					});
-					return { status: "cancelled" };
+					await new Promise((r) => setTimeout(r, 40));
+					return { status: "cancelled", finalText: "Partial scout text" };
 				},
 			});
 
 			assert.equal(result.cancelled, true);
-			const scoutRun = result.allRuns.find((r) => r.instanceName === "scout-1");
-			assert.equal(scoutRun?.status, "cancelled");
-			assert.equal(scoutRun?.outputText, "Partial findings before stop: src/index.ts:12");
-			// Cursor must NOT advance on cancellation so unread posts are not lost.
-			assert.equal(store.getBoardMember(project.id, "scout-1")?.lastReadPostNo, 0);
+			assert.equal(mainRounds, 1, "Main must NOT be woken again after Stop");
+			// Pending events stay inspectable in DB, but wakeup_suppressed = 1 prevents auto-wakeup
+			assert.equal(store.events.listUnconsumedEvents(project.id, "main", { onlyWakeable: true }).length, 0);
 		} finally {
 			db.close();
 		}
 	});
 
-	it("7. host restart recovers non-terminal TaskRuns to interrupted, preserving piSessionFile without auto-resume", () => {
-		const { db, store, project, chat } = setupIsolatedEnv();
+	it("5. host restart transitions non-terminal TaskRuns to interrupted and suppresses auto-wakeup of pending events", () => {
+		const { db, store, project, chat } = setupStage2Env();
 		try {
-			const r1 = store.createTaskRun({
+			const queuedRun = store.createTaskRun({
 				chatId: chat.id,
 				projectId: project.id,
-				instanceName: "main",
-				tools: ["read"],
-				piSessionFile: "/tmp/sessions/main.jsonl",
-			});
-			store.transitionTaskRunStatus(r1.id, "running");
-
-			const r2 = store.createTaskRun({
-				chatId: chat.id,
-				projectId: project.id,
-				parentRunId: r1.id,
 				instanceName: "scout-1",
-				profileId: "builtin:scout",
-				tools: ["read", "grep", "find", "ls"],
-				piSessionFile: "/tmp/sessions/scout-1.jsonl",
-			});
-			// r2 stays queued
-
-			const r3 = store.createTaskRun({
-				chatId: chat.id,
-				projectId: project.id,
-				instanceName: "main",
 				tools: ["read"],
-				piSessionFile: "/tmp/sessions/main-done.jsonl",
+				title: "Queued work",
+				triggerSource: "main_delegation",
+				piSessionFile: "/tmp/scout-1.jsonl",
 			});
-			store.transitionTaskRunStatus(r3.id, "running");
-			store.transitionTaskRunStatus(r3.id, "completed", { outputText: "Already finished" });
-
-			const recovered = store.recoverInterruptedRunsOnRestart("2026-12-01T14:00:00.000Z");
-			assert.equal(recovered.length, 2);
-			assert.equal(store.getTaskRun(r1.id)?.status, "interrupted");
-			assert.equal(store.getTaskRun(r1.id)?.piSessionFile, "/tmp/sessions/main.jsonl");
-			assert.equal(store.getTaskRun(r2.id)?.status, "interrupted");
-			assert.equal(store.getTaskRun(r2.id)?.piSessionFile, "/tmp/sessions/scout-1.jsonl");
-			assert.equal(store.getTaskRun(r3.id)?.status, "completed");
-		} finally {
-			db.close();
-		}
-	});
-
-	it("8. enforces cross-org / viewer ACL and mid-run permission revocation on the loopback bridge", async () => {
-		const { db, store, project } = setupIsolatedEnv();
-		store.setProjectMember(project.id, "user-viewer", "viewer");
-		store.setProjectMember(project.id, "user-member", "member");
-
-		const handler = new UnifiedBoardToolHandler(store);
-		let activeUserId = "user-member";
-		let activeOrgId = "org-alpha";
-		const bridge = await startUnifiedBoardBridge({
-			handler,
-			resolveCaller: () => ({
+			store.events.publish({
 				projectId: project.id,
-				authorName: "main",
-				initiatorUserId: activeUserId,
-				orgId: activeOrgId,
-			}),
-		});
+				eventType: "task.settled",
+				producer: agentBusAddress("scout-1"),
+				consumer: "main",
+				runId: queuedRun.id,
+				payload: { status: "completed", summary: "Pre-crash result" },
+			});
 
-		try {
-			const postJson = async (path: string, body: unknown, token = bridge.token) => {
-				const res = await fetch(new URL(path, bridge.url), {
-					method: "POST",
-					headers: {
-						Authorization: `Bearer ${token}`,
-						"Content-Type": "application/json",
-					},
-					body: JSON.stringify(body),
-				});
-				return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-			};
+			const recovered = store.recoverInterruptedRunsOnRestart("2026-12-02T15:00:00.000Z");
+			assert.equal(recovered.length, 1);
+			assert.equal(recovered[0]?.status, "interrupted");
+			assert.equal(recovered[0]?.piSessionFile, "/tmp/scout-1.jsonl");
 
-			// Wrong Bearer token -> 401
-			assert.equal((await postJson("/board/add", {}, "wrong-token")).status, 401);
-
-			// Authorized member succeeds
-			const okRes = await postJson("/board/add", { profile: "scout", name: "scout-acl", brief: "Check" });
-			assert.equal(okRes.status, 200);
-
-			// Cross-org access denied -> 403
-			activeOrgId = "org-beta";
-			assert.equal((await postJson("/board/post", { mentions: ["scout-acl"], message: "Hi" })).status, 403);
-
-			// Viewer cannot execute -> 403
-			activeOrgId = "org-alpha";
-			activeUserId = "user-viewer";
-			assert.equal((await postJson("/board/post", { mentions: ["scout-acl"], message: "Hi" })).status, 403);
-
-			// Mid-run revocation of user-member -> subsequent write rejected with 403
-			activeUserId = "user-member";
-			store.removeProjectMember(project.id, "user-member");
-			assert.equal(
-				(await postJson("/board/post", { mentions: ["scout-acl"], message: "After revoke" })).status,
-				403,
-			);
+			// Pending event remains inspectable, but wakeable count is 0 (never auto-replays on restart)
+			const allUnconsumed = store.events.listUnconsumedEvents(project.id, "main");
+			const wakeable = store.events.listUnconsumedEvents(project.id, "main", { onlyWakeable: true });
+			assert.equal(allUnconsumed.length, 1);
+			assert.equal(allUnconsumed[0]?.wakeupSuppressed, true);
+			assert.equal(wakeable.length, 0);
 		} finally {
-			await bridge.close();
 			db.close();
 		}
 	});
 
-	it("9. enforces Pi lightweight budgets, byte-stable systemPrompt, and minimal unified-board tool surface", () => {
-		const { db, store } = setupIsolatedEnv();
+	it("6. subagent zero-mode-switch routing: running steer merges back to Main, race-settle falls back to direct, idle direct never wakes Main", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pa-s2-steer-"));
+		const db = openPersonalAgentDatabase(":memory:");
+		const paStore = new PersonalAgentStore(db, { spacesDir: join(dir, "spaces") });
+		try {
+			const owner = paStore.ensureLocalBootstrapAdmin("Alice");
+			const { project, mainChat } = paStore.unified.createProject({
+				name: "Steer Project",
+				createdByUserId: owner.id,
+			});
+
+			let releaseSubagent!: () => void;
+			const subagentGate = new Promise<void>((resolve) => {
+				releaseSubagent = resolve;
+			});
+			let subagentStarted!: () => void;
+			const subagentStartedPromise = new Promise<void>((resolve) => {
+				subagentStarted = resolve;
+			});
+			const steeredMessages: string[] = [];
+			let mainSawMergedSteer = false;
+
+			const runtime = new UnifiedChatRuntime({
+				store: paStore,
+				broadcast: () => {},
+				sessionsDir: join(dir, "sessions"),
+				executorFactory: () => async (req) => {
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-steer",
+							title: "Analyze module",
+							task: "Analyze module A",
+						});
+						return { status: "completed", finalText: "Dispatched scout-steer" };
+					}
+					if (req.role === "subagent" && req.run.triggerSource === "main_delegation") {
+						let settled = false;
+						const unregister = req.registerSteerHandle?.({
+							runId: req.run.id,
+							chatId: req.run.chatId,
+							instanceName: req.instanceName,
+							async steer(message) {
+								if (settled) return false;
+								steeredMessages.push(message);
+								return true;
+							},
+						});
+						subagentStarted();
+						await subagentGate;
+						settled = true;
+						unregister?.();
+						return {
+							status: "completed",
+							finalText: `Merged result with steer: ${steeredMessages.join(" | ")}`,
+						};
+					}
+					if (req.role === "subagent" && req.run.triggerSource === "user_direct_subagent") {
+						return { status: "completed", finalText: `Direct answer to: ${req.prompt}` };
+					}
+					const summary = String(req.settledEvents?.[0]?.payload.summary ?? "");
+					if (summary.includes("Also check auth.ts")) {
+						mainSawMergedSteer = true;
+					}
+					return { status: "completed", finalText: `Main settled: ${summary}` };
+				},
+			});
+
+			// A. Start Main turn which dispatches scout-steer
+			await runtime.startTurn({
+				chatId: mainChat.id,
+				userId: owner.id,
+				prompt: "Analyze module A",
+			});
+			await subagentStartedPromise;
+
+			// Find the created subagent chat
+			const subChat = paStore.unified
+				.listChatsForUser(owner.id, project.id)
+				.find((c) => c.chatRole === "subagent" && c.instanceName === "scout-steer");
+			assert.ok(subChat);
+
+			// B. User sends message to running subagent tab -> steered & merged back to Main!
+			const steerRes = await runtime.startTurn({
+				chatId: subChat.id,
+				userId: owner.id,
+				prompt: "Also check auth.ts",
+			});
+			assert.equal(steerRes.delivery, "steered");
+			assert.equal(steerRes.notice, "已投递纠偏");
+
+			releaseSubagent();
+			await runtime.waitForIdle(mainChat.id);
+			assert.equal(mainSawMergedSteer, true, "Main must receive merged steered result via task.settled");
+
+			const eventsBeforeIdle = runtime.getRunStore().events.listProjectEvents(project.id);
+			assert.ok(eventsBeforeIdle.some((e) => e.eventType === "task.steered"));
+
+			// C. User sends message to IDLE subagent tab -> user_direct_subagent, NEVER wakes Main or publishes task.settled!
+			const directRes = await runtime.startTurn({
+				chatId: subChat.id,
+				userId: owner.id,
+				prompt: "Quick follow-up question just for scout",
+			});
+			assert.equal(directRes.delivery, "direct");
+			await runtime.waitForIdle(subChat.id);
+
+			const subRuns = runtime.listChatRuns(subChat.id);
+			const directRun = subRuns.find((r) => r.triggerSource === "user_direct_subagent");
+			assert.ok(directRun);
+			assert.equal(directRun.outputText, "Direct answer to: Quick follow-up question just for scout");
+
+			const eventsAfterIdle = runtime.getRunStore().events.listProjectEvents(project.id);
+			assert.equal(
+				eventsAfterIdle.filter((e) => e.eventType === "task.settled").length,
+				eventsBeforeIdle.filter((e) => e.eventType === "task.settled").length,
+				"Idle direct subagent turn must NOT publish task.settled to Main",
+			);
+
+			// D. Race-safe fallback: simulate steer handle returning false (turn settled mid-race)
+			const raceUnregister = (
+				runtime as unknown as {
+					registerSteerHandle: (h: {
+						runId: string;
+						chatId: string;
+						instanceName: string;
+						steer: () => Promise<boolean>;
+					}) => () => void;
+				}
+			).registerSteerHandle({
+				runId: "run_just_settled",
+				chatId: subChat.id,
+				instanceName: "scout-steer",
+				async steer() {
+					return false;
+				},
+			});
+			try {
+				const fallbackRes = await runtime.startTurn({
+					chatId: subChat.id,
+					userId: owner.id,
+					prompt: "Sent right as turn settled",
+				});
+				assert.equal(fallbackRes.delivery, "fallback_direct");
+				assert.equal(fallbackRes.notice, "原回合已结算，已作为新追问发出");
+				await runtime.waitForIdle(subChat.id);
+				const allSubRuns = runtime.listChatRuns(subChat.id);
+				assert.ok(allSubRuns.some((r) => r.outputText === "Direct answer to: Sent right as turn settled"));
+			} finally {
+				raceUnregister();
+			}
+
+			runtime.closeAll();
+		} finally {
+			db.close();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("7. enforces Pi lightweight budgets, byte-stable systemPrompt, and minimal P-1010 extension tool surface", () => {
+		const { db, store } = setupStage2Env();
 		try {
 			const profiles = store.listAgentProfiles();
-			const scoutProfile = store.getAgentProfileByName("scout");
-			assert.ok(scoutProfile);
-
 			const mainPrompt1 = buildUnifiedSystemPrompt({ role: "main", profiles });
 			const mainPrompt2 = buildUnifiedSystemPrompt({ role: "main", profiles });
-			assert.equal(mainPrompt1, mainPrompt2, "consecutive Main systemPrompt must be byte-identical");
-			assert.ok(
-				mainPrompt1.length < UNIFIED_MAIN_PROMPT_BUDGET_CHARS,
-				`Main prompt length ${mainPrompt1.length} must be < ${UNIFIED_MAIN_PROMPT_BUDGET_CHARS}`,
-			);
+			assert.equal(mainPrompt1, mainPrompt2);
+			assert.ok(mainPrompt1.length < UNIFIED_MAIN_PROMPT_BUDGET_CHARS);
 			assert.equal(mainPrompt1.includes("Active tools:"), false);
 
-			const subPrompt1 = buildUnifiedSystemPrompt({ role: "subagent", subagentProfile: scoutProfile });
-			const subPrompt2 = buildUnifiedSystemPrompt({ role: "subagent", subagentProfile: scoutProfile });
-			assert.equal(subPrompt1, subPrompt2);
-			assert.ok(
-				subPrompt1.length < UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS,
-				`Subagent prompt length ${subPrompt1.length} must be < ${UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS}`,
-			);
+			const scoutProfile = store.getAgentProfileByName("scout");
+			assert.ok(scoutProfile);
+			const subPrompt = buildUnifiedSystemPrompt({ role: "subagent", subagentProfile: scoutProfile });
+			assert.ok(subPrompt.length < UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS);
 
 			const spawnCfg = buildUnifiedPiSpawnConfig({
 				role: "subagent",
 				tools: scoutProfile.tools,
-				sessionFile: "/tmp/scout.jsonl",
+				sessionFile: "/tmp/scout-1.jsonl",
 				unifiedBoardExtensionPath: "/repo/pi-extensions/unified-board/index.ts",
 				bridgeUrl: "http://127.0.0.1:43210",
-				bridgeToken: "tok_123456",
+				bridgeToken: "tok",
 				projectId: "proj-1",
 				instanceName: "scout-1",
 				subagentProfile: scoutProfile,
 			});
-			assert.deepEqual(spawnCfg.mcpServers, []);
-			assert.deepEqual(spawnCfg.extraExtensions, ["/repo/pi-extensions/unified-board/index.ts"]);
-			assert.ok(spawnCfg.args.includes("--tools"));
-			assert.equal(spawnCfg.args[spawnCfg.args.indexOf("--tools") + 1], "read,grep,find,ls,board_post");
-			assert.ok(
-				measurePaEnvBytes(spawnCfg.env) < UNIFIED_PA_ENV_BUDGET_BYTES,
-				`PA_* env bytes must be < ${UNIFIED_PA_ENV_BUDGET_BYTES}`,
+			assert.ok(measurePaEnvBytes(spawnCfg.env) < UNIFIED_PA_ENV_BUDGET_BYTES);
+			const toolsIdx = spawnCfg.args.indexOf("--tools");
+			assert.equal(spawnCfg.args[toolsIdx + 1], "read,grep,find,ls,report_artifacts");
+
+			const mainToolsRegistered: string[] = [];
+			const subToolsRegistered: string[] = [];
+			const mockApi = (bucket: string[]): UnifiedDelegationExtensionApi => ({
+				registerTool(def) {
+					bucket.push(def.name);
+				},
+				on() {},
+			});
+			unifiedBoardExtension(mockApi(mainToolsRegistered), {
+				PA_TEAM_BRIDGE_URL: "http://127.0.0.1:9999",
+				PA_TEAM_BRIDGE_TOKEN: "tok",
+				PA_UNIFIED_ROLE: "main",
+			});
+			unifiedBoardExtension(mockApi(subToolsRegistered), {
+				PA_TEAM_BRIDGE_URL: "http://127.0.0.1:9999",
+				PA_TEAM_BRIDGE_TOKEN: "tok",
+				PA_UNIFIED_ROLE: "subagent",
+			});
+			assert.deepEqual(mainToolsRegistered, ["define_subagent", "invoke_subagent"]);
+			assert.deepEqual(subToolsRegistered, ["report_artifacts"]);
+		} finally {
+			db.close();
+		}
+	});
+
+	it("8. runDirectSubagentTurn enforces viewer ACL (rejects viewer execution)", async () => {
+		const { db, store, project, chat } = setupStage2Env();
+		try {
+			store.setProjectMember(project.id, "user-viewer", "viewer");
+			await assert.rejects(
+				() =>
+					runDirectSubagentTurn({
+						store,
+						projectId: project.id,
+						chatId: chat.id,
+						instanceName: "scout-1",
+						initiatorUserId: "user-viewer",
+						userPrompt: "viewer cannot execute",
+						executor: async () => ({ status: "completed" }),
+					}),
+				/viewer 仅允许只读/,
 			);
-
-			// Verify unified-board extension mounts board_add + board_post for main, and ONLY board_post for subagent.
-			const prevEnv = {
-				url: process.env.PA_TEAM_BRIDGE_URL,
-				token: process.env.PA_TEAM_BRIDGE_TOKEN,
-				role: process.env.PA_UNIFIED_ROLE,
-			};
-			try {
-				process.env.PA_TEAM_BRIDGE_URL = "http://127.0.0.1:43210";
-				process.env.PA_TEAM_BRIDGE_TOKEN = "tok_test";
-
-				const mainToolsRegistered: string[] = [];
-				process.env.PA_UNIFIED_ROLE = "main";
-				const mockApiMain: UnifiedBoardExtensionApi = {
-					registerTool: (tool) => mainToolsRegistered.push(tool.name),
-				};
-				unifiedBoardExtension(mockApiMain);
-				assert.deepEqual(mainToolsRegistered, ["board_add", "board_post"]);
-
-				const subToolsRegistered: string[] = [];
-				process.env.PA_UNIFIED_ROLE = "subagent";
-				const mockApiSub: UnifiedBoardExtensionApi = {
-					registerTool: (tool) => subToolsRegistered.push(tool.name),
-				};
-				unifiedBoardExtension(mockApiSub);
-				assert.deepEqual(subToolsRegistered, ["board_post"]);
-			} finally {
-				if (prevEnv.url === undefined) delete process.env.PA_TEAM_BRIDGE_URL;
-				else process.env.PA_TEAM_BRIDGE_URL = prevEnv.url;
-				if (prevEnv.token === undefined) delete process.env.PA_TEAM_BRIDGE_TOKEN;
-				else process.env.PA_TEAM_BRIDGE_TOKEN = prevEnv.token;
-				if (prevEnv.role === undefined) delete process.env.PA_UNIFIED_ROLE;
-				else process.env.PA_UNIFIED_ROLE = prevEnv.role;
-			}
 		} finally {
 			db.close();
 		}

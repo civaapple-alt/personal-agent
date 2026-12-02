@@ -8,9 +8,8 @@ import { fileURLToPath } from "node:url";
 import { PiRpcWorker } from "@pa/pi-rpc";
 import {
 	buildUnifiedPiSpawnConfig,
+	createUnifiedBoardHttpBridge,
 	openUnifiedDatabase,
-	startUnifiedBoardBridge,
-	UnifiedBoardToolHandler,
 	UnifiedRunStore,
 } from "../../packages/server/src/orchestrator/unified/index.ts";
 
@@ -56,28 +55,17 @@ test(
 			createdByUserId: "user-proto",
 		});
 
-		let reportedReady: { authorName: string; activeTools: string[] } | null = null;
-		let resolveReady: (() => void) | null = null;
-		const readyPromise = new Promise<void>((resolveFn) => {
-			resolveReady = resolveFn;
-		});
-
-		const handler = new UnifiedBoardToolHandler(store, {
-			onWorkerReady: (info) => {
-				reportedReady = info;
-				resolveReady?.();
+		const abortCtrl = new AbortController();
+		const bridge = await createUnifiedBoardHttpBridge(
+			{
+				defineSubagent: () => ({ profile: { id: "p1", name: "custom", tools: ["read"] } }),
+				invokeSubagent: () => ({ runId: "r1", instanceName: "scout-proto", status: "running" }),
+				reportArtifacts: (args) => ({
+					artifacts: args.artifacts.map((a) => ({ kind: "note" as const, label: a.label ?? "note" })),
+				}),
 			},
-		});
-
-		const bridge = await startUnifiedBoardBridge({
-			handler,
-			resolveCaller: () => ({
-				projectId: project.id,
-				authorName: "scout-proto",
-				initiatorUserId: "user-proto",
-				orgId: "org-proto",
-			}),
-		});
+			abortCtrl.signal,
+		);
 
 		const scoutProfile = store.getAgentProfileByName("scout");
 		assert.ok(scoutProfile);
@@ -119,7 +107,10 @@ test(
 		try {
 			await worker.start();
 			// Wait briefly for session_start -> /ready telemetry from unified-board extension.
-			await Promise.race([readyPromise, new Promise((resolveFn) => setTimeout(resolveFn, 5_000))]);
+			const deadline = Date.now() + 5_000;
+			while (!bridge.getReadyTelemetry() && Date.now() < deadline) {
+				await new Promise((r) => setTimeout(r, 50));
+			}
 
 			// 1. Verify disable-model-invocation: true skill appears in Pi native get_commands.
 			const commands = await worker.getCommands();
@@ -131,35 +122,41 @@ test(
 				`expected manual-audit skill in get_commands, got: ${commands.map((c) => c.name).join(", ")}`,
 			);
 
-			// 2. Verify real Pi process final active tool list for scout: strictly read-only + board_post, no edit/write/bash/board_add.
-			assert.ok(reportedReady, "expected unified-board extension to report activeTools via /ready");
-			const readyInfo = reportedReady as { authorName: string; activeTools: string[] };
+			// 2. Verify real Pi process final active tool list for scout: strictly read-only + report_artifacts, no edit/write/bash/invoke_subagent.
+			const readyInfo = bridge.getReadyTelemetry();
+			assert.ok(readyInfo, "expected unified-board extension to report activeTools via /ready");
 			assert.ok(readyInfo.activeTools.includes("read"), `missing read in ${readyInfo.activeTools.join(",")}`);
 			assert.ok(readyInfo.activeTools.includes("grep"), `missing grep in ${readyInfo.activeTools.join(",")}`);
 			assert.ok(readyInfo.activeTools.includes("find"), `missing find in ${readyInfo.activeTools.join(",")}`);
 			assert.ok(readyInfo.activeTools.includes("ls"), `missing ls in ${readyInfo.activeTools.join(",")}`);
 			assert.ok(
-				readyInfo.activeTools.includes("board_post"),
-				`missing board_post in ${readyInfo.activeTools.join(",")}`,
+				readyInfo.activeTools.includes("report_artifacts"),
+				`missing report_artifacts in ${readyInfo.activeTools.join(",")}`,
 			);
 			assert.equal(readyInfo.activeTools.includes("edit"), false, "scout must not have edit");
 			assert.equal(readyInfo.activeTools.includes("write"), false, "scout must not have write");
 			assert.equal(readyInfo.activeTools.includes("bash"), false, "scout must not have bash");
-			assert.equal(readyInfo.activeTools.includes("board_add"), false, "subagent must not mount board_add");
+			assert.equal(
+				readyInfo.activeTools.includes("invoke_subagent"),
+				false,
+				"subagent must not mount invoke_subagent",
+			);
+			assert.equal(
+				readyInfo.activeTools.includes("define_subagent"),
+				false,
+				"subagent must not mount define_subagent",
+			);
 
-			// 3. Verify controlled loopback bridge transport for board_post.
-			const postRes = await fetch(new URL("/board/post", bridge.url), {
+			// 3. Verify controlled loopback bridge transport for report_artifacts.
+			const artRes = await fetch(new URL("/subagents/artifacts", bridge.url), {
 				method: "POST",
 				headers: {
 					Authorization: `Bearer ${bridge.token}`,
 					"Content-Type": "application/json",
 				},
-				body: JSON.stringify({ mentions: ["main"], message: "Protocol transport verified" }),
+				body: JSON.stringify({ artifacts: [{ kind: "note", label: "Protocol transport verified" }] }),
 			});
-			assert.equal(postRes.status, 200);
-			const posts = store.listBoardPosts(project.id);
-			assert.equal(posts.length, 1);
-			assert.equal(posts[0]?.message, "Protocol transport verified");
+			assert.equal(artRes.status, 200);
 		} finally {
 			await worker.stop();
 			await bridge.close();
@@ -186,36 +183,15 @@ test(
 			createdByUserId: "user-proto",
 		});
 
-		let reportedReady: {
-			authorName: string;
-			activeTools: string[];
-			actualModel: { provider: string; model: string; thinkingLevel?: string } | null;
-		} | null = null;
-		let resolveReady: (() => void) | null = null;
-		const readyPromise = new Promise<void>((resolveFn) => {
-			resolveReady = resolveFn;
-		});
-
-		const handler = new UnifiedBoardToolHandler(
-			store,
+		const abortCtrl = new AbortController();
+		const bridge = await createUnifiedBoardHttpBridge(
 			{
-				onWorkerReady: (info) => {
-					reportedReady = info;
-					resolveReady?.();
-				},
+				defineSubagent: () => ({ profile: { id: "p1", name: "custom", tools: ["read"] } }),
+				invokeSubagent: () => ({ runId: "r1", instanceName: "reviewer-proto", status: "running" }),
+				reportArtifacts: () => ({ artifacts: [] }),
 			},
-			{ allowReviewerProfiles: true },
+			abortCtrl.signal,
 		);
-
-		const bridge = await startUnifiedBoardBridge({
-			handler,
-			resolveCaller: () => ({
-				projectId: project.id,
-				authorName: "reviewer-proto",
-				initiatorUserId: "user-proto",
-				orgId: "org-proto",
-			}),
-		});
 
 		const reviewerProfile = store.getAgentProfileByName("reviewer");
 		assert.ok(reviewerProfile);
@@ -254,25 +230,33 @@ test(
 
 		try {
 			await worker.start();
-			await Promise.race([readyPromise, new Promise((resolveFn) => setTimeout(resolveFn, 5_000))]);
+			const deadline = Date.now() + 5_000;
+			while (!bridge.getReadyTelemetry() && Date.now() < deadline) {
+				await new Promise((r) => setTimeout(r, 50));
+			}
 
-			assert.ok(reportedReady, "expected unified-board extension to report reviewer activeTools via /ready");
-			const readyInfo = reportedReady as {
-				authorName: string;
-				activeTools: string[];
-				actualModel: { provider: string; model: string; thinkingLevel?: string } | null;
-			};
+			const readyInfo = bridge.getReadyTelemetry();
+			assert.ok(readyInfo, "expected unified-board extension to report reviewer activeTools via /ready");
 
-			// Reviewer must have read-only tools + bash + board_post, and strictly NO edit/write/board_add.
+			// Reviewer must have read-only tools + bash + report_artifacts, and strictly NO edit/write/invoke_subagent.
 			assert.ok(readyInfo.activeTools.includes("read"));
 			assert.ok(readyInfo.activeTools.includes("grep"));
 			assert.ok(readyInfo.activeTools.includes("find"));
 			assert.ok(readyInfo.activeTools.includes("ls"));
 			assert.ok(readyInfo.activeTools.includes("bash"));
-			assert.ok(readyInfo.activeTools.includes("board_post"));
+			assert.ok(readyInfo.activeTools.includes("report_artifacts"));
 			assert.equal(readyInfo.activeTools.includes("edit"), false, "reviewer must not have edit");
 			assert.equal(readyInfo.activeTools.includes("write"), false, "reviewer must not have write");
-			assert.equal(readyInfo.activeTools.includes("board_add"), false, "reviewer must not mount board_add");
+			assert.equal(
+				readyInfo.activeTools.includes("invoke_subagent"),
+				false,
+				"reviewer must not mount invoke_subagent",
+			);
+			assert.equal(
+				readyInfo.activeTools.includes("define_subagent"),
+				false,
+				"reviewer must not mount define_subagent",
+			);
 
 			// Verify getState() + /ready actualModel telemetry contract (offline isolated agent dir may have null model when no key is configured).
 			const state = await worker.getState();

@@ -10,12 +10,12 @@ tags: [server, engine-host]
 
 ## 职责
 
-`packages/server` 是三环架构中的 **Engine Host 环**，负责引导 HTTP/SSE 服务、强制执行组织与工作区 RBAC、驱动单轨统一编排引擎（`UnifiedChatRuntime`）、持久化 SQLite 元数据与 Git 资料空间，并按注册表装配 PA 宿主扩展与便携 Pi 扩展。
+`packages/server` 是三环架构中的 **Engine Host 环**，负责引导 HTTP/SSE 服务、强制执行组织与工作区 RBAC、驱动单轨统一编排引擎（`UnifiedChatRuntime`）、持久化 SQLite 元数据与无 Git 目录隔离资料空间，并按注册表装配 PA 宿主扩展与便携 Pi 扩展。
 
 ## 子模块与内部依赖边
 
-- `orchestrator/`（[orchestrator/SPEC.md](src/orchestrator/SPEC.md)）：`UnifiedChatRuntime`、Pi RPC 执行装配、Board 调度、同仓写串行队列、跨模型独立审验、人机确认与运行洞察。依赖 `storage/`、`rpc/`、`extensions/`。
-- `storage/`（[storage/SPEC.md](src/storage/SPEC.md)）：SQLite（`user_version = 1001`，16 张基础设施表 + 10 张统一引擎表）、`UnifiedRepo` 及 `.data/spaces/` 独立 Git 仓库管理。无业务编排依赖。
+- `orchestrator/`（[orchestrator/SPEC.md](src/orchestrator/SPEC.md)）：`UnifiedChatRuntime`、Pi RPC 执行装配、SQLite 轻总线（`project-event-bus`）、纯异步子代理委派与调度（`subagent-tools` / `subagent-scheduler`）、同仓写串行队列、跨模型独立审验、人机确认与运行洞察。依赖 `storage/`、`rpc/`、`extensions/`。
+- `storage/`（[storage/SPEC.md](src/storage/SPEC.md)）：SQLite（`user_version = 1001`，15 张基础设施表 + 12 张统一引擎表，共 27 张）、`UnifiedRepo` 及 `.data/spaces/` 无 Git 目录隔离资料空间管理（`SpaceFileStore`）。无业务编排依赖。
 - `server/`（[server/SPEC.md](src/server/SPEC.md)）：Hono HTTP 路由、鉴权与 ACL 中间件、SSE 事件总线与静态前端托管。依赖 `orchestrator/`、`storage/`、`extensions/`。
 - `rpc/`（[rpc/SPEC.md](src/rpc/SPEC.md)）：宿主侧对 `@pa/pi-rpc` 的适配、进程生命周期管理与 `DialogBroker` 桥接。
 - `extensions/`（[extensions/SPEC.md](src/extensions/SPEC.md)）：PA 宿主服务端扩展注册表与扩展发现装配。

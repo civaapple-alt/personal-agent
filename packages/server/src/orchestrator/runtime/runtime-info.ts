@@ -336,10 +336,10 @@ export async function buildRuntimeOverview(options: {
 		status: unifiedBoardFileStatus === "present" ? "active" : "error",
 		entryPath: isOwner ? unifiedBoardPath : builtinExtensionPaths["unified-board"],
 		fileStatus: unifiedBoardFileStatus,
-		scopeSummary: "所有统一项目会话（多人协作看板）",
+		scopeSummary: "所有统一项目会话（纯异步子代理委派与成果汇报）",
 		description:
-			"提供 board_list、board_post、board_create_task、board_update_task、board_record_evidence 与异步协作唤醒。",
-		registeredTools: ["board_list", "board_post", "board_create_task", "board_update_task", "board_record_evidence"],
+			"提供 define_subagent、invoke_subagent（Main）与 report_artifacts（子代理），由 SQLite 轻总线星型路由汇总。",
+		registeredTools: ["define_subagent", "invoke_subagent", "report_artifacts"],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],

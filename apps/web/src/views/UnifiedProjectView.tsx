@@ -23,12 +23,13 @@ import {
 import type { PendingDialogDto } from "../api.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
+import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
 import { shouldFoldPastedText } from "../imageAttachments.ts";
-import { Badge, Banner, Button, FieldGroup, Input, ModalDialog, Select } from "../primitives/index.ts";
+import { Badge, Banner, Button } from "../primitives/index.ts";
 import { cn } from "../utils/cn.ts";
 
 interface UnifiedProjectViewProps {
@@ -344,6 +345,15 @@ export function UnifiedProjectView({
 	const canExecute = !project || (myProjectRole ? canProjectMemberExecute(myProjectRole) : true);
 	const isProjectOwner = Boolean(project) && myProjectRole === "owner";
 
+	const activeTargetChatId = useMemo(() => {
+		if (!projectId) return unifiedChatId;
+		if (activeAgentTab !== "main") {
+			const subChat = chats.find((c) => c.chatRole === "subagent" && c.instanceName === activeAgentTab);
+			if (subChat) return subChat.id;
+		}
+		return mainChatId;
+	}, [projectId, unifiedChatId, activeAgentTab, chats, mainChatId]);
+
 	const handleSend = async (overridePrompt?: string) => {
 		if (!canExecute) return;
 		const isOverride = typeof overridePrompt === "string";
@@ -352,7 +362,7 @@ export function UnifiedProjectView({
 		if ((!trimmed && !hasAttachments) || sending) return;
 		setSending(true);
 		try {
-			let targetChatId = mainChatId;
+			let targetChatId = activeTargetChatId;
 			if (!targetChatId) {
 				const created = await createChat({
 					workspaceId: defaultWorkspaceId,
@@ -361,7 +371,7 @@ export function UnifiedProjectView({
 				targetChatId = created.chat.id;
 				onSelectChat?.(targetChatId);
 			}
-			await sendUnifiedChatMessage(targetChatId, {
+			const sendRes = await sendUnifiedChatMessage(targetChatId, {
 				prompt: trimmed,
 				images:
 					!isOverride && pendingImages.length > 0
@@ -374,7 +384,12 @@ export function UnifiedProjectView({
 			});
 			if (!isOverride) clearSentComposer();
 			closeSlash();
-			setIsRunning(true);
+			if (sendRes.notice) {
+				onNotice?.(sendRes.notice);
+			}
+			if (sendRes.delivery !== "steered") {
+				setIsRunning(true);
+			}
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
 			onError?.(msg);
@@ -808,7 +823,7 @@ export function UnifiedProjectView({
 										? "只读观察者（viewer）无法发送消息…"
 										: activeAgentTab === "main"
 											? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
-											: "消息将发送给 Main Agent（子 Agent 视图仅支持观察）…"
+											: `直接向 @${activeAgentTab} 发言（运行中自动纠偏并回流 Main；空闲时直接追问）…`
 								}
 								className="w-full resize-none border-0 outline-none bg-transparent text-sm text-ink placeholder:text-ink-muted"
 								value={promptText}
@@ -944,55 +959,17 @@ export function UnifiedProjectView({
 				onNotice={(msg) => onNotice?.(msg)}
 			/>
 
-			{/* + Invite collaborator modal */}
-			<ModalDialog
+			<ProjectInviteModal
 				open={inviteOpen}
-				title="邀请协作者加入 Project"
-				subtitle="协作者将共享该 Project 的主对话、公告板记录与关联资料空间。"
-				size="sm"
-				closeDisabled={inviteBusy}
-				onClose={() => !inviteBusy && setInviteOpen(false)}
-				footer={
-					<>
-						<Button variant="secondary" size="sm" disabled={inviteBusy} onClick={() => setInviteOpen(false)}>
-							取消
-						</Button>
-						<Button
-							variant="primary"
-							size="sm"
-							disabled={inviteBusy || !inviteUserId.trim()}
-							onClick={() => void handleInvite()}
-						>
-							{inviteBusy ? "邀请中…" : "确认邀请"}
-						</Button>
-					</>
-				}
-			>
-				<div className="flex flex-col gap-3">
-					<FieldGroup label="用户 ID" htmlFor="project-invite-user-id">
-						<Input
-							id="project-invite-user-id"
-							placeholder="输入目标 userId，例如 user-bob"
-							value={inviteUserId}
-							disabled={inviteBusy}
-							onChange={(e) => setInviteUserId(e.target.value)}
-						/>
-					</FieldGroup>
-					<FieldGroup label="协作角色" htmlFor="project-invite-role">
-						<Select
-							id="project-invite-role"
-							value={inviteRole}
-							disabled={inviteBusy}
-							onChange={(e) => setInviteRole(e.target.value as ProjectMemberRole)}
-						>
-							<option value="member">Member（可发消息与执行）</option>
-							<option value="viewer">Viewer（仅观察）</option>
-							<option value="owner">Owner（负责人）</option>
-						</Select>
-					</FieldGroup>
-					{inviteError && <Banner tone="danger">{inviteError}</Banner>}
-				</div>
-			</ModalDialog>
+				busy={inviteBusy}
+				userId={inviteUserId}
+				role={inviteRole}
+				error={inviteError}
+				onChangeUserId={setInviteUserId}
+				onChangeRole={setInviteRole}
+				onClose={() => setInviteOpen(false)}
+				onSubmit={() => void handleInvite()}
+			/>
 		</div>
 	);
 }

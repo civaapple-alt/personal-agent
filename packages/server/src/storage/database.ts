@@ -59,6 +59,9 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 				db.exec(UNIFIED_010_SCHEMA_SQL);
 				ensureColumn(db, "projects", "group_name", "TEXT");
 				ensureColumn(db, "space_documents", "owner_dir", "TEXT NOT NULL DEFAULT 'main'");
+				ensureColumn(db, "task_runs", "title", "TEXT NOT NULL DEFAULT ''");
+				ensureColumn(db, "task_runs", "trigger_source", "TEXT NOT NULL DEFAULT 'user_main'");
+				ensureColumn(db, "task_runs", "artifacts_json", "TEXT NOT NULL DEFAULT '[]'");
 				seedBuiltinAgentProfiles(db);
 			}
 		});

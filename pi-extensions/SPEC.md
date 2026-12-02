@@ -16,7 +16,7 @@ tags: [extensions, pi-extensions, portable]
 
 - `human-question`：提供 `request_clarification` 工具，借 Pi `ctx.ui` 发起结构化澄清提问。
 - `next-steps`：提供 `suggest_next_steps` 工具，输出结构化后续建议。
-- `unified-board`：提供多专家公告板协作工具（`board_add`、`board_post`）与配套 Skills（`independent-review`、`team-queue`）。
+- `unified-board`：提供纯异步子代理委派与成果汇报工具（`define_subagent`、`invoke_subagent`、`report_artifacts`）与配套 Skills（`independent-review`、`team-queue`）。
 - `visualize`：提供内联图表与 HTML 预览工具。
 - [spec-graph](spec-graph/README.md)：提供分形 `SPEC.md` 派生索引、8 个 `spec_*` 工具（5 只读/校验 + 3 frontmatter 管理）、读写自适应 `pi-spec-graph` 命名系统提示段与配套 Skill（[spec-graph/SKILL.md](spec-graph/skills/spec-graph/SKILL.md)）；`core/` 零 `@pa/*` 且零 Pi 依赖，可直接供宿主复用于只读检索与文档门禁。
 - `shared`：跨便携扩展复用的零宿主依赖辅助模块。

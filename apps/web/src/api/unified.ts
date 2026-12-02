@@ -277,14 +277,23 @@ export function sendUnifiedChatMessage(
 		workspaceId?: string | null;
 		confirmFallbackToMain?: boolean;
 	},
-): Promise<{ chatId: string; projectId: string | null; accepted: true }> {
-	return requestJson<{ chatId: string; projectId: string | null; accepted: true }>(
-		`/api/chats/${encodeURIComponent(chatId)}/messages`,
-		{
-			method: "POST",
-			body: JSON.stringify(input),
-		},
-	);
+): Promise<{
+	chatId: string;
+	projectId: string | null;
+	accepted: true;
+	delivery?: "started" | "steered" | "direct" | "fallback_direct";
+	notice?: string;
+}> {
+	return requestJson<{
+		chatId: string;
+		projectId: string | null;
+		accepted: true;
+		delivery?: "started" | "steered" | "direct" | "fallback_direct";
+		notice?: string;
+	}>(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
+		method: "POST",
+		body: JSON.stringify(input),
+	});
 }
 
 export function abortUnifiedChat(chatId: string): Promise<{ ok: true; aborted: boolean }> {

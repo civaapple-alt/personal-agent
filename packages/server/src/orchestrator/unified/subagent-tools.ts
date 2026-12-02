@@ -1,0 +1,395 @@
+/**
+ * Pure-async subagent delegation tools (`define_subagent`, `invoke_subagent`, `report_artifacts`)
+ * replacing legacy `board_add` / `board_post` for P-1010 S2.
+ */
+
+import { randomUUID } from "node:crypto";
+import {
+	BUILTIN_AGENT_PROFILES,
+	hasBuiltinWriteTools,
+	isPureReadOnlyPiTools,
+	type ModelPoolResolveErrorCode,
+	type ModelSelection,
+	type OrgModelOverridePolicy,
+	parseModelSelection,
+	resolveUnifiedModelPool,
+	type SelectableModel,
+	TASK_RUN_ARTIFACT_KINDS,
+	type TaskRunActualModel,
+	type TaskRunArtifactDto,
+	type TaskRunArtifactKind,
+} from "@pa/contracts";
+import type { BoardModelPoolSettings } from "@pa/contracts/organization";
+import { validateExistingMemberModelForRewake } from "./review-evidence.ts";
+import type { UnifiedBoardMemberRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
+
+export interface DefineSubagentArgs {
+	name: string;
+	description?: string;
+	tools: string[];
+	systemPrompt?: string;
+	model?: { provider: string; model: string; thinkingLevel?: string };
+}
+
+export interface InvokeSubagentArgs {
+	profile: string;
+	instanceName: string;
+	title: string;
+	task: string;
+	model?: { provider: string; model: string; thinkingLevel?: string };
+}
+
+export interface ReportArtifactsArgs {
+	artifacts: Array<{
+		kind?: string;
+		label?: string;
+		path?: string | null;
+		docId?: string | null;
+		url?: string | null;
+	}>;
+}
+
+export interface SubagentToolCallerContext {
+	projectId: string;
+	authorName: string;
+	initiatorUserId: string;
+	orgId?: string | null;
+	activeRunId?: string | null;
+}
+
+export interface SubagentModelPolicy {
+	pool: Pick<BoardModelPoolSettings, "models">;
+	mainModel: ModelSelection;
+	orgOverrides?: Record<string, OrgModelOverridePolicy>;
+	catalog?: { models: readonly SelectableModel[] } | null;
+}
+
+export interface SubagentInvokeResult {
+	runId: string;
+	instanceName: string;
+	status: "running" | "queued";
+}
+
+export interface SubagentToolCallbacks {
+	onTaskDispatched?: (info: {
+		member: UnifiedBoardMemberRecord;
+		run: UnifiedTaskRunRecord;
+		title: string;
+		task: string;
+		dispatchedSeq: number;
+	}) => "running" | "queued";
+	onArtifactsReported?: (runId: string, artifacts: TaskRunArtifactDto[]) => void;
+	onWorkerReady?: (info: {
+		authorName: string;
+		activeTools: string[];
+		actualModel: TaskRunActualModel | null;
+	}) => void;
+}
+
+export interface SubagentToolOptions {
+	allowReviewerProfiles?: boolean;
+	allowWriteProfiles?: boolean;
+	getModelPolicy?: () => SubagentModelPolicy | null;
+	resolveSessionFile?: (projectId: string, instanceName: string) => string | null;
+}
+
+const VALID_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const BUILTIN_NAMES = new Set<string>(BUILTIN_AGENT_PROFILES.map((p) => p.name));
+const FORBIDDEN_SUBAGENT_TOOLS = new Set(["*", "board_add", "board_post", "define_subagent", "invoke_subagent"]);
+const VALID_ARTIFACT_KINDS = new Set<string>(TASK_RUN_ARTIFACT_KINDS);
+
+export class SubagentToolError extends Error {
+	readonly statusCode: number;
+	readonly code?: ModelPoolResolveErrorCode | string;
+
+	constructor(message: string, statusCode = 400, code?: ModelPoolResolveErrorCode | string) {
+		super(message);
+		this.name = "SubagentToolError";
+		this.statusCode = statusCode;
+		this.code = code;
+	}
+}
+
+export class SubagentToolHandler {
+	private readonly store: UnifiedRunStore;
+	private readonly callbacks: SubagentToolCallbacks;
+	private readonly allowReviewerProfiles: boolean;
+	private readonly allowWriteProfiles: boolean;
+	private readonly getModelPolicy?: () => SubagentModelPolicy | null;
+	private readonly resolveSessionFile?: (projectId: string, instanceName: string) => string | null;
+
+	constructor(store: UnifiedRunStore, callbacks: SubagentToolCallbacks = {}, options: SubagentToolOptions = {}) {
+		this.store = store;
+		this.callbacks = callbacks;
+		this.allowReviewerProfiles = options.allowReviewerProfiles ?? true;
+		this.allowWriteProfiles = options.allowWriteProfiles ?? true;
+		this.getModelPolicy = options.getModelPolicy;
+		this.resolveSessionFile = options.resolveSessionFile;
+	}
+
+	private assertAuthorized(ctx: SubagentToolCallerContext, mode: "read" | "execute"): void {
+		const access = this.store.checkProjectAccess({
+			projectId: ctx.projectId,
+			userId: ctx.initiatorUserId,
+			orgId: ctx.orgId,
+			mode,
+		});
+		if (!access.allowed) {
+			throw new SubagentToolError(access.reason, 403);
+		}
+	}
+
+	/** Dynamically defines a custom subagent AgentProfile for this project/org (Main Agent only). */
+	defineSubagent(
+		ctx: SubagentToolCallerContext,
+		args: DefineSubagentArgs,
+	): { profile: { id: string; name: string; tools: string[] } } {
+		this.assertAuthorized(ctx, "execute");
+		if (ctx.authorName !== "main") {
+			throw new SubagentToolError("仅 Main Agent 可调用 define_subagent 定义子代理 Profile", 403);
+		}
+
+		const name = typeof args.name === "string" ? args.name.trim() : "";
+		if (!name || name === "main" || name === "all" || !VALID_NAME_RE.test(name)) {
+			throw new SubagentToolError(`非法的子代理 Profile 名称：${name || "(empty)"}`, 400);
+		}
+		if (BUILTIN_NAMES.has(name)) {
+			throw new SubagentToolError(`不能覆盖内置 Profile：${name}`, 400);
+		}
+
+		const rawTools = Array.isArray(args.tools) ? args.tools : [];
+		const tools = Array.from(
+			new Set(
+				rawTools
+					.filter((t): t is string => typeof t === "string")
+					.map((t) => t.trim())
+					.filter(Boolean),
+			),
+		);
+		if (tools.length === 0) {
+			throw new SubagentToolError("define_subagent 必须提供非空 tools 白名单", 400);
+		}
+		for (const tool of tools) {
+			if (FORBIDDEN_SUBAGENT_TOOLS.has(tool)) {
+				throw new SubagentToolError(`子代理 tools 白名单禁止包含：${tool}`, 400);
+			}
+		}
+
+		let modelPin: ModelSelection | null = null;
+		if (args.model !== undefined) {
+			try {
+				modelPin = parseModelSelection(args.model);
+			} catch (error) {
+				throw new SubagentToolError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+
+		const modelPolicy = this.getModelPolicy?.() ?? null;
+		if (modelPolicy && modelPin) {
+			const resolved = resolveUnifiedModelPool({
+				pool: modelPolicy.pool,
+				mainModel: modelPolicy.mainModel,
+				profilePin: modelPin,
+				spawnArg: modelPin,
+				catalog: modelPolicy.catalog,
+			});
+			if (!resolved.ok) {
+				throw new SubagentToolError(resolved.message, 400, resolved.code);
+			}
+			modelPin = resolved.selection;
+		}
+
+		const now = new Date().toISOString();
+		const description = typeof args.description === "string" ? args.description.trim() : "";
+		const systemPrompt = typeof args.systemPrompt === "string" ? args.systemPrompt.trim() : "";
+		const existing = this.store.getAgentProfileByName(name);
+		const profileId = existing ? existing.id : `prof_${randomUUID()}`;
+
+		if (existing) {
+			this.store.db
+				.prepare(
+					`UPDATE agent_profiles
+					 SET description = ?, tools_json = ?, model_pin_json = ?, system_prompt = ?, enabled = 1, updated_at = ?
+					 WHERE id = ?`,
+				)
+				.run(
+					description,
+					JSON.stringify(tools),
+					modelPin ? JSON.stringify(modelPin) : null,
+					systemPrompt,
+					now,
+					profileId,
+				);
+		} else {
+			const scope = ctx.orgId ? "org" : "personal";
+			this.store.db
+				.prepare(
+					`INSERT INTO agent_profiles (
+						id, name, description, scope, org_id, owner_user_id,
+						tools_json, model_pin_json, skills_json, user_invocable,
+						inherit_project_context, system_prompt, enabled, source, created_at, updated_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, 0, ?, 1, 'custom', ?, ?)`,
+				)
+				.run(
+					profileId,
+					name,
+					description,
+					scope,
+					scope === "org" ? (ctx.orgId ?? null) : null,
+					scope === "personal" ? ctx.initiatorUserId : null,
+					JSON.stringify(tools),
+					modelPin ? JSON.stringify(modelPin) : null,
+					systemPrompt,
+					now,
+					now,
+				);
+		}
+
+		return { profile: { id: profileId, name, tools } };
+	}
+
+	/**
+	 * Pure-async subagent invocation (Main Agent only).
+	 * Never blocks waiting for completion; returns immediately with `{ runId, instanceName, status }`.
+	 */
+	invokeSubagent(ctx: SubagentToolCallerContext, args: InvokeSubagentArgs): SubagentInvokeResult {
+		this.assertAuthorized(ctx, "execute");
+		if (ctx.authorName !== "main") {
+			throw new SubagentToolError("仅 Main Agent 可调用 invoke_subagent 派发任务（星型路由禁止子间派工）", 403);
+		}
+
+		const profileName = typeof args.profile === "string" ? args.profile.trim() : "";
+		const instanceName = typeof args.instanceName === "string" ? args.instanceName.trim() : "";
+		const title = typeof args.title === "string" ? args.title.trim() : "";
+		const task = typeof args.task === "string" ? args.task.trim() : "";
+
+		if (!profileName) throw new SubagentToolError("profile 不能为空");
+		if (!instanceName || instanceName === "main" || instanceName === "all" || !VALID_NAME_RE.test(instanceName)) {
+			throw new SubagentToolError(`非法的子代理实例名：${instanceName || "(empty)"}`);
+		}
+		if (!title) throw new SubagentToolError("title 不能为空");
+		if (!task) throw new SubagentToolError("task 不能为空");
+
+		const profile = this.store.getAgentProfileByName(profileName);
+		if (!profile || !profile.enabled) {
+			throw new SubagentToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
+		}
+		const isPureReadOnly = isPureReadOnlyPiTools(profile.tools);
+		const isReviewerAllowed = this.allowReviewerProfiles && !hasBuiltinWriteTools(profile.tools);
+		if (!this.allowWriteProfiles && !isPureReadOnly && !isReviewerAllowed) {
+			throw new SubagentToolError(`当前配置未开放包含写入工具的 Profile：${profile.name}`, 400);
+		}
+
+		const existingMember = this.store.getBoardMember(ctx.projectId, instanceName);
+		let assignedModel: ModelSelection | null = null;
+		const modelPolicy = this.getModelPolicy?.() ?? null;
+
+		if (existingMember) {
+			if (modelPolicy && existingMember.assignedModel) {
+				const check = validateExistingMemberModelForRewake({
+					assignedModel: existingMember.assignedModel,
+					pool: modelPolicy.pool,
+					mainModel: modelPolicy.mainModel,
+				});
+				if (!check.ok) {
+					throw new SubagentToolError(check.message, 400, check.code);
+				}
+				assignedModel = check.selection;
+			} else {
+				assignedModel = existingMember.assignedModel;
+			}
+		} else {
+			let spawnModel: ModelSelection | null = null;
+			if (args.model !== undefined) {
+				try {
+					spawnModel = parseModelSelection(args.model);
+				} catch (error) {
+					throw new SubagentToolError(error instanceof Error ? error.message : String(error), 400);
+				}
+			}
+			assignedModel = spawnModel ?? profile.modelPin;
+			if (modelPolicy) {
+				const resolved = resolveUnifiedModelPool({
+					pool: modelPolicy.pool,
+					mainModel: modelPolicy.mainModel,
+					profilePin: profile.modelPin,
+					orgOverride: modelPolicy.orgOverrides?.[profile.name],
+					spawnArg: spawnModel,
+					catalog: modelPolicy.catalog,
+				});
+				if (!resolved.ok) {
+					throw new SubagentToolError(resolved.message, 400, resolved.code);
+				}
+				assignedModel = resolved.selection;
+			}
+		}
+
+		const sessionFile =
+			existingMember?.piSessionFile ?? this.resolveSessionFile?.(ctx.projectId, instanceName) ?? null;
+		const dispatched = this.store.dispatchSubagentTaskInTx({
+			projectId: ctx.projectId,
+			instanceName,
+			profileId: existingMember?.profileId ?? profile.id,
+			profileName: existingMember?.profileName ?? profile.name,
+			tools: existingMember?.tools ?? [...profile.tools],
+			assignedModel,
+			ownerUserId: ctx.initiatorUserId,
+			piSessionFile: sessionFile,
+			parentRunId: ctx.activeRunId ?? null,
+			title,
+			task,
+		});
+
+		const status =
+			this.callbacks.onTaskDispatched?.({
+				member: dispatched.member,
+				run: dispatched.run,
+				title,
+				task,
+				dispatchedSeq: dispatched.event.seq,
+			}) ?? "queued";
+
+		return {
+			runId: dispatched.run.id,
+			instanceName,
+			status,
+		};
+	}
+
+	/** Subagent self-reports structured deliverables onto its active TaskRun. */
+	reportArtifacts(ctx: SubagentToolCallerContext, args: ReportArtifactsArgs): { artifacts: TaskRunArtifactDto[] } {
+		this.assertAuthorized(ctx, "execute");
+		if (!ctx.activeRunId) {
+			throw new SubagentToolError("当前没有活跃的 TaskRun 可挂载成果", 400);
+		}
+		const rawList = Array.isArray(args.artifacts) ? args.artifacts : [];
+		const normalized: TaskRunArtifactDto[] = [];
+		for (const item of rawList) {
+			if (!item || typeof item !== "object") continue;
+			const label = typeof item.label === "string" ? item.label.trim() : "";
+			if (!label) continue;
+			const kind: TaskRunArtifactKind =
+				typeof item.kind === "string" && VALID_ARTIFACT_KINDS.has(item.kind)
+					? (item.kind as TaskRunArtifactKind)
+					: "note";
+			normalized.push({
+				kind,
+				label,
+				...(typeof item.path === "string" && item.path.trim() ? { path: item.path.trim() } : {}),
+				...(typeof item.docId === "string" && item.docId.trim() ? { docId: item.docId.trim() } : {}),
+				...(typeof item.url === "string" && item.url.trim() ? { url: item.url.trim() } : {}),
+			});
+		}
+		const merged = this.store.appendTaskRunArtifacts(ctx.activeRunId, normalized);
+		this.callbacks.onArtifactsReported?.(ctx.activeRunId, merged);
+		return { artifacts: merged };
+	}
+
+	reportReady(ctx: SubagentToolCallerContext, activeTools: string[], actualModel: TaskRunActualModel | null): void {
+		this.callbacks.onWorkerReady?.({
+			authorName: ctx.authorName,
+			activeTools,
+			actualModel,
+		});
+	}
+}

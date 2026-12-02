@@ -53,7 +53,7 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 								Authorization: `Bearer ${bridgeToken}`,
 							},
 							body: JSON.stringify({
-								activeTools: ["read", "board_post"],
+								activeTools: ["read", "report_artifacts"],
 								actualModel: { provider: "openai", model: "gpt-5-mini", thinkingLevel: "low" },
 							}),
 						});
@@ -77,8 +77,8 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 							}
 						};
 
-						if (role === "main" && !prompt.includes("已全部结算")) {
-							const addRes = await fetch(`${bridgeUrl}/board/add`, {
+						if (role === "main" && !prompt.includes("已结算")) {
+							const invokeRes = await fetch(`${bridgeUrl}/subagents/invoke`, {
 								method: "POST",
 								headers: {
 									"Content-Type": "application/json",
@@ -86,11 +86,12 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 								},
 								body: JSON.stringify({
 									profile: "scout",
-									name: "scout-1",
-									brief: "请检查目录结构",
+									instanceName: "scout-1",
+									title: "检查目录结构",
+									task: "请检查目录结构",
 								}),
 							});
-							assert.equal(addRes.status, 200);
+							assert.equal(invokeRes.status, 200);
 							emit("已派发 @scout-1");
 							return {
 								assistantText: "已派发 @scout-1",
@@ -105,18 +106,17 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 						}
 
 						if (role === "subagent") {
-							const postRes = await fetch(`${bridgeUrl}/board/post`, {
+							const artRes = await fetch(`${bridgeUrl}/subagents/artifacts`, {
 								method: "POST",
 								headers: {
 									"Content-Type": "application/json",
 									Authorization: `Bearer ${bridgeToken}`,
 								},
 								body: JSON.stringify({
-									mentions: ["main"],
-									message: "目录检查完成，一切正常",
+									artifacts: [{ kind: "note", label: "目录检查通过" }],
 								}),
 							});
-							assert.equal(postRes.status, 200);
+							assert.equal(artRes.status, 200);
 							emit("scout-1 完成汇报");
 							return {
 								assistantText: "scout-1 完成汇报",
@@ -157,13 +157,13 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 				executor,
 			});
 
-			assert.equal(result.usedBoardCollaboration, true);
+			assert.equal(result.usedSubagents, true);
 			assert.equal(result.finalReply, "最终汇总：目录检查通过。");
-			assert.equal(result.boardPosts.length, 2);
 			assert.equal(spawnedConfigs.length, 3);
 			// Verify P-0919 actualModel captured from /ready on subagent run
 			const scoutRun = result.allRuns.find((r) => r.instanceName === "scout-1");
 			assert.ok(scoutRun);
+			assert.equal(scoutRun.artifacts?.length, 1);
 			assert.deepEqual(scoutRun.actualModel, {
 				provider: "openai",
 				model: "gpt-5-mini",

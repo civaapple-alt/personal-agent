@@ -4,6 +4,9 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Complete [P-1010](docs/proposed/p-1010.md) Slice S2 & Spec Sync: add SQLite pub-sub event bus (`project_events` & `project_event_offsets`, 27 tables total) with strict star routing (`subagent -> main`), idempotent consumer cursors, batched `main` wakeup, Stop suppression, and restart non-auto-wakeup; replace `board_add`/`board_post` with `define_subagent`, pure-async `invoke_subagent` (immediate `taskRunId` return + FIFO `SubagentScheduler`), and `report_artifacts` (`task_runs.title`/`trigger_source`/`artifacts_json`); enable zero-mode-switch subagent tab direct messaging via Pi RPC `steer` with race-safe `user_direct_subagent` fallback; update workflow & collaboration skills and top-down durable repository specs (`goal-and-requirements.md`, `architecture.md`, and affected `SPEC.md` files).
+- Complete [P-1010](docs/proposed/p-1010.md) Slice S1: enforce strict project `viewer` read-only gating across HTTP routes and `UnifiedProjectView` (`myRole` / `canExecute`), add `Project.groupName` with `PATCH /api/projects/:id`, replace Git-backed Spaces with gitless directory-isolated `SpaceFileStore` (`spaces/<projectId>/<owner>/{docs,artifacts}/` ownership boundaries, symlink escape rejection, per-owner serial write queue), and deliver the three-pane workbench shell (collapsible `232px` left sidebar with project groups, draggable-width multi-tab right review pane).
+
 ## [0.10.2] - 2026-12-02
 
 See the [0.10.2 release guide](docs/releases/v0.10.2.md) for P-1008 Specs-as-First-Class highlights and zero-migration `0.10.1` compatibility notes.

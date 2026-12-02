@@ -138,13 +138,13 @@ export function validateExistingMemberModelForRewake(input: {
 		return {
 			ok: false,
 			code: "ASSIGNED_MODEL_REMOVED_CONFIRM_MAIN",
-			message: `已有实例原模型 ${removedLabel} 已移出模型池（禁止静默替换）；请显式确认切到池内 Main 模型或重新 board_add`,
+			message: `已有实例原模型 ${removedLabel} 已移出模型池（禁止静默替换）；请显式确认切到池内 Main 模型或重新 invoke_subagent`,
 		};
 	}
 
 	return {
 		ok: false,
 		code: "ASSIGNED_MODEL_REMOVED_RESPAWN_REQUIRED",
-		message: `已有实例原模型 ${removedLabel} 已移出模型池且 Main 模型不在池内（禁止静默替换）；请由 Main Agent 按池内新模型重新 board_add`,
+		message: `已有实例原模型 ${removedLabel} 已移出模型池且 Main 模型不在池内（禁止静默替换）；请由 Main Agent 按池内新模型重新 invoke_subagent`,
 	};
 }

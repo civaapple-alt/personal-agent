@@ -32,4 +32,4 @@ tags: [web, react, ui]
 ## 关键决策与权衡
 
 - **右侧 `Specs` 面板纯只读 + 复用 SSE 刷新**：通过 `specRefreshToken`（随 `unified_chat_settled` 与 SSE 重连递增）加顶栏手动刷新驱动，不引入常驻后端文件监视器；无 durable Spec 空态直接提供一键发送 `/skill:pa-setting-up-a-project`，强制加载建图分发器而不依赖模型 description 命中。
-- **三栏工作台与 `viewer` 权限对齐（P-1010 S1）**：左栏默认收窄至 `232px` 并支持折叠与 Project `groupName` 分组；右栏支持拖拽调宽（`localStorage` 持久化）与顶部多标签审阅流（`任务动态` 固定锚点 + `+` 打开「资料空间」/「Specs」+ 点击 Space 文档新开独立文件 Tab）；`UnifiedProjectView` 按服务端返回的 `myRole` 与 `canProjectMemberExecute` 禁用 `viewer` 输入、附件、审批及 `+ Invite`。
+- **三栏工作台、权限对齐与子 Tab 零模式切换 `steer`（P-1010）**：左栏默认收窄至 `232px` 并支持折叠与 Project `groupName` 分组；右栏支持拖拽调宽（`localStorage` 持久化）与顶部多标签审阅流（`任务动态` 固定锚点 + `+` 打开「资料空间」/「Specs」+ 点击 Space 文档新开独立文件 Tab）；`UnifiedProjectView` 按服务端返回的 `myRole` 与 `canProjectMemberExecute` 禁用 `viewer` 输入、附件、审批及 `+ Invite`，并在子代理 Tab 统一支持直接发送（运行中走 Pi RPC `steer`，空闲退化为 `user_direct_subagent`）。

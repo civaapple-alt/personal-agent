@@ -1,4 +1,4 @@
-/** Real PiRpcWorker executor + loopback HTTP bridge for P-1004 unified turns (F2). */
+/** Real PiRpcWorker executor + loopback HTTP bridge for P-1010 unified turns. */
 
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -6,6 +6,7 @@ import { createServer, type Server } from "node:http";
 import { dirname, resolve } from "node:path";
 import type { TaskRunActualModel } from "@pa/contracts";
 import {
+	type ImageContent,
 	PiRpcWorker,
 	type PiRpcWorkerOptions,
 	type PromptRunResult,
@@ -15,8 +16,8 @@ import {
 	type SessionEventListener,
 } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
-import type { BoardAddArgs, BoardPostArgs } from "./board-tools.ts";
 import type { ReadSpaceArgs, SaveSpacePageArgs, UnifiedSpaceTools } from "./space-tools.ts";
+import type { DefineSubagentArgs, InvokeSubagentArgs, ReportArtifactsArgs } from "./subagent-tools.ts";
 import {
 	buildUnifiedPiSpawnConfig,
 	type UnifiedTurnExecutionRequest,
@@ -42,6 +43,8 @@ export interface UnifiedRpcWorkerLike {
 	start(): Promise<void>;
 	stop(): Promise<void>;
 	abort(): Promise<void>;
+	steer?(message: string, images?: ImageContent[]): Promise<unknown>;
+	clearQueue?(): Promise<{ steering: string[]; followUp: string[] }>;
 	getState(): Promise<{
 		model?: { provider?: string; id?: string; model?: string } | null;
 		thinkingLevel?: string;
@@ -94,9 +97,9 @@ function parseActualModel(raw: unknown): TaskRunActualModel | null {
 	return thinkingLevel ? { provider, model, thinkingLevel } : { provider, model };
 }
 
-/** Starts a per-turn loopback HTTP bridge (`127.0.0.1:0`) for `pi-extensions/unified-board/index.ts` and `pa-extensions/space/pi/index.ts`. */
+/** Starts a per-turn loopback HTTP bridge (`127.0.0.1:0`) for subagent delegation and Space tools. */
 export async function createUnifiedBoardHttpBridge(
-	boardTools: UnifiedTurnTools,
+	subagentTools: UnifiedTurnTools,
 	signal: AbortSignal,
 	spaceTools?: UnifiedSpaceTools,
 ): Promise<UnifiedBoardHttpBridge> {
@@ -117,7 +120,7 @@ export async function createUnifiedBoardHttpBridge(
 				let size = 0;
 				for await (const chunk of req) {
 					size += chunk.length;
-					if (size > 262_144) throw new Error("Unified board bridge payload too large");
+					if (size > 262_144) throw new Error("Unified bridge payload too large");
 					chunks.push(chunk);
 				}
 				const parsed = chunks.length > 0 ? (JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown) : {};
@@ -140,10 +143,12 @@ export async function createUnifiedBoardHttpBridge(
 						actualModel: parseActualModel(body.actualModel),
 					};
 					result = { ready: true };
-				} else if (req.url === "/board/add") {
-					result = boardTools.boardAdd(body as unknown as BoardAddArgs);
-				} else if (req.url === "/board/post") {
-					result = boardTools.boardPost(body as unknown as BoardPostArgs);
+				} else if (req.url === "/subagents/define") {
+					result = subagentTools.defineSubagent(body as unknown as DefineSubagentArgs);
+				} else if (req.url === "/subagents/invoke") {
+					result = subagentTools.invokeSubagent(body as unknown as InvokeSubagentArgs);
+				} else if (req.url === "/subagents/artifacts") {
+					result = subagentTools.reportArtifacts(body as unknown as ReportArtifactsArgs);
 				} else if (req.url === "/tool") {
 					const toolName = typeof body.tool === "string" ? body.tool : "";
 					const toolArgs =
@@ -184,10 +189,6 @@ export async function createUnifiedBoardHttpBridge(
 		void op.finally(() => inflight.delete(op));
 	});
 
-	server.requestTimeout = 0;
-	server.headersTimeout = 0;
-	server.keepAliveTimeout = 0;
-
 	await new Promise<void>((resolveListen, rejectListen) => {
 		server.once("error", rejectListen);
 		server.listen(0, "127.0.0.1", () => {
@@ -195,56 +196,57 @@ export async function createUnifiedBoardHttpBridge(
 			resolveListen();
 		});
 	});
-	const address = server.address();
-	if (!address || typeof address === "string") {
+
+	const addr = server.address();
+	if (!addr || typeof addr === "string") {
 		server.close();
-		throw new Error("Failed to bind unified board HTTP bridge");
+		throw new Error("Failed to bind unified HTTP bridge");
 	}
+	const url = `http://127.0.0.1:${addr.port}`;
 
 	return {
-		url: `http://127.0.0.1:${address.port}`,
+		url,
 		token,
 		getReadyTelemetry: () => readyTelemetry,
-		async close(): Promise<void> {
-			const closed = new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-			server.closeAllConnections();
-			await Promise.allSettled([...inflight]);
-			await closed;
+		close: async () => {
+			await Promise.allSettled(Array.from(inflight));
+			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
 		},
 	};
 }
 
-/**
- * Creates a `UnifiedTurnExecutor` backed by real `PiRpcWorker` + `pi-extensions/unified-board`.
- * Preserves partial assistant output on abort (`P-0915`) and captures `runtime_ready` actual model evidence (`P-0919`).
- */
+/** Creates a `UnifiedTurnExecutor` backed by real `PiRpcWorker` subprocesses (or an injected mock workerFactory). */
 export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOptions): UnifiedTurnExecutor {
-	const extensionPath =
-		options.unifiedBoardExtensionPath ?? resolveRepoAssetPath("pi-extensions/unified-board/index.ts");
-	const defaultSpaceExtensionPath =
-		options.spaceExtensionPath ?? resolveRepoAssetPath("pa-extensions/space/pi/index.ts");
-	const shouldMountSpecGraph = Boolean(options.hasCodeWorkspace || options.specGraphExtensionPath);
-	const resolvedSpecGraphExtensionPath = shouldMountSpecGraph
-		? (options.specGraphExtensionPath ?? resolveRepoAssetPath("pi-extensions/spec-graph/index.ts"))
-		: undefined;
-	const resolvedSpecGraphSkillDir = shouldMountSpecGraph
-		? (options.specGraphSkillDir ?? resolveRepoAssetPath("pi-extensions/spec-graph/skills"))
-		: undefined;
+	const defaultExtensionPath = options.unifiedBoardExtensionPath
+		? resolve(options.unifiedBoardExtensionPath)
+		: resolveRepoAssetPath("pi-extensions/unified-board/index.ts");
+	const defaultSpaceExtensionPath = options.spaceExtensionPath
+		? resolve(options.spaceExtensionPath)
+		: resolveRepoAssetPath("pa-extensions/space/pi/index.ts");
+	const defaultSpecGraphExtensionPath = options.specGraphExtensionPath
+		? resolve(options.specGraphExtensionPath)
+		: resolveRepoAssetPath("pi-extensions/spec-graph/index.ts");
+	const defaultSpecGraphSkillDir = options.specGraphSkillDir
+		? resolve(options.specGraphSkillDir)
+		: resolveRepoAssetPath("pi-extensions/spec-graph/skills");
 	const defaultWorkflowExtensionPath =
 		options.enableWorkflowRouting === false
 			? undefined
-			: (options.workflowExtensionPath ?? resolveRepoAssetPath("pa-extensions/workflow/pi/index.ts"));
+			: options.workflowExtensionPath
+				? resolve(options.workflowExtensionPath)
+				: resolveRepoAssetPath("pa-extensions/workflow/pi/index.ts");
 	const createWorker = options.workerFactory ?? ((workerOpts: PiRpcWorkerOptions) => new PiRpcWorker(workerOpts));
 
 	return async (request: UnifiedTurnExecutionRequest): Promise<UnifiedTurnExecutionResult> => {
-		if (request.signal.aborted) {
-			return { status: "cancelled", finalText: "" };
-		}
-
-		const sessionFile = request.run.piSessionFile ?? resolve(options.cwd, `.unified-${request.instanceName}.jsonl`);
+		const sessionFile = request.run.piSessionFile ?? resolve(options.cwd, `.pi-unified-${request.run.id}.jsonl`);
 		mkdirSync(dirname(sessionFile), { recursive: true });
 
-		const bridge = await createUnifiedBoardHttpBridge(request.boardTools, request.signal, request.spaceTools);
+		const bridge = await createUnifiedBoardHttpBridge(request.subagentTools, request.signal, request.spaceTools);
+		const mountUnifiedBoard = request.run.projectId !== null;
+		const extensionPath = mountUnifiedBoard ? defaultExtensionPath : undefined;
+		const resolvedSpecGraphExtensionPath = options.hasCodeWorkspace ? defaultSpecGraphExtensionPath : undefined;
+		const resolvedSpecGraphSkillDir = options.hasCodeWorkspace ? defaultSpecGraphSkillDir : undefined;
+
 		const spawnConfig = buildUnifiedPiSpawnConfig({
 			role: request.role,
 			tools: request.tools,
@@ -263,7 +265,6 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			skillDirs: options.skillDirs,
 		});
 
-		// `PiRpcWorker` prepends `--mode rpc` and `--session <sessionFile>`, so strip those from spawnConfig.args.
 		const extraArgs: string[] = [];
 		for (let i = 0; i < spawnConfig.args.length; i += 1) {
 			const arg = spawnConfig.args[i]!;
@@ -313,8 +314,26 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		};
 		request.signal.addEventListener("abort", onAbort, { once: true });
 
+		let settled = false;
+		let unregisterSteer: (() => void) | undefined;
+
 		try {
 			await worker.start();
+
+			unregisterSteer = request.registerSteerHandle?.({
+				runId: request.run.id,
+				chatId: request.run.chatId,
+				instanceName: request.instanceName,
+				async steer(message: string, images?: ImageContent[]): Promise<boolean> {
+					if (settled || !worker.steer) return false;
+					try {
+						await worker.steer(message, images);
+						return !settled;
+					} catch {
+						return false;
+					}
+				},
+			});
 
 			let actualModel: TaskRunActualModel | null = bridge.getReadyTelemetry()?.actualModel ?? null;
 			const result = await worker.runPromptAndWait(request.prompt, {
@@ -322,6 +341,10 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 				signal: request.signal,
 				timeoutMs: options.timeoutMs,
 			});
+
+			settled = true;
+			unregisterSteer?.();
+			unregisterSteer = undefined;
 
 			actualModel = bridge.getReadyTelemetry()?.actualModel ?? actualModel;
 			if (!actualModel) {
@@ -356,6 +379,9 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 				actualModel,
 			};
 		} catch (error) {
+			settled = true;
+			unregisterSteer?.();
+			unregisterSteer = undefined;
 			const message = error instanceof Error ? error.message : String(error);
 			const streamedText = streamedChunks.join("");
 			if (request.signal.aborted) {
@@ -372,8 +398,12 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 				actualModel: bridge.getReadyTelemetry()?.actualModel ?? null,
 			};
 		} finally {
+			settled = true;
+			unregisterSteer?.();
 			request.signal.removeEventListener("abort", onAbort);
 			offEvent();
+			// P-1010: new protocol never enqueues system messages into Pi followUp, so clearing steering queue on settle is safe.
+			await worker.clearQueue?.().catch(() => {});
 			await worker.stop().catch(() => {});
 			await bridge.close().catch(() => {});
 		}

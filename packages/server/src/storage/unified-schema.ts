@@ -136,6 +136,9 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	tools_json TEXT NOT NULL,
 	initiator_user_id TEXT,
 	trigger_post_no INTEGER,
+	title TEXT NOT NULL DEFAULT '',
+	trigger_source TEXT NOT NULL DEFAULT 'user_main' CHECK (trigger_source IN ('user_main', 'main_delegation', 'user_direct_subagent')),
+	artifacts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(artifacts_json)),
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,
@@ -145,6 +148,30 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	started_at TEXT,
 	ended_at TEXT,
 	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_events (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	id TEXT NOT NULL UNIQUE,
+	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	event_type TEXT NOT NULL CHECK (event_type IN ('task.dispatched', 'task.steered', 'task.settled', 'command.settled')),
+	producer TEXT NOT NULL,
+	consumer TEXT NOT NULL,
+	run_id TEXT,
+	payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+	wakeup_suppressed INTEGER NOT NULL DEFAULT 0 CHECK (wakeup_suppressed IN (0, 1)),
+	created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_events_consumer
+	ON project_events(project_id, consumer, seq);
+
+CREATE TABLE IF NOT EXISTS project_event_offsets (
+	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	consumer TEXT NOT NULL,
+	last_consumed_seq INTEGER NOT NULL DEFAULT 0,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (project_id, consumer)
 );
 
 CREATE TABLE IF NOT EXISTS review_evidence (

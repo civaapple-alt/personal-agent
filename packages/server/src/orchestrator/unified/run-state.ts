@@ -1,23 +1,24 @@
 /** Isolated 0.10.0 Stage 2 SQLite state store for projects/chats, board posts/members, and TaskRuns (P-1004-B). */
 
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import {
 	type AgentProfileDto,
-	BUILTIN_AGENT_PROFILES,
 	type ChatDto,
 	canProjectMemberExecute,
 	type ModelSelection,
 	type ProjectDto,
+	type ProjectEventDto,
 	type ProjectMemberRole,
 	recoverTaskRunOnRestart,
 	type TaskRunActualModel,
+	type TaskRunArtifactDto,
 	type TaskRunDto,
 	type TaskRunStatus,
+	type TaskRunTriggerSource,
 	transitionTaskRun,
 } from "@pa/contracts";
+import { agentBusAddress, ProjectEventBus } from "./project-event-bus.ts";
 import {
 	REVIEWER_NON_SANDBOX_NOTICE,
 	type ReviewEvidenceRecord,
@@ -26,8 +27,7 @@ import {
 	type WorkspaceTargetDigest,
 } from "./review-evidence.ts";
 
-/** 0.10.0 isolated database application_id ("PA10"), distinct from 0.9.x PA70. */
-export const UNIFIED_DATABASE_APPLICATION_ID = 0x50413130;
+export { openUnifiedDatabase, UNIFIED_DATABASE_APPLICATION_ID } from "./run-state-db.ts";
 
 export interface UnifiedBoardMemberRecord {
 	projectId: string;
@@ -57,124 +57,6 @@ export interface UnifiedTaskRunRecord extends TaskRunDto {
 	outputText: string;
 }
 
-const UNIFIED_STAGE2_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS projects (
-	id TEXT PRIMARY KEY,
-	name TEXT NOT NULL,
-	summary TEXT NOT NULL DEFAULT '',
-	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
-	org_id TEXT,
-	shared_space_id TEXT,
-	created_by_user_id TEXT NOT NULL,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS project_members (
-	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-	user_id TEXT NOT NULL,
-	role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'member', 'viewer')),
-	joined_at TEXT NOT NULL,
-	PRIMARY KEY (project_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS agent_profiles (
-	id TEXT PRIMARY KEY,
-	name TEXT NOT NULL UNIQUE,
-	description TEXT NOT NULL DEFAULT '',
-	scope TEXT NOT NULL CHECK (scope IN ('builtin', 'global', 'org', 'personal')),
-	org_id TEXT,
-	owner_user_id TEXT,
-	tools_json TEXT NOT NULL DEFAULT '["read","grep","find","ls"]',
-	model_pin_json TEXT,
-	skills_json TEXT NOT NULL DEFAULT '[]',
-	user_invocable INTEGER NOT NULL DEFAULT 0 CHECK (user_invocable IN (0, 1)),
-	inherit_project_context INTEGER NOT NULL DEFAULT 0 CHECK (inherit_project_context IN (0, 1)),
-	system_prompt TEXT NOT NULL DEFAULT '',
-	enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-	source TEXT NOT NULL DEFAULT 'builtin' CHECK (source IN ('builtin', 'file', 'custom')),
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS chats (
-	id TEXT PRIMARY KEY,
-	project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
-	workspace_id TEXT,
-	owner_user_id TEXT NOT NULL,
-	chat_role TEXT NOT NULL DEFAULT 'main' CHECK (chat_role IN ('main', 'subagent')),
-	instance_name TEXT,
-	profile_id TEXT REFERENCES agent_profiles(id) ON DELETE SET NULL,
-	title TEXT NOT NULL DEFAULT '',
-	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS unified_board_members (
-	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-	instance_name TEXT NOT NULL,
-	profile_id TEXT NOT NULL REFERENCES agent_profiles(id) ON DELETE RESTRICT,
-	profile_name TEXT NOT NULL,
-	tools_json TEXT NOT NULL,
-	assigned_model_json TEXT,
-	last_read_post_no INTEGER NOT NULL DEFAULT 0,
-	pi_session_file TEXT,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL,
-	PRIMARY KEY (project_id, instance_name)
-);
-
-CREATE TABLE IF NOT EXISTS unified_board_posts (
-	id TEXT PRIMARY KEY,
-	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-	post_no INTEGER NOT NULL,
-	author_name TEXT NOT NULL,
-	mentions_json TEXT NOT NULL DEFAULT '[]',
-	message TEXT NOT NULL,
-	created_at TEXT NOT NULL,
-	UNIQUE (project_id, post_no)
-);
-
-CREATE TABLE IF NOT EXISTS task_runs (
-	id TEXT PRIMARY KEY,
-	chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
-	project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
-	parent_run_id TEXT,
-	instance_name TEXT NOT NULL,
-	profile_id TEXT,
-	tools_json TEXT NOT NULL,
-	initiator_user_id TEXT,
-	trigger_post_no INTEGER,
-	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
-	requested_model_json TEXT,
-	actual_model_json TEXT,
-	pi_session_file TEXT,
-	error_message TEXT,
-	output_text TEXT NOT NULL DEFAULT '',
-	started_at TEXT,
-	ended_at TEXT,
-	created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS review_evidence (
-	id TEXT PRIMARY KEY,
-	task_run_id TEXT NOT NULL UNIQUE REFERENCES task_runs(id) ON DELETE CASCADE,
-	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-	reviewer_instance_name TEXT NOT NULL,
-	reviewer_session_file TEXT,
-	author_run_id TEXT,
-	author_instance_name TEXT,
-	independence_status TEXT NOT NULL CHECK (independence_status IN ('confirmed', 'unconfirmed')),
-	freshness_status TEXT NOT NULL CHECK (freshness_status IN ('fresh', 'stale')),
-	start_digest_json TEXT NOT NULL,
-	end_digest_json TEXT,
-	non_sandbox_notice TEXT NOT NULL,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-`;
-
 function parseJson<T>(raw: unknown, fallback: T): T {
 	if (typeof raw !== "string" || !raw) return fallback;
 	try {
@@ -188,51 +70,13 @@ function nowIso(): string {
 	return new Date().toISOString();
 }
 
-export function openUnifiedDatabase(dbPath: string): DatabaseSync {
-	if (dbPath !== ":memory:") {
-		mkdirSync(dirname(dbPath), { recursive: true });
-	}
-	const db = new DatabaseSync(dbPath);
-	db.exec("PRAGMA foreign_keys = ON;");
-	if (dbPath !== ":memory:") {
-		db.exec("PRAGMA journal_mode = WAL;");
-	}
-	db.exec(`PRAGMA application_id = ${UNIFIED_DATABASE_APPLICATION_ID};`);
-	db.exec(UNIFIED_STAGE2_SCHEMA_SQL);
-	seedBuiltinProfiles(db);
-	return db;
-}
-
-function seedBuiltinProfiles(db: DatabaseSync): void {
-	const now = nowIso();
-	const stmt = db.prepare(`
-		INSERT OR IGNORE INTO agent_profiles (
-			id, name, description, scope, org_id, owner_user_id,
-			tools_json, model_pin_json, skills_json, user_invocable,
-			inherit_project_context, system_prompt, enabled, source,
-			created_at, updated_at
-		) VALUES (?, ?, ?, 'builtin', NULL, NULL, ?, NULL, ?, 0, ?, ?, 1, 'builtin', ?, ?)
-	`);
-	for (const preset of BUILTIN_AGENT_PROFILES) {
-		stmt.run(
-			`builtin:${preset.name}`,
-			preset.name,
-			preset.description,
-			JSON.stringify(preset.tools),
-			JSON.stringify(preset.skills),
-			preset.inheritProjectContext ? 1 : 0,
-			preset.systemPrompt,
-			now,
-			now,
-		);
-	}
-}
-
 export class UnifiedRunStore {
 	readonly db: DatabaseSync;
+	readonly events: ProjectEventBus;
 
 	constructor(db: DatabaseSync) {
 		this.db = db;
+		this.events = new ProjectEventBus(db);
 	}
 
 	private runInImmediateTransaction<T>(fn: () => T): T {
@@ -579,6 +423,9 @@ export class UnifiedRunStore {
 		tools: string[];
 		initiatorUserId?: string | null;
 		triggerPostNo?: number | null;
+		title?: string;
+		triggerSource?: TaskRunTriggerSource;
+		artifacts?: TaskRunArtifactDto[];
 		requestedModel?: ModelSelection | null;
 		piSessionFile?: string | null;
 	}): UnifiedTaskRunRecord {
@@ -593,6 +440,9 @@ export class UnifiedRunStore {
 			tools: [...input.tools],
 			initiatorUserId: input.initiatorUserId ?? null,
 			triggerPostNo: input.triggerPostNo ?? null,
+			title: (input.title ?? "").trim(),
+			triggerSource: input.triggerSource ?? "user_main",
+			artifacts: input.artifacts ? [...input.artifacts] : [],
 			status: "queued",
 			requestedModel: input.requestedModel ?? null,
 			actualModel: null,
@@ -607,9 +457,10 @@ export class UnifiedRunStore {
 			.prepare(
 				`INSERT INTO task_runs (
 					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json,
-					initiator_user_id, trigger_post_no, status, requested_model_json, actual_model_json,
+					initiator_user_id, trigger_post_no, title, trigger_source, artifacts_json,
+					status, requested_model_json, actual_model_json,
 					pi_session_file, error_message, output_text, started_at, ended_at, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				run.id,
@@ -621,6 +472,9 @@ export class UnifiedRunStore {
 				JSON.stringify(run.tools),
 				run.initiatorUserId,
 				run.triggerPostNo,
+				run.title ?? "",
+				run.triggerSource ?? "user_main",
+				JSON.stringify(run.artifacts ?? []),
 				run.status,
 				run.requestedModel ? JSON.stringify(run.requestedModel) : null,
 				null,
@@ -632,6 +486,173 @@ export class UnifiedRunStore {
 				run.createdAt,
 			);
 		return run;
+	}
+
+	/** Creates or reuses a named subagent instance + Chat, creates its queued TaskRun, and publishes `task.dispatched` atomically. */
+	dispatchSubagentTaskInTx(input: {
+		projectId: string;
+		instanceName: string;
+		profileId: string;
+		profileName: string;
+		tools: string[];
+		assignedModel: ModelSelection | null;
+		ownerUserId: string;
+		piSessionFile: string | null;
+		parentRunId: string | null;
+		title: string;
+		task: string;
+	}): { member: UnifiedBoardMemberRecord; chat: ChatDto; run: UnifiedTaskRunRecord; event: ProjectEventDto } {
+		return this.runInImmediateTransaction(() => {
+			const now = nowIso();
+			let member = this.getBoardMember(input.projectId, input.instanceName);
+			if (!member) {
+				this.db
+					.prepare(
+						`INSERT INTO unified_board_members (
+							project_id, instance_name, profile_id, profile_name, tools_json,
+							assigned_model_json, last_read_post_no, pi_session_file, created_at, updated_at
+						) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+					)
+					.run(
+						input.projectId,
+						input.instanceName,
+						input.profileId,
+						input.profileName,
+						JSON.stringify(input.tools),
+						input.assignedModel ? JSON.stringify(input.assignedModel) : null,
+						input.piSessionFile,
+						now,
+						now,
+					);
+				member = this.getBoardMember(input.projectId, input.instanceName)!;
+			}
+			const existingChat = this.db
+				.prepare("SELECT * FROM chats WHERE project_id = ? AND instance_name = ? LIMIT 1")
+				.get(input.projectId, input.instanceName) as Record<string, unknown> | undefined;
+			let chat: ChatDto;
+			if (existingChat) {
+				chat = {
+					id: String(existingChat.id),
+					projectId: existingChat.project_id == null ? null : String(existingChat.project_id),
+					workspaceId: existingChat.workspace_id == null ? null : String(existingChat.workspace_id),
+					ownerUserId: String(existingChat.owner_user_id),
+					chatRole: existingChat.chat_role as ChatDto["chatRole"],
+					instanceName: existingChat.instance_name == null ? null : String(existingChat.instance_name),
+					profileId: existingChat.profile_id == null ? null : String(existingChat.profile_id),
+					title: String(existingChat.title),
+					status: existingChat.status as ChatDto["status"],
+					createdAt: String(existingChat.created_at),
+					updatedAt: String(existingChat.updated_at),
+				};
+			} else {
+				const chatId = `chat_${randomUUID()}`;
+				this.db
+					.prepare(
+						`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, created_at, updated_at)
+						 VALUES (?, ?, NULL, ?, 'subagent', ?, ?, ?, 'open', ?, ?)`,
+					)
+					.run(
+						chatId,
+						input.projectId,
+						input.ownerUserId,
+						input.instanceName,
+						input.profileId,
+						`@${input.instanceName}`,
+						now,
+						now,
+					);
+				chat = {
+					id: chatId,
+					projectId: input.projectId,
+					workspaceId: null,
+					ownerUserId: input.ownerUserId,
+					chatRole: "subagent",
+					instanceName: input.instanceName,
+					profileId: input.profileId,
+					title: `@${input.instanceName}`,
+					status: "open",
+					createdAt: now,
+					updatedAt: now,
+				};
+			}
+			const run = this.createTaskRun({
+				chatId: chat.id,
+				projectId: input.projectId,
+				parentRunId: input.parentRunId,
+				instanceName: input.instanceName,
+				profileId: member.profileId,
+				tools: member.tools,
+				initiatorUserId: input.ownerUserId,
+				title: input.title,
+				triggerSource: "main_delegation",
+				requestedModel: member.assignedModel,
+				piSessionFile: member.piSessionFile,
+			});
+			const event = this.events.publishInTx({
+				projectId: input.projectId,
+				eventType: "task.dispatched",
+				producer: "main",
+				consumer: agentBusAddress(input.instanceName),
+				runId: run.id,
+				payload: { runId: run.id, title: input.title, task: input.task },
+			});
+			return { member, chat, run, event };
+		});
+	}
+
+	/** Appends self-reported artifacts onto an existing TaskRun. */
+	appendTaskRunArtifacts(runId: string, artifacts: TaskRunArtifactDto[]): TaskRunArtifactDto[] {
+		return this.runInImmediateTransaction(() => {
+			const current = this.getTaskRun(runId);
+			if (!current) throw new Error(`TaskRun 不存在：${runId}`);
+			const merged = [...(current.artifacts ?? []), ...artifacts];
+			this.db.prepare("UPDATE task_runs SET artifacts_json = ? WHERE id = ?").run(JSON.stringify(merged), runId);
+			return merged;
+		});
+	}
+
+	/** Atomically transitions a TaskRun to a terminal state and publishes `task.settled` to Main when `triggerSource === "main_delegation"`. */
+	settleTaskRunWithEvent(
+		runId: string,
+		to: "completed" | "failed" | "cancelled" | "interrupted",
+		options?: {
+			errorMessage?: string | null;
+			actualModel?: TaskRunActualModel | null;
+			piSessionFile?: string | null;
+			outputText?: string;
+			ackDispatchedSeq?: number;
+		},
+	): { run: UnifiedTaskRunRecord; settledEvent: ProjectEventDto | null } {
+		return this.runInImmediateTransaction(() => {
+			const run = this.transitionTaskRunStatus(runId, to, options);
+			if (run.projectId && options?.ackDispatchedSeq) {
+				this.events.ackConsumerOffsetInTx(
+					run.projectId,
+					agentBusAddress(run.instanceName),
+					options.ackDispatchedSeq,
+				);
+			}
+			let settledEvent: ProjectEventDto | null = null;
+			if (run.projectId && run.instanceName !== "main" && run.triggerSource === "main_delegation") {
+				settledEvent = this.events.publishInTx({
+					projectId: run.projectId,
+					eventType: "task.settled",
+					producer: agentBusAddress(run.instanceName),
+					consumer: "main",
+					runId: run.id,
+					payload: {
+						runId: run.id,
+						instanceName: run.instanceName,
+						title: run.title ?? "",
+						status: run.status,
+						summary: run.outputText.slice(0, 1200),
+						errorMessage: run.errorMessage,
+						artifacts: run.artifacts ?? [],
+					},
+				});
+			}
+			return { run, settledEvent };
+		});
 	}
 
 	getTaskRun(runId: string): UnifiedTaskRunRecord | null {
@@ -709,6 +730,8 @@ export class UnifiedRunStore {
 				updateStmt.run(next.status, next.endedAt, run.id);
 				recovered.push({ ...next, outputText: run.outputText });
 			}
+			// P-1010: keep unconsumed events inspectable on restart, but never auto-replay wakeups.
+			this.db.prepare("UPDATE project_events SET wakeup_suppressed = 1 WHERE wakeup_suppressed = 0").run();
 			return recovered;
 		});
 	}
@@ -852,6 +875,9 @@ export class UnifiedRunStore {
 			tools: parseJson<string[]>(row.tools_json, []),
 			initiatorUserId: row.initiator_user_id == null ? null : String(row.initiator_user_id),
 			triggerPostNo: row.trigger_post_no == null ? null : Number(row.trigger_post_no),
+			title: String(row.title ?? ""),
+			triggerSource: (row.trigger_source as TaskRunTriggerSource | undefined) ?? "user_main",
+			artifacts: parseJson<TaskRunArtifactDto[]>(row.artifacts_json, []),
 			status: row.status as TaskRunStatus,
 			requestedModel: parseJson<ModelSelection | null>(row.requested_model_json, null),
 			actualModel: parseJson<TaskRunActualModel | null>(row.actual_model_json, null),

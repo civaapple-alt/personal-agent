@@ -111,11 +111,31 @@ describe("P-1004-D Stage 4 workspace serial write queue & Skill collaboration", 
 				workspaceDir: tmpRoot,
 				writeQueue: queue,
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "worker", name: "worker-1", brief: "Edit slice 1" });
-						req.boardTools.boardAdd({ profile: "worker", name: "worker-2", brief: "Edit slice 2" });
-						req.boardTools.boardAdd({ profile: "reviewer", name: "reviewer-1", brief: "Run checks" });
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Read docs concurrently" });
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
+							profile: "worker",
+							instanceName: "worker-1",
+							title: "Slice 1",
+							task: "Edit slice 1",
+						});
+						req.subagentTools.invokeSubagent({
+							profile: "worker",
+							instanceName: "worker-2",
+							title: "Slice 2",
+							task: "Edit slice 2",
+						});
+						req.subagentTools.invokeSubagent({
+							profile: "reviewer",
+							instanceName: "reviewer-1",
+							title: "Review",
+							task: "Run checks",
+						});
+						req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-1",
+							title: "Scout",
+							task: "Read docs concurrently",
+						});
 						return { status: "completed", finalText: "Dispatched" };
 					}
 					if (
@@ -127,15 +147,13 @@ describe("P-1004-D Stage 4 workspace serial write queue & Skill collaboration", 
 						writerMax = Math.max(writerMax, writerActive);
 						await new Promise((r) => setTimeout(r, 30));
 						writerActive -= 1;
-						req.boardTools.boardPost({ mentions: ["main"], message: `${req.instanceName} done` });
-						return { status: "completed" };
+						return { status: "completed", finalText: `${req.instanceName} done` };
 					}
 					if (req.instanceName === "scout-1") {
 						// Scout is pure read-only and must NOT be blocked by the workspace write queue.
 						await new Promise((r) => setTimeout(r, 10));
 						if (writerActive > 0) readOnlyOverlapWithWriter = true;
-						req.boardTools.boardPost({ mentions: ["main"], message: "scout-1 done" });
-						return { status: "completed" };
+						return { status: "completed", finalText: "scout-1 done" };
 					}
 					return { status: "completed", finalText: "All finished without deadlock" };
 				},
@@ -217,8 +235,7 @@ describe("P-1004-D Stage 4 workspace serial write queue & Skill collaboration", 
 			const content = readFileSync(join(skillsRoot, skillName, "SKILL.md"), "utf8");
 			assert.match(content, new RegExp(`^name:\\s*${skillName}$`, "m"));
 			assert.match(content, /^disable-model-invocation:\s*true$/m);
-			assert.match(content, /board_add/);
-			assert.match(content, /board_post/);
+			assert.match(content, /invoke_subagent/);
 		}
 	});
 });

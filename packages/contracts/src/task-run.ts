@@ -36,6 +36,38 @@ export type TerminalTaskRunStatus = (typeof TERMINAL_TASK_RUN_STATUSES)[number];
 export const NON_TERMINAL_TASK_RUN_STATUSES = ["queued", "running", "waiting_human"] as const;
 export type NonTerminalTaskRunStatus = (typeof NON_TERMINAL_TASK_RUN_STATUSES)[number];
 
+export const TASK_RUN_TRIGGER_SOURCES = ["user_main", "main_delegation", "user_direct_subagent"] as const;
+export type TaskRunTriggerSource = (typeof TASK_RUN_TRIGGER_SOURCES)[number];
+
+export const TASK_RUN_ARTIFACT_KINDS = ["space_doc", "workspace_file", "url", "review_evidence", "note"] as const;
+export type TaskRunArtifactKind = (typeof TASK_RUN_ARTIFACT_KINDS)[number];
+
+/** Structured deliverable self-reported by an agent upon TaskRun settlement (P-1010). */
+export interface TaskRunArtifactDto {
+	kind: TaskRunArtifactKind;
+	label: string;
+	path?: string | null;
+	docId?: string | null;
+	url?: string | null;
+}
+
+export const PROJECT_EVENT_TYPES = ["task.dispatched", "task.steered", "task.settled", "command.settled"] as const;
+export type ProjectEventType = (typeof PROJECT_EVENT_TYPES)[number];
+
+/** Immutable SQLite pub-sub event record (strict star topology, never rendered as a board post feed). */
+export interface ProjectEventDto {
+	seq: number;
+	id: string;
+	projectId: string;
+	eventType: ProjectEventType;
+	producer: string;
+	consumer: string;
+	runId: string | null;
+	payload: Record<string, unknown>;
+	wakeupSuppressed: boolean;
+	createdAt: string;
+}
+
 /** Actual execution model evidence reported by Pi `runtime_ready`. */
 export interface TaskRunActualModel {
 	provider: string;
@@ -50,13 +82,19 @@ export interface TaskRunDto {
 	projectId: string | null;
 	/** 主回合为 null；子成员唤醒指向发起/触发的父 TaskRun */
 	parentRunId: string | null;
-	/** "main" 或公告板实例名（如 "flash-worker-1"） */
+	/** "main" 或子代理实例名（如 "worker-1"） */
 	instanceName: string;
 	/** 主 Agent 为 null；子成员为对应 AgentProfile.id */
 	profileId: string | null;
 	tools: string[];
 	initiatorUserId: string | null;
 	triggerPostNo: number | null;
+	/** 派工简短标题或用户追问摘要（P-1010） */
+	title?: string;
+	/** 触发来源：user_main | main_delegation | user_direct_subagent（P-1010） */
+	triggerSource?: TaskRunTriggerSource;
+	/** 子代理自报的结构化成果列表（P-1010） */
+	artifacts?: TaskRunArtifactDto[];
 	status: TaskRunStatus;
 	requestedModel: ModelSelection | null;
 	/** 来自 Pi runtime_ready 的实际执行证据；未启动时为 null */

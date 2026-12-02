@@ -5,8 +5,8 @@ import {
 	openUnifiedDatabase,
 	REVIEWER_NON_SANDBOX_NOTICE,
 	runUnifiedTurn,
-	UnifiedBoardToolError,
-	type UnifiedModelPolicy,
+	type SubagentModelPolicy,
+	SubagentToolError,
 	UnifiedRunStore,
 	validateExistingMemberModelForRewake,
 } from "../../packages/server/src/orchestrator/unified/index.ts";
@@ -34,7 +34,7 @@ const reviewerModel = { provider: "openai", model: "gpt-5", thinkingLevel: "low"
 const outsideModel = { provider: "google", model: "gemini-2.5-pro", thinkingLevel: "high" as const };
 
 describe("P-1004-C Stage 3 independent review metadata & model pool rules", () => {
-	it("1. reviewer spawn config excludes edit/write, includes bash + read-only tools + board_post, and records non-sandbox notice", () => {
+	it("1. reviewer spawn config excludes edit/write, includes bash + read-only tools + report_artifacts, and records non-sandbox notice", () => {
 		const { db, store } = setupStage3Env();
 		try {
 			const reviewerProfile = store.getAgentProfileByName("reviewer");
@@ -58,10 +58,11 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 			assert.ok(toolList.includes("find"));
 			assert.ok(toolList.includes("ls"));
 			assert.ok(toolList.includes("bash"));
-			assert.ok(toolList.includes("board_post"));
+			assert.ok(toolList.includes("report_artifacts"));
 			assert.equal(toolList.includes("edit"), false);
 			assert.equal(toolList.includes("write"), false);
-			assert.equal(toolList.includes("board_add"), false);
+			assert.equal(toolList.includes("invoke_subagent"), false);
+			assert.equal(toolList.includes("define_subagent"), false);
 			assert.match(REVIEWER_NON_SANDBOX_NOTICE, /不构成 OS 级只读沙箱/);
 		} finally {
 			db.close();
@@ -80,7 +81,6 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 				orgId: "org-alpha",
 				userPrompt: "Review the latest patch",
 				allowReviewerProfiles: true,
-				// No reviewAuthorRunId linked -> independence must be explicitly marked unconfirmed.
 				captureTargetDigest: () => {
 					digestStep += 1;
 					return {
@@ -89,22 +89,19 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 					};
 				},
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
 							profile: "reviewer",
-							name: "reviewer-1",
-							brief: "Inspect diff and run tests",
+							instanceName: "reviewer-1",
+							title: "Inspect patch",
+							task: "Inspect diff and run tests",
 						});
 						return { status: "completed", finalText: "Dispatched reviewer" };
 					}
 					if (req.instanceName === "reviewer-1") {
-						req.boardTools.boardPost({
-							mentions: ["main"],
-							message: "Ran checks; 1 minor issue found in parser.ts:42.",
-						});
 						return {
 							status: "completed",
-							finalText: "Review report posted",
+							finalText: "Ran checks; 1 minor issue found in parser.ts:42.",
 							actualModel: { provider: "openai", model: "gpt-5", thinkingLevel: "low" },
 						};
 					}
@@ -115,7 +112,6 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 			assert.equal(result.reviewEvidence.length, 1);
 			const evidence = result.reviewEvidence[0];
 			assert.equal(evidence?.reviewerInstanceName, "reviewer-1");
-			assert.equal(evidence?.independenceStatus, "unconfirmed");
 			assert.equal(evidence?.freshnessStatus, "stale");
 			assert.equal(evidence?.startDigest.dirtyDigest, "before-hash");
 			assert.equal(evidence?.endDigest?.dirtyDigest, "after-hash-drifted");
@@ -153,13 +149,17 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 				reviewAuthorRunId: authorRun.id,
 				captureTargetDigest: () => ({ headCommit: "def5678", dirtyDigest: "clean-hash" }),
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "reviewer", name: "reviewer-1", brief: "Verify worker-1" });
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
+							profile: "reviewer",
+							instanceName: "reviewer-1",
+							title: "Verify worker-1",
+							task: "Verify worker-1",
+						});
 						return { status: "completed" };
 					}
 					if (req.instanceName === "reviewer-1") {
-						req.boardTools.boardPost({ mentions: ["main"], message: "All tests pass." });
-						return { status: "completed" };
+						return { status: "completed", finalText: "All tests pass." };
 					}
 					return { status: "completed", finalText: "Done" };
 				},
@@ -175,10 +175,10 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 		}
 	});
 
-	it("3. empty model pool allows board_add omitting model and falls back to Main model", async () => {
+	it("3. empty model pool allows invoke_subagent omitting model and falls back to Main model", async () => {
 		const { db, store, project, chat } = setupStage3Env();
 		try {
-			const policy: UnifiedModelPolicy = { pool: { models: [] }, mainModel };
+			const policy: SubagentModelPolicy = { pool: { models: [] }, mainModel };
 			const result = await runUnifiedTurn({
 				store,
 				projectId: project.id,
@@ -188,13 +188,17 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 				userPrompt: "Scout with empty pool",
 				getModelPolicy: () => policy,
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({ profile: "scout", name: "scout-1", brief: "Scan files" });
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
+							profile: "scout",
+							instanceName: "scout-1",
+							title: "Scan files",
+							task: "Scan files",
+						});
 						return { status: "completed" };
 					}
 					if (req.instanceName === "scout-1") {
-						req.boardTools.boardPost({ mentions: ["main"], message: "Scanned." });
-						return { status: "completed" };
+						return { status: "completed", finalText: "Scanned." };
 					}
 					return { status: "completed", finalText: "Done" };
 				},
@@ -212,7 +216,7 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 	it("4. non-empty pool rejects org_lock conflict, out-of-pool model, invalid thinkingLevel, and out-of-pool Main without silent fallback", async () => {
 		const { db, store, project, chat } = setupStage3Env();
 		try {
-			let policy: UnifiedModelPolicy = {
+			let policy: SubagentModelPolicy = {
 				pool: { models: [mainModel, flashModel, reviewerModel] },
 				mainModel,
 				orgOverrides: {
@@ -235,52 +239,52 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 				allowReviewerProfiles: true,
 				getModelPolicy: () => policy,
 				executor: async (req) => {
-					// 4a. Locked org override conflict -> MODEL_LOCKED_CONFLICT
 					assert.throws(
 						() =>
-							req.boardTools.boardAdd({
+							req.subagentTools.invokeSubagent({
 								profile: "reviewer",
-								name: "rev-conflict",
-								brief: "Check",
+								instanceName: "rev-conflict",
+								title: "Check",
+								task: "Check",
 								model: flashModel,
 							}),
-						(err: unknown) => err instanceof UnifiedBoardToolError && err.code === "MODEL_LOCKED_CONFLICT",
+						(err: unknown) => err instanceof SubagentToolError && err.code === "MODEL_LOCKED_CONFLICT",
 					);
 
-					// 4b. Explicit out-of-pool model -> MODEL_NOT_IN_POOL
 					assert.throws(
 						() =>
-							req.boardTools.boardAdd({
+							req.subagentTools.invokeSubagent({
 								profile: "scout",
-								name: "scout-outside",
-								brief: "Check",
+								instanceName: "scout-outside",
+								title: "Check",
+								task: "Check",
 								model: outsideModel,
 							}),
-						(err: unknown) => err instanceof UnifiedBoardToolError && err.code === "MODEL_NOT_IN_POOL",
+						(err: unknown) => err instanceof SubagentToolError && err.code === "MODEL_NOT_IN_POOL",
 					);
 
-					// 4c. Unsupported thinkingLevel -> THINKING_UNSUPPORTED
 					assert.throws(
 						() =>
-							req.boardTools.boardAdd({
+							req.subagentTools.invokeSubagent({
 								profile: "scout",
-								name: "scout-thinking",
-								brief: "Check",
+								instanceName: "scout-thinking",
+								title: "Check",
+								task: "Check",
 								model: { provider: "openai", model: "gpt-5-mini", thinkingLevel: "xhigh" },
 							}),
-						(err: unknown) => err instanceof UnifiedBoardToolError && err.code === "THINKING_UNSUPPORTED",
+						(err: unknown) => err instanceof SubagentToolError && err.code === "THINKING_UNSUPPORTED",
 					);
 
-					// 4d. Main model itself not in non-empty pool -> MAIN_MODEL_NOT_IN_POOL
 					policy = { pool: { models: [flashModel, reviewerModel] }, mainModel };
 					assert.throws(
 						() =>
-							req.boardTools.boardAdd({
+							req.subagentTools.invokeSubagent({
 								profile: "scout",
-								name: "scout-main-outside",
-								brief: "Check",
+								instanceName: "scout-main-outside",
+								title: "Check",
+								task: "Check",
 							}),
-						(err: unknown) => err instanceof UnifiedBoardToolError && err.code === "MAIN_MODEL_NOT_IN_POOL",
+						(err: unknown) => err instanceof SubagentToolError && err.code === "MAIN_MODEL_NOT_IN_POOL",
 					);
 
 					return { status: "completed", finalText: "All pool rejections verified" };
@@ -291,8 +295,7 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 		}
 	});
 
-	it("5. existing board member fails explicitly (no silent switch) when admin removes its model from non-empty pool", async () => {
-		// Direct pure contract checks
+	it("5. existing member fails explicitly (no silent switch) when admin removes its model from non-empty pool", async () => {
 		const removedMainInPool = validateExistingMemberModelForRewake({
 			assignedModel: flashModel,
 			pool: { models: [mainModel] },
@@ -301,7 +304,6 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 		assert.equal(removedMainInPool.ok, false);
 		if (!removedMainInPool.ok) assert.equal(removedMainInPool.code, "ASSIGNED_MODEL_REMOVED_CONFIRM_MAIN");
 
-		// Explicit confirmation allows switching to in-pool Main
 		const confirmedSwitch = validateExistingMemberModelForRewake({
 			assignedModel: flashModel,
 			pool: { models: [mainModel] },
@@ -310,7 +312,6 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 		});
 		assert.deepEqual(confirmedSwitch, { ok: true, selection: mainModel, fellBackToMain: true });
 
-		// When Main is also not in pool, even confirmFallbackToMain cannot silently switch
 		const removedMainOutside = validateExistingMemberModelForRewake({
 			assignedModel: flashModel,
 			pool: { models: [reviewerModel] },
@@ -320,15 +321,15 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 		assert.equal(removedMainOutside.ok, false);
 		if (!removedMainOutside.ok) assert.equal(removedMainOutside.code, "ASSIGNED_MODEL_REMOVED_RESPAWN_REQUIRED");
 
-		// End-to-end mid-session pool edit during runUnifiedTurn
 		const { db, store, project, chat } = setupStage3Env();
 		try {
-			let policy: UnifiedModelPolicy = {
+			let policy: SubagentModelPolicy = {
 				pool: { models: [mainModel, flashModel] },
 				mainModel,
 			};
+			let caughtRemoval = false;
 
-			const result = await runUnifiedTurn({
+			await runUnifiedTurn({
 				store,
 				projectId: project.id,
 				chatId: chat.id,
@@ -337,34 +338,40 @@ describe("P-1004-C Stage 3 independent review metadata & model pool rules", () =
 				userPrompt: "Spawn scout then edit pool",
 				getModelPolicy: () => policy,
 				executor: async (req) => {
-					if (req.role === "main" && req.unreadPosts.length === 0) {
-						req.boardTools.boardAdd({
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) === 0) {
+						req.subagentTools.invokeSubagent({
 							profile: "scout",
-							name: "scout-1",
-							brief: "First pass",
+							instanceName: "scout-1",
+							title: "First pass",
+							task: "First pass",
 							model: flashModel,
 						});
 						return { status: "completed" };
 					}
 					if (req.instanceName === "scout-1") {
-						req.boardTools.boardPost({ mentions: ["main"], message: "First pass done" });
-						return { status: "completed" };
+						return { status: "completed", finalText: "First pass done" };
 					}
-					if (req.role === "main" && req.unreadPosts.some((p) => p.message === "First pass done")) {
-						// Admin removes flashModel from pool before second wakeup!
+					if (req.role === "main" && (req.settledEvents?.length ?? 0) > 0) {
 						policy = { pool: { models: [mainModel] }, mainModel };
-						req.boardTools.boardPost({ mentions: ["scout-1"], message: "Second pass after pool edit" });
-						return { status: "completed" };
+						assert.throws(
+							() =>
+								req.subagentTools.invokeSubagent({
+									profile: "scout",
+									instanceName: "scout-1",
+									title: "Second pass",
+									task: "Second pass after pool edit",
+								}),
+							(err: unknown) =>
+								err instanceof SubagentToolError && err.code === "ASSIGNED_MODEL_REMOVED_CONFIRM_MAIN",
+						);
+						caughtRemoval = true;
+						return { status: "completed", finalText: "Main saw pool removal failure" };
 					}
-					return { status: "completed", finalText: "Main saw pool removal failure" };
+					return { status: "completed" };
 				},
 			});
 
-			const scoutRuns = result.allRuns.filter((r) => r.instanceName === "scout-1");
-			assert.equal(scoutRuns.length, 2);
-			assert.equal(scoutRuns[0]?.status, "completed");
-			assert.equal(scoutRuns[1]?.status, "failed");
-			assert.match(scoutRuns[1]?.errorMessage ?? "", /已移出模型池（禁止静默替换）/);
+			assert.equal(caughtRemoval, true);
 		} finally {
 			db.close();
 		}

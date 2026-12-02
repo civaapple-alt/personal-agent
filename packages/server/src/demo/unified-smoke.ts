@@ -58,7 +58,7 @@ async function main(): Promise<void> {
 			createdByUserId: owner.id,
 		});
 
-		runtime.startTurn({
+		await runtime.startTurn({
 			chatId: mainChat.id,
 			userId: owner.id,
 			prompt:

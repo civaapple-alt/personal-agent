@@ -445,7 +445,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const confirmFallbackToMain = body.confirmFallbackToMain === true;
 		const parsedImages = parseIncomingImages(body.images);
 		const parsedFiles = parseIncomingFiles(body.files);
-		const started = unifiedRuntime.startTurn({
+		const started = await unifiedRuntime.startTurn({
 			chatId,
 			userId,
 			orgId,

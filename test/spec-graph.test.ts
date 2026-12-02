@@ -458,12 +458,12 @@ describe("PA host layered spec-graph assembly (P-1008 S1)", () => {
 				tools: ["read"],
 				systemPrompt: "",
 				prompt: "hi",
-				unreadPosts: [],
 				signal: new AbortController().signal,
 				emitTextDelta() {},
-				boardTools: {
-					boardAdd: () => ({ memberName: "scout-1", postNo: 1 }),
-					boardPost: () => ({ postNo: 1, wakeTargets: [], ignoredSelfMention: false }),
+				subagentTools: {
+					defineSubagent: () => ({ profile: { id: "p1", name: "custom", tools: ["read"] } }),
+					invokeSubagent: () => ({ runId: "r1", instanceName: "scout-1", status: "running" as const }),
+					reportArtifacts: () => ({ artifacts: [] }),
 				},
 				markWaitingHuman() {},
 			});

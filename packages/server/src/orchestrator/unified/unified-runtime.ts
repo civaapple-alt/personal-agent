@@ -1,4 +1,4 @@
-/** Live 0.10.0 unified chat & project board runtime service (P-1004-F2). */
+/** Live unified chat & project runtime service (P-1010 S2: SQLite pub-sub, pure-async subagents, and zero-mode-switch steer). */
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,6 +8,7 @@ import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponseP
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
+import { agentBusAddress } from "./project-event-bus.ts";
 import {
 	type UnifiedBoardMemberRecord,
 	type UnifiedBoardPostRecord,
@@ -16,8 +17,10 @@ import {
 } from "./run-state.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
 import {
+	type ActiveWorkerSteerHandle,
 	buildUnifiedSystemPrompt,
 	type RunUnifiedTurnResult,
+	runDirectSubagentTurn,
 	runUnifiedTurn,
 	type UnifiedTurnExecutor,
 } from "./unified-runner.ts";
@@ -63,6 +66,14 @@ export interface StartUnifiedChatTurnInput {
 	confirmFallbackToMain?: boolean;
 }
 
+export interface StartUnifiedChatTurnResult {
+	chatId: string;
+	projectId: string | null;
+	accepted: true;
+	delivery: "started" | "steered" | "direct" | "fallback_direct";
+	notice?: string;
+}
+
 function composePromptWithFiles(prompt: string, files?: UnifiedFileAttachmentInput[]): string {
 	const trimmed = prompt.trim();
 	if (!files || files.length === 0) return trimmed;
@@ -80,7 +91,7 @@ interface ActiveUnifiedRun {
 
 const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
 
-/** Orchestrates live 0.10.0 unified chats (personal single-repo and multi-agent Project boards) with SSE broadcast. */
+/** Orchestrates live unified chats (personal single-repo and multi-agent Projects) with SSE broadcast and subagent steer. */
 export class UnifiedChatRuntime {
 	private readonly store: PersonalAgentStore;
 	private readonly runStore: UnifiedRunStore;
@@ -88,6 +99,7 @@ export class UnifiedChatRuntime {
 	private readonly dialogBroker?: UnifiedDialogBrokerLike;
 	private readonly writeQueue = new WorkspaceWriteQueue();
 	private readonly activeRuns = new Map<string, ActiveUnifiedRun>();
+	private readonly activeSteerHandles = new Map<string, ActiveWorkerSteerHandle>();
 	private readonly defaultCwd: string;
 	private readonly sessionsDir: string;
 	private readonly executorFactory?: UnifiedChatRuntimeOptions["executorFactory"];
@@ -106,11 +118,31 @@ export class UnifiedChatRuntime {
 	}
 
 	isRunning(chatId: string): boolean {
-		return this.activeRuns.has(chatId);
+		return this.activeRuns.has(chatId) || this.activeSteerHandles.has(chatId);
 	}
 
-	/** Starts a unified turn asynchronously and broadcasts incremental SSE events (`unified_chat_*`, `unified_board_updated`). */
-	startTurn(input: StartUnifiedChatTurnInput): { chatId: string; projectId: string | null; accepted: true } {
+	/** Exposes the underlying run store for inspection / testing. */
+	getRunStore(): UnifiedRunStore {
+		return this.runStore;
+	}
+
+	private registerSteerHandle = (handle: ActiveWorkerSteerHandle): (() => void) => {
+		this.activeSteerHandles.set(handle.chatId, handle);
+		return () => {
+			if (this.activeSteerHandles.get(handle.chatId) === handle) {
+				this.activeSteerHandles.delete(handle.chatId);
+			}
+		};
+	};
+
+	/**
+	 * Starts a unified turn or routes a subagent tab message without UI mode switching:
+	 * - Running subagent: publishes `task.steered` and delivers best-effort `steer()`; if the turn settles mid-race,
+	 *   automatically falls back to a standalone `user_direct_subagent` turn with an explicit notice.
+	 * - Idle subagent: starts a standalone `user_direct_subagent` turn (never wakes Main).
+	 * - Main / Personal chat: starts a Main unified turn or personal direct turn.
+	 */
+	async startTurn(input: StartUnifiedChatTurnInput): Promise<StartUnifiedChatTurnResult> {
 		const hasImages = Boolean(input.images && input.images.length > 0);
 		const hasFiles = Boolean(input.files && input.files.length > 0);
 		const rawPrompt = input.prompt.trim();
@@ -130,6 +162,34 @@ export class UnifiedChatRuntime {
 		} else if (chat.ownerUserId !== input.userId) {
 			throw new UnifiedRepoError(403, "无权访问其他用户的个人对话");
 		}
+
+		// Zero-mode-switch subagent tab routing: running -> steer (with race fallback), idle -> user_direct_subagent.
+		let fellBackFromSteer = false;
+		if (chat.chatRole === "subagent" && chat.projectId && chat.instanceName) {
+			const activeSteer = this.activeSteerHandles.get(chat.id);
+			if (activeSteer) {
+				this.runStore.events.publish({
+					projectId: chat.projectId,
+					eventType: "task.steered",
+					producer: "user",
+					consumer: agentBusAddress(chat.instanceName),
+					runId: activeSteer.runId,
+					payload: { message: prompt },
+				});
+				const delivered = await activeSteer.steer(prompt, input.images);
+				if (delivered) {
+					return {
+						chatId: chat.id,
+						projectId: chat.projectId,
+						accepted: true,
+						delivery: "steered",
+						notice: "已投递纠偏",
+					};
+				}
+				fellBackFromSteer = true;
+			}
+		}
+
 		if (this.activeRuns.has(chat.id)) {
 			throw new UnifiedRepoError(409, "当前对话正在运行中，请等待完成或先中止");
 		}
@@ -144,6 +204,7 @@ export class UnifiedChatRuntime {
 			role: "main" | "subagent";
 			instanceName: string;
 			tools: readonly string[];
+			activeRunId?: string | null;
 		}): UnifiedSpaceTools | undefined => {
 			const isMain = ctx.role === "main";
 			const resolvedSpaceId = resolveUnifiedSpaceId(this.store, {
@@ -165,6 +226,23 @@ export class UnifiedChatRuntime {
 				allowedOwnerDir,
 				canSaveSpace: true,
 				onSpacePageUpdated: (payload) => {
+					if (ctx.activeRunId) {
+						const docMeta = this.store.spaces.getDocumentMeta(payload.documentId);
+						if (docMeta) {
+							try {
+								this.runStore.appendTaskRunArtifacts(ctx.activeRunId, [
+									{
+										kind: "space_doc",
+										label: docMeta.title,
+										path: docMeta.filePath,
+										docId: docMeta.id,
+									},
+								]);
+							} catch {
+								// Best-effort artifact linkage.
+							}
+						}
+					}
 					this.broadcast("space_page_updated", {
 						spaceId: payload.spaceId,
 						documentId: payload.documentId,
@@ -199,8 +277,8 @@ export class UnifiedChatRuntime {
 
 		const broadcastingExecutor: UnifiedTurnExecutor = async (req) => {
 			this.broadcast("unified_chat_started", {
-				chatId: chat.id,
-				projectId: chat.projectId,
+				chatId: req.run.chatId,
+				projectId: req.run.projectId,
 				runId: req.run.id,
 				instanceName: req.instanceName,
 				role: req.role,
@@ -210,36 +288,24 @@ export class UnifiedChatRuntime {
 				emitTextDelta: (delta: string) => {
 					req.emitTextDelta(delta);
 					this.broadcast("unified_chat_delta", {
-						chatId: chat.id,
-						projectId: chat.projectId,
+						chatId: req.run.chatId,
+						projectId: req.run.projectId,
 						runId: req.run.id,
 						instanceName: req.instanceName,
 						delta,
 					});
 				},
-				boardTools: {
-					boardAdd: (args: Parameters<typeof req.boardTools.boardAdd>[0]) => {
-						const res = req.boardTools.boardAdd(args);
-						if (chat.projectId) {
+				subagentTools: {
+					...req.subagentTools,
+					invokeSubagent: (args: Parameters<typeof req.subagentTools.invokeSubagent>[0]) => {
+						const res = req.subagentTools.invokeSubagent(args);
+						if (req.run.projectId) {
 							this.broadcast("unified_board_updated", {
-								projectId: chat.projectId,
-								chatId: chat.id,
+								projectId: req.run.projectId,
+								chatId: req.run.chatId,
 								action: "member_added",
-								memberName: res.memberName,
-								postNo: res.postNo,
-							});
-						}
-						return res;
-					},
-					boardPost: (args: Parameters<typeof req.boardTools.boardPost>[0]) => {
-						const res = req.boardTools.boardPost(args);
-						if (chat.projectId) {
-							this.broadcast("unified_board_updated", {
-								projectId: chat.projectId,
-								chatId: chat.id,
-								action: "post_created",
-								postNo: res.postNo,
-								wakeTargets: res.wakeTargets,
+								memberName: res.instanceName,
+								postNo: 0,
 							});
 						}
 						return res;
@@ -249,9 +315,37 @@ export class UnifiedChatRuntime {
 			return await baseExecutor(wrappedReq);
 		};
 
+		const isDirectSubagent = chat.chatRole === "subagent" && Boolean(chat.projectId) && Boolean(chat.instanceName);
+
 		const promise = (async () => {
 			try {
-				if (chat.projectId) {
+				if (isDirectSubagent && chat.projectId && chat.instanceName) {
+					const settledRun = await runDirectSubagentTurn({
+						store: this.runStore,
+						projectId: chat.projectId,
+						chatId: chat.id,
+						instanceName: chat.instanceName,
+						initiatorUserId: input.userId,
+						orgId: input.orgId ?? null,
+						userPrompt: prompt,
+						images: input.images,
+						spaceToolsFactory,
+						workspacePaths: workspace?.repoPath ? [workspace.repoPath] : [],
+						writeQueue: this.writeQueue,
+						signal: controller.signal,
+						executor: broadcastingExecutor,
+						registerSteerHandle: this.registerSteerHandle,
+					});
+					this.broadcast("unified_chat_settled", {
+						chatId: chat.id,
+						projectId: chat.projectId,
+						finalReply: settledRun.outputText,
+						cancelled: settledRun.status === "cancelled",
+						circuitBroken: false,
+						usedBoardCollaboration: false,
+						...(settledRun.status === "failed" ? { errorMessage: settledRun.errorMessage } : {}),
+					});
+				} else if (chat.projectId) {
 					const result: RunUnifiedTurnResult = await runUnifiedTurn({
 						store: this.runStore,
 						projectId: chat.projectId,
@@ -265,10 +359,11 @@ export class UnifiedChatRuntime {
 						allowReviewerProfiles: true,
 						allowWriteProfiles: true,
 						confirmFallbackToMain: input.confirmFallbackToMain,
-						workspaceDir: workspace?.repoPath ?? null,
+						workspaceDir: workspace?.repoPath ?? undefined,
 						writeQueue: this.writeQueue,
 						signal: controller.signal,
 						executor: broadcastingExecutor,
+						registerSteerHandle: this.registerSteerHandle,
 					});
 					this.broadcast("unified_chat_settled", {
 						chatId: chat.id,
@@ -276,7 +371,7 @@ export class UnifiedChatRuntime {
 						finalReply: result.finalReply,
 						cancelled: result.cancelled,
 						circuitBroken: result.circuitBroken,
-						usedBoardCollaboration: result.usedBoardCollaboration,
+						usedBoardCollaboration: result.usedSubagents,
 					});
 				} else {
 					await this.runPersonalDirectTurn({
@@ -307,7 +402,21 @@ export class UnifiedChatRuntime {
 		})();
 
 		this.activeRuns.set(chat.id, { controller, promise });
-		return { chatId: chat.id, projectId: chat.projectId, accepted: true };
+		if (fellBackFromSteer) {
+			return {
+				chatId: chat.id,
+				projectId: chat.projectId,
+				accepted: true,
+				delivery: "fallback_direct",
+				notice: "原回合已结算，已作为新追问发出",
+			};
+		}
+		return {
+			chatId: chat.id,
+			projectId: chat.projectId,
+			accepted: true,
+			delivery: isDirectSubagent ? "direct" : "started",
+		};
 	}
 
 	private async runPersonalDirectTurn(input: {
@@ -328,7 +437,8 @@ export class UnifiedChatRuntime {
 			profileId: null,
 			tools: DEFAULT_MAIN_TOOLS,
 			initiatorUserId: input.userId,
-			triggerPostNo: null,
+			title: input.prompt.trim().slice(0, 80),
+			triggerSource: "user_main",
 			piSessionFile: input.sessionFile,
 		});
 		this.runStore.transitionTaskRunStatus(run.id, "running");
@@ -342,16 +452,16 @@ export class UnifiedChatRuntime {
 			systemPrompt,
 			prompt: input.prompt,
 			images: input.images,
-			unreadPosts: [],
 			signal: input.signal,
 			emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
-			boardTools: {
-				boardAdd: () => {
-					throw new Error("个人轻量对话不支持公告板协作，请在 Project 中使用");
+			subagentTools: {
+				defineSubagent: () => {
+					throw new Error("个人轻量对话不支持子代理协作，请在 Project 中使用");
 				},
-				boardPost: () => {
-					throw new Error("个人轻量对话不支持公告板协作，请在 Project 中使用");
+				invokeSubagent: () => {
+					throw new Error("个人轻量对话不支持子代理协作，请在 Project 中使用");
 				},
+				reportArtifacts: () => ({ artifacts: [] }),
 			},
 			spaceTools: input.spaceTools,
 			markWaitingHuman: () => {
@@ -385,6 +495,10 @@ export class UnifiedChatRuntime {
 
 	abortTurn(chatId: string): boolean {
 		this.dialogBroker?.cancelForMatter(chatId);
+		const chat = this.store.unified.getChat(chatId);
+		if (chat?.projectId && chat.chatRole === "main") {
+			this.runStore.events.suppressPendingWakeups(chat.projectId, "main");
+		}
 		const active = this.activeRuns.get(chatId);
 		if (!active) return false;
 		active.controller.abort(new Error("User aborted unified turn"));
@@ -421,5 +535,6 @@ export class UnifiedChatRuntime {
 			active.controller.abort(new Error("Server shutting down"));
 		}
 		this.activeRuns.clear();
+		this.activeSteerHandles.clear();
 	}
 }

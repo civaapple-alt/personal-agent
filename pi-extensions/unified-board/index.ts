@@ -1,89 +1,99 @@
-/** Portable Pi extension for P-1004 Stage 2 unified board collaboration (2-tool surface: board_add + board_post). */
+/**
+ * Portable Pi extension for P-1010 pure-async subagent delegation (`define_subagent`, `invoke_subagent`, `report_artifacts`).
+ * Preserves the startup `--tools` allowlist and prompt-cache stability, and reports runtime evidence once on `session_start`.
+ */
 
 import { createTeamBridgeClient } from "../shared/team-bridge-client.ts";
 
-interface ToolResult {
-	content: { type: "text"; text: string }[];
-	details: unknown;
+interface ToolDefinition {
+	name: string;
+	label: string;
+	description: string;
+	promptSnippet?: string;
+	promptGuidelines?: string[];
+	parameters: Record<string, unknown>;
+	execute: (
+		callId: string,
+		args: Record<string, unknown>,
+		signal?: AbortSignal,
+	) => Promise<{ content: Array<{ type: "text"; text: string }>; details?: unknown }>;
 }
 
-export interface UnifiedBoardExtensionApi {
-	on?(event: string, handler: (event?: unknown, ctx?: unknown) => Promise<void> | void): void;
+interface ExtensionContext {
+	model?: { provider?: string; id?: string; model?: string } | null;
+}
+
+export interface UnifiedDelegationExtensionApi {
+	registerTool(definition: ToolDefinition): void;
+	on(event: string, handler: (event: unknown, ctx?: ExtensionContext) => Promise<void> | void): void;
 	getActiveTools?(): string[];
 	getThinkingLevel?(): string;
-	registerTool(tool: {
-		name: string;
-		label: string;
-		description: string;
-		parameters: object;
-		execute(callId: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult>;
-	}): void;
 }
 
-function extractActualModel(
-	pi: UnifiedBoardExtensionApi,
-	ctx: unknown,
-): {
-	provider: string;
-	model: string;
-	thinkingLevel?: string;
-} | null {
-	if (!ctx || typeof ctx !== "object" || !("model" in ctx)) return null;
-	const modelObj = (ctx as { model?: unknown }).model;
-	if (!modelObj || typeof modelObj !== "object") return null;
-	const rec = modelObj as Record<string, unknown>;
-	const provider = typeof rec.provider === "string" ? rec.provider.trim() : "";
-	const model = typeof rec.id === "string" ? rec.id.trim() : typeof rec.model === "string" ? rec.model.trim() : "";
-	if (!provider || !model) return null;
-	const thinkingLevel = typeof pi.getThinkingLevel === "function" ? pi.getThinkingLevel() : undefined;
-	return thinkingLevel ? { provider, model, thinkingLevel } : { provider, model };
+function readActualModel(
+	pi: UnifiedDelegationExtensionApi,
+	ctx?: ExtensionContext,
+): { provider: string; model: string; thinkingLevel?: string } | null {
+	const model = ctx?.model;
+	if (!model || !model.provider) return null;
+	const modelId = model.id ?? model.model;
+	if (!modelId) return null;
+	const thinkingLevel = pi.getThinkingLevel?.();
+	return thinkingLevel
+		? { provider: model.provider, model: modelId, thinkingLevel }
+		: { provider: model.provider, model: modelId };
 }
 
-function formatTextResult(value: unknown): ToolResult {
-	return {
-		content: [{ type: "text", text: JSON.stringify(value) }],
-		details: value,
-	};
-}
+export default function unifiedBoardExtension(
+	pi: UnifiedDelegationExtensionApi,
+	envOverride?: Record<string, string | undefined>,
+): void {
+	const env = envOverride ?? process.env;
+	const bridgeUrl = env.PA_TEAM_BRIDGE_URL?.trim();
+	const bridgeToken = env.PA_TEAM_BRIDGE_TOKEN?.trim();
+	const role = (env.PA_UNIFIED_ROLE ?? "subagent").trim().toLowerCase();
 
-export default function unifiedBoardExtension(pi: UnifiedBoardExtensionApi): void {
-	const bridgeUrl = process.env.PA_TEAM_BRIDGE_URL?.trim();
-	const bridgeToken = process.env.PA_TEAM_BRIDGE_TOKEN?.trim();
-	const role = (process.env.PA_UNIFIED_ROLE?.trim() || "main").toLowerCase();
-
-	if (!bridgeUrl || !bridgeToken) return;
+	if (!bridgeUrl || !bridgeToken) {
+		return;
+	}
 
 	const post = createTeamBridgeClient({
 		PA_TEAM_BRIDGE_URL: bridgeUrl,
 		PA_TEAM_BRIDGE_TOKEN: bridgeToken,
 	});
 
-	// Read-only observation of Pi's final active tool list and runtime_ready model; never calls setActiveTools or getAllTools.
-	if (typeof pi.on === "function") {
-		pi.on("session_start", async (_event, ctx) => {
-			try {
-				const activeTools = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : [];
-				const actualModel = extractActualModel(pi, ctx);
-				await post("/ready", { activeTools, actualModel });
-			} catch {
-				// Best-effort readiness telemetry; never block session startup.
-			}
-		});
-	}
+	pi.on("session_start", async (_event, ctx) => {
+		try {
+			const activeTools = typeof pi.getActiveTools === "function" ? pi.getActiveTools() : [];
+			const actualModel = readActualModel(pi, ctx);
+			await post("/ready", { activeTools, actualModel });
+		} catch {
+			// Best-effort runtime telemetry; never fail session startup.
+		}
+	});
 
-	// Only Main Agent mounts board_add (prevents recursive subagent spawning).
 	if (role === "main") {
 		pi.registerTool({
-			name: "board_add",
-			label: "拉起协作者",
+			name: "define_subagent",
+			label: "定义子代理",
 			description:
-				"Spawn a named subagent from an AgentProfile onto the project board and automatically post the initial @<name> brief to wake it.",
+				"Define or update a custom subagent AgentProfile for this project/session with an explicit Pi --tools whitelist and optional model pin. Builtin profiles (scout, planner, worker, reviewer) are ready without calling this tool.",
+			promptSnippet: "Define a custom subagent profile with explicit tools whitelist",
 			parameters: {
 				type: "object",
 				properties: {
-					profile: { type: "string", description: "Static AgentProfile name, e.g. scout or planner" },
-					name: { type: "string", description: "Unique board instance name for @mention, e.g. scout-api" },
-					brief: { type: "string", description: "Clear task objective, relevant paths, and completion criteria" },
+					name: {
+						type: "string",
+						description: "Unique lowercase profile name (cannot override builtin profiles)",
+					},
+					description: { type: "string", description: "Short role description" },
+					tools: {
+						type: "array",
+						items: { type: "string" },
+						minItems: 1,
+						description: "Explicit Pi tool whitelist (e.g. ['read','grep','find','ls'])",
+					},
+					systemPrompt: { type: "string", description: "Optional role instructions" },
 					model: {
 						type: "object",
 						properties: {
@@ -92,41 +102,105 @@ export default function unifiedBoardExtension(pi: UnifiedBoardExtensionApi): voi
 							thinkingLevel: { type: "string" },
 						},
 						required: ["provider", "model"],
+						additionalProperties: false,
 					},
 				},
-				required: ["profile", "name", "brief"],
+				required: ["name", "tools"],
+				additionalProperties: false,
 			},
 			async execute(_callId, args, signal) {
-				const result = await post("/board/add", args, signal);
-				return formatTextResult(result);
+				const result = await post("/subagents/define", args, signal);
+				return {
+					content: [{ type: "text", text: JSON.stringify(result) }],
+					details: result,
+				};
+			},
+		});
+
+		pi.registerTool({
+			name: "invoke_subagent",
+			label: "异步派发子代理",
+			description:
+				"Asynchronously dispatch a task to a named subagent instance (creates or reuses its own Pi session). Returns immediately with { runId, instanceName, status: 'running' | 'queued' } without blocking; settled results are aggregated back to Main automatically.",
+			promptSnippet: "Dispatch a pure-async task to a named subagent instance",
+			parameters: {
+				type: "object",
+				properties: {
+					profile: {
+						type: "string",
+						description: "AgentProfile name (builtin: scout, planner, worker, reviewer, or custom defined)",
+					},
+					instanceName: {
+						type: "string",
+						description: "Unique instance name in this project (e.g. scout-1, worker-1, reviewer-1)",
+					},
+					title: { type: "string", description: "Short task title shown in task activity" },
+					task: {
+						type: "string",
+						description: "Concrete task brief, file/spec paths, scope, and acceptance criteria",
+					},
+					model: {
+						type: "object",
+						properties: {
+							provider: { type: "string" },
+							model: { type: "string" },
+							thinkingLevel: { type: "string" },
+						},
+						required: ["provider", "model"],
+						additionalProperties: false,
+					},
+				},
+				required: ["profile", "instanceName", "title", "task"],
+				additionalProperties: false,
+			},
+			async execute(_callId, args, signal) {
+				const result = await post("/subagents/invoke", args, signal);
+				return {
+					content: [{ type: "text", text: JSON.stringify(result) }],
+					details: result,
+				};
+			},
+		});
+	} else {
+		pi.registerTool({
+			name: "report_artifacts",
+			label: "汇报任务成果",
+			description:
+				"Self-report structured deliverables (Space doc paths/IDs, workspace file paths, URLs, or notes) produced during this TaskRun so Main and the user can inspect them directly.",
+			promptSnippet: "Attach self-reported deliverables to the current TaskRun",
+			parameters: {
+				type: "object",
+				properties: {
+					artifacts: {
+						type: "array",
+						minItems: 1,
+						items: {
+							type: "object",
+							properties: {
+								kind: {
+									type: "string",
+									enum: ["space_doc", "workspace_file", "url", "review_evidence", "note"],
+								},
+								label: { type: "string" },
+								path: { type: "string" },
+								docId: { type: "string" },
+								url: { type: "string" },
+							},
+							required: ["kind", "label"],
+							additionalProperties: false,
+						},
+					},
+				},
+				required: ["artifacts"],
+				additionalProperties: false,
+			},
+			async execute(_callId, args, signal) {
+				const result = await post("/subagents/artifacts", args, signal);
+				return {
+					content: [{ type: "text", text: JSON.stringify(result) }],
+					details: result,
+				};
 			},
 		});
 	}
-
-	pi.registerTool({
-		name: "board_post",
-		label: "发送公告板消息",
-		description:
-			"Post a collaboration message to the project board and wake explicit target mentions (e.g. ['main'] or ['planner-1']). Never use @all.",
-		parameters: {
-			type: "object",
-			properties: {
-				mentions: {
-					type: "array",
-					minItems: 1,
-					items: { type: "string" },
-					description: "Explicit target member names (never @all)",
-				},
-				message: {
-					type: "string",
-					description: "Concise status, findings, handoff, or escalation message",
-				},
-			},
-			required: ["mentions", "message"],
-		},
-		async execute(_callId, args, signal) {
-			const result = await post("/board/post", args, signal);
-			return formatTextResult(result);
-		},
-	});
 }

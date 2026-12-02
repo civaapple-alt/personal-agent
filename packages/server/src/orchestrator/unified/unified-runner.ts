@@ -1,23 +1,23 @@
-/** Unified Stage 2 runner (P-1004-B): Main Agent direct path + board collaboration + Pi lightweight budget builders. */
+/**
+ * Unified runner (P-1010 S2):
+ * - Main Agent direct path + pure-async `define_subagent` / `invoke_subagent` delegation
+ * - SQLite pub-sub (`ProjectEventBus`) with single-batch Main wakeup & Stop suppression
+ * - Single-instance FIFO `SubagentScheduler` + `WorkspaceWriteQueue` serial lock
+ * - Direct user-to-subagent idle turn (`runDirectSubagentTurn`, no Main wakeup)
+ */
 
 import {
 	type AgentProfileDto,
-	type ModelSelection,
 	normalizePiTools,
+	type ProjectEventDto,
 	projectAgentProfileSummaries,
 	requiresWorkspaceWriteLock,
 	type TaskRunActualModel,
+	type TaskRunArtifactDto,
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { ImageContent } from "@pa/pi-rpc";
 import { SPEC_ALL_TOOLS, SPEC_READ_TOOLS } from "../../../../../pi-extensions/spec-graph/index.ts";
-import { type BoardSchedulerLimits, UnifiedBoardScheduler } from "./board-scheduler.ts";
-import {
-	type BoardAddArgs,
-	type BoardPostArgs,
-	UnifiedBoardToolHandler,
-	type UnifiedModelPolicy,
-} from "./board-tools.ts";
 import {
 	captureWorkspaceTargetDigest,
 	evaluateReviewFreshness,
@@ -29,9 +29,18 @@ import {
 } from "./review-evidence.ts";
 import type { UnifiedBoardPostRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import type { UnifiedSpaceTools } from "./space-tools.ts";
+import { SubagentScheduler } from "./subagent-scheduler.ts";
+import {
+	type DefineSubagentArgs,
+	type InvokeSubagentArgs,
+	type ReportArtifactsArgs,
+	type SubagentInvokeResult,
+	type SubagentModelPolicy,
+	SubagentToolHandler,
+} from "./subagent-tools.ts";
 import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
 
-/** Pi lightweight context & env budgets from P-1004-B §7. */
+/** Pi lightweight context & env budgets. */
 export const UNIFIED_MAIN_PROMPT_BUDGET_CHARS = 4_000;
 export const UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS = 2_000;
 export const UNIFIED_PA_ENV_BUDGET_BYTES = 4_096;
@@ -43,6 +52,90 @@ export interface UnifiedPiSpawnConfig {
 	mcpServers: string[];
 	extraExtensions: string[];
 }
+
+export interface ActiveWorkerSteerHandle {
+	runId: string;
+	chatId: string;
+	instanceName: string;
+	steer(message: string, images?: ImageContent[]): Promise<boolean>;
+}
+
+export interface UnifiedTurnTools {
+	defineSubagent(args: DefineSubagentArgs): { profile: { id: string; name: string; tools: string[] } };
+	invokeSubagent(args: InvokeSubagentArgs): SubagentInvokeResult;
+	reportArtifacts(args: ReportArtifactsArgs): { artifacts: TaskRunArtifactDto[] };
+}
+
+export interface UnifiedTurnExecutionRequest {
+	run: UnifiedTaskRunRecord;
+	role: "main" | "subagent";
+	instanceName: string;
+	tools: string[];
+	systemPrompt: string;
+	prompt: string;
+	images?: ImageContent[];
+	settledEvents?: ProjectEventDto[];
+	signal: AbortSignal;
+	emitTextDelta: (delta: string) => void;
+	subagentTools: UnifiedTurnTools;
+	spaceTools?: UnifiedSpaceTools;
+	markWaitingHuman: () => void;
+	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
+}
+
+export interface UnifiedTurnExecutionResult {
+	status: "completed" | "failed" | "cancelled" | "waiting_human";
+	finalText?: string;
+	errorMessage?: string;
+	actualModel?: TaskRunActualModel | null;
+}
+
+export type UnifiedTurnExecutor = (request: UnifiedTurnExecutionRequest) => Promise<UnifiedTurnExecutionResult>;
+
+export interface RunUnifiedTurnInput {
+	store: UnifiedRunStore;
+	projectId: string;
+	chatId: string;
+	initiatorUserId: string;
+	orgId?: string | null;
+	userPrompt: string;
+	images?: ImageContent[];
+	mainTools?: string[];
+	mainSessionFile?: string;
+	executor: UnifiedTurnExecutor;
+	signal?: AbortSignal;
+	maxSubagentSteps?: number;
+	allowReviewerProfiles?: boolean;
+	allowWriteProfiles?: boolean;
+	getModelPolicy?: () => SubagentModelPolicy | null;
+	confirmFallbackToMain?: boolean;
+	workspaceDir?: string;
+	workspacePaths?: string[];
+	writeQueue?: WorkspaceWriteQueue;
+	reviewAuthorRunId?: string | null;
+	captureTargetDigest?: () => WorkspaceTargetDigest;
+	spaceToolsFactory?: (ctx: {
+		role: "main" | "subagent";
+		instanceName: string;
+		tools: readonly string[];
+		activeRunId?: string | null;
+	}) => UnifiedSpaceTools | undefined;
+	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
+}
+
+export interface RunUnifiedTurnResult {
+	mainRuns: UnifiedTaskRunRecord[];
+	allRuns: UnifiedTaskRunRecord[];
+	boardPosts: UnifiedBoardPostRecord[];
+	reviewEvidence: ReviewEvidenceRecord[];
+	finalReply: string;
+	usedSubagents: boolean;
+	circuitBroken: boolean;
+	cancelled: boolean;
+	waitingHuman: boolean;
+}
+
+const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
 
 function formatStableModelPoolLines(pool: Pick<BoardModelPoolSettings, "models">): string[] {
 	if (pool.models.length === 0) {
@@ -73,8 +166,7 @@ function formatStableModelPoolLines(pool: Pick<BoardModelPoolSettings, "models">
 
 /**
  * Builds a cache-stable, byte-deterministic system prompt for Main Agent or a subagent.
- * Fixed inputs (profiles / modelPool / role / profile prompt) always yield identical bytes (Prompt-Cache friendly).
- * Never injects dynamic `Active tools:` lists, timestamps, or forced workflow routing.
+ * Fixed inputs always yield identical bytes (Prompt-Cache friendly).
  */
 export function buildUnifiedSystemPrompt(input: {
 	role: "main" | "subagent";
@@ -86,8 +178,8 @@ export function buildUnifiedSystemPrompt(input: {
 		const summaries = projectAgentProfileSummaries(input.profiles ?? []);
 		const lines = [
 			"你是 Personal Agent 的全能通用主 Agent（Main Agent）。",
-			"简单任务直接完成并回复用户；需要并行侦察、规划或分工时，通过 board_add 拉起子 Agent 并用 board_post 协作。",
-			"对用户沟通唯一归口于主对话；子成员阻塞汇报到公告板 @main 后，由你裁决或统一向用户发起澄清。",
+			"简单任务直接完成并回复用户；需要并行侦察、规划、实现或独立审验时，使用 invoke_subagent 异步派工（需要自定义角色时先调用 define_subagent）。",
+			"对用户沟通唯一归口于主对话；子代理完成后将结果通过系统总线自动汇总给你收口。",
 		];
 		if (summaries.length > 0) {
 			lines.push("", "可用子 Agent Profile（按名称排序）：");
@@ -106,16 +198,13 @@ export function buildUnifiedSystemPrompt(input: {
 	const basePrompt = profile?.systemPrompt?.trim() || "你是受控协作子 Agent。";
 	return [
 		basePrompt,
-		"协作规则：通过 board_post 向目标成员（或 @main）汇报结果；遇需用户拍板的阻塞统一 @main，不直接向用户发起澄清。",
+		"协作规则：专注完成分配给你的任务；若用户在运行中发送纠偏，请合并考虑后一并交付结果；产出文档或工件写入自己的 Space 目录并用 report_artifacts 声明，完成后系统会自动向 Main 汇报。",
 	].join("\n\n");
 }
 
 /**
  * Builds native Pi CLI spawn config for `unified/` runs.
- * Enforces P-1004-B §5.4 red lines:
- * - Exact `--tools` allowlist (never `--tools *`).
- * - Subagents get zero MCP servers and zero non-essential extensions.
- * - `PA_*` env vars stay strictly compact (< 4 KiB).
+ * Enforces exact `--tools` allowlist (never `--tools *`) and compact `PA_*` env (< 4 KiB).
  */
 export function buildUnifiedPiSpawnConfig(input: {
 	role: "main" | "subagent";
@@ -127,7 +216,6 @@ export function buildUnifiedPiSpawnConfig(input: {
 	specGraphExtensionPath?: string;
 	specGraphSkillDir?: string;
 	canWriteSpecs?: boolean;
-	/** Optional `pa-extensions/workflow/pi/index.ts` path; strictly mounted only for `role === "main"`. */
 	workflowExtensionPath?: string;
 	bridgeUrl?: string;
 	bridgeToken?: string;
@@ -151,8 +239,8 @@ export function buildUnifiedPiSpawnConfig(input: {
 		...input.tools,
 		...(input.unifiedBoardExtensionPath
 			? input.role === "main"
-				? ["board_add", "board_post"]
-				: ["board_post"]
+				? ["define_subagent", "invoke_subagent"]
+				: ["report_artifacts"]
 			: []),
 		...spaceTools,
 		...specTools,
@@ -178,29 +266,31 @@ export function buildUnifiedPiSpawnConfig(input: {
 		args.push("--extension", input.specGraphExtensionPath);
 		extraExtensions.push(input.specGraphExtensionPath);
 	}
-	// Hard boundary (P-1008 S2): workflow router extension is strictly mounted for Main Agent only.
 	if (input.role === "main" && input.workflowExtensionPath) {
 		args.push("--extension", input.workflowExtensionPath);
 		extraExtensions.push(input.workflowExtensionPath);
 	}
-	const combinedSkillDirs = [
-		...(input.skillDirs ?? []),
-		...(input.specGraphExtensionPath && input.specGraphSkillDir ? [input.specGraphSkillDir] : []),
-	];
-	for (const skillDir of combinedSkillDirs) {
-		args.push("--skill", skillDir);
+
+	const allSkillDirs = [...(input.skillDirs ?? []), ...(input.specGraphSkillDir ? [input.specGraphSkillDir] : [])];
+	for (const skillDir of allSkillDirs) {
+		if (skillDir.trim()) {
+			args.push("--skill", skillDir.trim());
+		}
 	}
 
 	const env: Record<string, string> = {
 		PA_UNIFIED_ROLE: input.role,
 		PA_UNIFIED_INSTANCE: input.instanceName,
 	};
-	if (input.spaceExtensionPath && input.canSaveSpace === false) {
-		env.PA_CAN_SAVE_SPACE = "false";
-	}
 	if (input.projectId) env.PA_UNIFIED_PROJECT_ID = input.projectId;
 	if (input.bridgeUrl) env.PA_TEAM_BRIDGE_URL = input.bridgeUrl;
 	if (input.bridgeToken) env.PA_TEAM_BRIDGE_TOKEN = input.bridgeToken;
+	if (input.spaceExtensionPath && input.canSaveSpace === false) {
+		env.PA_CAN_SAVE_SPACE = "false";
+	}
+	if (input.specGraphExtensionPath && (input.role !== "main" || input.canWriteSpecs === false)) {
+		env.PA_CAN_WRITE_SPECS = "false";
+	}
 
 	const systemPrompt = buildUnifiedSystemPrompt({
 		role: input.role,
@@ -217,103 +307,43 @@ export function buildUnifiedPiSpawnConfig(input: {
 	};
 }
 
-/** Computes total UTF-8 byte length of `PA_*` environment variables (budget < 4 KiB). */
+/** Measures total UTF-8 byte size of `PA_*` environment variables. */
 export function measurePaEnvBytes(env: Record<string, string>): number {
 	let total = 0;
 	for (const [key, value] of Object.entries(env)) {
-		if (!key.startsWith("PA_")) continue;
-		total += Buffer.byteLength(`${key}=${value}\n`, "utf8");
+		if (key.startsWith("PA_")) {
+			total += Buffer.byteLength(`${key}=${value}\n`, "utf8");
+		}
 	}
 	return total;
 }
 
-export interface UnifiedTurnTools {
-	boardAdd(args: BoardAddArgs): { memberName: string; postNo: number };
-	boardPost(args: BoardPostArgs): { postNo: number; wakeTargets: string[]; ignoredSelfMention: boolean };
+function formatSettledBatchPrompt(events: ProjectEventDto[]): string {
+	const lines = [
+		"以下子代理/后台任务已结算（单批聚合通知），请汇总结果并向用户收口回复（如需继续派工可再次调用 invoke_subagent）：",
+	];
+	for (const ev of events) {
+		const p = ev.payload;
+		const instanceName = String(p.instanceName ?? ev.producer);
+		const title = String(p.title ?? "");
+		const status = String(p.status ?? "completed");
+		const summary = String(p.summary ?? "");
+		const errorMessage = typeof p.errorMessage === "string" && p.errorMessage ? `\n错误：${p.errorMessage}` : "";
+		const artifacts = Array.isArray(p.artifacts) ? (p.artifacts as TaskRunArtifactDto[]) : [];
+		const artifactText =
+			artifacts.length > 0
+				? `\n自报成果：${artifacts.map((a) => `${a.label}${a.path ? ` (${a.path})` : ""}`).join("、")}`
+				: "";
+		lines.push(
+			`--- [${ev.eventType} #${ev.seq}] @${instanceName} · ${title || ev.runId || ""} (${status}) ---\n${summary || "(无文本输出)"}${errorMessage}${artifactText}`,
+		);
+	}
+	return lines.join("\n\n");
 }
-
-export interface UnifiedTurnExecutionRequest {
-	run: UnifiedTaskRunRecord;
-	role: "main" | "subagent";
-	instanceName: string;
-	tools: string[];
-	systemPrompt: string;
-	prompt: string;
-	images?: ImageContent[];
-	unreadPosts: UnifiedBoardPostRecord[];
-	signal: AbortSignal;
-	emitTextDelta(delta: string): void;
-	boardTools: UnifiedTurnTools;
-	spaceTools?: UnifiedSpaceTools;
-	markWaitingHuman(): void;
-}
-
-export interface UnifiedTurnExecutionResult {
-	status: "completed" | "failed" | "cancelled" | "waiting_human";
-	finalText?: string;
-	errorMessage?: string;
-	/** Actual execution model evidence reported by Pi runtime_ready (P-0919 / P-1004-C). */
-	actualModel?: TaskRunActualModel | null;
-}
-
-export type UnifiedTurnExecutor = (request: UnifiedTurnExecutionRequest) => Promise<UnifiedTurnExecutionResult>;
-
-export interface RunUnifiedTurnInput {
-	store: UnifiedRunStore;
-	projectId: string;
-	chatId: string;
-	initiatorUserId: string;
-	orgId?: string | null;
-	userPrompt: string;
-	images?: ImageContent[];
-	spaceToolsFactory?: (ctx: {
-		role: "main" | "subagent";
-		instanceName: string;
-		tools: readonly string[];
-	}) => UnifiedSpaceTools | undefined;
-	mainTools?: string[];
-	mainSessionFile?: string;
-	/** Stage 3: enables reviewer profiles (`read,grep,find,ls,bash`, no `edit`/`write`). */
-	allowReviewerProfiles?: boolean;
-	/** Stage 4: enables builtin write profiles (`edit`/`write`/`bash`) guarded by `WorkspaceWriteQueue`. */
-	allowWriteProfiles?: boolean;
-	/** Stage 3: dynamic model pool policy getter (empty pool = Main fallback; non-empty = strict whitelist). */
-	getModelPolicy?: () => UnifiedModelPolicy | null;
-	/** Stage 3: explicit confirmation to fall back to in-pool Main when an existing member's model was removed. */
-	confirmFallbackToMain?: boolean;
-	/** Stage 3/4: optional workspace dir(s) for drift detection and per-workspace serial write locking. */
-	workspaceDir?: string | null;
-	workspacePaths?: readonly string[];
-	/** Stage 4: optional shared in-process write queue (defaults to a per-call queue). */
-	writeQueue?: WorkspaceWriteQueue;
-	captureTargetDigest?: () => WorkspaceTargetDigest;
-	/** Stage 3: optional author TaskRun ID being reviewed; null/omitted yields `unconfirmed` independence. */
-	reviewAuthorRunId?: string | null;
-	signal?: AbortSignal;
-	limits?: BoardSchedulerLimits;
-	executor: UnifiedTurnExecutor;
-}
-
-export interface RunUnifiedTurnResult {
-	mainRuns: UnifiedTaskRunRecord[];
-	allRuns: UnifiedTaskRunRecord[];
-	boardPosts: UnifiedBoardPostRecord[];
-	reviewEvidence: ReviewEvidenceRecord[];
-	finalReply: string;
-	usedBoardCollaboration: boolean;
-	circuitBroken: boolean;
-	circuitBreakReason: string | null;
-	cancelled: boolean;
-	waitingHuman: boolean;
-}
-
-const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
 
 /**
- * Executes a user prompt through the unified Stage 2 loop:
- * - Simple tasks finish in a single Main Agent turn with 0 board posts and 0 scheduler overhead.
- * - Multi-agent tasks dynamically spawn read-only subagents via `board_add`, run them concurrently via
- *   `UnifiedBoardScheduler`, and settle cleanly back in Main without duplicate final replies.
+ * Executes a user prompt on Main Agent with pure-async subagent delegation,
+ * single-instance FIFO queueing, SQLite pub-sub single-batch Main aggregation, and Stop suppression.
  */
 export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUnifiedTurnResult> {
 	const access = input.store.checkProjectAccess({
@@ -353,79 +383,81 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				: [];
 	const writeQueue = input.writeQueue ?? new WorkspaceWriteQueue();
 
-	let usedBoardCollaboration = false;
-	let mainReadPostNo = input.store.listBoardPosts(input.projectId).at(-1)?.postNo ?? 0;
-	let activeMainRunId: string | null = null;
+	let usedSubagents = false;
 	let waitingHuman = false;
-	let circuitBroken = false;
-	let circuitBreakReason: string | null = null;
 	const mainRuns: UnifiedTaskRunRecord[] = [];
 	let finalReply = "";
 
-	let scheduler: UnifiedBoardScheduler | null = null;
+	let scheduler: SubagentScheduler | null = null;
 
-	const toolHandler = new UnifiedBoardToolHandler(
+	const toolHandler = new SubagentToolHandler(
 		input.store,
 		{
-			onMemberAdded: (member) => {
-				usedBoardCollaboration = true;
-				scheduler?.enqueue(member.instanceName);
-			},
-			onPostCreated: (_post, wakeTargets) => {
-				if (wakeTargets.some((target) => target !== "main")) {
-					usedBoardCollaboration = true;
-				}
-				for (const target of wakeTargets) {
-					scheduler?.enqueue(target);
-				}
+			onTaskDispatched: (info) => {
+				usedSubagents = true;
+				return (
+					scheduler?.enqueue({
+						runId: info.run.id,
+						instanceName: info.member.instanceName,
+						title: info.title,
+						task: info.task,
+						dispatchedSeq: info.dispatchedSeq,
+					}) ?? "queued"
+				);
 			},
 		},
 		{
-			allowReviewerProfiles: input.allowReviewerProfiles ?? false,
-			allowWriteProfiles: input.allowWriteProfiles ?? false,
+			allowReviewerProfiles: input.allowReviewerProfiles ?? true,
+			allowWriteProfiles: input.allowWriteProfiles ?? true,
 			getModelPolicy: input.getModelPolicy,
+			resolveSessionFile: (projectId, instanceName) => `/tmp/unified-sessions/${projectId}-${instanceName}.jsonl`,
 		},
 	);
 
-	const makeBoardTools = (authorName: string): UnifiedTurnTools => ({
-		boardAdd: (args) => {
-			const res = toolHandler.boardAdd(
+	const makeTurnTools = (authorName: string, activeRunId: string | null): UnifiedTurnTools => ({
+		defineSubagent: (args) =>
+			toolHandler.defineSubagent(
 				{
 					projectId: input.projectId,
 					authorName,
 					initiatorUserId: input.initiatorUserId,
 					orgId: input.orgId,
+					activeRunId,
 				},
 				args,
-			);
-			return { memberName: res.member.instanceName, postNo: res.post.postNo };
-		},
-		boardPost: (args) => {
-			const res = toolHandler.boardPost(
+			),
+		invokeSubagent: (args) =>
+			toolHandler.invokeSubagent(
 				{
 					projectId: input.projectId,
 					authorName,
 					initiatorUserId: input.initiatorUserId,
 					orgId: input.orgId,
+					activeRunId,
 				},
 				args,
-			);
-			return {
-				postNo: res.post.postNo,
-				wakeTargets: res.wakeTargets,
-				ignoredSelfMention: res.ignoredSelfMention,
-			};
-		},
+			),
+		reportArtifacts: (args) =>
+			toolHandler.reportArtifacts(
+				{
+					projectId: input.projectId,
+					authorName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+					activeRunId,
+				},
+				args,
+			),
 	});
 
-	scheduler = new UnifiedBoardScheduler({
-		store: input.store,
-		projectId: input.projectId,
+	scheduler = new SubagentScheduler({
+		maxSteps: input.maxSubagentSteps ?? 32,
 		signal,
-		limits: input.limits,
-		executeSubagentTurn: async (wakeCtx) => {
-			const member = input.store.getBoardMember(input.projectId, wakeCtx.instanceName);
-			if (!member) return { status: "failed", errorMessage: `成员 ${wakeCtx.instanceName} 不存在` };
+		runTask: async (scheduled) => {
+			const member = input.store.getBoardMember(input.projectId, scheduled.instanceName);
+			const run = input.store.getTaskRun(scheduled.runId);
+			if (!member || !run) return;
+
 			const profile = input.store.getAgentProfileByName(member.profileName);
 			const sessionFile =
 				member.piSessionFile ?? `/tmp/unified-sessions/${input.projectId}-${member.instanceName}.jsonl`;
@@ -434,7 +466,6 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			}
 
 			const currentPolicy = input.getModelPolicy?.() ?? null;
-			let requestedModel: ModelSelection | null = member.assignedModel;
 			if (currentPolicy && member.assignedModel) {
 				const rewakeCheck = validateExistingMemberModelForRewake({
 					assignedModel: member.assignedModel,
@@ -443,36 +474,13 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					confirmFallbackToMain: input.confirmFallbackToMain,
 				});
 				if (!rewakeCheck.ok) {
-					const failedRun = input.store.createTaskRun({
-						chatId: input.chatId,
-						projectId: input.projectId,
-						parentRunId: activeMainRunId,
-						instanceName: member.instanceName,
-						profileId: member.profileId,
-						tools: member.tools,
-						initiatorUserId: input.initiatorUserId,
-						triggerPostNo: wakeCtx.maxDeliveredPostNo,
-						requestedModel: member.assignedModel,
-						piSessionFile: sessionFile,
+					input.store.settleTaskRunWithEvent(run.id, "failed", {
+						errorMessage: rewakeCheck.message,
+						ackDispatchedSeq: scheduled.dispatchedSeq,
 					});
-					input.store.transitionTaskRunStatus(failedRun.id, "failed", { errorMessage: rewakeCheck.message });
-					return { status: "failed", errorMessage: rewakeCheck.message };
+					return;
 				}
-				requestedModel = rewakeCheck.selection;
 			}
-
-			const run = input.store.createTaskRun({
-				chatId: input.chatId,
-				projectId: input.projectId,
-				parentRunId: activeMainRunId,
-				instanceName: member.instanceName,
-				profileId: member.profileId,
-				tools: member.tools,
-				initiatorUserId: input.initiatorUserId,
-				triggerPostNo: wakeCtx.maxDeliveredPostNo,
-				requestedModel,
-				piSessionFile: sessionFile,
-			});
 
 			const liveAccess = input.store.checkProjectAccess({
 				projectId: input.projectId,
@@ -481,12 +489,15 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				mode: "execute",
 			});
 			if (!liveAccess.allowed) {
-				input.store.transitionTaskRunStatus(run.id, "failed", { errorMessage: liveAccess.reason });
-				return { status: "failed", errorMessage: liveAccess.reason };
+				input.store.settleTaskRunWithEvent(run.id, "failed", {
+					errorMessage: liveAccess.reason,
+					ackDispatchedSeq: scheduled.dispatchedSeq,
+				});
+				return;
 			}
 
 			const runSubagentBody = async () => {
-				input.store.transitionTaskRunStatus(run.id, "running");
+				input.store.transitionTaskRunStatus(run.id, "running", { piSessionFile: sessionFile });
 
 				const captureDigest = () =>
 					input.captureTargetDigest
@@ -496,15 +507,23 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				let reviewStartDigest: WorkspaceTargetDigest | null = null;
 				if (isReviewer) {
 					reviewStartDigest = captureDigest();
-					const authorRun = input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null;
+					const resolvedAuthorRun =
+						(input.reviewAuthorRunId ? input.store.getTaskRun(input.reviewAuthorRunId) : null) ??
+						input.store
+							.listTaskRuns(input.projectId)
+							.filter(
+								(r) => r.id !== run.id && r.instanceName !== member.instanceName && r.status === "completed",
+							)
+							.at(-1) ??
+						null;
 					const independenceStatus = evaluateReviewIndependence({
 						reviewerInstanceName: member.instanceName,
 						reviewerSessionFile: sessionFile,
-						authorRun: authorRun
+						authorRun: resolvedAuthorRun
 							? {
-									id: authorRun.id,
-									instanceName: authorRun.instanceName,
-									piSessionFile: authorRun.piSessionFile,
+									id: resolvedAuthorRun.id,
+									instanceName: resolvedAuthorRun.instanceName,
+									piSessionFile: resolvedAuthorRun.piSessionFile,
 								}
 							: null,
 					});
@@ -513,8 +532,8 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 						projectId: input.projectId,
 						reviewerInstanceName: member.instanceName,
 						reviewerSessionFile: sessionFile,
-						authorRunId: authorRun?.id ?? null,
-						authorInstanceName: authorRun?.instanceName ?? null,
+						authorRunId: resolvedAuthorRun?.id ?? null,
+						authorInstanceName: resolvedAuthorRun?.instanceName ?? null,
 						independenceStatus,
 						startDigest: reviewStartDigest,
 					});
@@ -524,12 +543,6 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					role: "subagent",
 					subagentProfile: profile ?? undefined,
 				});
-				const promptText = wakeCtx.unreadPosts
-					.map(
-						(p) =>
-							`#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`,
-					)
-					.join("\n\n");
 
 				const outcome = await input.executor({
 					run: input.store.getTaskRun(run.id) ?? run,
@@ -537,19 +550,20 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					instanceName: member.instanceName,
 					tools: member.tools,
 					systemPrompt: subSystemPrompt,
-					prompt: promptText,
-					unreadPosts: wakeCtx.unreadPosts,
-					signal: wakeCtx.signal,
+					prompt: `任务标题：${scheduled.title}\n\n${scheduled.task}`,
+					signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
-					boardTools: makeBoardTools(member.instanceName),
+					subagentTools: makeTurnTools(member.instanceName, run.id),
 					spaceTools: input.spaceToolsFactory?.({
 						role: "subagent",
 						instanceName: member.instanceName,
 						tools: member.tools,
+						activeRunId: run.id,
 					}),
 					markWaitingHuman: () => {
-						throw new Error("子 Agent 禁止直接进入 waiting_human，请通过 board_post(@main) 汇报");
+						throw new Error("子 Agent 禁止直接进入 waiting_human，请返回阻塞说明由 Main 裁决");
 					},
+					registerSteerHandle: input.registerSteerHandle,
 				});
 
 				if (isReviewer && reviewStartDigest) {
@@ -561,51 +575,58 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
 				const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
 
-				if (wakeCtx.signal.aborted || outcome.status === "cancelled") {
-					input.store.transitionTaskRunStatus(run.id, "cancelled", {
+				if (signal.aborted || outcome.status === "cancelled") {
+					input.store.settleTaskRunWithEvent(run.id, "cancelled", {
 						outputText: finalOutput,
 						actualModel: outcome.actualModel,
+						ackDispatchedSeq: scheduled.dispatchedSeq,
 					});
-					return { status: "cancelled" as const };
+					return;
 				}
 				if (outcome.status === "failed") {
-					input.store.transitionTaskRunStatus(run.id, "failed", {
+					input.store.settleTaskRunWithEvent(run.id, "failed", {
 						errorMessage: outcome.errorMessage ?? "子成员执行失败",
 						outputText: finalOutput,
 						actualModel: outcome.actualModel,
+						ackDispatchedSeq: scheduled.dispatchedSeq,
 					});
-					return { status: "failed" as const, errorMessage: outcome.errorMessage };
+					return;
 				}
-				input.store.transitionTaskRunStatus(run.id, "completed", {
+				input.store.settleTaskRunWithEvent(run.id, "completed", {
 					outputText: finalOutput,
 					actualModel: outcome.actualModel,
+					ackDispatchedSeq: scheduled.dispatchedSeq,
 				});
-				return { status: "completed" as const };
 			};
 
 			try {
 				const needsWriteLock = requiresWorkspaceWriteLock(member.tools) && effectiveWorkspacePaths.length > 0;
-				return needsWriteLock
-					? await writeQueue.runExclusive(effectiveWorkspacePaths, wakeCtx.signal, runSubagentBody)
-					: await runSubagentBody();
+				if (needsWriteLock) {
+					await writeQueue.runExclusive(effectiveWorkspacePaths, signal, runSubagentBody);
+				} else {
+					await runSubagentBody();
+				}
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
-				const status = wakeCtx.signal.aborted ? "cancelled" : "failed";
-				input.store.transitionTaskRunStatus(run.id, status, {
+				const status = signal.aborted ? "cancelled" : "failed";
+				input.store.settleTaskRunWithEvent(run.id, status, {
 					errorMessage: status === "failed" ? message : null,
+					ackDispatchedSeq: scheduled.dispatchedSeq,
 				});
-				return { status, errorMessage: message };
 			}
 		},
 	});
 
 	try {
 		let nextPrompt = input.userPrompt;
-		let unreadForMain: UnifiedBoardPostRecord[] = [];
+		let pendingBatch: ProjectEventDto[] = [];
 		const maxMainRounds = 8;
 
 		for (let round = 0; round < maxMainRounds; round += 1) {
-			if (signal.aborted) break;
+			if (signal.aborted) {
+				input.store.events.suppressPendingWakeups(input.projectId, "main");
+				break;
+			}
 
 			const run = input.store.createTaskRun({
 				chatId: input.chatId,
@@ -615,26 +636,22 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				profileId: null,
 				tools: mainTools,
 				initiatorUserId: input.initiatorUserId,
-				triggerPostNo: unreadForMain.at(-1)?.postNo ?? null,
+				title: round === 0 ? input.userPrompt.trim().slice(0, 80) : "汇总子代理结果",
+				triggerSource: "user_main",
 				piSessionFile: input.mainSessionFile ?? `/tmp/unified-sessions/${input.projectId}-main.jsonl`,
 			});
-			activeMainRunId = run.id;
 			input.store.transitionTaskRunStatus(run.id, "running");
 
-			let roundDispatchedBoard = false;
+			let roundDispatchedSubagent = false;
+			const baseMainTools = makeTurnTools("main", run.id);
 			const wrappedMainTools: UnifiedTurnTools = {
-				boardAdd: (args) => {
-					const res = makeBoardTools("main").boardAdd(args);
-					roundDispatchedBoard = true;
+				defineSubagent: (args) => baseMainTools.defineSubagent(args),
+				invokeSubagent: (args) => {
+					const res = baseMainTools.invokeSubagent(args);
+					roundDispatchedSubagent = true;
 					return res;
 				},
-				boardPost: (args) => {
-					const res = makeBoardTools("main").boardPost(args);
-					if (res.wakeTargets.some((t) => t !== "main")) {
-						roundDispatchedBoard = true;
-					}
-					return res;
-				},
+				reportArtifacts: (args) => baseMainTools.reportArtifacts(args),
 			};
 
 			let enteredWaitingHuman = false;
@@ -647,25 +664,25 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					systemPrompt: mainSystemPrompt,
 					prompt: nextPrompt,
 					images: round === 0 ? input.images : undefined,
-					unreadPosts: unreadForMain,
+					settledEvents: pendingBatch,
 					signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
-					boardTools: wrappedMainTools,
+					subagentTools: wrappedMainTools,
 					spaceTools: input.spaceToolsFactory?.({
 						role: "main",
 						instanceName: "main",
 						tools: mainTools,
+						activeRunId: run.id,
 					}),
 					markWaitingHuman: () => {
 						enteredWaitingHuman = true;
 						waitingHuman = true;
-						scheduler?.setPausedForHuman(true);
 						input.store.transitionTaskRunStatus(run.id, "waiting_human");
 					},
 				});
 
-			// Main holds the per-workspace write lock ONLY during its single turn and releases BEFORE scheduler.drain()
-			// so spawned workers/reviewers can acquire the lock without Main->Worker deadlock (P-1004-D §1).
+			// Main holds the per-workspace write lock ONLY during its own turn and releases BEFORE scheduler.drain()
+			// so pure-async invoked workers can acquire the lock without Main->Worker deadlock.
 			const mainNeedsWriteLock = requiresWorkspaceWriteLock(mainTools) && effectiveWorkspacePaths.length > 0;
 			const outcome = mainNeedsWriteLock
 				? await writeQueue.runExclusive(effectiveWorkspacePaths, signal, executeMainTurn)
@@ -681,13 +698,14 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				});
 				mainRuns.push(updated);
 				finalReply = updated.outputText;
+				input.store.events.suppressPendingWakeups(input.projectId, "main");
 				await scheduler.drain();
+				input.store.events.suppressPendingWakeups(input.projectId, "main");
 				break;
 			}
 			if (enteredWaitingHuman || outcome.status === "waiting_human") {
 				if (!enteredWaitingHuman) {
 					waitingHuman = true;
-					scheduler.setPausedForHuman(true);
 					input.store.transitionTaskRunStatus(run.id, "waiting_human", {
 						outputText: finalOutput,
 						actualModel: outcome.actualModel,
@@ -716,29 +734,32 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			mainRuns.push(completedRun);
 			finalReply = completedRun.outputText;
 
-			if (!roundDispatchedBoard) {
-				// Direct path or final settlement turn: no further subagents dispatched.
+			// Ack the settled events consumed by this Main round monotonically.
+			if (pendingBatch.length > 0) {
+				const maxSeq = pendingBatch[pendingBatch.length - 1]!.seq;
+				input.store.events.ackConsumerOffset(input.projectId, "main", maxSeq);
+				pendingBatch = [];
+			}
+
+			if (!roundDispatchedSubagent) {
+				// Check if any newly settled wakeable events arrived while Main was busy; otherwise finish.
+				const lateBatch = input.store.events.listUnconsumedEvents(input.projectId, "main", { onlyWakeable: true });
+				if (lateBatch.length === 0) break;
+				pendingBatch = lateBatch;
+				nextPrompt = formatSettledBatchPrompt(pendingBatch);
+				continue;
+			}
+
+			// Wait for all dispatched/queued subagents to settle, then wake Main in ONE single aggregated batch.
+			await scheduler.drain();
+			if (signal.aborted) {
+				input.store.events.suppressPendingWakeups(input.projectId, "main");
 				break;
 			}
 
-			// Wait for all active/coalesced subagents to settle before triggering Main settlement turn.
-			const drainResult = await scheduler.drain();
-			if (drainResult.circuitBroken) {
-				circuitBroken = true;
-				circuitBreakReason = drainResult.circuitBreakReason;
-			}
-			if (signal.aborted || drainResult.cancelled) break;
-
-			unreadForMain = input.store.listBoardPosts(input.projectId, mainReadPostNo);
-			if (unreadForMain.length > 0) {
-				mainReadPostNo = unreadForMain[unreadForMain.length - 1]?.postNo ?? mainReadPostNo;
-			}
-			nextPrompt = [
-				"公告板协作者已全部结算，请汇总以下进展并完成收口回复（如需继续协作可再次调用 board_add / board_post）：",
-				...unreadForMain.map(
-					(p) => `#${p.postNo} [@${p.authorName} -> ${p.mentions.map((m) => `@${m}`).join(", ")}]\n${p.message}`,
-				),
-			].join("\n\n");
+			pendingBatch = input.store.events.listUnconsumedEvents(input.projectId, "main", { onlyWakeable: true });
+			if (pendingBatch.length === 0) break;
+			nextPrompt = formatSettledBatchPrompt(pendingBatch);
 		}
 	} finally {
 		input.signal?.removeEventListener("abort", onExternalAbort);
@@ -750,10 +771,168 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 		boardPosts: input.store.listBoardPosts(input.projectId),
 		reviewEvidence: input.store.listReviewEvidence(input.projectId),
 		finalReply,
-		usedBoardCollaboration,
-		circuitBroken,
-		circuitBreakReason,
+		usedSubagents,
+		circuitBroken: scheduler.stats.circuitBroken,
 		cancelled: signal.aborted,
 		waitingHuman,
 	};
+}
+
+/**
+ * Runs an idle direct user follow-up on a named subagent tab (`triggerSource = "user_direct_subagent"`).
+ * Uses the subagent's own Pi `--session` and profile tools, and NEVER publishes `task.settled` to Main.
+ */
+export async function runDirectSubagentTurn(input: {
+	store: UnifiedRunStore;
+	projectId: string;
+	chatId: string;
+	instanceName: string;
+	initiatorUserId: string;
+	orgId?: string | null;
+	userPrompt: string;
+	images?: ImageContent[];
+	executor: UnifiedTurnExecutor;
+	signal?: AbortSignal;
+	workspacePaths?: string[];
+	writeQueue?: WorkspaceWriteQueue;
+	spaceToolsFactory?: RunUnifiedTurnInput["spaceToolsFactory"];
+	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
+}): Promise<UnifiedTaskRunRecord> {
+	const access = input.store.checkProjectAccess({
+		projectId: input.projectId,
+		userId: input.initiatorUserId,
+		orgId: input.orgId,
+		mode: "execute",
+	});
+	if (!access.allowed) {
+		throw new Error(access.reason);
+	}
+
+	const member = input.store.getBoardMember(input.projectId, input.instanceName);
+	if (!member) {
+		throw new Error(`未找到子代理实例：${input.instanceName}`);
+	}
+	const profile = input.store.getAgentProfileByName(member.profileName);
+	const sessionFile = member.piSessionFile ?? `/tmp/unified-sessions/${input.projectId}-${member.instanceName}.jsonl`;
+	if (!member.piSessionFile) {
+		input.store.updateMemberSessionFile(input.projectId, member.instanceName, sessionFile);
+	}
+
+	const run = input.store.createTaskRun({
+		chatId: input.chatId,
+		projectId: input.projectId,
+		parentRunId: null,
+		instanceName: member.instanceName,
+		profileId: member.profileId,
+		tools: member.tools,
+		initiatorUserId: input.initiatorUserId,
+		title: input.userPrompt.trim().slice(0, 80),
+		triggerSource: "user_direct_subagent",
+		requestedModel: member.assignedModel,
+		piSessionFile: sessionFile,
+	});
+
+	const controller = new AbortController();
+	const onExternalAbort = () => controller.abort(input.signal?.reason);
+	if (input.signal) {
+		if (input.signal.aborted) controller.abort(input.signal.reason);
+		else input.signal.addEventListener("abort", onExternalAbort, { once: true });
+	}
+	const signal = controller.signal;
+	const writeQueue = input.writeQueue ?? new WorkspaceWriteQueue();
+	const subSystemPrompt = buildUnifiedSystemPrompt({
+		role: "subagent",
+		subagentProfile: profile ?? undefined,
+	});
+
+	const toolHandler = new SubagentToolHandler(input.store);
+	const subagentTools: UnifiedTurnTools = {
+		defineSubagent: (args) =>
+			toolHandler.defineSubagent(
+				{
+					projectId: input.projectId,
+					authorName: member.instanceName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+					activeRunId: run.id,
+				},
+				args,
+			),
+		invokeSubagent: (args) =>
+			toolHandler.invokeSubagent(
+				{
+					projectId: input.projectId,
+					authorName: member.instanceName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+					activeRunId: run.id,
+				},
+				args,
+			),
+		reportArtifacts: (args) =>
+			toolHandler.reportArtifacts(
+				{
+					projectId: input.projectId,
+					authorName: member.instanceName,
+					initiatorUserId: input.initiatorUserId,
+					orgId: input.orgId,
+					activeRunId: run.id,
+				},
+				args,
+			),
+	};
+
+	const execBody = async () => {
+		input.store.transitionTaskRunStatus(run.id, "running");
+		const outcome = await input.executor({
+			run: input.store.getTaskRun(run.id) ?? run,
+			role: "subagent",
+			instanceName: member.instanceName,
+			tools: member.tools,
+			systemPrompt: subSystemPrompt,
+			prompt: input.userPrompt,
+			images: input.images,
+			signal,
+			emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+			subagentTools,
+			spaceTools: input.spaceToolsFactory?.({
+				role: "subagent",
+				instanceName: member.instanceName,
+				tools: member.tools,
+				activeRunId: run.id,
+			}),
+			markWaitingHuman: () => {
+				throw new Error("子 Agent 禁止直接进入 waiting_human");
+			},
+			registerSteerHandle: input.registerSteerHandle,
+		});
+
+		const latestText = input.store.getTaskRun(run.id)?.outputText ?? "";
+		const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
+		const terminal =
+			signal.aborted || outcome.status === "cancelled"
+				? "cancelled"
+				: outcome.status === "failed"
+					? "failed"
+					: "completed";
+		// settleTaskRunWithEvent sees triggerSource === "user_direct_subagent" and does NOT publish task.settled to Main.
+		return input.store.settleTaskRunWithEvent(run.id, terminal, {
+			outputText: finalOutput,
+			errorMessage: terminal === "failed" ? (outcome.errorMessage ?? "子成员执行失败") : null,
+			actualModel: outcome.actualModel,
+		}).run;
+	};
+
+	try {
+		const needsWriteLock = requiresWorkspaceWriteLock(member.tools) && (input.workspacePaths?.length ?? 0) > 0;
+		return needsWriteLock ? await writeQueue.runExclusive(input.workspacePaths!, signal, execBody) : await execBody();
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		const terminal = signal.aborted ? "cancelled" : "failed";
+		return input.store.settleTaskRunWithEvent(run.id, terminal, {
+			errorMessage: terminal === "failed" ? message : null,
+		}).run;
+	} finally {
+		input.signal?.removeEventListener("abort", onExternalAbort);
+	}
 }
