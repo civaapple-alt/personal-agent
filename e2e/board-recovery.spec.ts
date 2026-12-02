@@ -314,9 +314,9 @@ test("forced host termination is recovered after reusing the same database", asy
 
 		await pane.getByRole("tab", { name: "成员" }).click();
 		const interruptedMember = pane.locator(".board-member-card", { hasText: "@builder-crash" });
-		await interruptedMember.getByText("成员详情与操作", { exact: true }).click();
-		await interruptedMember.getByRole("button", { name: "恢复" }).click();
-		await expect(interruptedMember.getByRole("button", { name: "暂停" })).toBeVisible();
+		await expect(interruptedMember).toContainText("已暂停");
+		await interruptedMember.getByText("成员详情", { exact: true }).click();
+		await expect(interruptedMember.getByRole("button", { name: "暂停" })).toHaveCount(0);
 	} finally {
 		await server?.stop();
 		server = undefined;

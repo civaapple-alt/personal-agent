@@ -1,10 +1,4 @@
-import {
-	allowsUnspecifiedThinkingLevel,
-	defaultThinkingLevelForChoice,
-	isMissingRequiredThinkingLevel,
-} from "@pa/contracts/board-model-pool";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ModelSelection } from "../../api/models.ts";
 import type {
 	BoardMemberDto,
 	BoardPostDto,
@@ -26,17 +20,7 @@ import {
 	summarizeBoardStatus,
 } from "../../hooks/useMatterBoard.ts";
 import { useMatterModelRuns } from "../../hooks/useMatterModelRuns.ts";
-import {
-	Badge,
-	type BadgeTone,
-	Banner,
-	Button,
-	FieldGroup,
-	ModalDialog,
-	Select,
-	type TabItem,
-	Tabs,
-} from "../../primitives/index.ts";
+import { Badge, type BadgeTone, Banner, Button, type TabItem, Tabs } from "../../primitives/index.ts";
 import { buildBoardKindFilters } from "../../utils/boardPostLabels.ts";
 import {
 	type BoardRoundFilterId,
@@ -54,14 +38,11 @@ import {
 	summarizeOwnerModelRuns,
 } from "../../utils/modelRuns.ts";
 import { useModelCatalog } from "../ModelPicker.tsx";
+import { BoardActivityTab } from "./BoardActivityTab.tsx";
 import { BoardEventsTab } from "./BoardEventsTab.tsx";
-import { BoardMembersTab } from "./BoardMembersTab.tsx";
 import { BoardMentionGraph } from "./BoardMentionGraph.tsx";
-import { BoardParticipantsTab } from "./BoardParticipantsTab.tsx";
 import { BoardPostsTab } from "./BoardPostsTab.tsx";
 import { CollaborationOverview } from "./CollaborationOverview.tsx";
-
-type ModelThinkingLevel = NonNullable<ModelSelection["thinkingLevel"]>;
 
 function formatTime(iso: string): string {
 	const d = new Date(iso);
@@ -138,7 +119,6 @@ export function MatterBoardPane({
 	matterId,
 	matterTitle,
 	collaborationMode,
-	canControlMembers,
 	canPostToBoard,
 	snapshot,
 	participants,
@@ -160,7 +140,6 @@ export function MatterBoardPane({
 	postBodyErrors,
 	onLoadPostBody,
 	onSubmitPost,
-	onControlMember,
 	events,
 	eventsHasMore,
 	eventsLoading,
@@ -173,7 +152,7 @@ export function MatterBoardPane({
 	onLoadMoreEvents,
 	onNotice,
 }: MatterBoardPaneProps) {
-	const { catalog, reload: reloadModels } = useModelCatalog();
+	const { catalog } = useModelCatalog();
 	const [postQuery, setPostQuery] = useState("");
 	const [postKindFilterId, setPostKindFilterId] = useState<string>("all");
 	const [boardRoundFilter, setBoardRoundFilter] = useState<BoardRoundFilterId>("all");
@@ -190,15 +169,6 @@ export function MatterBoardPane({
 	const [composeShowBody, setComposeShowBody] = useState(false);
 	const [composeSubmitting, setComposeSubmitting] = useState(false);
 	const [composeError, setComposeError] = useState<string | null>(null);
-
-	// Member control & model hot-swap modal state
-	const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
-	const [memberActionError, setMemberActionError] = useState<string | null>(null);
-	const [swapTargetMember, setSwapTargetMember] = useState<BoardMemberDto | null>(null);
-	const [swapModelKey, setSwapModelKey] = useState<string>("");
-	const [swapThinking, setSwapThinking] = useState<ModelThinkingLevel | "">("");
-	const [swapSaving, setSwapSaving] = useState(false);
-	const [swapError, setSwapError] = useState<string | null>(null);
 
 	const members = snapshot?.members ?? [];
 	const posts = snapshot?.posts ?? [];
@@ -317,17 +287,6 @@ export function MatterBoardPane({
 		return buildNextConfigurationRow(nextByOwner.get(`${ownerKind}:${ownerId}`), latest);
 	};
 
-	// Board member model swap obeys the same pool filter as every other picker.
-	const modelChoices = catalog?.choices;
-	const modelOptions = modelChoices?.models ?? catalog?.models ?? [];
-	const modelFilterActive = modelChoices?.filterActive === true;
-	const selectedSwapModelOption = useMemo<import("../../api.ts").ModelPickerChoice | null>(() => {
-		if (!swapModelKey) return null;
-		const [provider, ...rest] = swapModelKey.split("::");
-		const model = rest.join("::");
-		return modelOptions.find((item) => item.provider === provider && item.model === model) ?? null;
-	}, [modelOptions, swapModelKey]);
-
 	const tabItems = useMemo<TabItem[]>(
 		() => [
 			{
@@ -354,72 +313,6 @@ export function MatterBoardPane({
 		],
 		[activeMemberCount, isBoardMode, members.length, participants.length, posts.length, retiredCount],
 	);
-
-	const openSwapModal = (member: BoardMemberDto) => {
-		reloadModels();
-		setSwapTargetMember(member);
-		setSwapModelKey(member.modelOverride ? `${member.modelOverride.provider}::${member.modelOverride.model}` : "");
-		setSwapThinking(member.modelOverride?.thinkingLevel ?? "");
-		setSwapError(null);
-	};
-
-	const handleTogglePause = async (member: BoardMemberDto) => {
-		if (busyAgentId) return;
-		const action = member.status === "stopped" ? "resume" : "pause";
-		setBusyAgentId(member.agentId);
-		setMemberActionError(null);
-		try {
-			await onControlMember(member.agentId, { action });
-			onNotice?.(action === "pause" ? `已暂停成员 @${member.agentId}` : `已恢复成员 @${member.agentId} 为待命`);
-		} catch (err: unknown) {
-			setMemberActionError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setBusyAgentId(null);
-		}
-	};
-
-	const handleRetireMember = async (member: BoardMemberDto) => {
-		if (busyAgentId || member.boardRole === "coordinator" || member.status === "working") return;
-		setBusyAgentId(member.agentId);
-		setMemberActionError(null);
-		try {
-			await onControlMember(member.agentId, { status: "retired" });
-			onNotice?.(`已将成员 @${member.agentId} 标记为退场`);
-		} catch (err: unknown) {
-			setMemberActionError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setBusyAgentId(null);
-		}
-	};
-
-	const handleSaveModelSwap = async () => {
-		if (!swapTargetMember || swapSaving) return;
-		setSwapSaving(true);
-		setSwapError(null);
-		try {
-			let nextOverride: ModelSelection | null = null;
-			if (swapModelKey) {
-				const [provider, ...rest] = swapModelKey.split("::");
-				const model = rest.join("::");
-				nextOverride = {
-					provider: provider ?? "",
-					model,
-					...(swapThinking ? { thinkingLevel: swapThinking } : {}),
-				};
-			}
-			await onControlMember(swapTargetMember.agentId, { modelOverride: nextOverride });
-			onNotice?.(
-				nextOverride
-					? `已为 @${swapTargetMember.agentId} 切换模型为 ${nextOverride.provider}/${nextOverride.model}`
-					: `已恢复 @${swapTargetMember.agentId} 使用默认模型`,
-			);
-			setSwapTargetMember(null);
-		} catch (err: unknown) {
-			setSwapError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setSwapSaving(false);
-		}
-	};
 
 	const handleTogglePostBody = async (postNo: number) => {
 		const isOpen = Boolean(expandedPostNos[postNo]);
@@ -536,54 +429,33 @@ export function MatterBoardPane({
 						}}
 					/>
 				)}
-				{activeTab === "members" && isBoardMode && (
-					<BoardMembersTab
+				{activeTab === "members" && (
+					<BoardActivityTab
+						matterId={matterId}
+						isBoardMode={isBoardMode}
 						coordinator={coordinator}
-						modelSummaryFor={(member) => modelSummary("board", member.agentId, null)}
-						nextConfigFor={(member) => nextRow("board", member.agentId, null)}
-						modelRunsLoading={modelRuns.loading}
-						modelRunsError={modelRuns.error}
-						modelRunsTruncated={modelRuns.truncated}
 						groups={groups}
+						participants={participants}
 						posts={posts}
 						activeMemberCount={activeMemberCount}
 						retiredCount={retiredCount}
 						hideInactive={hideInactive}
 						showRetiredGroup={showRetiredGroup}
-						canControlMembers={canControlMembers}
-						busyAgentId={busyAgentId}
-						memberActionError={memberActionError}
-						onClearMemberActionError={() => setMemberActionError(null)}
-						onToggleHideInactive={() => setHideInactive((prev) => !prev)}
-						onToggleRetiredGroup={() => setShowRetiredGroup((prev) => !prev)}
-						onTogglePause={(member) => void handleTogglePause(member)}
-						onOpenSwapModal={openSwapModal}
-						onRetireMember={(member) => void handleRetireMember(member)}
-						onOpenBoardTab={() => onSelectTab("board")}
-						onOpenPost={(postNo) => {
-							setPostKindFilterId("all");
-							setPostQuery(`#${postNo}`);
-							onSelectTab("board");
-						}}
-					/>
-				)}
-
-				{activeTab === "members" && !isBoardMode && (
-					<BoardParticipantsTab
-						matterId={matterId}
-						participants={participants}
-						modelSummaryFor={(participant) => modelSummary("member", participant.id, participant.kind)}
-						nextConfigFor={(participant) => nextRow("member", participant.id, participant.kind)}
+						modelSummaryForMember={(member) => modelSummary("board", member.agentId, null)}
+						nextConfigForMember={(member) => nextRow("board", member.agentId, null)}
+						modelSummaryForParticipant={(participant) => modelSummary("member", participant.id, participant.kind)}
+						nextConfigForParticipant={(participant) => nextRow("member", participant.id, participant.kind)}
 						modelRunsLoading={modelRuns.loading}
 						modelRunsError={modelRuns.error}
 						modelRunsTruncated={modelRuns.truncated}
-						posts={posts}
+						onToggleHideInactive={() => setHideInactive((prev) => !prev)}
+						onToggleRetiredGroup={() => setShowRetiredGroup((prev) => !prev)}
+						onOpenBoardTab={() => onSelectTab("board")}
 						onOpenPost={(postNo) => {
 							setPostKindFilterId("all");
 							setPostQuery(`#${postNo}`);
 							onSelectTab("board");
 						}}
-						onOpenBoardTab={() => onSelectTab("board")}
 					/>
 				)}
 
@@ -665,95 +537,6 @@ export function MatterBoardPane({
 					/>
 				)}
 			</div>
-
-			<ModalDialog
-				open={Boolean(swapTargetMember)}
-				title={swapTargetMember ? `为 @${swapTargetMember.agentId} 热切换模型` : "切换模型"}
-				subtitle="仅在成员处于待命（waiting）状态时允许原地切换模型，下一轮唤醒将继续保留原有 Pi 会话历史。"
-				size="sm"
-				closeDisabled={swapSaving}
-				onClose={() => !swapSaving && setSwapTargetMember(null)}
-				footer={
-					<>
-						<Button variant="secondary" size="sm" disabled={swapSaving} onClick={() => setSwapTargetMember(null)}>
-							取消
-						</Button>
-						<Button variant="primary" size="sm" disabled={swapSaving} onClick={() => void handleSaveModelSwap()}>
-							{swapSaving ? "保存中…" : "确认切换"}
-						</Button>
-					</>
-				}
-			>
-				<div className="flex flex-col gap-3">
-					<FieldGroup label="模型选择" htmlFor="board-swap-model-select">
-						<Select
-							id="board-swap-model-select"
-							size="md"
-							value={swapModelKey}
-							disabled={swapSaving}
-							onChange={(event) => {
-								const key = event.target.value;
-								setSwapModelKey(key);
-								// Explicit-only pool models must not stay level-less: preselect their first level.
-								const [provider, ...rest] = key.split("::");
-								const model = rest.join("::");
-								const choice = key
-									? modelChoices?.models.find((item) => item.provider === provider && item.model === model)
-									: undefined;
-								setSwapThinking(defaultThinkingLevelForChoice(choice, modelFilterActive) ?? "");
-							}}
-						>
-							<option value="">使用默认模型（清除覆盖）</option>
-							{modelOptions.map((item) => {
-								const key = `${item.provider}::${item.model}`;
-								return (
-									<option key={key} value={key}>
-										{item.provider} / {item.model}
-									</option>
-								);
-							})}
-						</Select>
-					</FieldGroup>
-					{swapModelKey && selectedSwapModelOption && selectedSwapModelOption.thinkingLevels.length > 0 && (
-						<FieldGroup label="思考等级（可选）" htmlFor="board-swap-thinking-select">
-							<Select
-								id="board-swap-thinking-select"
-								size="md"
-								value={swapThinking}
-								disabled={swapSaving}
-								onChange={(event) => setSwapThinking(event.target.value as ModelThinkingLevel | "")}
-							>
-								{allowsUnspecifiedThinkingLevel(selectedSwapModelOption, modelFilterActive) && (
-									<option value="">由 Pi 默认决定</option>
-								)}
-								{isMissingRequiredThinkingLevel({
-									choice: selectedSwapModelOption,
-									filterActive: modelFilterActive,
-									thinkingLevel: swapThinking === "" ? undefined : swapThinking,
-								}) && (
-									<option value="" disabled>
-										未指定（当前组合不在常用池）
-									</option>
-								)}
-								{selectedSwapModelOption.thinkingLevels.map((level) => (
-									<option key={level} value={level}>
-										{level}
-									</option>
-								))}
-							</Select>
-						</FieldGroup>
-					)}
-					{modelFilterActive && (
-						<p className="m-0 text-micro text-ink-muted">
-							仅可从此处的常用模型池选择；管理员可在平台设置中调整范围。
-						</p>
-					)}
-					{modelFilterActive && swapModelKey && !selectedSwapModelOption && (
-						<p className="m-0 text-micro text-warn-text">当前覆盖不在常用池内，保存前请改选池内模型。</p>
-					)}
-					{swapError && <Banner tone="danger">{swapError}</Banner>}
-				</div>
-			</ModalDialog>
 		</aside>
 	);
 }

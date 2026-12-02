@@ -1,5 +1,4 @@
-import { isCurrentHumanDecision, listCompletedHumanDecisions, readHumanDecision } from "@pa/contracts/human-decision";
-import { hasRoleProposalActions } from "@pa/contracts/role-proposal-state";
+import { isCurrentHumanDecision, listCompletedHumanDecisions } from "@pa/contracts/human-decision";
 import { readSkillProposals } from "@pa/contracts/skill-proposal";
 import { type RefObject, type UIEvent, useState } from "react";
 import type {
@@ -16,7 +15,7 @@ import type {
 	TeamMemberDto,
 	WorkspaceDto,
 } from "../../api.ts";
-import { isArchitectMemberId, parseRoleProposalsFromMetadata, ROLE_ARCHITECT_MEMBER_ID } from "../../architectApi.ts";
+import { isArchitectMemberId, parseRoleProposalsFromMetadata } from "../../architectApi.ts";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback.ts";
 import { useSaveMessageToSpace } from "../../hooks/useSaveMessageToSpace.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
@@ -39,7 +38,6 @@ import { DialogApprovalCard } from "./DialogApprovalCard.tsx";
 import { HumanDecisionCard } from "./HumanDecisionCard.tsx";
 import { fetchTurnEventMessages } from "./matterEventMessages.ts";
 import { classifyMessage } from "./messageClassification.ts";
-import { RoleProposalCard } from "./RoleProposalCard.tsx";
 import { SaveToSpaceForm } from "./SaveToSpaceForm.tsx";
 import { SkillProposalCard } from "./SkillProposalCard.tsx";
 import { type ChatSpaceDocumentItem, SpaceDocumentCard } from "./SpaceDocumentCard.tsx";
@@ -150,25 +148,11 @@ export function MessageFeed(props: MessageFeedProps) {
 		openSaveDraft,
 		confirmSaveMessage,
 	} = useSaveMessageToSpace(matterDetail, props.onNotice);
-	const isArchitectMatter = Boolean(
-		matterDetail && isArchitectMemberId(matterDetail.matter.leadMemberId, members, props.templateByRoleId),
-	);
-	const latestRolePlanIndices = new Map<string, number>();
-	matterDetail?.userMessages.forEach((message, index) => {
-		if (
-			message.senderType === "member" &&
-			(hasRoleProposalActions(message.metadata?.roleProposals) ||
-				readHumanDecision(message.metadata)?.kind === "role_clarification")
-		) {
-			latestRolePlanIndices.set(message.senderId, index);
-		}
-	});
 	const completedDecisions = listCompletedHumanDecisions(matterDetail?.userMessages ?? []);
 	const matterOrgRole = organizations.find(({ id }) => id === matterDetail?.matter.orgId)?.orgRole;
 	const canSaveSpace =
 		!accountUser || isSuperAdmin || (accountUser.status === "active" && matterOrgRole !== "org_viewer");
 	const canParticipateInDecisions = isSuperAdmin || matterOrgRole !== "org_viewer";
-	const canOperateRoleProposals = accountUser ? accountUser.status === "active" && canParticipateInDecisions : isOwner;
 	const activeSpeakerId =
 		props.activeMatterProgress?.speakerMemberId ?? matterDetail?.matter.leadMemberId ?? props.headerContact?.id;
 	const activeTurnId = props.activeMatterProgress?.sourceUserMessageId;
@@ -201,9 +185,6 @@ export function MessageFeed(props: MessageFeedProps) {
 						props.templateByRoleId.get(props.headerContact?.templateId ?? "")?.responsibilities.split("\n")[0] ??
 							"直接输入任务开始协作",
 					);
-	const quickArchitectReply = onSendQuickPrompt
-		? (text: string) => onSendQuickPrompt(text, { preferredMemberId: ROLE_ARCHITECT_MEMBER_ID })
-		: undefined;
 
 	return (
 		<div
@@ -532,32 +513,6 @@ export function MessageFeed(props: MessageFeedProps) {
 											handledInFloatingDock={(props.floatingClarificationMessageId ?? null) === msg.id}
 										/>
 									)}
-									{roleProposals &&
-										matterDetail &&
-										props.onApplyRoleProposals &&
-										props.onDismissRoleProposals && (
-											<RoleProposalCard
-												matterId={matterDetail.matter.id}
-												messageId={msg.id}
-												proposals={roleProposals}
-												structuredClarification={decision?.kind === "role_clarification"}
-												current={messageIndex >= (latestRolePlanIndices.get(msg.senderId) ?? -1)}
-												isArchitectMatter={isArchitectMatter}
-												isOwner={canOperateRoleProposals}
-												isSuperAdmin={isSuperAdmin}
-												accountUser={accountUser}
-												currentUser={currentUser}
-												organizations={organizations}
-												matterOrgId={matterDetail.matter.orgId ?? null}
-												isTurnRunning={isTurnRunning}
-												members={members}
-												memberName={memberName}
-												onApply={props.onApplyRoleProposals}
-												onDismiss={props.onDismissRoleProposals}
-												onQuickReply={quickArchitectReply}
-												onLaunchWithNewRoles={props.onLaunchWithNewRoles}
-											/>
-										)}
 									{matterDetail && readSkillProposals(msg.metadata).length > 0 && (
 										<SkillProposalCard
 											matterId={matterDetail.matter.id}

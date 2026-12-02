@@ -93,8 +93,8 @@ test("Board shows historical participants, bounded text and the active assignmen
 	await pane.getByRole("tab", { name: /成员/ }).click();
 	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
 	await expect(workingCard.getByText("最近活动：正在运行端到端回归测试")).toBeVisible();
-	await workingCard.getByText("成员详情与操作", { exact: true }).click();
-	await expect(workingCard.getByText("工作范围（1）")).toBeVisible();
+	await workingCard.getByText("成员详情", { exact: true }).click();
+	await expect(workingCard.getByText(/负责范围/)).toBeVisible();
 	await workingCard.getByRole("button", { name: "正在处理 #4" }).click();
 	await expect(pane.getByLabel("搜索公告板帖子")).toHaveValue("#4");
 	await pane.getByLabel("搜索公告板帖子").fill("");
@@ -289,54 +289,36 @@ test("0.9.0 Board UI M1-M4: members governance, lazy feed, graph jump, paginated
 	await expect(pane.getByRole("heading", { name: "团队公告板", level: 2 })).toBeVisible();
 	await expect(pane.getByRole("tab", { name: "成员" })).toBeVisible();
 
-	// 1. Members tab: Coordinator pinned without retire button, hideInactive toggle, collapsed Retired group,
-	//    pause/resume, waiting-only model hot-swap modal, working disabled guard, and retire transition.
-	const coordinatorSection = pane.getByRole("region", { name: "交付总控" });
+	// 1. Pure-observation Members tab (P-1004-F3): Coordinator pinned, hideInactive toggle, collapsed Retired group,
+	//    and zero manual pause / model-swap / retire micro-control buttons.
+	const coordinatorSection = pane.getByRole("region", { name: "总控 Coordinator" });
 	await expect(coordinatorSection).toContainText("@product-manager");
 	await expect(coordinatorSection.getByRole("button", { name: "退场" })).toHaveCount(0);
 
-	// Retired group starts collapsed by default; expand it to verify Round-1 member visibility.
-	const retiredSection = pane.getByRole("region", { name: "已退场" });
-	await expect(retiredSection.getByText("@contracts-m1")).toHaveCount(0);
-	await retiredSection.getByRole("button", { name: "展开" }).click();
-	await expect(retiredSection.getByText("@contracts-m1")).toBeVisible();
-	await retiredSection.getByRole("button", { name: "收起" }).click();
+	// Retired group starts collapsed by default; expand it via toggle button to verify Round-1 member visibility.
+	await expect(pane.getByText("@contracts-m1")).toHaveCount(0);
+	await pane.getByRole("button", { name: /查看已退场/ }).click();
+	await expect(pane.getByText("@contracts-m1")).toBeVisible();
+	await pane.getByRole("button", { name: "隐藏已退场" }).click();
 
 	// Toggle "隐藏非活跃" on and back off.
-	const hideInactiveBtn = pane.getByRole("button", { name: "隐藏非活跃" });
-	await hideInactiveBtn.click();
-	await expect(pane.getByRole("button", { name: "已隐藏非活跃成员" })).toHaveAttribute("aria-pressed", "true");
-	await expect(pane.getByRole("region", { name: "已退场" })).toHaveCount(0);
-	await pane.getByRole("button", { name: "已隐藏非活跃成员" }).click();
-	await expect(pane.getByRole("region", { name: "已退场" })).toBeVisible();
+	await pane.getByRole("button", { name: "隐藏非活跃" }).click();
+	await expect(pane.getByRole("button", { name: "显示全部成员" })).toBeVisible();
+	await pane.getByRole("button", { name: "显示全部成员" }).click();
 
-	// Working member (@verifier-qa) disables model swap and hides retire button.
+	// Member cards show pure-observation details without manual micro-controls.
 	const workingCard = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
 	await expect(workingCard).toBeVisible();
-	await workingCard.getByText("成员详情与操作", { exact: true }).click();
-	await expect(workingCard.getByRole("button", { name: "切换模型" })).toBeDisabled();
-	await expect(workingCard.getByText("执行中不可换模型")).toBeVisible();
+	await workingCard.getByText("成员详情", { exact: true }).click();
+	await expect(workingCard.getByRole("button", { name: "切换模型" })).toHaveCount(0);
+	await expect(workingCard.getByRole("button", { name: "暂停" })).toHaveCount(0);
 	await expect(workingCard.getByRole("button", { name: "退场" })).toHaveCount(0);
 
-	// Waiting member (@builder-ui) supports pause/resume and opening the model hot-swap modal.
 	const waitingCard = pane.locator(".board-member-card", { hasText: "@builder-ui" });
-	await waitingCard.getByText("成员详情与操作", { exact: true }).click();
-	await waitingCard.getByRole("button", { name: "暂停" }).click();
-	await expect(waitingCard.getByRole("button", { name: "恢复" })).toBeVisible();
-	await waitingCard.getByRole("button", { name: "恢复" }).click();
-	await expect(waitingCard.getByRole("button", { name: "暂停" })).toBeVisible();
-
-	await waitingCard.getByRole("button", { name: "切换模型" }).click();
-	const modal = page.getByRole("dialog");
-	await expect(modal).toContainText("为 @builder-ui 热切换模型");
-	await modal.getByRole("button", { name: "确认切换" }).click();
-	await expect(modal).toBeHidden();
-
-	// Stopped non-coordinator member (@builder-api) supports one-click retire.
-	const stoppedCard = pane.locator(".board-member-card", { hasText: "@builder-api" });
-	await stoppedCard.getByText("成员详情与操作", { exact: true }).click();
-	await stoppedCard.getByRole("button", { name: "退场" }).click();
-	await expect(pane.locator(".board-member-card", { hasText: "@builder-api" })).toHaveCount(0);
+	await expect(waitingCard).toBeVisible();
+	await waitingCard.getByText("成员详情", { exact: true }).click();
+	await expect(waitingCard.getByRole("button", { name: "暂停" })).toHaveCount(0);
+	await expect(waitingCard.getByRole("button", { name: "切换模型" })).toHaveCount(0);
 
 	// 2. Board tab: search/kind filtering, lazy Markdown body load/collapse, and direct post composer.
 	await pane.getByRole("tab", { name: /公告板/ }).click();

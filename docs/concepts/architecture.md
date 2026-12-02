@@ -205,7 +205,7 @@ flowchart TB
 | **`Lead`（轻量主责）** | 立项默认轨道；需求澄清、PRD/方案撰写、单人或少轮同步请教 | 业务主责统筹，按白名单通过 `delegate_to_member` 同步获取同事回报 | 需求清晰待并行实施时，可一键**「升级为 Board 团队交付」**，自动把近期主对话结论与已存 Space 文档摘要交给总控开局 |
 | **`Board`（团队公告板）** | 立项显式选中或由 `Lead` 升级进入；多切片并行实现、必须独立只读验收的多轮交付 | 专职总控（Coordinator）经 `spawn_board_agent`（支持 `ownedScope` 与 `modelOverride`）动态生成 `Builder` / `Verifier`，通过 `matter_board_posts` `@mention` 与游标增量唤醒 | 交付收口时统一汇总用户回复、`spaceDocuments` 与 `skillProposals`；交付完成后也可**「切回轻量主责」**，Lead 自动继承看板名册、关键交接/验收帖与 Space 锚点继续轻量微调 |
 
-前端立项面板（[MatterInitiationPanel.tsx](../../apps/web/src/components/chat/MatterInitiationPanel.tsx)）严格按所选模式分流：选中 `轻量主责` 时展示「AI 阵型决策」与静态可委托开关；切换至 `团队公告板 (Board)` 时收起 `Lead` 专属静态委托开关与静态阵型建议，仅保留「交付总控」选择与可见性配置，由总控按任务结构动态组建看板成员。
+前端立项面板（`MatterInitiationPanel.tsx`）严格按所选模式分流：选中 `轻量主责` 时展示「AI 阵型决策」与静态可委托开关；切换至 `团队公告板 (Board)` 时收起 `Lead` 专属静态委托开关与静态阵型建议，仅保留「交付总控」选择与可见性配置，由总控按任务结构动态组建看板成员。
 
 #### 4.1.1 同一协作基底上的两种调度策略
 

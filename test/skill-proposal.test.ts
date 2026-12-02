@@ -222,20 +222,12 @@ test("saveSkillProposalToDisk writes SKILL.md + executable scripts and HTTP rout
 	}
 });
 
-test("pa-extensions/workflow Pi hook injects routing rule once without duplication", () => {
-	let handler:
-		| ((event: { systemPrompt: string; systemPromptOptions?: { appendSystemPrompt?: string } }) => unknown)
-		| undefined;
-	workflowPiExtension({
-		on(event, fn) {
-			if (event === "before_agent_start") handler = fn;
+test("pa-extensions/workflow Pi hook is a no-op and never mutates systemPrompt (P-1004-F3)", () => {
+	let registered = false;
+	(workflowPiExtension as (api?: { on: () => void }) => void)({
+		on() {
+			registered = true;
 		},
 	});
-	assert.ok(handler);
-	const opts: { appendSystemPrompt?: string } = { appendSystemPrompt: "Base" };
-	handler({ systemPrompt: "", systemPromptOptions: opts });
-	assert.match(opts.appendSystemPrompt ?? "", /pa-trust-capture/);
-	const once = opts.appendSystemPrompt;
-	handler({ systemPrompt: "", systemPromptOptions: opts });
-	assert.equal(opts.appendSystemPrompt, once);
+	assert.equal(registered, false);
 });

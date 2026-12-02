@@ -45,7 +45,7 @@ export function RoleFindingEvidence({ finding }: { finding: MetaArchitectHealthF
 							href={
 								source.matterId
 									? formatHashRoute({ tab: "chats", matterId: source.matterId })
-									: formatHashRoute({ tab: "team" })
+									: formatHashRoute({ tab: "customizations" })
 							}
 							className="font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
 						>

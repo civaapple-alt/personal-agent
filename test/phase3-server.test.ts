@@ -504,7 +504,9 @@ test("hashRouter parses and formats deliverable, chat, team, materials, and sett
 		tab: "chats",
 		isNewMatter: true,
 	});
-	assert.deepEqual(parseHashRoute("#/team"), { tab: "team" });
+	assert.deepEqual(parseHashRoute("#/team"), { tab: "customizations" });
+	assert.deepEqual(parseHashRoute("#/customizations"), { tab: "customizations" });
+	assert.deepEqual(parseHashRoute("#/projects/proj-1"), { tab: "projects", projectId: "proj-1" });
 	assert.deepEqual(parseHashRoute("#/materials"), { tab: "materials" });
 	assert.deepEqual(parseHashRoute("#/settings"), { tab: "settings" });
 	assert.deepEqual(parseHashRoute("#/settings/base"), { tab: "settings", settingsSection: "base" });
@@ -517,7 +519,8 @@ test("hashRouter parses and formats deliverable, chat, team, materials, and sett
 	assert.equal(formatHashRoute({ tab: "deliverables", spacePageId: "page-1" }), "#/space/page-1");
 	assert.equal(formatHashRoute({ tab: "chats", matterId: "m1" }), "#/chats/m1");
 	assert.equal(formatHashRoute({ tab: "chats", isNewMatter: true }), "#/chats/new");
-	assert.equal(formatHashRoute({ tab: "team" }), "#/team");
+	assert.equal(formatHashRoute({ tab: "customizations" }), "#/customizations");
+	assert.equal(formatHashRoute({ tab: "projects", projectId: "proj-1" }), "#/projects/proj-1");
 	assert.equal(formatHashRoute({ tab: "materials" }), "#/materials");
 	assert.equal(formatHashRoute({ tab: "settings" }), "#/settings");
 	assert.equal(formatHashRoute({ tab: "settings", settingsSection: "all" }), "#/settings");

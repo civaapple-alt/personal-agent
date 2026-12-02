@@ -14,7 +14,6 @@ import type {
 	WorkspaceDto,
 } from "../api.ts";
 import type { ComposerDock } from "../components/chat/ComposerDock.tsx";
-import type { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
 
 export type ComposerDraftProps = Pick<
 	ComponentProps<typeof ComposerDock>,
@@ -29,30 +28,10 @@ export type ComposerDraftProps = Pick<
 	| "onRemoveFile"
 > & { onExpandPastedFile: (fileId: string) => void };
 
-export type MatterInitiationProps = Pick<
-	ComponentProps<typeof MatterInitiationPanel>,
-	| "draftAiMemberIds"
-	| "draftConsultMemberIds"
-	| "draftCollaboratorIds"
-	| "draftVisibility"
-	| "draftCollaborationMode"
-	| "assessment"
-	| "modelAssessing"
-	| "modelAssessmentError"
-	| "onUpdateDraftAiMemberIds"
-	| "onUpdateDraftCollaboratorIds"
-	| "onUpdateDraftVisibility"
-	| "onUpdateDraftCollaborationMode"
-	| "onSetScopeMode"
-	| "onToggleObserverPreset"
-	| "onToggleDraftMemberConsult"
-	| "onToggleDraftMemberObserver"
-	| "onApplyPresetMode"
-	| "onApplyRecommendation"
-	| "onRequestModelAssessment"
-	| "onCancelModelAssessment"
-	| "onStartArchitectMatter"
->;
+export interface MatterInitiationProps {
+	draftCollaboratorIds: string[];
+	[key: string]: unknown;
+}
 
 export interface ChatStageProps {
 	composerDraft: ComposerDraftProps;

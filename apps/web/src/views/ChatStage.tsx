@@ -10,7 +10,6 @@ import { ChatStageHeader } from "../components/chat/ChatStageHeader.tsx";
 import { ChatStageSideContent } from "../components/chat/ChatStageSideContent.tsx";
 import { ComposerDock } from "../components/chat/ComposerDock.tsx";
 import { FloatingClarificationDock } from "../components/chat/FloatingClarificationDock.tsx";
-import { MatterInitiationPanel } from "../components/chat/MatterInitiationPanel.tsx";
 import { MatterPaneDivider, useMatterPaneWidth } from "../components/chat/MatterPaneDivider.tsx";
 import { MatterRosterPopover } from "../components/chat/MatterRosterPopover.tsx";
 import { MessageFeed } from "../components/chat/MessageFeed.tsx";
@@ -70,7 +69,6 @@ export function ChatStage(props: ChatStageProps) {
 		onRefresh,
 	} = props;
 	const { onExpandPastedFile, ...dockDraft } = composerDraft;
-	const { composerText, pendingFiles } = dockDraft;
 	const [delegationMessages, setDelegationMessages] = useState<MatterMessageDto[]>([]);
 	// The fetch below must survive parent rerenders: an inline notice prop changes identity on every render,
 	// so the effect depends on this stable wrapper instead of on the prop itself.
@@ -204,7 +202,6 @@ export function ChatStage(props: ChatStageProps) {
 		effectiveOrgId,
 		selectedOrganization,
 		orgFilteredWorkspaces,
-		orgMembers,
 		scopedMembers,
 		ownerCollab,
 		humanPeerCandidates,
@@ -501,28 +498,6 @@ export function ChatStage(props: ChatStageProps) {
 							<ComposerDock
 								{...dockDraft}
 								modelControl={props.modelControl}
-								initiationPanel={
-									!selectedMatterId ? (
-										<MatterInitiationPanel
-											{...initiation}
-											isOwner={isOwner}
-											observersEnabled={observersEnabled}
-											hasWorkspace={Boolean(selectedWorkspaceId)}
-											hasPromptText={Boolean(
-												composerText.trim() || pendingFiles.some((file) => file.content.trim()),
-											)}
-											members={scopedMembers}
-											orgMembers={orgMembers}
-											initiatorId={accountUser?.id ?? currentUser?.id}
-											initiatorName={accountUser?.displayName ?? currentUser?.name}
-											templateByRoleId={templateByRoleId}
-											selectedMemberId={selectedMemberId}
-											draftObserverMemberIds={observerMemberIds}
-											onSelectLeadMember={onChangeLeadMember}
-											onUpdateDraftObserverIds={onUpdateMatterObservers}
-										/>
-									) : undefined
-								}
 								composerDockRef={composerDockRef}
 								isOwner={isOwner}
 								mentionMembers={mentionMembers}

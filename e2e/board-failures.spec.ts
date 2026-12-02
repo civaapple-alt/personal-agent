@@ -47,9 +47,15 @@ test("host restart recovery is visible and lets the user explicitly restore a st
 
 	await pane.getByRole("tab", { name: "成员" }).click();
 	const interruptedMember = pane.locator(".board-member-card", { hasText: "@verifier-qa" });
-	await interruptedMember.getByText("成员详情与操作", { exact: true }).click();
-	await interruptedMember.getByRole("button", { name: "恢复" }).click();
-	await expect(interruptedMember.getByRole("button", { name: "暂停" })).toBeVisible();
+	await expect(interruptedMember).toContainText("已暂停");
+	await interruptedMember.getByText("成员详情", { exact: true }).click();
+	// Pure-observation card exposes no manual pause/resume buttons; explicit API resume transitions status to waiting.
+	await expect(interruptedMember.getByRole("button", { name: "暂停" })).toHaveCount(0);
+	const resumeResp = await page.request.patch(
+		`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId!)}/board/members/verifier-qa`,
+		{ data: { action: "resume" } },
+	);
+	expect(resumeResp.ok()).toBe(true);
 	const recoveredBoardResponse = await page.request.get(
 		`${activeServer.baseUrl}/api/matters/${encodeURIComponent(matterId!)}/board`,
 	);

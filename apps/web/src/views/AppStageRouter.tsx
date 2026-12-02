@@ -2,29 +2,21 @@ import type { ComponentProps, RefObject } from "react";
 import { updateMatterModelSelection } from "../api/matters.ts";
 import type { ModelSelection } from "../api/models.ts";
 import type { AccountUserDto, CollaboratorDto, MatterDto, RoleTemplateDto, WorkspaceDto } from "../api.ts";
-import { isArchitectMemberId, isSoloMemberId } from "../architectApi.ts";
 import { MatterModelControl } from "../components/ModelPicker.tsx";
 import type { HashRoute } from "../hashRouter.ts";
 import type { useMatterActions } from "../hooks/useMatterActions.ts";
 import type { useMatterInitiationState } from "../hooks/useMatterInitiationState.ts";
 import type { useWorkbenchPanels } from "../hooks/useWorkbenchPanels.ts";
-import { Button, ErrorBoundary, ModalDialog, ViewFade } from "../primitives/index.ts";
-import {
-	selectMemberName,
-	selectOrganizationName,
-	useMatterRuntimeStore,
-	useSessionStore,
-	useWorkbenchStore,
-} from "../stores/index.ts";
+import { Button, ErrorBoundary, ModalDialog, PageShell, PaneHeader, ViewFade } from "../primitives/index.ts";
+import { selectMemberName, useMatterRuntimeStore, useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { AccountView } from "./AccountView.tsx";
 import { AdminView } from "./AdminView.tsx";
 import { ChatStage } from "./ChatStage.tsx";
 import { CustomizationsView } from "./CustomizationsView.tsx";
-import { DeliverablesView } from "./DeliverablesView.tsx";
 import { MaterialsView } from "./MaterialsView.tsx";
 import { OrganizationsView } from "./OrganizationsView.tsx";
 import { SettingsView } from "./SettingsView.tsx";
-import { TeamView } from "./TeamView.tsx";
+import { SpacePages } from "./SpacePages.tsx";
 import { UnifiedProjectView } from "./UnifiedProjectView.tsx";
 
 export interface AppStageRouterProps {
@@ -135,7 +127,6 @@ export function AppStageRouter({
 	);
 
 	const memberName = (id: string) => selectMemberName(bootstrap, id);
-	const organizationName = (id: string | null) => selectOrganizationName(bootstrap, id);
 
 	return (
 		<ErrorBoundary key={activeTab} scope={activeTab}>
@@ -160,9 +151,9 @@ export function AppStageRouter({
 							onToggleObserverPreset: () => actions.handleToggleObserversEnabled(!observersEnabled),
 							onToggleDraftMemberConsult: initiation.toggleDraftMemberConsult,
 							onToggleDraftMemberObserver: initiation.toggleDraftMemberObserver,
-							onApplyPresetMode: (mode) => initiation.applyPresetMode(mode),
+							onApplyPresetMode: initiation.applyPresetMode,
 							onApplyRecommendation: initiation.applyAssessmentRecommendation,
-							onRequestModelAssessment: (opts) => void initiation.requestModelAssessment(opts),
+							onRequestModelAssessment: initiation.requestModelAssessment,
 							onCancelModelAssessment: initiation.cancelModelAssessment,
 							onStartArchitectMatter: startArchitectMatter,
 						}}
@@ -241,7 +232,7 @@ export function AppStageRouter({
 						onAbortMatter={actions.handleAbortMatter}
 						onNewMatter={startNewMatterFromCurrent}
 						onOpenDeliverables={(targetId) => navigateRoute({ tab: "deliverables", spacePageId: targetId })}
-						onOpenTeam={() => navigateRoute({ tab: "team" })}
+						onOpenTeam={() => navigateRoute({ tab: "customizations" })}
 						onOpenSkillTrust={() => navigateRoute({ tab: "settings", settingsSection: "skills" })}
 						onToggleArchiveMatter={handleSidebarToggleArchiveMatter}
 						onRefresh={refreshBootstrap}
@@ -252,47 +243,18 @@ export function AppStageRouter({
 
 			{activeTab === "deliverables" && (
 				<ViewFade>
-					<DeliverablesView
-						spaceRoute={spaceRoute}
-						bootstrap={bootstrap}
-						memberName={memberName}
-						onOpenMatterChat={(matterId) => navigateRoute({ tab: "chats", matterId })}
-					/>
-				</ViewFade>
-			)}
-
-			{activeTab === "team" && (
-				<ViewFade>
-					<TeamView
-						currentUser={currentUser}
-						accountUser={accountUser}
-						isSuperAdmin={isSuperAdmin}
-						members={bootstrap?.members ?? []}
-						workspaces={bootstrap?.workspaces ?? []}
-						organizations={bootstrap?.organizations ?? []}
-						orgAiRolesByOrgId={bootstrap?.orgAiRolesByOrgId ?? {}}
-						matters={bootstrap?.matters ?? []}
-						selectedOrgId={effectiveOrgIdForScope}
-						defaultWorkspaceId={matterDetail?.matter.workspaceId ?? (selectedWorkspaceId || null)}
-						templateByRoleId={templateByRoleId}
-						memberName={memberName}
-						organizationName={organizationName}
-						onRefresh={refreshBootstrap}
-						onNotice={(msg) => setNoticeBanner(msg)}
-						onError={(msg) => setErrorBanner(msg)}
-						onAssignTask={(memberId) => {
-							startNewMatter(memberId);
-							if (
-								isArchitectMemberId(memberId, bootstrap?.members, templateByRoleId) ||
-								isSoloMemberId(memberId, bootstrap?.members, templateByRoleId)
-							) {
-								setDraftAiMemberIds([memberId]);
-								initiation.setDraftPresetMode("solo");
-							}
-						}}
-						onOpenArchitectMatter={(seedText) => startArchitectMatter(seedText)}
-						onOpenOrganizations={() => navigateRoute({ tab: "organizations" })}
-					/>
+					<PageShell maxWidth="wide">
+						<PaneHeader
+							title="资料空间"
+							subtitle="每个组织、仓库、用户、AI 角色与自定义空间均以独立 Git 仓库管理资料与修订历史"
+						/>
+						<SpacePages
+							bootstrap={bootstrap}
+							pageId={spaceRoute.pageId}
+							memberName={memberName}
+							onOpenMatter={(matterId) => navigateRoute({ tab: "chats", matterId })}
+						/>
+					</PageShell>
 				</ViewFade>
 			)}
 
@@ -377,7 +339,7 @@ export function AppStageRouter({
 						onSelectSection={(section) => navigateRoute({ tab: "settings", settingsSection: section })}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
-						onOpenTeam={() => navigateRoute({ tab: "team" })}
+						onOpenTeam={() => navigateRoute({ tab: "customizations" })}
 						onOpenMatter={(matterId) => navigateRoute({ tab: "chats", matterId })}
 						onStartMatterWithPrompt={(prompt) => {
 							startNewMatter();
