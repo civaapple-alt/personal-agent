@@ -19,7 +19,7 @@ npm run start:web
 
 | 你的目标 | 从这里开始 |
 | --- | --- |
-| 在本机首次试用 | 按 [安装与首次运行](docs/tutorials/getting-started.md) 启动，或从 [GitHub Releases](https://github.com/civaapple-alt/personal-agent/releases/tag/v0.10.2) 下载 `personal-agent-0.10.2-prebuilt.tar.gz` |
+| 在本机首次试用 | 按 [安装与首次运行](docs/tutorials/getting-started.md) 启动，或从 [GitHub Releases](https://github.com/civaapple-alt/personal-agent/releases/tag/v0.10.3) 下载 `personal-agent-0.10.3-prebuilt.tar.gz` |
 | 在服务器上为团队部署 | 按 [团队部署与管理指南](docs/guides/team-administration.md) 开启账号认证（`PA_REQUIRE_AUTH=1`）、组织 RBAC 与工作区授权 |
 | 日常在工作台协作与交付 | 按 [工作台使用指南](docs/guides/user-guide.md) 了解 Project / Chat / Board 协作、Git Spaces 与技能信任 |
 | 修改源码或贡献文档 | 先读 [AGENTS.md](AGENTS.md) 与 [开发指南](docs/guides/development.md)，提 PR 前查阅 [贡献指南](CONTRIBUTING.md) |
@@ -50,7 +50,7 @@ npm run start:web
 - **团队与安全边界**：支持账号审核、多组织 RBAC、工作区授权与独立 Git 资料空间。Pi 及其工具以服务进程所在系统账号权限运行，应用层工具白名单不构成操作系统级沙箱；接入真实仓库或对团队开放前请先阅读 [安全说明](SECURITY.md)。
 - **明确非目标**：不另建第二套 Agent 运行时，不内置代码编辑器或 PTY 终端；操作系统级沙箱、长期无人值守后台自治与公开人才市场仍在远期提案中。
 
-[产品目标](goal-and-requirements.md) · [顶层架构](architecture.md) · [领域模型](docs/reference/domain-model.md) · [完整文档索引](docs/README.md) · [提案目录](docs/proposed/README.md) · [0.10.2 发布说明](docs/releases/v0.10.2.md) · [变更日志](CHANGELOG.md)
+[产品目标](goal-and-requirements.md) · [顶层架构](architecture.md) · [领域模型](docs/reference/domain-model.md) · [完整文档索引](docs/README.md) · [提案目录](docs/proposed/README.md) · [0.10.3 发布说明](docs/releases/v0.10.3.md) · [变更日志](CHANGELOG.md)
 
 ## 仓库结构
 
