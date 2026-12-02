@@ -16,14 +16,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { extractSpecifiers } from "./check-module-boundaries.mjs";
 
-export const PORTABLE_PI_EXTENSIONS = [
-	"ask-user-question",
-	"human-question",
-	"next-steps",
-	"unified-board",
-	"visualize",
-	"spec-graph",
-];
+export const PORTABLE_PI_EXTENSIONS = ["ask-user-question", "next-steps", "unified-board", "visualize", "spec-graph"];
 
 const SOURCE_EXT_RE = /\.(?:ts|tsx|js|mjs)$/;
 

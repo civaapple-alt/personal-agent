@@ -7,7 +7,7 @@ export const builtinExtensionPaths = {
 	"unified-board": "pi-extensions/unified-board/index.ts",
 	"skill-capture": "pa-extensions/skill-capture/pi/index.ts",
 	workflow: "pa-extensions/workflow/pi/index.ts",
-	"human-question": "pi-extensions/human-question/index.ts",
+	"ask-user-question": "pi-extensions/ask-user-question/index.ts",
 	visualize: "pi-extensions/visualize/index.ts",
 	"next-steps": "pi-extensions/next-steps/index.ts",
 } as const;

@@ -14,7 +14,7 @@ tags: [extensions, pa-extensions]
 
 ## 当前扩展家族（8 个）
 
-- `human-question`：对接 `DialogBroker` 与 `pi-extensions/human-question`，渲染结构化人机澄清卡片并提交答复。
+- `ask-user-question`：对接 `DialogBroker` 与 `pi-extensions/ask-user-question`，展示 Pi 对话并提交答复；兼容历史 `request_clarification` 工具记录。
 - `next-steps`：对接 `pi-extensions/next-steps`，在回合结束呈现可一键发送的下一步建议。
 - `self-inspect`：提供只读自检工具与运行状态展示（内置 Skill：[pa-self-inspection](self-inspect/skills/pa-self-inspection/SKILL.md)）。
 - `skill-capture`：提供 `propose_skill` 提案确认、落盘与 `skill_trust_policies` 四步信任 `tool_call` 门禁。

@@ -68,8 +68,8 @@ personal-agent/
 │   ├── extension-api/        # 内部扩展全量契约（严格分离 ./server 与 ./web）
 │   ├── extension-sdk/        # 对外精选稳定扩展 SDK
 │   └── server/               # Engine Host 环（UnifiedChatRuntime、SQLite/Git 空间、Hono HTTP/SSE）
-├── pa-extensions/            # PA 宿主双半边扩展（8 个：human-question、next-steps、self-inspect、skill-capture、space、visualize、web-access、workflow）
-├── pi-extensions/            # 便携纯 Pi 扩展（human-question、next-steps、unified-board、visualize + shared）
+├── pa-extensions/            # PA 宿主双半边扩展（8 个：ask-user-question、next-steps、self-inspect、skill-capture、space、visualize、web-access、workflow）
+├── pi-extensions/            # 便携纯 Pi 扩展（ask-user-question、next-steps、unified-board、visualize + shared）
 ├── docs/                     # 教程、用户/开发/运维指南、领域/存储/运行时参考、提案与历史归档
 ├── test/                     # 离线单元测试、边界门禁测试与集成测试
 ├── e2e/                      # Playwright 浏览器端到端测试与实机验证脚本

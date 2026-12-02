@@ -172,7 +172,7 @@ test("buildRuntimeOverview reports missing Pi CLI and resolves all 0.10.1 builti
 	assert.ok(statSync(resolveBuiltinExtensionPath("unified-board")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("space")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("skill-capture")).isFile());
-	assert.ok(statSync(resolveBuiltinExtensionPath("human-question")).isFile());
+	assert.ok(statSync(resolveBuiltinExtensionPath("ask-user-question")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("workflow")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("visualize")).isFile());
 });

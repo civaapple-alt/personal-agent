@@ -49,7 +49,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中子 Tab `steer` 纠偏与空闲直聊，并记录跨模型 `ReviewEvidence`。
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **无 Git 目录隔离资料空间（Spaces）**：以普通文件目录存储 `docs/` 与 `artifacts/`（支持多文件目录条目与沙盒 HTML 预览），项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离写权限（自己写、同项目全员读），彻底消除 Git 写锁与冲突。
-- **人机确认与富交互卡片**：内置双半边宿主扩展（`human-question`、`next-steps`、`visualize`、`space`、`skill-capture`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
+- **人机确认与富交互卡片**：内置双半边宿主扩展（`ask-user-question`、`next-steps`、`visualize`、`space`、`skill-capture`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
 - **原生定制、四步信任与运行洞察（Customizations & Insights）**：浏览工作区与本机 Pi 发现的 Skills/扩展/命令；支持 `propose_skill` 确认落盘并在「技能与信任」按四步信任（`confirm` → `autonomous`）治理脚本执行；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
 
 ## 明确非目标（Non-goals）

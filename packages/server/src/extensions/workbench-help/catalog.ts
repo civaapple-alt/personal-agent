@@ -58,7 +58,7 @@ export const WORKBENCH_TOPICS = {
 	team_capabilities:
 		"Responsibilities, declared boundaries, configured tools and skills, consult eligibility, and scoped past internal startup evidence for the current matter's team. Includes other team members' capabilities and tools. Past startup evidence is not live availability.",
 	runtime_tools:
-		"Which tools or extensions the current AI role can actually use in this matter. Includes '你能用哪些工具', '包含 human question 和 request_clarification 吗', and questions about whether a named tool is available. Choose capabilities only for platform setup or customization.",
+		"Which tools or extensions the current AI role can actually use in this matter. Includes '你能用哪些工具', '包含 ask_user_question 吗', and questions about whether a named tool is available. Choose capabilities only for platform setup or customization.",
 	pending_decisions:
 		"Only for listing the actual decision cards currently pending in this matter, such as '本事项有哪些卡片等我答复'.",
 	matter_documents: "Only for listing saved space documents for this matter, such as '本事项已经保存了哪些资料'.",

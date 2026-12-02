@@ -21,7 +21,7 @@ PA 是跨项目协作工作台，负责组织/项目/工作区 ACL、SQLite 轻�
 
 ## 待你决定（`DialogBroker`）
 
-当 AI 调用 `request_clarification` 或触发脚本信任确认时，`TaskRun` 进入 `waiting_human` 并在界面显示交互卡片；提交答复（`/api/dialogs/:dialogId/respond`）后立即在原回合继续执行。
+当 Main Agent 调用 `ask_user_question` 时，Pi 原生对话通过 `DialogBroker` 在界面显示；提交答复（`/api/dialogs/:dialogId/respond`）后原回合继续执行。
 
 ## 无 Git 目录隔离资料空间（Spaces）
 

@@ -1,7 +1,7 @@
 import { defineWebExtension } from "@pa/extension-api/web";
 
 export default defineWebExtension({
-	name: "human-question",
+	name: "ask-user-question",
 	title: "人工澄清与决策提问",
 	description: "在执行记录与决策卡中呈现人工澄清工具。",
 	toolDisplays: {

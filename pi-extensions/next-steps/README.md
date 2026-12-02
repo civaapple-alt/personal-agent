@@ -10,7 +10,7 @@
 
 - **代码与外部依赖**：**零代码与外部依赖**（零 PA 宿主、零 Node 特有依赖，纯参数校验与文本格式化）。
 - **展示依赖差异**：原生终端 Pi 下以结构化文本列表呈现；PA Web 工作台则额外配合 [pa-extensions/next-steps](../../pa-extensions/README.md) 的前端能力，将 `details.suggestions` 渲染成输入框上方的快捷可点按钮。
-- **推荐搭配扩展**：独立终端可与 [../visualize/README.md](../visualize/README.md)、`../role-skills/README.md` 及 [../human-question/README.md](../human-question/README.md) 组合挂载。
+- **推荐搭配扩展**：独立终端可与 [visualize](../visualize/README.md) 及 [ask-user-question](../ask-user-question/README.md) 组合挂载。
 
 ---
 

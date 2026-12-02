@@ -1,4 +1,4 @@
-import humanQuestion from "@pa/ext-human-question/web";
+import askUserQuestion from "@pa/ext-ask-user-question/web";
 import nextSteps from "@pa/ext-next-steps/web";
 import selfInspect from "@pa/ext-self-inspect/web";
 import skillCapture from "@pa/ext-skill-capture/web";
@@ -12,7 +12,7 @@ import type { PaToolDisplaySpec, PaToolRendererRegistration, PaWebExtension } fr
 export const builtinWebExtensions: readonly PaWebExtension[] = [
 	space,
 	skillCapture,
-	humanQuestion,
+	askUserQuestion,
 	visualize,
 	nextSteps,
 	webAccess,

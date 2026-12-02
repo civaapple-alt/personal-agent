@@ -18,7 +18,7 @@ import {
 } from "../../extensions/web-access/runtime.ts";
 import { listPiPackages } from "../../rpc/pi-packages.ts";
 
-const HUMAN_QUESTION_TOOL = "ask_human";
+const ASK_USER_QUESTION_TOOL = "ask_user_question";
 
 const execFileAsync = promisify(execFile);
 
@@ -277,7 +277,7 @@ export async function buildRuntimeOverview(options: {
 	const unifiedBoardPath = resolveBuiltinExtensionPath("unified-board");
 	const spacePath = resolveBuiltinExtensionPath("space");
 	const skillCapturePath = resolveBuiltinExtensionPath("skill-capture");
-	const humanQuestionPath = resolveBuiltinExtensionPath("human-question");
+	const humanQuestionPath = resolveBuiltinExtensionPath("ask-user-question");
 	const workflowPath = resolveBuiltinExtensionPath("workflow");
 	const visualizePath = resolveBuiltinExtensionPath("visualize");
 
@@ -411,15 +411,15 @@ export async function buildRuntimeOverview(options: {
 	};
 
 	const humanQuestionItem: RuntimeExtensionItem = {
-		id: "builtin-human-question",
-		name: "human-question",
+		id: "builtin-ask-user-question",
+		name: "ask-user-question",
 		sourceKind: "builtin_conditional",
 		status: humanQuestionFileStatus === "present" ? "conditional" : "error",
-		entryPath: isOwner ? humanQuestionPath : builtinExtensionPaths["human-question"],
+		entryPath: isOwner ? humanQuestionPath : builtinExtensionPaths["ask-user-question"],
 		fileStatus: humanQuestionFileStatus,
-		scopeSummary: "需要人工决策或澄清的会话",
-		description: "通过 DialogBroker 提请人工确认或澄清决策。",
-		registeredTools: [HUMAN_QUESTION_TOOL],
+		scopeSummary: "有对话处理器的 Main 会话；子代理不装配",
+		description: "通过 Pi RPC 与 DialogBroker 向用户提出结构化问题。",
+		registeredTools: [ASK_USER_QUESTION_TOOL],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],

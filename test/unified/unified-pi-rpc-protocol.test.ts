@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -21,6 +22,137 @@ function hasLocalPiBinary(): boolean {
 	const res = spawnSync("pi", ["--version"], { stdio: "ignore" });
 	return res.status === 0;
 }
+
+test(
+	"P-1012 real Pi asks through RPC and returns the user's answer to the model",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const tmpRoot = mkdtempSync(join(tmpdir(), "pa-question-roundtrip-"));
+		const agentDir = join(tmpRoot, "agent");
+		mkdirSync(agentDir, { recursive: true });
+		let calls = 0;
+		let secondRequest = "";
+		let cancelDialog = false;
+		const server = createServer(async (req, res) => {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) chunks.push(Buffer.from(chunk));
+			const body = Buffer.concat(chunks).toString("utf8");
+			calls += 1;
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			const write = (delta: object, finish: string | null) =>
+				res.write(
+					`data: ${JSON.stringify({ id: "local-1", object: "chat.completion.chunk", created: 1, model: "fake-chat", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
+				);
+			write({ role: "assistant" }, null);
+			if (calls === 1) {
+				write(
+					{
+						tool_calls: [
+							{
+								index: 0,
+								id: "ask-1",
+								type: "function",
+								function: {
+									name: "ask_user_question",
+									arguments: JSON.stringify({
+										questions: [
+											{
+												header: "Storage",
+												question: "Which storage?",
+												options: [
+													{ label: "SQLite", description: "Local database" },
+													{ label: "Files", description: "Plain files" },
+												],
+											},
+										],
+									}),
+								},
+							},
+							{
+								index: 1,
+								id: "read-1",
+								type: "function",
+								function: { name: "read", arguments: JSON.stringify({ path: "not-read.txt" }) },
+							},
+						],
+					},
+					null,
+				);
+				write({}, "tool_calls");
+			} else {
+				secondRequest = body;
+				write({ content: "Answer received." }, null);
+				write({}, "stop");
+			}
+			res.end("data: [DONE]\n\n");
+		});
+		await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+		const address = server.address();
+		assert.ok(address && typeof address !== "string");
+		writeFileSync(
+			join(agentDir, "models.json"),
+			JSON.stringify({
+				providers: {
+					localtest: {
+						baseUrl: `http://127.0.0.1:${address.port}/v1`,
+						api: "openai-completions",
+						apiKey: "local-test-key",
+						models: [
+							{
+								id: "fake-chat",
+								name: "Fake",
+								reasoning: false,
+								input: ["text"],
+								contextWindow: 4096,
+								maxTokens: 256,
+							},
+						],
+					},
+				},
+			}),
+		);
+		const worker = new PiRpcWorker({
+			cwd: tmpRoot,
+			noSession: true,
+			provider: "localtest",
+			model: "fake-chat",
+			env: { PI_CODING_AGENT_DIR: agentDir },
+			args: [
+				"--no-extensions",
+				"--no-skills",
+				"--extension",
+				askUserQuestionExtensionPath,
+				"--tools",
+				"read,ask_user_question",
+			],
+			onDialog: (request) => {
+				assert.equal(request.method, "select");
+				assert.ok(request.method === "select" && request.options[0]?.includes("SQLite"));
+				if (cancelDialog) return { cancelled: true };
+				return { value: request.method === "select" ? request.options[0]! : "" };
+			},
+		});
+		try {
+			await worker.start();
+			const result = await worker.runPromptAndWait("Ask which storage to use.", { timeoutMs: 15000 });
+			assert.equal(result.aborted, false);
+			assert.ok(result.toolExecutions.some((item) => item.toolName === "ask_user_question" && !item.isError));
+			assert.ok(!result.toolExecutions.some((item) => item.toolName === "read"));
+			assert.match(secondRequest, /SQLite/);
+			assert.match(result.assistantText, /Answer received/);
+			calls = 0;
+			secondRequest = "";
+			cancelDialog = true;
+			const cancelled = await worker.runPromptAndWait("Ask again.", { timeoutMs: 15000 });
+			assert.equal(cancelled.aborted, false);
+			assert.match(secondRequest, /User declined to answer questions/);
+		} finally {
+			await worker.stop();
+			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+			rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	},
+);
 
 test(
 	"P-1012 Main Pi session exposes ask_user_question without enabling it for subagents",

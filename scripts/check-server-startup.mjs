@@ -25,6 +25,9 @@ for (const asset of [
 	"examples/roles/security-reviewer.md",
 	"pa-extensions/self-inspect/skills/pa-self-inspection/SKILL.md",
 	"pi-extensions/skills/grill-me/SKILL.md",
+	"pi-extensions/ask-user-question/index.ts",
+	"pi-extensions/ask-user-question/src/extension.ts",
+	"pi-extensions/ask-user-question/LICENSE",
 ]) {
 	assert.ok((await stat(resolve(asset))).isFile(), `Missing bundled documentation/example asset: ${asset}`);
 }

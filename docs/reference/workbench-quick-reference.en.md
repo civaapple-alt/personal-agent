@@ -19,7 +19,7 @@ PA is a self-hosted, cross-project collaborative AI workbench handling Org/Works
 
 ## Human-in-the-Loop (`DialogBroker`)
 
-When an extension calls `request_clarification` or a script hits a trust gate, the `TaskRun` enters `waiting_human` and renders an interactive card. Submitting a response (`POST /api/dialogs/:dialogId/respond`) resumes the suspended Pi turn immediately.
+When the Main Agent calls `ask_user_question`, Pi dialogs appear through `DialogBroker`. Submitting a response (`POST /api/dialogs/:dialogId/respond`) resumes the Pi turn.
 
 ## Git Spaces & Version Feedback
 

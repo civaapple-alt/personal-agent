@@ -14,7 +14,7 @@ test("server and web extension registries stay aligned and resolve declared buil
 	const expectedNames = [
 		"space",
 		"skill-capture",
-		"human-question",
+		"ask-user-question",
 		"visualize",
 		"next-steps",
 		"web-access",

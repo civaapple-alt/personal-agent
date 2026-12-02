@@ -58,7 +58,7 @@ pi-extensions/*         便携纯 Pi 扩展（./index.ts + skills/，共 5 个�
 1. **Pi RPC 子进程而非进程内嵌**：PA 服务于多项目、多人团队与跨模型 `UnifiedBoard` 并发场景。子进程模式天然隔离单个会话的崩溃、环境变量与工作目录（`cwd`），允许不同专家分身绑定不同模型/供应商并行运行，同时不把宿主绑定到单一 Pi 内部私有 API。
 2. **单轨统一引擎与 SQLite 轻总线（`UnifiedChatRuntime`）**：所有对话统一经 `orchestrator/unified/*` 驱动，不再维护平行编排轨。单会话直做与多专家异步派工共享同一套 `pi-rpc-executor`、`project-event-bus`（严格星型路由）、`subagent-scheduler`（单实例 FIFO）、`workspace-write-queue` 与 `review-evidence` 机制。
 3. **双半边扩展 + 便携 Pi 扩展分层**：
-   - 可脱离 PA 独立用于原生 `pi` 的能力放 `pi-extensions/*`（`human-question`、`next-steps`、`visualize`、`unified-board`、`spec-graph` + `shared`），严禁依赖 `@pa/*` 或 PA 宿主表结构，并由 `npm run check:pi-packages` 在隔离环境经原生 `pi` 实测独立加载；
+   - 可脱离 PA 独立用于原生 `pi` 的能力放 `pi-extensions/*`（`ask-user-question`、`next-steps`、`visualize`、`unified-board`、`spec-graph` + `shared`），严禁依赖 `@pa/*` 或 PA 宿主表结构，并由 `npm run check:pi-packages` 在隔离环境经原生 `pi` 实测独立加载；
    - 需要与 PA 宿主状态（Space、Skill 信任策略、工作流路由、对话 UI 卡片、审批桥）联动的扩展放 `pa-extensions/*`，严格分离 `./server` 与 `./web` 两半边，由宿主单一注册表装配。
 4. **Pi 底层契约零豁免门禁（`check:pi-contract`）**：`scripts/check-pi-contract.mjs` 全仓 0 豁免强制五条红线——禁止 `--tools *`、禁止 `setActiveTools(getAllTools())` 覆写启动白名单、禁止在 `before_agent_start` 拼接动态 `Active tools:` 破坏 Prompt Cache、禁止正则解析 `<available_skills>` 绕过 `disable-model-invocation: true`、禁止拦截改写用户开头的 `/` 原生命令。
 5. **SQLite 元数据 + 无 Git 目录隔离空间双存储**：关系型元数据（组织、用户、项目、对话、专家画像、事件总线日志与位点、运行记录、验收证据、空间索引与信任策略）存 `.data/personal-agent.db`；资料空间文档与产物以普通文件目录存 `.data/spaces/`（按 Agent 目录隔离写、同项目全员读，强制 canonical 路径与 symlink 拒绝）；Pi 会话历史存 `.data/pi-sessions/`（或 Pi 原生目录），三者边界清晰不双写。

@@ -21,7 +21,7 @@ test("boundary checker rejects forbidden cross-ring and cross-half edges", () =>
 	assert.ok(checkImportEdge(rootDir, "apps/cli/src/main.ts", "@pa/web"));
 	assert.ok(checkImportEdge(rootDir, "pa-extensions/web-access/web/index.ts", "../server/index.ts"));
 	assert.ok(checkImportEdge(rootDir, "pa-extensions/web-access/server/index.ts", "../web/index.ts"));
-	assert.ok(checkImportEdge(rootDir, "pi-extensions/human-question/index.ts", "@pa/contracts"));
+	assert.ok(checkImportEdge(rootDir, "pi-extensions/ask-user-question/index.ts", "@pa/contracts"));
 	assert.ok(checkImportEdge(rootDir, "packages/pi-rpc/src/pi-rpc-worker.ts", "@pa/server"));
 	assert.ok(checkImportEdge(rootDir, "packages/extension-sdk/src/web.ts", "node:fs"));
 	assert.ok(checkImportEdge(rootDir, "packages/extension-sdk/src/web.ts", "@pa/extension-api/server"));

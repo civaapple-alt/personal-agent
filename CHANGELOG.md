@@ -4,7 +4,7 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Begin P-1012 S1 by mounting ThinkRail's portable `ask_user_question` in Main Pi sessions with dialog support; legacy question migration remains in progress.
+- Complete P-1012 S1 question-tool migration: use ThinkRail's portable `ask_user_question` in Main Pi sessions, retire the old `human-question` extension, and retain historical `request_clarification` display compatibility.
 - Allow users to cancel pending Pi dialogs in the workbench (P-1012 S1, partial).
 - Move `grill-me` into an independently discoverable portable Skill directory, separate from the question extension (P-1012 S1, partial).
 
