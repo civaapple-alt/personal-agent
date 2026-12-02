@@ -15,11 +15,69 @@ import {
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const unifiedBoardExtensionPath = resolve(repoRoot, "pi-extensions/unified-board/index.ts");
+const askUserQuestionExtensionPath = resolve(repoRoot, "pi-extensions/ask-user-question/index.ts");
 
 function hasLocalPiBinary(): boolean {
 	const res = spawnSync("pi", ["--version"], { stdio: "ignore" });
 	return res.status === 0;
 }
+
+test(
+	"P-1012 Main Pi session exposes ask_user_question without enabling it for subagents",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const tmpRoot = mkdtempSync(join(tmpdir(), "pa-question-pi-rpc-"));
+		const bridge = await createUnifiedBoardHttpBridge(
+			{
+				defineSubagent: () => ({ profile: { id: "p1", name: "custom", tools: ["read"] } }),
+				invokeSubagent: () => ({ runId: "r1", instanceName: "scout", status: "running" }),
+				reportArtifacts: () => ({ artifacts: [] }),
+			},
+			new AbortController().signal,
+		);
+		const config = buildUnifiedPiSpawnConfig({
+			role: "main",
+			tools: ["read"],
+			sessionFile: join(tmpRoot, "main.jsonl"),
+			unifiedBoardExtensionPath,
+			askUserQuestionExtensionPath,
+			bridgeUrl: bridge.url,
+			bridgeToken: bridge.token,
+			projectId: "p1",
+			instanceName: "main",
+		});
+		const extraArgs = ["--offline"];
+		for (let i = 0; i < config.args.length; i += 1) {
+			const arg = config.args[i]!;
+			if (arg === "--mode" || arg === "--session") i += 1;
+			else extraArgs.push(arg);
+		}
+		const worker = new PiRpcWorker({
+			cwd: tmpRoot,
+			noSession: true,
+			args: extraArgs,
+			env: { ...config.env, PI_CODING_AGENT_DIR: join(tmpRoot, "pi-agent") },
+		});
+		try {
+			await worker.start();
+			const deadline = Date.now() + 5000;
+			while (!bridge.getReadyTelemetry() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+			assert.ok(bridge.getReadyTelemetry()?.activeTools.includes("ask_user_question"));
+			const subagent = buildUnifiedPiSpawnConfig({
+				role: "subagent",
+				tools: ["read"],
+				sessionFile: join(tmpRoot, "subagent.jsonl"),
+				askUserQuestionExtensionPath,
+				instanceName: "scout",
+			});
+			assert.ok(!subagent.args.includes(askUserQuestionExtensionPath));
+		} finally {
+			await worker.stop();
+			await bridge.close();
+			rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	},
+);
 
 test(
 	"P-1004-B zero-cost real Pi RPC protocol check: get_commands manual skill, scout final activeTools, and bridge transport",

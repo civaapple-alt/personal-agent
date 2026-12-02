@@ -12,9 +12,10 @@ tags: [extensions, pi-extensions, portable]
 
 `pi-extensions/*` 存放不依赖 Personal Agent 宿主架构、可直接被原生 `pi` 加载运行的便携扩展与配套 Skills。它们只通过标准 Pi Extension API 与工具契约工作，供 PA 复用也面向原生 Pi 生态保持可移植性。
 
-## 当前扩展家族（5 个功能扩展 + `shared`）
+## 当前扩展家族（6 个功能扩展 + `shared`）
 
 - `human-question`：提供 `request_clarification` 工具，借 Pi `ctx.ui` 发起结构化澄清提问。
+- [ask-user-question](ask-user-question/README.md)：基于 ThinkRail 便携扩展，通过 Pi 原生交互提供 `ask_user_question` 问卷；PA 当前仅在具有人机对话桥接的 Main 会话装配，RPC 使用逐题对话框。
 - `next-steps`：提供 `suggest_next_steps` 工具，输出结构化后续建议。
 - `unified-board`：提供纯异步子代理委派、成果汇报与后台长命令工具（`define_subagent`、`invoke_subagent`、`report_artifacts`、带 `bash` 权限时的 `background_command`）与配套 Skills（`independent-review`、`team-queue`）。
 - `visualize`：提供内联图表与 HTML 预览工具。

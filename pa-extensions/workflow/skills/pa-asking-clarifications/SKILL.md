@@ -1,6 +1,6 @@
 ---
 name: pa-asking-clarifications
-description: "Use when a workflow needs structured user clarification or decision confirmation via request_clarification (or plain chat fallback when unavailable). Shared norm — not a standalone workflow."
+description: "Use when a workflow needs structured user clarification or decision confirmation via ask_user_question (or plain chat fallback when unavailable). Shared norm — not a standalone workflow."
 ---
 
 # Asking Clarifications (Concept)
@@ -15,11 +15,11 @@ Shared norm for interviewing users and resolving ambiguity in Personal Agent. Ca
 
 ## Question quality & tool usage
 
-- Prefer `request_clarification` when available: state the specific decision needed, why it matters, and 2–4 distinct, concrete options (lead with your recommended option when appropriate).
+- Prefer `ask_user_question` when available: state the specific decision needed, why it matters, and 2–4 distinct, concrete options (lead with your recommended option when appropriate).
 - For inference confirmation (e.g. confirming product understanding or inferred architectural intent), present the concise summary and offer a single affirmative confirmation option — users can use free-text reply to correct or disagree.
 - Never fabricate a fake escape option like "Off base — ask differently" that hides the user's free-text correction.
 
 ## Graceful degradation (never block)
 
-- If `request_clarification` is unavailable in the active tool set or runs in a headless session, ask the exact same concise question(s) in plain chat text and end the turn to wait.
+- If `ask_user_question` is unavailable in the active tool set or runs in a headless session, ask the exact same concise question(s) in plain chat text and end the turn to wait.
 - If the user skips a question, record the best reasonable assumption inline as unconfirmed in the `task-spec` or reply and continue.

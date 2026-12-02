@@ -234,6 +234,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 	const defaultSpecGraphExtensionPath = options.specGraphExtensionPath
 		? resolve(options.specGraphExtensionPath)
 		: resolveRepoAssetPath("pi-extensions/spec-graph/index.ts");
+	const askUserQuestionExtensionPath = resolveRepoAssetPath("pi-extensions/ask-user-question/index.ts");
 	const defaultSpecGraphSkillDir = options.specGraphSkillDir
 		? resolve(options.specGraphSkillDir)
 		: resolveRepoAssetPath("pi-extensions/spec-graph/skills");
@@ -271,6 +272,8 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			specGraphSkillDir: resolvedSpecGraphSkillDir,
 			canWriteSpecs: options.canWriteSpecs,
 			workflowExtensionPath: request.role === "main" ? defaultWorkflowExtensionPath : undefined,
+			askUserQuestionExtensionPath:
+				request.role === "main" && options.onDialog ? askUserQuestionExtensionPath : undefined,
 			bridgeUrl: bridge.url,
 			bridgeToken: bridge.token,
 			projectId: request.run.projectId,

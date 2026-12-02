@@ -229,6 +229,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 	specGraphSkillDir?: string;
 	canWriteSpecs?: boolean;
 	workflowExtensionPath?: string;
+	askUserQuestionExtensionPath?: string;
 	bridgeUrl?: string;
 	bridgeToken?: string;
 	projectId?: string | null;
@@ -256,6 +257,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 				: ["report_artifacts"]
 			: []),
 		...(input.unifiedBoardExtensionPath && hasBash ? ["background_command"] : []),
+		...(input.role === "main" && input.askUserQuestionExtensionPath ? ["ask_user_question"] : []),
 		...spaceTools,
 		...specTools,
 	]);
@@ -283,6 +285,10 @@ export function buildUnifiedPiSpawnConfig(input: {
 	if (input.role === "main" && input.workflowExtensionPath) {
 		args.push("--extension", input.workflowExtensionPath);
 		extraExtensions.push(input.workflowExtensionPath);
+	}
+	if (input.role === "main" && input.askUserQuestionExtensionPath) {
+		args.push("--extension", input.askUserQuestionExtensionPath);
+		extraExtensions.push(input.askUserQuestionExtensionPath);
 	}
 
 	const allSkillDirs = [...(input.skillDirs ?? []), ...(input.specGraphSkillDir ? [input.specGraphSkillDir] : [])];

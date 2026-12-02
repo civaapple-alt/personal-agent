@@ -31,6 +31,7 @@ tags: [pi, compatibility]
 | `pi-local-resources-tristate` | 个人本机期望继承 `~/.pi` / `~/.agents` / `pi install` 已装包，多租户团队部署需防止宿主机个人资源泄漏 | 通过 `PA_LOCAL_PI_RESOURCES`（`auto` / `always` / `never`）控制是否隔离宿主机用户级资源 | 架构级安全边界，长期保留 |
 | `pi-workflow-section-active` | 旧版在 `before_agent_start` 返回完整 `systemPrompt` 会导致 Prompt Cache 失效，P-1008 S2 已验证本机 Pi `1.7.0` 支持原地修改 `event.systemPromptOptions.sections["pa-workflow"]` 且不返回 `systemPrompt` | `pa-extensions/workflow/pi/index.ts` 仅对 `role === "main"` 注入 3 行字节稳定路由段（含 compaction 重读兜底），`subagent` 绝不装载；离线单测见 `test/workflow-extension.test.ts`，3 条真机冒烟已实测通过 | 长期不变量（若上游 Pi 调整 `systemPromptOptions.sections` 签名时同步更新） |
 | `pi-slash-passthrough` | 用户输入的 `/skill:*` 等原生斜杠命令必须原样透传给 Pi | 由 `scripts/check-pi-contract.mjs` 规则 `no-slash-command-rewrite` 强制禁止拦截或转义 | 长期不变量，不可移除 |
+| `pi-ask-user-question-batch` | ThinkRail `ask_user_question` 使用 `message_end` hook 隔离同一模型消息中的提问工具调用，其他调用需在回答后重新发出 | 引入 Apache-2.0 便携扩展，仅在有对话处理器的 Main 会话精确装配；本机 Pi 1.7.0 已验证工具注册，问答往返和混合工具调用仍待验证 | Pi 或上游扩展原生提供等价批次语义时复评；升级时验证消息改写、工具执行顺序和取消行为 |
 
 ## 核验与升级流程
 

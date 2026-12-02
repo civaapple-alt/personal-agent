@@ -13,9 +13,9 @@ Interview the user relentlessly about every material aspect of their task, plan,
 2. **One question at a time**: Walk down the decision tree in dependency order (highest-leverage architectural or product branches first). Ask **exactly one** focused question per turn; follow up on the next branch only after the current decision settles.
 3. **Lead with a recommendation**: Offer 2–4 distinct, concrete options and place your recommended answer first (prefixed with `(Recommended)`) with a concise rationale covering the key trade-off.
 4. **Never re-ask settled facts**: Incorporate everything the user already stated and build on previous answers without repeating settled constraints.
-5. **Prefer `request_clarification`, degrade cleanly**:
-   - When `request_clarification` is available in the active tool set, use it to present the single question and its options.
-   - When `request_clarification` is unavailable or running headless, ask the exact same single question in concise plain text and end the turn to wait.
+5. **Prefer `ask_user_question`, degrade cleanly**:
+   - When `ask_user_question` is available in the active tool set, use it to present the single question and its options.
+   - When `ask_user_question` is unavailable or running headless, ask the exact same single question in concise plain text and end the turn to wait.
 
 ## Stopping & handoff
 
