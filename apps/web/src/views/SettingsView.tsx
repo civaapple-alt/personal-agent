@@ -36,7 +36,6 @@ interface SettingsViewProps {
 	overview: RuntimeOverviewDto | null;
 	loading: boolean;
 	error: string | null;
-	onSelectSection: (section: SettingsSection) => void;
 	onRefresh: () => Promise<void>;
 	onOverviewChange?: (overview: RuntimeOverviewDto) => void;
 	onNotice?: (message: string) => void;
@@ -53,15 +52,14 @@ function isExternalExtension(item: RuntimeExtensionDto): boolean {
 	return item.sourceKind === "operator_env" || item.sourceKind === "pi_package";
 }
 
-const CATEGORY_TABS: Array<{ id: SettingsSection; label: string }> = [
-	{ id: "all", label: "全部" },
-	{ id: "base", label: "Agent 底座" },
-	{ id: "extensions", label: "扩展插件" },
-	{ id: "config", label: "运行配置" },
-	{ id: "skills", label: "技能" },
-	{ id: "insights", label: "运行洞察" },
-	{ id: "archived", label: "已归档" },
-];
+const SECTION_META: Record<SettingsSection, { title: string; subtitle: string }> = {
+	base: { title: "Agent 底座", subtitle: "Pi CLI 可用性、会话模式与调用隔离策略" },
+	extensions: { title: "扩展插件", subtitle: "当前宿主探测到的 Pi Extensions 与装配状态" },
+	config: { title: "运行配置", subtitle: "查看当前运行实例的配置值" },
+	skills: { title: "技能", subtitle: "可浏览的 Skills 与信任相关能力" },
+	insights: { title: "运行洞察", subtitle: "会话扫描与可执行改进线索" },
+	archived: { title: "已归档", subtitle: "恢复已归档的 Project 与个人对话" },
+};
 
 const SOURCE_LABELS: Record<RuntimeExtensionSourceKind, string> = {
 	builtin: "内置",
@@ -93,7 +91,6 @@ export function SettingsView({
 	overview,
 	loading,
 	error,
-	onSelectSection,
 	onRefresh,
 	onOverviewChange,
 	onNotice,
@@ -126,35 +123,30 @@ export function SettingsView({
 
 	const base = overview?.base ?? null;
 	const summary = overview?.summary ?? null;
-	const showBase = activeSection === "all" || activeSection === "base";
-	const showExtensions = activeSection === "all" || activeSection === "extensions";
-	const showConfig = activeSection === "all" || activeSection === "config";
+	const showBase = activeSection === "base";
+	const showExtensions = activeSection === "extensions";
+	const showConfig = activeSection === "config";
 	const showSkills = activeSection === "skills";
 	const showInsights = activeSection === "insights";
 	const showArchived = activeSection === "archived";
+	const sectionMeta = SECTION_META[activeSection];
+	const showRuntimeChrome = showBase || showExtensions || showConfig;
 
 	return (
 		<PageShell maxWidth="wide">
 			<PaneHeader
-				title="设置"
-				subtitle="工作台运行底座、扩展插件与当前生效配置"
+				title={sectionMeta.title}
+				subtitle={sectionMeta.subtitle}
 				actions={
-					<Button variant="secondary" size="sm" onClick={() => void onRefresh()} disabled={loading}>
-						{loading ? "检测中…" : "刷新"}
-					</Button>
+					showRuntimeChrome ? (
+						<Button variant="secondary" size="sm" onClick={() => void onRefresh()} disabled={loading}>
+							{loading ? "检测中…" : "刷新"}
+						</Button>
+					) : undefined
 				}
 			/>
 
-			<Tabs
-				variant="underline"
-				className="mt-3"
-				ariaLabel="设置类目"
-				value={activeSection}
-				onChange={(id) => onSelectSection(id as SettingsSection)}
-				items={CATEGORY_TABS}
-			/>
-
-			{error && (
+			{error && showRuntimeChrome && (
 				<Banner
 					tone="danger"
 					className="mt-3"
@@ -386,22 +378,20 @@ export function SettingsView({
 									<h2 className="m-0 text-md font-semibold text-ink">运行配置</h2>
 									<span className="text-xs text-ink-muted">查看当前运行实例的配置值</span>
 								</div>
-								{activeSection === "config" && (
-									<Tabs
-										variant="pill"
-										size="sm"
-										ariaLabel="配置分组筛选"
-										value={configFilter}
-										onChange={(id) => setConfigFilter(id as ConfigSectionFilter)}
-										items={[
-											{ id: "all", label: "全部节" },
-											...(overview?.configSections ?? []).map((sec) => ({
-												id: sec.id,
-												label: sec.title,
-											})),
-										]}
-									/>
-								)}
+								<Tabs
+									variant="pill"
+									size="sm"
+									ariaLabel="配置分组筛选"
+									value={configFilter}
+									onChange={(id) => setConfigFilter(id as ConfigSectionFilter)}
+									items={[
+										{ id: "all", label: "全部节" },
+										...(overview?.configSections ?? []).map((sec) => ({
+											id: sec.id,
+											label: sec.title,
+										})),
+									]}
+								/>
 							</div>
 
 							<div className="flex flex-col gap-2.5">
@@ -457,7 +447,6 @@ export function SettingsView({
 					)}
 					{showArchived && (
 						<section className="flex flex-col gap-2.5" aria-label="已归档">
-							<h2 className="m-0 text-md font-semibold text-ink">已归档</h2>
 							<p className="m-0 text-xs text-ink-secondary">
 								侧栏只显示进行中的 Project 与个人对话；在此恢复已归档项。
 							</p>
@@ -480,7 +469,6 @@ export function SettingsView({
 				</div>
 			) : showArchived ? (
 				<div className="mt-4 flex flex-col gap-2.5">
-					<h2 className="m-0 text-md font-semibold text-ink">已归档</h2>
 					<p className="m-0 text-xs text-ink-secondary">
 						侧栏只显示进行中的 Project 与个人对话；在此恢复已归档项。
 					</p>

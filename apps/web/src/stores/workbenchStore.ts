@@ -22,6 +22,7 @@ export interface RequestedAgentTab {
 export interface WorkbenchStoreState {
 	activeTab: NavTab;
 	settingsSection: SettingsSection;
+	settingsReturnRoute: HashRoute | null;
 	spaceRoute: { pageId?: string };
 	activeProjectId: string | null;
 	activeUnifiedChatId: string | null;
@@ -38,6 +39,7 @@ export interface WorkbenchStoreState {
 	initFromRoute: (route: HashRoute) => void;
 	setActiveTab: (next: StateUpdater<NavTab>) => void;
 	setSettingsSection: (next: StateUpdater<SettingsSection>) => void;
+	setSettingsReturnRoute: (route: HashRoute | null) => void;
 	setSpaceRoute: (next: StateUpdater<{ pageId?: string }>) => void;
 	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
 	requestAgentTab: (projectId: string, instanceName: string) => void;
@@ -54,6 +56,18 @@ export interface WorkbenchStoreState {
 	closeArchiveConfirm: () => void;
 	setArchivingMatter: (next: StateUpdater<boolean>) => void;
 	resetUiState: () => void;
+}
+
+/** Build a workbench return route from the current store snapshot. */
+export function workbenchReturnRouteFromState(state: {
+	activeTab: NavTab;
+	activeProjectId: string | null;
+	activeUnifiedChatId: string | null;
+}): HashRoute {
+	if (state.activeTab === "customizations") return { tab: "customizations" };
+	if (state.activeProjectId) return { tab: "projects", projectId: state.activeProjectId };
+	if (state.activeUnifiedChatId) return { tab: "projects", unifiedChatId: state.activeUnifiedChatId };
+	return { tab: "projects" };
 }
 
 const SIDEBAR_COLLAPSED_KEY = "pa.sidebarCollapsed";
@@ -94,7 +108,8 @@ const initialRoute = readInitialRoute();
 
 export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	activeTab: initialRoute.tab,
-	settingsSection: initialRoute.settingsSection ?? "all",
+	settingsSection: initialRoute.settingsSection ?? "base",
+	settingsReturnRoute: null,
 	spaceRoute: { pageId: initialRoute.spacePageId },
 	activeProjectId: initialRoute.projectId ?? null,
 	activeUnifiedChatId: initialRoute.unifiedChatId ?? null,
@@ -111,13 +126,14 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	initFromRoute: (route) =>
 		set({
 			activeTab: route.tab,
-			settingsSection: route.settingsSection ?? "all",
+			settingsSection: route.settingsSection ?? "base",
 			spaceRoute: { pageId: route.spacePageId },
 			activeProjectId: route.projectId ?? null,
 			activeUnifiedChatId: route.unifiedChatId ?? null,
 		}),
 	setActiveTab: (next) => set((state) => ({ activeTab: resolveUpdater(state.activeTab, next) })),
 	setSettingsSection: (next) => set((state) => ({ settingsSection: resolveUpdater(state.settingsSection, next) })),
+	setSettingsReturnRoute: (route) => set({ settingsReturnRoute: route }),
 	setSpaceRoute: (next) => set((state) => ({ spaceRoute: resolveUpdater(state.spaceRoute, next) })),
 	setUnifiedContainer: (projectId, unifiedChatId) =>
 		set({ activeProjectId: projectId, activeUnifiedChatId: unifiedChatId }),

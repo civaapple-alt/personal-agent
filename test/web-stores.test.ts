@@ -109,7 +109,7 @@ function makeBootstrap(overrides: Partial<BootstrapPayload> = {}): BootstrapPayl
 test("workbenchStore manages route initialization, banners, and archive confirmation", () => {
 	useWorkbenchStore.setState({
 		activeTab: "chats",
-		settingsSection: "all",
+		settingsSection: "base",
 		spaceRoute: {},
 		searchQuery: "stale",
 		mobileNavOpen: true,

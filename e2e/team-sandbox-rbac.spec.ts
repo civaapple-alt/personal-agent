@@ -18,7 +18,7 @@ async function signIn(page: import("@playwright/test").Page, baseUrl: string, em
 	await page.getByLabel("邮箱").fill(email);
 	await page.getByLabel("密码").fill(password);
 	await page.getByRole("button", { name: "登录进入工作台" }).click();
-	await expect(page.getByRole("button", { name: "展开工作台与设置菜单" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "设置" })).toBeVisible();
 }
 
 test("team sandbox enforces auth gate, multi-org Spaces isolation, and Project/Chat RBAC across roles (P-1005 S3)", async ({

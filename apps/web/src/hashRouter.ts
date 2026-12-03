@@ -8,7 +8,7 @@ export type NavTab =
 	| "settings"
 	| "admin"
 	| "account";
-export type SettingsSection = "all" | "base" | "extensions" | "config" | "skills" | "insights" | "archived";
+export type SettingsSection = "base" | "extensions" | "config" | "skills" | "insights" | "archived";
 
 export interface HashRoute {
 	tab: NavTab;
@@ -29,6 +29,22 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
 	"insights",
 	"archived",
 ]);
+
+/** Tabs that replace the workbench sidebar with the settings shell nav. */
+export function isSettingsShellTab(tab: NavTab): boolean {
+	return (
+		tab === "deliverables" ||
+		tab === "materials" ||
+		tab === "organizations" ||
+		tab === "settings" ||
+		tab === "admin"
+	);
+}
+
+/** Tabs that keep Projects / Repositories workbench chrome. */
+export function isWorkbenchTab(tab: NavTab): boolean {
+	return tab === "projects" || tab === "chats" || tab === "customizations";
+}
 
 export function parseHashRoute(rawHash: string): HashRoute {
 	const cleaned = rawHash.replace(/^#\/?/, "").trim();
@@ -76,7 +92,8 @@ export function parseHashRoute(rawHash: string): HashRoute {
 		if (segment1 && VALID_SETTINGS_SECTIONS.has(segment1 as SettingsSection)) {
 			return { tab: "settings", settingsSection: segment1 as SettingsSection };
 		}
-		return { tab: "settings" };
+		// Bare `#/settings` and legacy `#/settings/all` land on Agent 底座.
+		return { tab: "settings", settingsSection: "base" };
 	}
 	if (segment0 === "admin") {
 		return { tab: "admin" };
@@ -112,9 +129,8 @@ export function formatHashRoute(route: HashRoute): string {
 		return "#/organizations";
 	}
 	if (route.tab === "settings") {
-		return route.settingsSection && route.settingsSection !== "all"
-			? `#/settings/${encodeURIComponent(route.settingsSection)}`
-			: "#/settings";
+		const section = route.settingsSection ?? "base";
+		return `#/settings/${encodeURIComponent(section)}`;
 	}
 	if (route.tab === "admin") {
 		return "#/admin";

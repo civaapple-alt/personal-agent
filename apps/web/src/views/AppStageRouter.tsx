@@ -143,7 +143,6 @@ export function AppStageRouter({
 						organizations={bootstrap?.organizations ?? []}
 						workspaces={bootstrap?.workspaces ?? []}
 						activeSection={settingsSection}
-						onSelectSection={(section) => navigateRoute({ tab: "settings", settingsSection: section })}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
 						onOpenTeam={() => navigateRoute({ tab: "customizations" })}

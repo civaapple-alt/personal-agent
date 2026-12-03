@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Replace the sidebar settings popup with a settings shell: clicking 设置 swaps the left rail for persistent nav (Spaces, Workspaces, Organizations, split runtime sections, Admin), drops Settings page Tabs /「全部」, and returns to the workbench via「返回工作台」.
+
 - Restore logical archive/restore for Projects and personal Repositories chats: sidebar lists only open items, row actions archive with confirm, and Settings → 已归档 restores them via `PATCH` status updates.
 
 - Simplify the sidebar Customizations label, open Create/Edit Project in a modal with rename and existing-workspace binding, strengthen Repositories nesting, and wire `project_workspaces` through contracts and project APIs (Main chat follows the first bound workspace).

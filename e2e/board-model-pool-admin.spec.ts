@@ -59,8 +59,8 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 		});
 		const host = server;
 		await page.goto(host.baseUrl);
-		await page.getByRole("button", { name: "展开工作台与设置菜单" }).click();
-		await page.getByRole("menuitem", { name: /超管控制台/ }).click();
+		await page.getByRole("button", { name: "设置" }).click();
+		await page.getByRole("navigation", { name: "设置导航" }).getByRole("button", { name: /超管控制台/ }).click();
 		await page.getByRole("tab", { name: "平台安全边界" }).click();
 
 		const pool = page.getByRole("region", { name: "平台安全边界" });
@@ -89,10 +89,9 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 		await pool.getByRole("button", { name: "保存平台配置" }).click();
 		await expect(page.getByText("平台配置已保存")).toBeVisible();
 
-		// Reload proves the pool round-trips through platform settings.
+		// Reload proves the pool round-trips through platform settings (hash stays on admin → settings shell).
 		await page.reload();
-		await page.getByRole("button", { name: "展开工作台与设置菜单" }).click();
-		await page.getByRole("menuitem", { name: /超管控制台/ }).click();
+		await page.getByRole("navigation", { name: "设置导航" }).getByRole("button", { name: /超管控制台/ }).click();
 		await page.getByRole("tab", { name: "平台安全边界" }).click();
 		const reloaded = page.getByRole("region", { name: "平台安全边界" });
 		await expect(reloaded.getByRole("checkbox", { name: "启用 Board 自动配模" })).toBeChecked();
@@ -129,8 +128,7 @@ test("superadmin saves the Board model pool and unavailable saved entries stay v
 			db.close();
 		}
 		await page.reload();
-		await page.getByRole("button", { name: "展开工作台与设置菜单" }).click();
-		await page.getByRole("menuitem", { name: /超管控制台/ }).click();
+		await page.getByRole("navigation", { name: "设置导航" }).getByRole("button", { name: /超管控制台/ }).click();
 		await page.getByRole("tab", { name: "平台安全边界" }).click();
 		const savedEntries = page.getByRole("region", { name: "平台安全边界" }).getByRole("list", { name: "已选常用模型" });
 		await expect(savedEntries.getByText("retired-provider / retired-model")).toBeVisible();

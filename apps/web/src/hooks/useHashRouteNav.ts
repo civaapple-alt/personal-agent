@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
-import { formatHashRoute, type HashRoute, parseHashRoute } from "../hashRouter.ts";
-import { useWorkbenchStore } from "../stores/index.ts";
+import {
+	formatHashRoute,
+	type HashRoute,
+	isSettingsShellTab,
+	isWorkbenchTab,
+	parseHashRoute,
+} from "../hashRouter.ts";
+import { useWorkbenchStore, workbenchReturnRouteFromState } from "../stores/index.ts";
 import { transitionView } from "../viewTransitions.ts";
 
 interface UseHashRouteNavParams {
@@ -12,16 +18,23 @@ export function useHashRouteNav({ initialRoute }: UseHashRouteNavParams) {
 	const lastTab = useRef(initialRoute.tab);
 	const applyRoute = useCallback((next: HashRoute) => {
 		const tabChanged = lastTab.current !== next.tab;
+		const prevTab = lastTab.current;
 		lastTab.current = next.tab;
 		const update = () => {
 			const workbench = useWorkbenchStore.getState();
+			if (isWorkbenchTab(prevTab) && isSettingsShellTab(next.tab) && !workbench.settingsReturnRoute) {
+				workbench.setSettingsReturnRoute(workbenchReturnRouteFromState(workbench));
+			}
+			if (isWorkbenchTab(next.tab)) {
+				workbench.setSettingsReturnRoute(null);
+			}
 			workbench.setActiveTab(next.tab);
 			if (next.tab === "deliverables") {
 				workbench.setSpaceRoute({ pageId: next.spacePageId });
 			} else if (next.tab === "projects") {
 				workbench.setUnifiedContainer(next.projectId ?? null, next.unifiedChatId ?? null);
 			} else if (next.tab === "settings") {
-				workbench.setSettingsSection(next.settingsSection ?? "all");
+				workbench.setSettingsSection(next.settingsSection ?? "base");
 			}
 		};
 		if (tabChanged) {
