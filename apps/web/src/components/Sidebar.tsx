@@ -106,7 +106,15 @@ export const Sidebar = memo(function Sidebar({
 						title="展开左侧栏"
 						onClick={() => setSidebarCollapsed(false)}
 					>
-						»
+						<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+							<path
+								d="M6.5 4.5L10 8l-3.5 3.5M9.5 4.5L13 8l-3.5 3.5"
+								stroke="currentColor"
+								strokeWidth="1.6"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+							/>
+						</svg>
 					</IconButton>
 					{shellMode ? (
 						<>
@@ -206,8 +214,8 @@ export const Sidebar = memo(function Sidebar({
 								variant="secondary"
 								active={activeTab === "deliverables"}
 								className="rounded-full"
-								aria-label="资料空间（Spaces）"
-								title="资料空间（Spaces）"
+								aria-label="Spaces"
+								title="Spaces"
 								onClick={() => onNavigate({ tab: "deliverables" })}
 							>
 								◫
@@ -227,8 +235,8 @@ export const Sidebar = memo(function Sidebar({
 				</div>
 			) : null}
 			<div className={cn("flex flex-col flex-1 min-h-0 overflow-hidden", sidebarCollapsed && "min-[961px]:hidden")}>
-				<div className="h-[52px] px-2.5 flex items-center justify-between gap-1 shrink-0">
-					<div className="flex items-center gap-1.5 min-w-0 flex-1">
+				<div className="px-2.5 pt-2.5 pb-2 flex flex-col gap-1 shrink-0">
+					<div className="flex items-center justify-between gap-1 min-w-0">
 						{shellMode ? (
 							<button
 								type="button"
@@ -244,67 +252,88 @@ export const Sidebar = memo(function Sidebar({
 								type="button"
 								className="border-0 bg-transparent inline-flex items-center gap-1.5 min-w-0 text-sm font-semibold text-ink cursor-pointer px-0.5 py-1 rounded-sm hover:opacity-85"
 								onClick={() => onNavigate({ tab: "projects" })}
+								title="Personal Agent"
+								aria-label="Personal Agent"
 							>
 								<span className="size-6 rounded-sm bg-cta text-stage grid place-items-center shrink-0 text-micro font-bold">
 									PA
 								</span>
-								<span className="truncate">Personal Agent</span>
+								<span className="whitespace-nowrap">Personal Agent</span>
 							</button>
 						)}
-						{!shellMode && typeof requireAuth === "boolean" && (
-							<Badge
-								tone={requireAuth ? "accent" : "neutral"}
-								size="xs"
-								title={
-									requireAuth ? "团队多成员版（PA_REQUIRE_AUTH=1）" : "个人本机版（未开启 PA_REQUIRE_AUTH）"
-								}
-							>
-								{requireAuth ? "团队版" : "个人版"}
-							</Badge>
-						)}
-					</div>
-					<div className="flex items-center gap-1 shrink-0">
-						{!shellMode && (
+						<div className="flex items-center gap-1 shrink-0">
+							{!shellMode && (
+								<IconButton
+									size="sm"
+									variant="secondary"
+									active={searchOpen}
+									className="rounded-full"
+									aria-label="搜索项目与对话"
+									onClick={() => {
+										const next = !searchOpen;
+										setSearchOpen(next);
+										if (!next) setSearchQuery("");
+									}}
+								>
+									<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+										<circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.7" />
+										<path
+											d="M13.5 13.5L17 17"
+											stroke="currentColor"
+											strokeWidth="1.7"
+											strokeLinecap="round"
+										/>
+									</svg>
+								</IconButton>
+							)}
 							<IconButton
 								size="sm"
 								variant="secondary"
-								active={searchOpen}
-								className="rounded-full"
-								aria-label="搜索项目与对话"
-								onClick={() => {
-									const next = !searchOpen;
-									setSearchOpen(next);
-									if (!next) setSearchQuery("");
-								}}
+								className="hidden min-[961px]:inline-grid rounded-full"
+								aria-label="收起左侧栏"
+								title="收起左侧栏"
+								onClick={() => setSidebarCollapsed(true)}
 							>
-								<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
-									<circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.7" />
-									<path d="M13.5 13.5L17 17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+								<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+									<path
+										d="M9.5 4.5L6 8l3.5 3.5M6.5 4.5L3 8l3.5 3.5"
+										stroke="currentColor"
+										strokeWidth="1.6"
+										strokeLinecap="round"
+										strokeLinejoin="round"
+									/>
 								</svg>
 							</IconButton>
-						)}
-						<IconButton
-							size="sm"
-							variant="secondary"
-							className="hidden min-[961px]:inline-flex rounded-full"
-							aria-label="收起左侧栏"
-							title="收起左侧栏"
-							onClick={() => setSidebarCollapsed(true)}
-						>
-							«
-						</IconButton>
-						<IconButton
-							size="sm"
-							variant="secondary"
-							className="min-[961px]:hidden rounded-full"
-							aria-label="收起侧栏"
-							onClick={() => setMobileNavOpen(false)}
-						>
-							<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
-								<path d="M5.5 5.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-							</svg>
-						</IconButton>
+							<IconButton
+								size="sm"
+								variant="secondary"
+								className="min-[961px]:hidden rounded-full"
+								aria-label="收起侧栏"
+								onClick={() => setMobileNavOpen(false)}
+							>
+								<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+									<path
+										d="M5.5 5.5l9 9m0-9l-9 9"
+										stroke="currentColor"
+										strokeWidth="1.8"
+										strokeLinecap="round"
+									/>
+								</svg>
+							</IconButton>
+						</div>
 					</div>
+					{!shellMode && typeof requireAuth === "boolean" && (
+						<Badge
+							tone={requireAuth ? "accent" : "neutral"}
+							size="xs"
+							className="w-fit"
+							title={
+								requireAuth ? "团队多成员版（PA_REQUIRE_AUTH=1）" : "个人本机版（未开启 PA_REQUIRE_AUTH）"
+							}
+						>
+							{requireAuth ? "团队版" : "个人版"}
+						</Badge>
+					)}
 				</div>
 
 				{shellMode ? (
@@ -442,7 +471,7 @@ export const Sidebar = memo(function Sidebar({
 								aria-current={activeTab === "deliverables" ? "page" : undefined}
 								onClick={() => onNavigate({ tab: "deliverables" })}
 							>
-								<span>资料空间（Spaces）</span>
+								<span>Spaces</span>
 							</button>
 						</nav>
 

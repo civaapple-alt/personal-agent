@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Polish sidebar chrome: English “Spaces” label, full “Personal Agent” brand without truncation, and SVG expand/collapse icons with clearer header layout.
+
 - Prefer Space handoff for substantive subagent deliverables: wakeup prompts lead with `space_doc` pointers, Main short-adopts or rewrites under `main/`, and aggregation cards surface clickable Space chips (adopt copies batch docs; rewrite keeps only Main’s).
 
 - Rewrite Agent 底座「运行边界」as a plain personal vs team comparison (current edition highlighted), without single-track / CLI-flag jargon.
