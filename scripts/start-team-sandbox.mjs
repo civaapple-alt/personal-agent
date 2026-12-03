@@ -391,7 +391,7 @@ function printSandboxBanner({ baseUrl, summary, cleanupOnExit }) {
 		summary.inviteToken ? `  组织邀请链接 : ${baseUrl}/?invite=${summary.inviteToken}` : null,
 		`  沙盒目录     : ${summary.sandboxRoot} (${cleanupOnExit ? "退出自动清理" : "已保留"})`,
 		`  统一登录密码 : ${summary.password}`,
-		`  已预置资料数 : ${summary.documentCount} 条（覆盖 Alpha Studio / Beta Labs、Git 版本、共享/私密/受限、评价与候选经验）`,
+		`  已预置资料数 : ${summary.documentCount} 条（覆盖 Alpha Studio / Beta Labs、共享/私密/受限与候选经验）`,
 		"",
 		"  可直接登录的预设账号:",
 		...summary.accounts.map(

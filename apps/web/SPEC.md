@@ -31,6 +31,8 @@ tags: [web, react, ui]
 
 ## 关键决策与权衡
 
+- **运行信息与并发提示**：扩展状态说明统一会话的条件装配，不将文件存在视为已启用；任务动态提示后台命令不持工作区写锁。
+
 - **审查结果呈现**：reviewer TaskRun 显示报告及 `bash` 非 OS 级沙箱提示，不展示宿主推断的独立性或新鲜度标签。
 
 - **右侧 `Specs` 面板纯只读 + 复用 SSE 刷新**：通过 `specRefreshToken`（随 `unified_chat_settled` 与 SSE 重连递增）加顶栏手动刷新驱动，不引入常驻后端文件监视器；无 durable Spec 空态直接提供一键发送 `/skill:pa-setting-up-a-project`，强制加载建图分发器而不依赖模型 description 命中。

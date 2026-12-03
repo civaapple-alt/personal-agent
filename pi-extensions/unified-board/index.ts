@@ -209,7 +209,7 @@ export default function unifiedBoardExtension(
 			name: "background_command",
 			label: "后台长命令",
 			description:
-				"Manage session-scoped non-interactive background shell commands (tests, builds, CI waits) without blocking the agent turn. Supports start, list, output, and stop. Output is bounded in memory and expires on server restart; does not hold workspace write locks.",
+				"Manage session-scoped non-interactive background shell commands (tests, builds, CI waits) without blocking the agent turn. Supports start, list, output, and stop. Output is bounded in memory and expires on server restart; does not hold workspace write locks and may write concurrently with other tasks in the same workspace.",
 			promptSnippet: "Run or inspect a non-blocking background shell command (start/list/output/stop)",
 			parameters: {
 				type: "object",

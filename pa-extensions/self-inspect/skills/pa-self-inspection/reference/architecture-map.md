@@ -6,7 +6,7 @@ Follow the Three-Ring + Dual-Half layout from outermost symptom to exact owning 
 - **`packages/contracts/`**: Pure wire types & runtime-neutral helpers (`human-decision`, `skill-proposal`, `session-insights`, `extensions`, `model-selection`). Zero `node:*` or `react` imports.
 - **`packages/pi-rpc/`**: Pure Pi RPC subprocess lifecycle & JSON-RPC transport primitives. Zero PA business logic.
 - **`packages/extension-api/` & `packages/extension-sdk/`**: Internal full extension contract (`@pa/extension-api`) and curated external author SDK (`@pa/extension-sdk`, API `1.0`).
-- **`packages/server/`**: Engine Host (SQLite repos, Git Space repo, Role loader, Pi RPC orchestrator, HTTP/SSE server).
+- **`packages/server/`**: Engine Host (SQLite repos, directory-based Spaces, Role loader, Pi RPC orchestrator, HTTP/SSE server).
   - `src/roles/` — role templates, capability resolution, atomic `SKILL.md` + `scripts/*` disk writer (`role-package-store.ts`).
   - `src/storage/` — SQLite schema & repos (`matters`, `messages`, `spaces`, `worker_sessions`, `organizations`).
   - `src/rpc/` — `team-tool-bridge.ts` (loopback HTTP trust boundary & argument validation).

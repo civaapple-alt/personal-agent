@@ -45,14 +45,14 @@ npm run start:web
 
 终端输出监听地址后，在浏览器打开 `http://127.0.0.1:4310`。本机回环默认以个人模式免登录进入，运行数据保存在启动目录 `.data/`；按 `Ctrl+C` 停止服务。
 
-> **本地资源发现（`PA_LOCAL_PI_RESOURCES=auto`）**：本机个人模式默认继承 `~/.pi`、`~/.agents` 与 `pi install` 已装包，同时传 `--offline` 关闭启动期联网检查。详情见 [PA 传给 Pi 的常用 CLI 参数说明](../reference/configuration.md#pa-传给-pi-的常用-cli-参数说明)。
+> **资源发现**：`PA_LOCAL_PI_RESOURCES` 影响宿主 Skill / 命令列表发现，不能保证执行进程隔离用户级 Skill。统一运行参数及团队部署限制见 [配置参考](../reference/configuration.md)。
 
 ## 4. 发起第一次任务
 
 1. **登记工作区**：在左侧「工作区（Workspaces）」登记一个你自己的本地 Git 仓库路径。
 2. **创建项目与对话**：新建一个 `Project` 并绑定该工作区，在主对话（`Chat`）直接输入你的目标或问题——日常任务走单会话直做，零额外流程摩擦。
 3. **按需拉起多专家协作与审验**：当任务需要多视角分工或独立验收时，直接在对话中要求启用协作公告板（`UnifiedBoard`），主会话会从 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 或自定义画像）按需派生分身并行处理，并支持reviewer 审查与报告。
-4. **沉淀到 Git Spaces 与 Skills**：将正式方案保存到 Git 资料空间留存 Commit 与 Diff；把跑通的可复用流程或脚本经 `propose_skill` 沉淀并在「定制与信任（Customizations / Settings）」按四步信任管理。
+4. **沉淀到资料空间与 Skills**：将正式方案保存在资料空间；对经过验证的可复用流程，先检查现有 Skill，再经用户确认创建或更新标准 Pi Skill。
 
 更多日常操作见 [工作台使用指南](../guides/user-guide.md) 与 [工作台功能速查](../reference/workbench-quick-reference.md)。
 

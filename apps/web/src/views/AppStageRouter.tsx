@@ -57,10 +57,7 @@ export function AppStageRouter({
 			{activeTab === "deliverables" && (
 				<ViewFade>
 					<PageShell maxWidth="wide">
-						<PaneHeader
-							title="资料空间"
-							subtitle="每个组织、仓库、用户、项目与自定义空间均以独立 Git 仓库管理资料与修订历史"
-						/>
+						<PaneHeader title="资料空间" subtitle="在有权限的资料空间中管理文档与交付文件" />
 						<SpacePages
 							bootstrap={bootstrap}
 							pageId={spaceRoute.pageId}

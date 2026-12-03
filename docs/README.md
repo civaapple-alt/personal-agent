@@ -7,7 +7,7 @@
 | 你要完成什么 | 阅读入口 |
 | --- | --- |
 | 从预构建包或源码启动个人工作台并完成首次对话 | [安装与首次运行](tutorials/getting-started.md) |
-| 加入组织、创建 Project/Chat、触发 Board 协作、审阅 Git Spaces 与管理技能信任 | [工作台使用指南](guides/user-guide.md) |
+| 加入组织、创建 Project/Chat、触发 Board 协作、审阅资料空间与浏览 Skills | [工作台使用指南](guides/user-guide.md) |
 | 按功能速查工作台当前行为 | [工作台功能速查](reference/workbench-quick-reference.md) · [English](reference/workbench-quick-reference.en.md) |
 | 查阅已发布版本、升级说明与 0.8.x LTS 基线 | [0.10.3](releases/v0.10.3.md) · [0.10.2](releases/v0.10.2.md) · [0.10.1](releases/v0.10.1.md) · [0.10.0](releases/v0.10.0.md) · [0.9.3](releases/v0.9.3.md) · [0.9.2](releases/v0.9.2.md) · [0.9.1](releases/v0.9.1.md) · [0.8.x LTS 基线](releases/v0.8-lts-baseline.md) · [0.9.0](releases/v0.9.0.md) · [0.8.3](releases/v0.8.3.md) · [0.8.2](releases/v0.8.2.md) · [0.8.1](releases/v0.8.1.md) · [0.8.0](releases/v0.8.0.md) · [0.7.1](releases/v0.7.1.md) · [0.7.0](releases/v0.7.0.md) |
 
@@ -30,7 +30,7 @@
 | --- | --- |
 | 产品定位、原则与非目标 | [goal-and-requirements.md](../goal-and-requirements.md)、[设计思路](concepts/design-principles.md) |
 | 顶层架构、技术栈总表与三环硬边界 | [architecture.md](../architecture.md)、[pi-compatibility.md](../pi-compatibility.md) |
-| 核心业务对象（9 大实体 + `SkillTrustPolicy`）与关系图 | [领域模型参考](reference/domain-model.md) |
+| 核心业务对象与关系图 | [领域模型参考](reference/domain-model.md) |
 | 三条执行主链路、Board 并发与技能沉淀 | [运行与协作参考](reference/runtime-collaboration.md) |
 | SQLite 27 张表结构（15 基础设施 + 12 统一引擎表，`user_version = 1001`） | [SQLite 库表设计参考](reference/database-schema.md) |
 | 无 Git 目录隔离资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |

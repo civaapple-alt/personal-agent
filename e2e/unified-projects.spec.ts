@@ -565,12 +565,16 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 				g.EventSource = TrackedEventSource;
 			});
 
+			await page.route(`**/api/projects/${encodeURIComponent(project.id)}/background-commands`, async (route) => {
+				await route.fulfill({ json: { commands: [{ id: "bg-s4", projectId: project.id, chatId: mainChat.id, ownerInstanceName: "main", command: "npm test", cwd: repoDir, status: "running", exitCode: null, signal: null, outputTruncated: false, outputBytes: 0, startedAt: now, endedAt: null }] } });
+			});
 			await page.goto(`${srv.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
 			await expect(page.getByRole("heading", { name: "P-1010 S3 闭环验证" })).toBeVisible();
 
 			// 3. Right pane shows TaskRun activity grouped by status (zero Board post feed)
 			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
 			await expect(rightPane.getByText("公告板动态")).toHaveCount(0);
+			await expect(rightPane.getByText("后台命令不持有工作区写锁，可能与同仓任务并发写入。")).toBeVisible();
 			await expect(rightPane.getByTestId("task-group-completed")).toBeVisible();
 			await expect(rightPane.getByText("调研认证边界")).toBeVisible();
 

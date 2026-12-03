@@ -74,3 +74,10 @@ test("findAntiDriftViolations flags retired 0.9.x terms in living docs and skips
 	assert.deepEqual(findAntiDriftViolations("CHANGELOG.md", "TeamOrchestrator"), []);
 	assert.deepEqual(findAntiDriftViolations("docs/releases/v0.9.2.md", "ChatStage"), []);
 });
+
+test("living docs reject retired 0.10.x APIs while historical records remain readable", () => {
+	for (const term of ["propose_skill", "board_spawn", "space_document_feedback", "SkillTrustPolicy"]) {
+		assert.equal(findAntiDriftViolations("docs/guides/user-guide.md", term).length, 1);
+		assert.deepEqual(findAntiDriftViolations("docs/releases/v0.10.2.md", term), []);
+	}
+});

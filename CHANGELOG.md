@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Align runtime and workbench capability descriptions with actual extension loading and background-command concurrency; document legacy Space upgrade, backups, and the verified Pi resource-isolation gap.
+
 - Refine reviewer responsibilities and reports; use English built-in Agent prompts and refresh existing built-in profiles. Retire unreliable automatic review labels while preserving historical metadata and reports.
 
 - Retire per-Skill script trust controls and the unused `propose_skill` extension. Browse Skills through `/api/skills`; use the `pa-capturing-skills` workflow to propose evidence-backed creation or updates. Preserve the legacy policy table without using it.

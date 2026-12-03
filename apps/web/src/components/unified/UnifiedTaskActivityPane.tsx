@@ -131,6 +131,7 @@ export function UnifiedTaskActivityPane({
 					</button>
 					{bgOpen && (
 						<div className="flex flex-col gap-1.5">
+							<p className="text-micro text-ink-muted">后台命令不持有工作区写锁，可能与同仓任务并发写入。</p>
 							{backgroundCommands.map((cmd) => (
 								<div
 									key={cmd.id}

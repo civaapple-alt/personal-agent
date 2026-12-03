@@ -270,7 +270,7 @@ export function SettingsView({
 									<h2 className="m-0 text-md font-semibold text-ink">扩展插件（Pi Extensions）</h2>
 									{summary && (
 										<span className="text-xs text-ink-muted">
-											已启用 {summary.activeCount} · 按条件 {summary.conditionalCount} · 外部{" "}
+											可用 {summary.activeCount} · 按条件 {summary.conditionalCount} · 外部{" "}
 											{summary.operatorCount}
 										</span>
 									)}
@@ -285,7 +285,7 @@ export function SettingsView({
 										{ id: "all", label: `全部 (${overview?.extensions.length ?? 0})` },
 										{
 											id: "active",
-											label: `已启用 (${(summary?.activeCount ?? 0) + (summary?.conditionalCount ?? 0)})`,
+											label: `可用或按条件 (${(summary?.activeCount ?? 0) + (summary?.conditionalCount ?? 0)})`,
 										},
 										{
 											id: "operator",
@@ -295,6 +295,9 @@ export function SettingsView({
 								/>
 							</div>
 
+							<p className="m-0 text-xs text-ink-muted">
+								工具名称表示扩展能力，具体会话是否装配取决于角色与权限。
+							</p>
 							<div className="flex flex-col gap-2">
 								{filteredExtensions.length === 0 ? (
 									<EmptyState
@@ -368,9 +371,7 @@ export function SettingsView({
 							</div>
 
 							<p className="m-0 text-xs text-ink-muted leading-normal">
-								扩展以服务账户的权限运行。可在上方管理 pi-web-access；其他扩展可通过启动参数{" "}
-								<code className="font-mono text-xs bg-subtle px-1 py-0.5 rounded-xs">PA_PI_EXTENSIONS</code>{" "}
-								接入。
+								扩展以服务账户的权限运行。安装或配置不代表统一会话已装配；请以当前会话的实际工具为准。
 							</p>
 						</section>
 					)}

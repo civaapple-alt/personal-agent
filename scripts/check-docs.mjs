@@ -33,6 +33,11 @@ const ANTI_DRIFT_TERMS = [
 	"pi-extensions/team-extension",
 	"architect-aux",
 	"npm(0.9.x)",
+	// Retired unified-runtime APIs and removed tables
+	"propose_skill",
+	"board_spawn",
+	"space_document_feedback",
+	"SkillTrustPolicy",
 	// Retired 0.9.x product proper nouns (generic Chinese words like "事项"/"角色" are intentionally excluded)
 	"Pi Default",
 	"Role Architect",

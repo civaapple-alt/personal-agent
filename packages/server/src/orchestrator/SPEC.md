@@ -20,7 +20,7 @@ tags: [orchestrator, unified-runtime, board]
 
 - **单轨唯一**：不再维护任何平行编排器或角色专用执行轨；所有会话与子代理实例均经同一套 `pi-rpc-executor` 驱动。
 - **严格星型路由与事件不丢失**：`project_events` 仅由子代理状态事件单向投递给 `main`（禁止子代理互连与递归派生）；事件与状态变更同事务提交，幂等位点（`project_event_offsets`）按批次聚合唤醒 `main`，用户主动 Stop 仅标记抑制位而不丢失事件，服务重启将未完运行标记为抑制态且绝不自动唤醒。
-- **同仓写串行**：多个子代理同时写入同一 Git 工作区时必须经 `workspace-write-queue` 串行化，防止工作树损坏；只读与跨仓任务保持并发。
+- **同仓写串行**：参与调度的写入型运行在当前 PA 进程内经 `workspace-write-queue` 串行；后台命令不持锁，外部进程也不受该队列约束，可能与同仓任务并发写入。
 - **审查结果可核查**：reviewer 通过 TaskRun 和会话交付范围、发现及结论；宿主不自动证明其独立性、目标版本或验收通过。reviewer 可使用 `bash`，不构成 OS 级只读沙箱。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。
 
@@ -32,3 +32,5 @@ tags: [orchestrator, unified-runtime, board]
 - **已知限制**：`Session Insights` 刻意采用确定性零模型规则扫描；本地 Pi 子进程共享宿主账号权限，不构成 OS 级沙箱。
 
 三条执行主链路的详细时序见 [运行与协作参考](../../../../docs/reference/runtime-collaboration.md)。
+
+- **资源发现不等于运行隔离**：`PA_LOCAL_PI_RESOURCES` 控制宿主列表发现；统一执行路径未传对应的 Pi Skill 隔离参数，本机 Pi 样例在 `off` 下仍发现用户级 Skill。多租户部署不能依赖该策略实现执行资源隔离。

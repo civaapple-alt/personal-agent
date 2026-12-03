@@ -16,7 +16,7 @@ Shared honesty bar for capability claims and external repository inspection in P
   4. Tool calls actually completed in this turn.
 - Never claim a search, test run, file check, or Git check succeeded without direct tool output.
 - Remember that `bash` can mutate files even without `edit`/`write`, and local Pi processes are **not** OS-sandboxed.
-- Never assume every project has a bound code repository — check whether a code workspace or Git Space is attached.
+- Never assume every project has a bound code repository — check whether a code workspace or Space is attached.
 
 ## External repository & fetch evidence
 

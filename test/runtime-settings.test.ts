@@ -112,18 +112,33 @@ test("GET /api/runtime reports Pi base, built-in 0.10.1 extensions, and collabor
 
 	const unifiedBoardExt = ownerPayload.extensions.find((ext) => ext.id === "builtin-unified-board");
 	assert.ok(unifiedBoardExt);
-	assert.equal(unifiedBoardExt.status, "active");
+	assert.equal(unifiedBoardExt.status, "conditional");
+	assert.ok(unifiedBoardExt.registeredTools.includes("background_command"));
+	assert.match(unifiedBoardExt.description, /不持有工作区写锁/);
 	assert.equal(unifiedBoardExt.fileStatus, "present");
 
 	const spaceExt = ownerPayload.extensions.find((ext) => ext.id === "builtin-space");
 	assert.ok(spaceExt);
-	assert.equal(spaceExt.status, "active");
+	assert.equal(spaceExt.status, "conditional");
+	assert.match(spaceExt.description, /目录式/);
 	assert.deepEqual(spaceExt.registeredTools, ["read_space", "save_space_page"]);
+
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "visualize")?.status, "inactive");
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "next-steps")?.status, "inactive");
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "pi-web-access")?.status, "inactive");
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "spec-graph")?.status, "conditional");
+	assert.match(ownerPayload.base.isolationModes[0]?.extensionsPolicy ?? "", /--no-extensions/);
+	assert.match(
+		ownerPayload.configSections
+			.find((section) => section.id === "orchestrator")
+			?.items.find((item) => item.key === "writeQueue")?.value ?? "",
+		/后台命令不持锁/,
+	);
 
 	const presentCustom = ownerPayload.extensions.find((ext) => ext.name === "custom-audit-ext.ts");
 	assert.ok(presentCustom);
 	assert.equal(presentCustom.sourceKind, "operator_env");
-	assert.equal(presentCustom.status, "active");
+	assert.equal(presentCustom.status, "inactive");
 	assert.equal(presentCustom.entryPath, customExtFile);
 
 	const missingCustom = ownerPayload.extensions.find((ext) => ext.name === "missing-ext.ts");

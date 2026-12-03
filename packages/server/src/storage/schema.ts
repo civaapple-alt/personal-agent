@@ -1,4 +1,4 @@
-/** Core 0.10.1 database schema: multi-tenant RBAC, workspaces, Git Spaces, skill trust, and platform settings. */
+/** Core 0.10.1 database schema: multi-tenant RBAC, workspaces, directory Spaces, historical skill policies, and platform settings. */
 
 export const SCHEMA_SQL = `
 CREATE TABLE audit_logs (

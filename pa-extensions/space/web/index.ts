@@ -10,7 +10,7 @@ const DOC_TYPE_LABELS: Record<string, string> = {
 
 export default defineWebExtension({
 	name: "space",
-	title: "Git 资料空间读写",
+	title: "资料空间读写",
 	description: "在执行记录中呈现资料空间的文档类型、标题与读取路径。",
 	toolDisplays: {
 		read_space: {
@@ -23,7 +23,7 @@ export default defineWebExtension({
 				const docType = typeof args.docType === "string" ? (DOC_TYPE_LABELS[args.docType] ?? args.docType) : "";
 				if (pageId) return subPath ? `${pageId}/${subPath}` : pageId;
 				if (docType) return `列出 ${docType} 文档`;
-				return summary || "列出当前事项资料空间";
+				return summary || "列出当前项目资料空间";
 			},
 		},
 		save_space_page: {

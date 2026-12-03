@@ -1,6 +1,6 @@
 ---
 name: pa-choosing-a-workflow
-description: "Use at the start of a new piece of work involving project spec onboarding, any feature/behavior change/bug fix, multi-specialist board collaboration or independent review, formal Git Space deliverables, or reusable skill capture. Not for continuing an active workflow, plain questions, read-only checks, or edits that change no behavior."
+description: "Use at the start of a new piece of work involving project spec onboarding, any feature/behavior change/bug fix, multi-specialist board collaboration or independent review, formal Space deliverables, or reusable skill capture. Not for continuing an active workflow, plain questions, read-only checks, or edits that change no behavior."
 ---
 
 # Choosing a Workflow (Root Router)
@@ -15,7 +15,7 @@ Evaluate the new request in order:
 2. **Project spec onboarding?** The user asks to initialize or import specs, or the bound code workspace has no durable specs yet and the user is starting or onboarding the project.
 3. **Changes what the product does?** A feature, behavior change, or bug fix in a code workspace — however small, and even when the request already spells out the design.
 4. **Multi-specialist delegation or independent review?** Work requiring parallel specialists (`scout`/`planner`/`worker`/`reviewer`) via `define_subagent` / `invoke_subagent` or independent reviewer reports.
-5. **Formal Git Space deliverable?** Creating or updating a cross-project plan, research brief, or formal deliverable in a PA Git Space (`save_space_page`).
+5. **Formal Space deliverable?** Creating or updating a cross-project plan, research brief, or formal deliverable in a PA Space (`save_space_page`).
 6. **Reusable skill or script capture?** Distilling a proven workflow, user correction, or deterministic helper script as a standard Pi Skill.
 
 If none applies (plain questions, explanations, read-only checks, typos, doc/config-only edits, or mechanical refactors), proceed directly without announcing a workflow.
@@ -29,7 +29,7 @@ If the route is genuinely ambiguous, ask one concise clarifying question per **p
 | Project spec onboarding (code workspace) | Read and follow **pa-setting-up-a-project** |
 | Feature, behavior change, or bug fix (code workspace) | Read and follow **pa-brainstorming** |
 | Multi-specialist board collaboration / independent review | Read and follow **pa-team-collaboration** |
-| Formal Git Space deliverable | Read and follow **pa-space-deliverables** |
+| Formal Space deliverable | Read and follow **pa-space-deliverables** |
 | Reusable skill / script capture | Read and follow **pa-capturing-skills** |
 | None of the above | Proceed directly without announcing a workflow |
 

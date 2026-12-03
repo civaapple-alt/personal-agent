@@ -21,7 +21,7 @@ Personal Agent 采用**三环硬边界多包架构**与**双半边扩展体系**
 | **运行时与包管理** | Node.js `>=22.19.0`、npm workspaces、原生 TypeScript（strip-only） | 服务端直接运行 `.ts` 源码，预构建产物由 `esbuild` 打包至 `apps/cli/dist/main.js` |
 | **持久化存储** | Node 内置 `node:sqlite`（`DatabaseSync`，`user_version = 1001`）+ 普通文件目录 | SQLite 承载 15 张基础设施表 + 12 张统一引擎表（含 `project_events` / `project_event_offsets`，共 27 张）；`.data/spaces/` 按目录所有权隔离存储正文与产物 |
 | **服务端与契约** | Hono（HTTP + SSE）、Valibot（`@pa/contracts/schemas` 运行时校验） | 全部 Wire DTO 与 Schema 归 `@pa/contracts`，零 Node/DOM 依赖 |
-| **Agent 执行引擎** | 本机 Pi CLI（`--mode rpc` 子进程）+ `@pa/pi-rpc` | 进程隔离、原生 `--session` / `--skill` / `--tools` / `--offline` / `--approve` 契约 |
+| **Agent 执行引擎** | 本机 Pi CLI（`--mode rpc` 子进程）+ `@pa/pi-rpc` | 进程隔离、原生 `--session` / `--skill` / `--tools` / `--no-extensions` 装配 |
 | **前端工作台** | React 19、Tailwind CSS v4、Zustand、TanStack Query、`esbuild` | 构建输出至 `apps/web/dist/`，由宿主静态托管或独立部署 |
 | **代码质量与测试** | Biome（Lint/Format）、TypeScript 7 (`tsc --noEmit`)、`node:test`、Playwright | 叠加边界门禁（`check:boundaries`）、Pi 契约门禁（`check:pi-contract`）、便携包门禁（`check:pi-packages`）、CSS/规模/文档门禁 |
 
@@ -61,9 +61,9 @@ pi-extensions/*         便携纯 Pi 扩展（./index.ts + skills/，共 5 个�
    - 可脱离 PA 独立用于原生 `pi` 的能力放 `pi-extensions/*`（`ask-user-question`、`next-steps`、`visualize`、`unified-board`、`spec-graph` + `shared`），严禁依赖 `@pa/*` 或 PA 宿主表结构，并由 `npm run check:pi-packages` 在隔离环境经原生 `pi` 实测独立加载；
    - 需要与 PA 宿主状态（Space、工作流路由、对话 UI 卡片、审批桥）联动的扩展放 `pa-extensions/*`，严格分离 `./server` 与 `./web` 两半边，由宿主单一注册表装配。
 4. **Pi 底层契约零豁免门禁（`check:pi-contract`）**：`scripts/check-pi-contract.mjs` 全仓 0 豁免强制五条红线——禁止 `--tools *`、禁止 `setActiveTools(getAllTools())` 覆写启动白名单、禁止在 `before_agent_start` 拼接动态 `Active tools:` 破坏 Prompt Cache、禁止正则解析 `<available_skills>` 绕过 `disable-model-invocation: true`、禁止拦截改写用户开头的 `/` 原生命令。
-5. **SQLite 元数据 + 无 Git 目录隔离空间双存储**：关系型元数据（组织、用户、项目、对话、专家画像、事件总线日志与位点、运行记录、验收证据、空间索引）存 `.data/personal-agent.db`；资料空间文档与产物以普通文件目录存 `.data/spaces/`（按 Agent 目录隔离写、同项目全员读，强制 canonical 路径与 symlink 拒绝）；Pi 会话历史存 `.data/pi-sessions/`（或 Pi 原生目录），三者边界清晰不双写。
+5. **SQLite 元数据 + 无 Git 目录隔离空间双存储**：关系型元数据（组织、用户、项目、对话、专家画像、事件总线日志与位点、运行记录、空间索引）存 `.data/personal-agent.db`；资料空间文档与产物以普通文件目录存 `.data/spaces/`（按 Agent 目录隔离写、同项目全员读，强制 canonical 路径与 symlink 拒绝）；Pi 会话历史存 `.data/pi-sessions/`（或 Pi 原生目录），三者边界清晰不双写。
 6. **Hydrate-then-SSE 状态同步**：前端首屏通过 `/api/bootstrap` 及领域 REST 接口拉取权威快照，再订阅 `/api/events` SSE 增量更新；领域状态归服务端，浏览器仅持有视图态、草稿与本地面板布局。
-7. **资源发现三态与信任隔离**：通过 `PA_LOCAL_PI_RESOURCES`（`auto` / `always` / `never`）区分本机个人模式（默认继承 `~/.pi` 与 `~/.agents`）与多租户团队模式（默认隔离宿主机个人资源），业务工作区按 Pi 原生信任策略控制 `--approve`。
+7. **资源发现三态与信任隔离**：`PA_LOCAL_PI_RESOURCES` 控制宿主 Skill / 命令发现；统一执行路径当前未将其映射到 Pi 资源隔离 flags，不能把发现策略视作多租户执行隔离保证。
 8. **分形 Spec 图谱与无状态纯 Skill 工作流**：`pi-extensions/spec-graph/core` 以零外部运行时依赖提供文件系统派生读索引，同时供 Agent 工具、宿主只读 `Specs` API 与 `check-docs.mjs` 复用，避免多套解析器漂移；右侧 `Specs` 面板保持纯只读零磁盘写路由以彻底规避并发写竞争；`pa-extensions/workflow` 采用无运行时状态机的纯 Skill 三角色体系，3 行 `pa-workflow` 命名段仅对 `role === "main"` 注入，绝不注入 `subagent` 以防 Board 子代理被路由劫持。
 
 ## 模块规范导航

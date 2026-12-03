@@ -19,22 +19,22 @@
 - **单会话直做（默认）**：直接发送消息，主会话通过持久 Pi RPC 会话（`--session`）连续响应；支持原样发送 `/skill:*` 等 Pi 原生斜杠命令。
 - **附加资料**：通过输入框 `+`、拖拽或粘贴附加图片（PNG/JPEG/WebP/GIF，最多 6 张）与 UTF-8 文本/代码文件（最多 6 个，单文件上限 512 KB）；长纯文本粘贴自动折叠为可预览附件。
 - **中断与续接**：运行中点击「停止」调用 `POST /api/chats/:chatId/abort` 中止当前 `TaskRun`，已产出正文与错误信息会保留；再次发送消息按原 Pi 会话精确续接。
-- **待你决定（`DialogBroker`）**：当需求存在关键分叉或脚本执行需要审批时，AI 会发出结构化交互卡片（`TaskRun` 进入 `waiting_human`），提交答复后立即在原回合继续执行。
+- **待你决定（`DialogBroker`）**：当需求存在关键分叉需要用户作出选择时，AI 会发出结构化交互卡片（`TaskRun` 进入 `waiting_human`），提交答复后立即在原回合继续执行。
 
 ## 查看每轮团队委托
 
 需要分工实现、多视角评审或独立验收时，可在项目中启用协作公告板（`UnifiedBoard`）：
 
-- **按需派生专家分身**：主会话通过 `board_spawn` 基于 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 及组织/个人自定义画像）派生分身，并按各自精确 `--tools` 白名单运行独立 Pi 子进程。
-- **并发与写保护**：异仓与只读分身并发执行；多个写入型分身指向同一本地 Git 工作区时，经 `workspace-write-queue` 串行排队防止工作树冲突。
+- **按需派生专家分身**：主会话通过 `invoke_subagent` 基于 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 及组织/个人自定义画像）派生分身，并按各自精确 `--tools` 白名单运行独立 Pi 子进程。
+- **并发与写保护**：异仓与只读分身并发执行；多个写入型分身指向同一本地 Git 工作区时，经 `workspace-write-queue` 在当前 PA 进程中串行排队；后台命令不持锁，可与同仓任务并发写入，外部进程也不受此队列约束。
 - **公告板与审查**：查看 `unified_board_posts` 协作记录、`TaskRun` 的实测模型与 reviewer 报告。报告由用户和 Main 判断；reviewer 可使用 `bash`，没有 OS 级只读隔离。
 
-## 审阅 Git Spaces 资料与版本反馈
+## 审阅资料空间
 
 - **在项目中查看与保存**：打开右侧「资料空间（`UnifiedSpacesPane`）」查阅当前项目关联空间中的文档；主会话也可通过 `space-tools`（`read_space` / `save_space_page`）读写有权限的文档。
 - **只读规格图谱（Specs）**：在项目右侧切换到「Specs（`UnifiedSpecsPane`）」实时查看已绑定代码工作区的分形 `SPEC.md` 层级树、按关键词过滤与点击阅读 Markdown 正文（纯只读，由 Agent 通过 `spec_*` 工具维护）。若已绑定代码仓尚无持久 Spec，可直接点击「初始化项目规格（`/skill:pa-setting-up-a-project`）」一键启动建图工作流。
 - **独立空间页（Spaces）**：在左侧进入全部有权限的空间（组织空间、工作区空间、仅本人可读写的个人空间与自定义空间），新建或编辑 Markdown 文档、管理文档目录附件。
-- **Git 历史、Diff 与版本反馈**：每次保存均生成独立 Git Commit；在文档底部展开任意 Commit 查看 Unified Diff，并填写评分与审阅意见（`space_document_feedback`）。多人并发保存时按修订号校验避免静默覆盖。
+- **保存与修订**：资料正文保存在普通目录，保存使用修订号校验；当前不提供资料空间 Git 提交历史、Diff 或版本反馈。
 
 ## 调整岗位模型
 

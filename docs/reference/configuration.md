@@ -9,10 +9,10 @@
 | `HOST` | `127.0.0.1` | 监听地址；团队部署监听非回环地址时必须同时开启 `PA_REQUIRE_AUTH=1` |
 | `PORT` | `4310` | HTTP/SSE 监听端口（团队沙盒脚本默认 `4399`） |
 | `PA_REQUIRE_AUTH` | `0`（本机回环免登录） | 设为 `1` 开启多账号注册审核、登录会话、组织 RBAC 与工作区授权 |
-| `PA_DATA_DIR` | `<cwd>/.data` | 运行期数据根目录，包含 SQLite、Git 资料空间、Pi 会话与上传附件 |
+| `PA_DATA_DIR` | `<cwd>/.data` | 运行期数据根目录，包含 SQLite、目录式资料空间、Pi 会话与上传附件 |
 | `PA_DB_PATH` | `<PA_DATA_DIR>/personal-agent.db` | SQLite 数据库文件路径（`user_version = 1001`） |
 | `PA_SESSION_DIR` | `<PA_DATA_DIR>/pi-sessions` | Pi 会话 `.jsonl` 文件目录 |
-| `PA_LOCAL_PI_RESOURCES` | `auto` | 本机 Pi 资源继承三态：`auto`（个人回环继承 `~/.pi` 与 `~/.agents`，团队鉴权模式关闭）、`always`（强制继承）、`never`（强制隔离） |
+| `PA_LOCAL_PI_RESOURCES` | `auto` | 宿主 Skill / 命令列表发现策略：`auto`、`always`、`off`；不保证统一执行会话的资源隔离 |
 | `PA_PI_BIN` | `pi` | 指定 Pi CLI 可执行文件路径 |
 
 ## 2. 目录结构与默认存储位置
@@ -22,7 +22,7 @@
 ```text
 .data/
 ├── personal-agent.db   # SQLite 27 张表（元数据、RBAC、Project/Chat/Board/Run 与历史数据）
-├── spaces/             # 独立 Git 资料空间（orgs/、workspaces/、users/、custom/）
+├── spaces/             # 目录式资料空间正文与工件
 ├── pi-sessions/        # 持久 Pi 会话 JSONL 文件
 ├── skills/             # 历史 PA 管理的 Skill 文件目录
 ├── uploads/            # 对话上传的图片与文本附件
@@ -46,13 +46,11 @@ PA 通过 `@pa/pi-rpc` 拉起 `pi --mode rpc` 子进程执行每条 `Chat` 与 `
 | `--mode rpc` | 以 JSONL RPC 协议运行 Pi 子进程，支持流式事件、中断与 `ctx.ui` 对话框桥接 |
 | `--session <path>` | 绑定确切持久会话文件，配合 `session_compact` 实现长会话压缩续接 |
 | `--tools <list>` | 精确限定本轮可用工具白名单 |
-| `--offline` | 关闭启动期联网检查，避免受限网络或离线环境阻塞，同时不影响本地资源发现 |
 | `--skill <dir>` / `-e <ext>` | 装配 PA 扩展与受控 Skill 目录 |
-| `--no-extensions` | 在隔离模式或只读检查场景下关闭隐式扩展自动加载 |
-| `--approve` | 仅在经信任授权的本地工作区按需启用，使 Pi 加载该仓库的 `.pi/` 与 `.agents/` 资源 |
+| `--no-extensions` | 统一执行会话禁用扩展自动加载，并显式装配所需扩展 |
 
 ## 项目信任与文件访问
 
-- **工作区信任**：本机个人模式下，绑定本地业务工作区时按 Pi 原生信任记录（`~/.pi/agent/trust.json`）决定是否加载仓库自带 `.pi/` 与 `.agents/` 资源；明确拒绝的目录严格尊重拒绝。
+- **资源发现与执行**：`PA_LOCAL_PI_RESOURCES` 影响宿主的 Skill / 命令发现；当前统一执行路径显式传 `--no-extensions` 和 `--skill`，不按该设置传 `--offline` 或 `--approve`。本机 Pi 1.7.0 的隔离样例中，即使 `off`，执行进程仍发现临时 HOME 下的 `~/.agents/skills`；不能把列表发现策略当作执行沙箱。
 - **跨仓库参考**：在对话中引用宿主机可读的其他目录作为只读参考时，不需要信任该目录；但任何带写入或命令执行能力的工具仍以服务账号系统权限运行。
 - **安全红线**：应用层工具白名单与组织 ACL 不构成操作系统级沙箱；生产或团队共享部署前请务必核对 [SECURITY.md](../../SECURITY.md)。

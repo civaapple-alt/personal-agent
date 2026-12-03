@@ -17,13 +17,13 @@ npm run start:web
 
 ## 团队版一键验证沙盒
 
-验证多账号、组织 RBAC、权限隔离或资料空间 Git 版本时，不要污染 `.data/`，直接启动隔离团队沙盒：
+验证多账号、组织 RBAC、权限隔离或资料空间权限与读写时，不要污染 `.data/`，直接启动隔离团队沙盒：
 
 ```bash
 npm run start:team:sandbox
 ```
 
-该脚本在临时目录初始化数据库与 Git 资料空间（默认端口 `4399`，`PA_REQUIRE_AUTH=1`），内置多组织与全角色测试账号（`super_admin`、`org_owner`、`org_admin`、`org_member`、`org_viewer`），终端启动日志会打印完整测试账号与密码。
+该脚本在临时目录初始化数据库与目录式资料空间（默认端口 `4399`，`PA_REQUIRE_AUTH=1`），内置多组织与全角色测试账号（`super_admin`、`org_owner`、`org_admin`、`org_member`、`org_viewer`），终端启动日志会打印完整测试账号与密码。
 
 ## 找到行为所属模块
 

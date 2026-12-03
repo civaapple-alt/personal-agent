@@ -54,7 +54,7 @@ interface UnifiedProjectViewProps {
  * 0.10.0 unified container stage (P-1004-F2 / P-1005 S2–S3):
  * - Default landing (`#/` / `+ New Chat`): quick-start single-track unified composer that creates a lightweight chat on send.
  * - Project mode: top `Main` + named sub-agent multi-Tab observation, top-right `+ Invite` modal,
- *   collapsible `Agents` active strip, `/` Pi native command autocomplete, and pure-observation activity + Git Spaces pane.
+ *   collapsible `Agents` active strip, `/` Pi native command autocomplete, and pure-observation activity + Spaces pane.
  * - Personal single-repo Chat mode: lightweight single-Main conversation without Board/Invite chrome.
  */
 export function UnifiedProjectView({

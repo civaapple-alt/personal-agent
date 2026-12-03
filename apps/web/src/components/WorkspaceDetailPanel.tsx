@@ -63,7 +63,7 @@ const TOGGLE_PILL_BASE =
 const TOGGLE_PILL_ON = "bg-accent-soft border-accent-border text-accent font-semibold";
 const TOGGLE_PILL_OFF = "bg-transparent border-line text-ink-muted hover:border-line-strong hover:text-ink";
 
-/** Right-hand detail pane for the unified Workspaces view: header config, inline Folders & Customizations, and Git Space docs. */
+/** Right-hand detail pane for the unified Workspaces view: header config, inline Folders & Customizations, and Space docs. */
 export function WorkspaceDetailPanel({
 	workspace,
 	allWorkspaces,
