@@ -1,7 +1,6 @@
 import type { ChatDto, ProjectDto } from "@pa/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-	createChat,
 	createProject,
 	fetchChats,
 	fetchProjectBoard,
@@ -13,7 +12,7 @@ import {
 import type { WorkspaceDto } from "../api.ts";
 import type { HashRoute } from "../hashRouter.ts";
 import { Badge } from "../primitives/index.ts";
-import { useWorkbenchStore } from "../stores/index.ts";
+import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
 import { type ProjectEditorDraft, ProjectEditorModal } from "./unified/ProjectEditorModal.tsx";
 import { classifyToolBoundary } from "./unified/unified-links.ts";
@@ -29,7 +28,7 @@ interface SidebarContainersSectionProps {
 
 const EMPTY_DRAFT: ProjectEditorDraft = { name: "", groupName: "", workspaceIds: [] };
 
-/** 0.10.0 dual-container sidebar sections: Projects (multi-agent collaborative) + Repositories (personal single-repo chats). */
+/** Projects (multi-agent) + Repositories (personal repo chats). Repo `+` opens a workspace-bound draft New Chat; create on first send. */
 export function SidebarContainersSection({
 	workspaces,
 	activeTab,
@@ -39,6 +38,7 @@ export function SidebarContainersSection({
 	onNavigate,
 }: SidebarContainersSectionProps) {
 	const requestAgentTab = useWorkbenchStore((s) => s.requestAgentTab);
+	const setSelectedWorkspaceId = useSessionStore((s) => s.setSelectedWorkspaceId);
 	const [projects, setProjects] = useState<ProjectDto[]>([]);
 	const [personalChats, setPersonalChats] = useState<ChatDto[]>([]);
 	const [projectsCollapsed, setProjectsCollapsed] = useState(false);
@@ -196,22 +196,10 @@ export function SidebarContainersSection({
 		}
 	};
 
-	const handleCreateRepoChat = async (workspace: WorkspaceDto) => {
-		if (busy) return;
-		setBusy(true);
-		setError(null);
-		try {
-			const res = await createChat({
-				workspaceId: workspace.id,
-				title: `${workspace.name} 对话`,
-			});
-			setPersonalChats((prev) => [res.chat, ...prev]);
-			onNavigate({ tab: "projects", unifiedChatId: res.chat.id });
-		} catch (err: unknown) {
-			setError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setBusy(false);
-		}
+	/** Draft-only: bind workspace and open landing composer; persist on first send. */
+	const handleStartRepoChat = (workspace: WorkspaceDto) => {
+		setSelectedWorkspaceId(workspace.id);
+		onNavigate({ tab: "projects" });
 	};
 
 	const handleArchiveProject = async (project: ProjectDto) => {
@@ -441,8 +429,7 @@ export function SidebarContainersSection({
 												className="border-0 bg-transparent px-1 py-0 text-micro text-ink-muted hover:text-accent cursor-pointer shrink-0"
 												aria-label={`在 ${ws.name} 新建轻量对话`}
 												title={`在 ${ws.name} 新建轻量对话`}
-												disabled={busy}
-												onClick={() => void handleCreateRepoChat(ws)}
+												onClick={() => handleStartRepoChat(ws)}
 											>
 												+
 											</button>

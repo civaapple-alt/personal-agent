@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Make Repositories workspace `+` open a draft New Chat bound to that workspace (create on first send), and autofocus the composer so empty sidebar rows are no longer created eagerly.
+
 - Restore a session-level Main model picker on the unified composer: persist `ChatDto.modelSelection` on Main chats, feed it into Main `TaskRun.requestedModel`, and hide the control on subagent tabs.
 
 - Ensure `.data/team-workspaces` exists on host boot so Admin model pickers can load the Pi catalog (`GET /api/models` no longer fails with a misleading spawn ENOENT when the default workspaces root is missing).

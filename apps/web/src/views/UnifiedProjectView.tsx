@@ -55,7 +55,7 @@ interface UnifiedProjectViewProps {
 
 /**
  * 0.10.0 unified container stage (P-1004-F2 / P-1005 S2–S3):
- * - Default landing (`#/` / `+ New Chat`): quick-start single-track unified composer that creates a lightweight chat on send.
+ * - Default landing (`#/` / `+ New Chat` / Repositories `+`): quick-start composer; creates a lightweight chat on send (Repos `+` binds selectedWorkspaceId first).
  * - Project mode: top `Main` + named sub-agent multi-Tab observation, top-right `+ Invite` modal,
  *   collapsible `Agents` active strip, `/` Pi native command autocomplete, and pure-observation activity + Spaces pane.
  * - Personal single-repo Chat mode: lightweight single-Main conversation without Board/Invite chrome.
@@ -428,6 +428,13 @@ export function UnifiedProjectView({
 
 	const canExecute = !project || (myProjectRole ? canProjectMemberExecute(myProjectRole) : true);
 	const isProjectOwner = Boolean(project) && myProjectRole === "owner";
+
+	// Autofocus composer on landing New Chat, workspace rebind via Repos +, and personal/repo chat open.
+	useEffect(() => {
+		if (projectId) return;
+		const frame = requestAnimationFrame(() => composerRef.current?.focus());
+		return () => cancelAnimationFrame(frame);
+	}, [projectId, unifiedChatId, defaultWorkspaceId]);
 
 	const activeTargetChatId = useMemo(() => {
 		if (!projectId) return unifiedChatId;
