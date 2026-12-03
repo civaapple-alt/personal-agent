@@ -88,6 +88,8 @@ export function UnifiedProjectView({
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
 	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
 	const [personalSpacesOpen, setPersonalSpacesOpen] = useState(false);
+	const rightPaneOpen = useWorkbenchStore((s) => s.rightPaneOpen);
+	const setRightPaneOpen = useWorkbenchStore((s) => s.setRightPaneOpen);
 	const [spaceRefreshToken, setSpaceRefreshToken] = useState(0);
 	const [specRefreshToken, setSpecRefreshToken] = useState(0);
 	const [pendingDialogs, setPendingDialogs] = useState<PendingDialogDto[]>([]);
@@ -578,6 +580,8 @@ export function UnifiedProjectView({
 	};
 
 	const isLandingNewChat = !projectId && !unifiedChatId;
+	const paneOpen = project ? rightPaneOpen : personalSpacesOpen;
+	const paneToggleLabel = paneOpen ? "收起右侧栏" : "展开右侧栏";
 
 	return (
 		<div className="flex-1 min-h-0 flex flex-col bg-stage overflow-hidden">
@@ -593,24 +597,33 @@ export function UnifiedProjectView({
 					{project && <span className="text-xs text-ink-muted">{projectMembers.length} 位协作者</span>}
 				</div>
 				<div className="flex items-center gap-2 shrink-0">
-					{!isLandingNewChat &&
-						(project ? (
-							<Button
-								size="xs"
-								variant={rightPaneTab === "spaces" ? "primary" : "secondary"}
-								onClick={() => setRightPaneTab((t) => (t === "spaces" ? "activity" : "spaces"))}
-							>
-								Spaces 资料空间
-							</Button>
-						) : (
-							<Button
-								size="xs"
-								variant={personalSpacesOpen ? "primary" : "secondary"}
-								onClick={() => setPersonalSpacesOpen((v) => !v)}
-							>
-								Spaces 资料空间
-							</Button>
-						))}
+					{!isLandingNewChat && (
+						<Button
+							size="xs"
+							variant="secondary"
+							aria-label={paneToggleLabel}
+							title={paneToggleLabel}
+							onClick={() => {
+								if (project) setRightPaneOpen((open) => !open);
+								else setPersonalSpacesOpen((open) => !open);
+							}}
+						>
+							<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+								<path
+									d={
+										paneOpen
+											? "M9.5 4.5L6 8l3.5 3.5M6.5 4.5L3 8l3.5 3.5"
+											: "M6.5 4.5L10 8l-3.5 3.5M9.5 4.5L13 8l-3.5 3.5"
+									}
+									stroke="currentColor"
+									strokeWidth="1.6"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+								/>
+							</svg>
+							<span>{paneToggleLabel}</span>
+						</Button>
+					)}
 					{isProjectOwner && (
 						<Button size="xs" variant="primary" onClick={() => setInviteOpen(true)}>
 							+ Invite
@@ -715,16 +728,20 @@ export function UnifiedProjectView({
 									run={run}
 									knownAgentNames={knownAgentNames}
 									spaceDocs={spaceDocs}
-									sharedSpaceId={project?.sharedSpaceId ?? null}
 									canExecute={canExecute}
 									onSelectAgentTab={setActiveAgentTab}
 									onUseSuggestion={(value) => {
 										setPromptText(value);
 										requestAnimationFrame(() => composerRef.current?.focus());
 									}}
-									onOpenSpaceDocTab={handleOpenSpaceDocTab}
-									onOpenSpacePane={() => setRightPaneTab("spaces")}
-									onOpenSpace={onOpenSpace}
+									onOpenSpaceDocTab={(doc) => {
+										setRightPaneOpen(true);
+										handleOpenSpaceDocTab(doc);
+									}}
+									onOpenSpacePane={() => {
+										setRightPaneOpen(true);
+										setRightPaneTab("spaces");
+									}}
 									onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 								/>
 							))
@@ -841,7 +858,7 @@ export function UnifiedProjectView({
 				</div>
 
 				{/* Right pane: TaskRun Activity + Spaces + Specs + File Tabs (Project mode) or Spaces pane (Personal repo chat) */}
-				{(project || personalSpacesOpen) && (
+				{((project && rightPaneOpen) || (!project && personalSpacesOpen)) && (
 					<UnifiedProjectRightPane
 						project={project}
 						personalChat={personalChat}

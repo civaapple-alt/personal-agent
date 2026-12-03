@@ -149,6 +149,12 @@ test("workbenchStore manages route initialization, banners, and archive confirma
 	useWorkbenchStore.getState().setSidebarCollapsed(false);
 	assert.equal(useWorkbenchStore.getState().sidebarCollapsed, false);
 
+	assert.equal(useWorkbenchStore.getState().rightPaneOpen, true);
+	useWorkbenchStore.getState().setRightPaneOpen(false);
+	assert.equal(useWorkbenchStore.getState().rightPaneOpen, false);
+	useWorkbenchStore.getState().setRightPaneOpen(true);
+	assert.equal(useWorkbenchStore.getState().rightPaneOpen, true);
+
 	useWorkbenchStore.getState().setRightPaneWidth(100);
 	assert.equal(useWorkbenchStore.getState().rightPaneWidth, 280);
 	useWorkbenchStore.getState().setRightPaneWidth(520);

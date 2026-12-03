@@ -23,6 +23,10 @@ interface OpenFileTab {
 	title: string;
 }
 
+interface StarterTab {
+	id: string;
+}
+
 interface UnifiedProjectRightPaneProps {
 	project: ProjectDto | null;
 	personalChat: ChatDto | null;
@@ -74,8 +78,9 @@ export function UnifiedProjectRightPane({
 
 	const [openBuiltinTabs, setOpenBuiltinTabs] = useState<Array<"spaces" | "specs">>(["spaces", "specs"]);
 	const [openFileTabs, setOpenFileTabs] = useState<OpenFileTab[]>([]);
+	const [starterTabs, setStarterTabs] = useState<StarterTab[]>([]);
 	const [activeFileDocId, setActiveFileDocId] = useState<string | null>(null);
-	const [addMenuOpen, setAddMenuOpen] = useState(false);
+	const [activeStarterId, setActiveStarterId] = useState<string | null>(null);
 	const [dragging, setDragging] = useState(false);
 	const dragStartXRef = useRef(0);
 	const dragStartWidthRef = useRef(rightPaneWidth);
@@ -87,17 +92,19 @@ export function UnifiedProjectRightPane({
 		if (prevContainerKeyRef.current !== containerKey) {
 			prevContainerKeyRef.current = containerKey;
 			setOpenFileTabs([]);
+			setStarterTabs([]);
 			setActiveFileDocId(null);
-			setAddMenuOpen(false);
+			setActiveStarterId(null);
 		}
 	}, [containerKey]);
 
-	// If parent explicitly switches to spaces or specs, ensure the tab is open and deactivate file tab.
+	// If parent explicitly switches to spaces or specs, ensure the tab is open and deactivate file/starter tabs.
 	useEffect(() => {
 		if (rightPaneTab === "spaces" || rightPaneTab === "specs") {
 			setOpenBuiltinTabs((prev) => (prev.includes(rightPaneTab) ? prev : [...prev, rightPaneTab]));
 		}
 		setActiveFileDocId(null);
+		setActiveStarterId(null);
 	}, [rightPaneTab]);
 
 	const handleStartDrag = useCallback(
@@ -130,14 +137,28 @@ export function UnifiedProjectRightPane({
 	const handleOpenBuiltinTab = (tab: "spaces" | "specs") => {
 		setOpenBuiltinTabs((prev) => (prev.includes(tab) ? prev : [...prev, tab]));
 		setActiveFileDocId(null);
+		setActiveStarterId(null);
 		onChangeTab(tab);
-		setAddMenuOpen(false);
 	};
 
 	const handleCloseBuiltinTab = (tab: "spaces" | "specs") => {
 		setOpenBuiltinTabs((prev) => prev.filter((item) => item !== tab));
-		if (!activeFileDocId && rightPaneTab === tab) {
+		if (!activeFileDocId && !activeStarterId && rightPaneTab === tab) {
 			onChangeTab("activity");
+		}
+	};
+
+	const handleOpenStarterTab = () => {
+		const id = `starter-${Date.now()}`;
+		setStarterTabs((prev) => [...prev, { id }]);
+		setActiveStarterId(id);
+		setActiveFileDocId(null);
+	};
+
+	const handleCloseStarterTab = (id: string) => {
+		setStarterTabs((prev) => prev.filter((tab) => tab.id !== id));
+		if (activeStarterId === id) {
+			setActiveStarterId(null);
 		}
 	};
 
@@ -147,6 +168,7 @@ export function UnifiedProjectRightPane({
 			return [...prev, { docId: doc.id, title: doc.title }];
 		});
 		setActiveFileDocId(doc.id);
+		setActiveStarterId(null);
 	}, []);
 
 	useEffect(() => {
@@ -190,18 +212,19 @@ export function UnifiedProjectRightPane({
 				aria-label={project ? "Project 右侧协作与资料面板" : "资料空间面板"}
 				className="flex-1 min-w-0 border-l border-line bg-surface flex flex-col min-h-0 overflow-hidden"
 			>
-				<div className="px-2.5 py-1.5 border-b border-line flex items-center gap-1 shrink-0 overflow-x-auto relative">
+				<div className="px-2.5 py-1.5 border-b border-line flex items-center gap-1 shrink-0 overflow-x-auto">
 					{project && (
 						<button
 							type="button"
 							className={cn(
 								"border rounded-md px-2 py-1 text-xs cursor-pointer transition-colors shrink-0",
-								!activeFileDocId && rightPaneTab === "activity"
+								!activeFileDocId && !activeStarterId && rightPaneTab === "activity"
 									? "bg-stage border-accent-border text-ink font-semibold"
 									: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
 							)}
 							onClick={() => {
 								setActiveFileDocId(null);
+								setActiveStarterId(null);
 								onChangeTab("activity");
 							}}
 						>
@@ -211,7 +234,7 @@ export function UnifiedProjectRightPane({
 
 					{project ? (
 						openBuiltinTabs.map((tab) => {
-							const isActive = !activeFileDocId && rightPaneTab === tab;
+							const isActive = !activeFileDocId && !activeStarterId && rightPaneTab === tab;
 							const label = tab === "spaces" ? "资料空间" : "Specs";
 							return (
 								<div
@@ -228,6 +251,7 @@ export function UnifiedProjectRightPane({
 										className="border-0 bg-transparent px-2 py-1 text-xs cursor-pointer text-inherit"
 										onClick={() => {
 											setActiveFileDocId(null);
+											setActiveStarterId(null);
 											onChangeTab(tab);
 										}}
 									>
@@ -276,7 +300,10 @@ export function UnifiedProjectRightPane({
 									type="button"
 									title={tab.title}
 									className="border-0 bg-transparent px-2 py-1 text-xs cursor-pointer text-inherit truncate"
-									onClick={() => setActiveFileDocId(tab.docId)}
+									onClick={() => {
+										setActiveFileDocId(tab.docId);
+										setActiveStarterId(null);
+									}}
 								>
 									{tab.title}
 								</button>
@@ -292,45 +319,101 @@ export function UnifiedProjectRightPane({
 						);
 					})}
 
-					{project && (
-						<div className="relative ml-auto shrink-0">
-							<button
-								type="button"
-								aria-label="打开右侧面板"
-								aria-expanded={addMenuOpen}
-								className="border border-line rounded-md px-1.5 py-0.5 text-xs text-ink-secondary hover:bg-hover hover:text-ink cursor-pointer"
-								onClick={() => setAddMenuOpen((v) => !v)}
+					{starterTabs.map((tab, index) => {
+						const isActive = activeStarterId === tab.id;
+						const label = starterTabs.length > 1 ? `新标签 ${index + 1}` : "新标签";
+						return (
+							<div
+								key={tab.id}
+								className={cn(
+									"inline-flex items-center border rounded-md transition-colors shrink-0",
+									isActive
+										? "bg-stage border-accent-border text-ink font-semibold"
+										: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
+								)}
 							>
-								+
-							</button>
-							{addMenuOpen && (
-								<div
-									role="menu"
-									className="absolute right-0 top-full mt-1 z-30 min-w-[132px] rounded-lg border border-line bg-card shadow-lg p-1 flex flex-col gap-0.5"
+								<button
+									type="button"
+									className="border-0 bg-transparent px-2 py-1 text-xs cursor-pointer text-inherit"
+									onClick={() => {
+										setActiveStarterId(tab.id);
+										setActiveFileDocId(null);
+									}}
 								>
-									<button
-										type="button"
-										role="menuitem"
-										className="border-0 bg-transparent rounded-md px-2.5 py-1.5 text-left text-xs text-ink hover:bg-hover cursor-pointer"
-										onClick={() => handleOpenBuiltinTab("spaces")}
-									>
-										资料空间
-									</button>
-									<button
-										type="button"
-										role="menuitem"
-										className="border-0 bg-transparent rounded-md px-2.5 py-1.5 text-left text-xs text-ink hover:bg-hover cursor-pointer"
-										onClick={() => handleOpenBuiltinTab("specs")}
-									>
-										Specs 图谱
-									</button>
-								</div>
-							)}
-						</div>
+									{label}
+								</button>
+								<button
+									type="button"
+									aria-label={`关闭 ${label}`}
+									className="border-0 bg-transparent pr-1.5 pl-0.5 py-1 text-micro text-ink-muted hover:text-ink cursor-pointer shrink-0"
+									onClick={() => handleCloseStarterTab(tab.id)}
+								>
+									×
+								</button>
+							</div>
+						);
+					})}
+
+					{project && (
+						<button
+							type="button"
+							aria-label="新建空白标签页"
+							title="新建空白标签页"
+							className="ml-auto shrink-0 border border-line rounded-md px-1.5 py-0.5 text-xs text-ink-secondary hover:bg-hover hover:text-ink cursor-pointer"
+							onClick={handleOpenStarterTab}
+						>
+							+
+						</button>
 					)}
 				</div>
 
-				{activeFileDocId ? (
+				{activeStarterId ? (
+					<div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 flex flex-col gap-3">
+						<div>
+							<p className="m-0 text-sm font-semibold text-ink">打开面板</p>
+							<p className="m-0 mt-1 text-xs text-ink-muted">选择一个快捷入口，在右侧继续工作。</p>
+						</div>
+						<div className="flex flex-col gap-2">
+							<button
+								type="button"
+								className="border border-line rounded-lg bg-stage px-3 py-2.5 text-left hover:border-accent-border hover:bg-hover cursor-pointer"
+								onClick={() => {
+									const starterId = activeStarterId;
+									handleOpenBuiltinTab("spaces");
+									if (starterId) handleCloseStarterTab(starterId);
+								}}
+							>
+								<span className="block text-sm font-medium text-ink">资料空间</span>
+								<span className="block text-micro text-ink-muted mt-0.5">浏览 docs / artifacts 与交付文档</span>
+							</button>
+							<button
+								type="button"
+								className="border border-line rounded-lg bg-stage px-3 py-2.5 text-left hover:border-accent-border hover:bg-hover cursor-pointer"
+								onClick={() => {
+									const starterId = activeStarterId;
+									handleOpenBuiltinTab("specs");
+									if (starterId) handleCloseStarterTab(starterId);
+								}}
+							>
+								<span className="block text-sm font-medium text-ink">Specs 图谱</span>
+								<span className="block text-micro text-ink-muted mt-0.5">只读查看项目 Spec 树与正文</span>
+							</button>
+							<button
+								type="button"
+								className="border border-line rounded-lg bg-stage px-3 py-2.5 text-left hover:border-accent-border hover:bg-hover cursor-pointer"
+								onClick={() => {
+									const starterId = activeStarterId;
+									setActiveFileDocId(null);
+									onChangeTab("activity");
+									if (starterId) handleCloseStarterTab(starterId);
+								}}
+							>
+								<span className="block text-sm font-medium text-ink">任务动态</span>
+								<span className="block text-micro text-ink-muted mt-0.5">按状态查看 TaskRun 与后台命令</span>
+							</button>
+						</div>
+					</div>
+				) : activeFileDocId ? (
 					<div className="flex-1 min-h-0 flex flex-col overflow-hidden">
 						<MatterDocSidePane
 							activeDocId={activeFileDocId}

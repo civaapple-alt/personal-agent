@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Restore Project header expand/collapse for the right pane (drop the Spaces label), make `+` open a blank starter tab with in-pane shortcuts, and restyle the middle TaskRun stream as left/right chat messages.
+
 - Polish sidebar chrome: English “Spaces” label, full “Personal Agent” brand without truncation, and SVG expand/collapse icons with clearer header layout.
 
 - Prefer Space handoff for substantive subagent deliverables: wakeup prompts lead with `space_doc` pointers, Main short-adopts or rewrites under `main/`, and aggregation cards surface clickable Space chips (adopt copies batch docs; rewrite keeps only Main’s).

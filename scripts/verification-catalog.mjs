@@ -34,7 +34,7 @@ export const groups = {
 	},
 	web: {
 		label: "工作台与浏览器交互",
-		tests: ["board-model-pool", "web-queries", "web-stores", "web-utils"],
+		tests: ["board-model-pool", "web-queries", "web-stores", "web-utils", "unified-task-run-card"],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},
 	extensions: {

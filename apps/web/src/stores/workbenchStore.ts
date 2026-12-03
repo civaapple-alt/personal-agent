@@ -30,6 +30,7 @@ export interface WorkbenchStoreState {
 	searchQuery: string;
 	mobileNavOpen: boolean;
 	sidebarCollapsed: boolean;
+	rightPaneOpen: boolean;
 	rightPaneWidth: number;
 	errorBanner: string | null;
 	noticeBanner: string | null;
@@ -47,6 +48,7 @@ export interface WorkbenchStoreState {
 	setSearchQuery: (next: StateUpdater<string>) => void;
 	setMobileNavOpen: (next: StateUpdater<boolean>) => void;
 	setSidebarCollapsed: (next: StateUpdater<boolean>) => void;
+	setRightPaneOpen: (next: StateUpdater<boolean>) => void;
 	setRightPaneWidth: (width: number) => void;
 	setErrorBanner: (next: StateUpdater<string | null>) => void;
 	setNoticeBanner: (next: StateUpdater<string | null>) => void;
@@ -71,6 +73,7 @@ export function workbenchReturnRouteFromState(state: {
 }
 
 const SIDEBAR_COLLAPSED_KEY = "pa.sidebarCollapsed";
+const RIGHT_PANE_OPEN_KEY = "pa.rightPaneOpen";
 const RIGHT_PANE_WIDTH_KEY = "pa.rightPaneWidth";
 export const RIGHT_PANE_MIN_WIDTH = 280;
 export const RIGHT_PANE_MAX_WIDTH = 760;
@@ -86,6 +89,16 @@ function readStoredSidebarCollapsed(): boolean {
 		return globalThis.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
 	} catch {
 		return false;
+	}
+}
+
+function readStoredRightPaneOpen(): boolean {
+	try {
+		const raw = globalThis.localStorage?.getItem(RIGHT_PANE_OPEN_KEY);
+		if (raw === null || raw === undefined) return true;
+		return raw !== "0";
+	} catch {
+		return true;
 	}
 }
 
@@ -117,6 +130,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	searchQuery: "",
 	mobileNavOpen: false,
 	sidebarCollapsed: readStoredSidebarCollapsed(),
+	rightPaneOpen: readStoredRightPaneOpen(),
 	rightPaneWidth: readStoredRightPaneWidth(),
 	errorBanner: null,
 	noticeBanner: null,
@@ -157,6 +171,16 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 				// Ignore storage errors in restricted environments.
 			}
 			return { sidebarCollapsed: collapsed };
+		}),
+	setRightPaneOpen: (next) =>
+		set((state) => {
+			const open = resolveUpdater(state.rightPaneOpen, next);
+			try {
+				globalThis.localStorage?.setItem(RIGHT_PANE_OPEN_KEY, open ? "1" : "0");
+			} catch {
+				// Ignore storage errors in restricted environments.
+			}
+			return { rightPaneOpen: open };
 		}),
 	setRightPaneWidth: (width) =>
 		set(() => {
