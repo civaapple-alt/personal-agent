@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Render TaskRun assistant replies with `MarkdownView` (headings, lists, bold, code) instead of raw `<pre>` text in the middle chat stream.
+
 - Restore Project header expand/collapse for the right pane (drop the Spaces label), make `+` open a blank starter tab with in-pane shortcuts, and restyle the middle TaskRun stream as left/right chat messages.
 
 - Polish sidebar chrome: English “Spaces” label, full “Personal Agent” brand without truncation, and SVG expand/collapse icons with clearer header layout.

@@ -1,11 +1,10 @@
 import type { TaskRunArtifactDto } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
-import { type ReactNode, useMemo } from "react";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
+import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge } from "../../primitives/index.ts";
-import { cn } from "../../utils/cn.ts";
 import { RunToolCards } from "./RunToolCards.tsx";
-import { resolveSpaceDocByRef, resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
+import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
@@ -22,9 +21,6 @@ interface UnifiedTaskRunCardProps {
 /** Fixed Main aggregation title — not a user prompt bubble. */
 export const MAIN_AGGREGATION_TITLE = "汇总子代理结果";
 
-const INLINE_TOKEN_RE =
-	/(`(?:main|agents\/[a-zA-Z0-9._-]+)\/(?:docs|artifacts)\/[^`\s]+`|(?:main|agents\/[a-zA-Z0-9._-]+)\/(?:docs|artifacts)\/[a-zA-Z0-9._/-]+|@[a-zA-Z0-9][a-zA-Z0-9._-]*)/g;
-
 export function shouldShowUserPromptBubble(run: Pick<UnifiedTaskRunDto, "triggerSource" | "title">): boolean {
 	if (run.triggerSource !== "user_main" && run.triggerSource !== "user_direct_subagent") return false;
 	const title = run.title?.trim();
@@ -32,11 +28,11 @@ export function shouldShowUserPromptBubble(run: Pick<UnifiedTaskRunDto, "trigger
 	return true;
 }
 
-/** Middle-pane chat turn: user prompt right bubble + assistant left body with Space chips. */
+/** Middle-pane chat turn: user prompt right bubble + assistant left Markdown body with Space chips. */
 export function UnifiedTaskRunCard({
 	run,
 	onUseSuggestion,
-	knownAgentNames,
+	knownAgentNames: _knownAgentNames,
 	spaceDocs,
 	canExecute = false,
 	onSelectAgentTab,
@@ -44,67 +40,12 @@ export function UnifiedTaskRunCard({
 	onOpenSpacePane,
 	onResumeInterruptedRun,
 }: UnifiedTaskRunCardProps) {
+	void _knownAgentNames;
 	const triggerLabel = triggerSourceLabel(run.triggerSource);
 	const artifacts = run.artifacts ?? [];
 	const showUserBubble = shouldShowUserPromptBubble(run);
 	const agentLabel = run.instanceName === "main" ? "Main" : `@${run.instanceName}`;
-
-	const renderedOutput = useMemo(() => {
-		const text = run.outputText;
-		if (!text) {
-			return run.status === "running" ? "正在执行中…" : "（无正文输出）";
-		}
-		const nodes: ReactNode[] = [];
-		let lastIndex = 0;
-		let tokenSeq = 0;
-		INLINE_TOKEN_RE.lastIndex = 0;
-		for (const match of text.matchAll(INLINE_TOKEN_RE)) {
-			const raw = match[0];
-			const start = match.index ?? 0;
-			if (start > lastIndex) {
-				nodes.push(text.slice(lastIndex, start));
-			}
-			const token = raw.startsWith("`") && raw.endsWith("`") ? raw.slice(1, -1) : raw;
-			if (token.startsWith("@")) {
-				const name = token.slice(1);
-				if (knownAgentNames.has(name)) {
-					nodes.push(
-						<button
-							key={`tok-${tokenSeq++}`}
-							type="button"
-							className="border-0 bg-transparent p-0 underline text-accent cursor-pointer font-inherit"
-							onClick={() => onSelectAgentTab(name)}
-						>
-							{token}
-						</button>,
-					);
-				} else {
-					nodes.push(raw);
-				}
-			} else {
-				const matched = resolveSpaceDocByRef(token, spaceDocs);
-				if (matched) {
-					nodes.push(
-						<button
-							key={`tok-${tokenSeq++}`}
-							type="button"
-							className="border-0 bg-transparent p-0 underline text-accent cursor-pointer font-inherit"
-							onClick={() => onOpenSpaceDocTab(matched)}
-						>
-							{token}
-						</button>,
-					);
-				} else {
-					nodes.push(raw);
-				}
-			}
-			lastIndex = start + raw.length;
-		}
-		if (lastIndex < text.length) {
-			nodes.push(text.slice(lastIndex));
-		}
-		return nodes.length > 0 ? nodes : text;
-	}, [run.outputText, run.status, knownAgentNames, spaceDocs, onSelectAgentTab, onOpenSpaceDocTab]);
+	const outputText = run.outputText.trim();
 
 	const handleArtifactClick = (artifact: TaskRunArtifactDto) => {
 		const matched = resolveSpaceDocForArtifact(artifact, spaceDocs);
@@ -185,14 +126,15 @@ export function UnifiedTaskRunCard({
 
 					{run.errorMessage && <p className="m-0 text-xs text-danger-text">{run.errorMessage}</p>}
 
-					<pre
-						className={cn(
-							"m-0 whitespace-pre-wrap break-words font-sans text-sm text-ink leading-relaxed",
-							run.status === "running" && !run.outputText && "text-ink-muted",
-						)}
-					>
-						{renderedOutput}
-					</pre>
+					{outputText ? (
+						<div className="text-sm text-ink leading-relaxed">
+							<MarkdownView content={run.outputText} />
+						</div>
+					) : (
+						<p className="m-0 text-sm text-ink-muted">
+							{run.status === "running" ? "正在执行中…" : "（无正文输出）"}
+						</p>
+					)}
 
 					{artifacts.length > 0 && (
 						<section
