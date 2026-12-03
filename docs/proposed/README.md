@@ -67,7 +67,7 @@ P-0906 按[存储拆分](archived/p-0906/storage.md)、[Board 编排](archived/p
 | P-1009 | [编码任务按需 Git Worktree 隔离执行](p-1009.md) | 拟议 | 2026-12-02 |
 | P-1010 | [对照 Grok Build 的 PA 三栏工作台、轻总线委派与无 Git 资料空间演进（Pi-first）](p-1010.md) | 已完成 | 2026-12-02 |
 | P-1011 | [将 `background_command` 抽离为双模式独立便携 Pi 扩展（`pi-extensions/background-commands/`）](p-1011.md) | 拟议 | 2026-12-02 |
-| P-1012 | [0.10.x 架构健康度与能力呈现收敛](p-1012.md) | 进行中 | 2026-12-03 |
+| P-1012 | [0.10.x 架构健康度与能力呈现收敛](archived/p-1012.md) | 已完成 | 2026-12-03 |
 
 ## 无编号路线图
 
