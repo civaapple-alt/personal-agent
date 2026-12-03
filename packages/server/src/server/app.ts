@@ -182,7 +182,8 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		return commands;
 	};
 
-	const defaultCwd = options.defaultCwd ?? options.defaultWorkspacesRoot ?? process.cwd();
+	// Never fall back to defaultWorkspacesRoot: managed `.env` keys (web search etc.) resolve via defaultCwd.
+	const defaultCwd = options.defaultCwd ?? process.cwd();
 	const getPiModels =
 		options.getPiModels ?? ((selection?: ModelSelection) => readPiModelCatalog(defaultCwd, selection));
 

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Fix web-search credential lookup: host `defaultCwd` no longer falls back to `team-workspaces`, so Settings「测试搜索」reads `DEEPSEEK_API_KEY` / peers from the repo-root `.env` again.
+
 - Collapse the settings-shell icon rail to a single「设置」control (plus return / optional admin) instead of one icon per settings submenu.
 
 - Show immediate hover labels on the collapsed sidebar icon rail (e.g.「新建对话」) instead of relying only on the delayed native `title` tooltip.

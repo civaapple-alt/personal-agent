@@ -290,6 +290,8 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 		uploadsDir: resolve(dataDir, "uploads"),
 		requireAuth,
 		inheritLocalPiResources: localPiResourcesPolicy,
+		// Host root for .env credentials / Pi probes — must NOT be team-workspaces (that broke DEEPSEEK_API_KEY lookup).
+		defaultCwd: rootDir,
 		defaultWorkspacesRoot,
 		dataDir,
 		probePiCli: () => piProbe,

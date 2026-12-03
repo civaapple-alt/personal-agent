@@ -216,3 +216,37 @@ test("web access mounts only after installation and a configured provider key", 
 	assert.ok(configured?.tools.includes("web_search"));
 	assert.equal(configured?.env.PA_WEB_SEARCH_PROVIDER, "exa");
 });
+
+test("defaultCwd stays on host root when only defaultWorkspacesRoot is provided (web-search .env path)", async (t) => {
+	const { readWebAccessEnvFromDotEnv, resolveEnvFilePath } =
+		await import("../packages/server/src/extensions/env-credentials.ts");
+	const rootDir = mkdtempSync(join(tmpdir(), "pa-web-env-root-"));
+	const workspacesRoot = join(rootDir, ".data", "team-workspaces");
+	t.after(() => rmSync(rootDir, { recursive: true, force: true }));
+	mkdirSync(workspacesRoot, { recursive: true });
+	writeFileSync(join(rootDir, ".env"), "DEEPSEEK_API_KEY=fixture-deepseek\n");
+
+	assert.equal((await readWebAccessEnvFromDotEnv(resolveEnvFilePath(workspacesRoot))).DEEPSEEK_API_KEY, undefined);
+	assert.equal((await readWebAccessEnvFromDotEnv(resolveEnvFilePath(rootDir))).DEEPSEEK_API_KEY, "fixture-deepseek");
+
+	const db = openPersonalAgentDatabase(":memory:");
+	t.after(() => db.close());
+	const store = new PersonalAgentStore(db);
+	const { server } = createPersonalAgentServer({
+		store,
+		previewManager: new PreviewManager(),
+		dialogBroker: new DialogBroker(),
+		defaultWorkspacesRoot: workspacesRoot,
+		requireAuth: false,
+		// Intentionally omit defaultCwd — must not inherit workspacesRoot for .env resolution.
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+	t.after(() => new Promise<void>((resolveClose) => server.close(() => resolveClose())));
+	const address = server.address();
+	assert.ok(address && typeof address !== "string");
+	const runtimeRes = await fetch(`http://127.0.0.1:${address.port}/api/runtime`);
+	assert.equal(runtimeRes.status, 200);
+	const runtimePayload = (await runtimeRes.json()) as RuntimeOverviewPayload;
+	assert.notEqual(runtimePayload.base.defaultCwd, workspacesRoot);
+	assert.equal(runtimePayload.base.defaultCwd, process.cwd());
+});
