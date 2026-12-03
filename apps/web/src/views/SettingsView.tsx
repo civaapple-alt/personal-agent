@@ -26,6 +26,7 @@ import {
 	SettingsDisclosure,
 	Tabs,
 } from "../primitives/index.ts";
+import { cn } from "../utils/cn.ts";
 
 interface SettingsViewProps {
 	currentUser?: CollaboratorDto | null;
@@ -66,7 +67,7 @@ function isVisibleRuntimeConfigItem(item: RuntimeConfigItemDto): boolean {
 }
 
 const SECTION_META: Record<SettingsSection, { title: string; subtitle: string }> = {
-	base: { title: "Agent 底座", subtitle: "Pi CLI 可用性、会话模式与调用隔离策略" },
+	base: { title: "Agent 底座", subtitle: "Pi CLI 状态与当前实例的运行边界" },
 	extensions: { title: "扩展插件", subtitle: "当前宿主探测到的 Pi Extensions 与装配状态" },
 	config: { title: "运行配置", subtitle: "与本机实例相关的常用配置（已裁剪）" },
 	skills: { title: "技能", subtitle: "可浏览的 Skills 与信任相关能力" },
@@ -247,28 +248,41 @@ export function SettingsView({
 									</div>
 								</div>
 
-								<SettingsDisclosure summary="调用隔离策略">
+								<SettingsDisclosure summary="运行边界">
 									<p className="mt-0 mb-2 text-xs text-ink-muted leading-normal">
-										岗位执行共享已配置的运行工具；团队业务操作仍遵循事项协作规则。Pi
-										以服务账号权限运行，不是操作系统沙箱。
+										对话在服务账号权限下运行，不是操作系统沙箱。个人版与团队版边界不同，当前实例已标注。
 									</p>
-									<div className="flex flex-col gap-1.5">
-										{base.isolationModes.map((mode) => (
-											<div
-												key={mode.id}
-												className="flex items-center justify-between gap-2 flex-wrap px-2.5 py-1.5 rounded-sm bg-sidebar border border-line"
-											>
-												<div className="flex items-center gap-2 flex-wrap text-xs">
-													<strong className="text-ink">{mode.label}</strong>
-													<span className="text-ink-muted">{mode.usage}</span>
+									<div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+										{base.isolationModes.map((mode) => {
+											const isCurrent = mode.usage === "当前实例";
+											return (
+												<div
+													key={mode.id}
+													className={cn(
+														"px-2.5 py-2 rounded-sm border flex flex-col gap-1",
+														isCurrent
+															? "bg-accent-soft/40 border-accent-border"
+															: "bg-sidebar border-line",
+													)}
+												>
+													<div className="flex items-center gap-1.5 flex-wrap text-xs">
+														<strong className="text-ink">{mode.label}</strong>
+														{isCurrent ? (
+															<Badge tone="accent" size="xs">
+																当前
+															</Badge>
+														) : (
+															<span className="text-ink-muted">对照</span>
+														)}
+													</div>
+													<ul className="m-0 pl-4 text-xs text-ink-secondary leading-normal flex flex-col gap-0.5">
+														<li>{mode.sessionStrategy}</li>
+														<li>{mode.extensionsPolicy}</li>
+														<li>{mode.toolsPolicy}</li>
+													</ul>
 												</div>
-												<div className="flex items-center gap-1.5 flex-wrap">
-													<Badge tone="neutral">{mode.extensionsPolicy}</Badge>
-													<Badge tone="neutral">{mode.sessionStrategy}</Badge>
-													<Badge tone="neutral">{mode.toolsPolicy}</Badge>
-												</div>
-											</div>
-										))}
+											);
+										})}
 									</div>
 								</SettingsDisclosure>
 							</Card>
@@ -279,7 +293,7 @@ export function SettingsView({
 						<section className="flex flex-col gap-2.5" aria-label="扩展插件">
 							<div className="flex items-center justify-between gap-3 flex-wrap">
 								<p className="m-0 text-xs text-ink-muted">
-									会话是否装配取决于角色与权限；以当前会话实际工具为准。
+									会话是否装配取决于 Main / 子代理与权限；以当前会话实际工具为准。
 								</p>
 								<Tabs
 									variant="pill"

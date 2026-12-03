@@ -99,7 +99,7 @@ export interface RuntimeExtensionItem {
 }
 
 export interface RuntimeIsolationMode {
-	id: "worker" | "decision" | "architect-aux";
+	id: "personal" | "team" | "worker" | "decision" | "architect-aux";
 	label: string;
 	usage: string;
 	sessionStrategy: string;
@@ -256,16 +256,44 @@ export async function probePiCli(executable = "pi"): Promise<PiCliProbeResult> {
 	}
 }
 
-const ISOLATION_MODES: RuntimeIsolationMode[] = [
-	{
-		id: "worker",
-		label: "单轨 UnifiedChatRuntime 执行",
-		usage: "项目会话（1 人或多人协作）与自主跟进",
-		sessionStrategy: "按 Project / Chat 持久化 Pi 会话（支持 session_compact 续接）",
-		extensionsPolicy: "--no-extensions 显式装配 PA 扩展；按项目/租户作用域挂载 --skill",
-		toolsPolicy: "按角色和上下文精确传递 --tools；后台命令不持有工作区写锁，队列只协调当前进程参与排队的运行。",
-	},
-];
+function buildEditionIsolationModes(input: {
+	isTeamEdition: boolean;
+	localPiResourcesPolicy: LocalPiResourcesPolicy;
+	noSession: boolean;
+}): RuntimeIsolationMode[] {
+	const sessionLine = input.noSession
+		? "当前未启用持久会话"
+		: "Project 下是 Main + 子代理协作；每个对话保留自己的上下文，可中断后续接";
+	const toolsLine =
+		"Main 负责主对话；子代理来自内置或自动发现的 Agent Profile（如 agents/*.md），工具按 Profile 边界裁剪；后台命令不会锁住整个仓库写入";
+	const personalResources =
+		input.localPiResourcesPolicy === "off"
+			? "已关闭本机个人 Skills 自动发现（运行配置 · Pi 用户资源策略 = off）"
+			: "默认可发现本机已安装的 Skills；需要时也可在运行配置关闭";
+	const teamResources =
+		input.localPiResourcesPolicy === "always"
+			? "已允许继承本机个人 Skills（运行配置 · Pi 用户资源策略 = always）"
+			: "默认不自动带入宿主机个人 Skills，只用 PA 与已信任工作区提供的能力";
+	return [
+		{
+			id: "personal",
+			label: "个人版",
+			usage: input.isTeamEdition ? "对照" : "当前实例",
+			sessionStrategy: sessionLine,
+			extensionsPolicy: personalResources,
+			toolsPolicy: toolsLine,
+		},
+		{
+			id: "team",
+			label: "团队版",
+			usage: input.isTeamEdition ? "当前实例" : "对照",
+			sessionStrategy: sessionLine,
+			extensionsPolicy: teamResources,
+			toolsPolicy:
+				"多人按组织 / 工作区权限协作；Project 内同样是 Main + 子代理（内置或自动发现的 Agent Profile）；后台命令不会锁住整个仓库写入",
+		},
+	];
+}
 
 /** Assemble read-only overview of the Pi agent runtime base, loaded extensions, and configuration sections. */
 export async function buildRuntimeOverview(options: {
@@ -737,16 +765,11 @@ export async function buildRuntimeOverview(options: {
 			systemOne: {
 				enabled: Boolean(config.systemOneEnabled),
 			},
-			isolationModes: ISOLATION_MODES.map((mode) =>
-				mode.id === "worker"
-					? {
-							...mode,
-							...(config.noSession ? { sessionStrategy: "无持久 Pi 会话" } : {}),
-							extensionsPolicy:
-								"统一运行时传 --no-extensions；隔离模式另传 --no-skills --no-prompt-templates --no-context-files，仅显式加载 PA 和受信任本地工作区 Skill；此概览不证明某次会话的活动工具。",
-						}
-					: mode,
-			),
+			isolationModes: buildEditionIsolationModes({
+				isTeamEdition: Boolean(serverConfig?.requireAuth),
+				localPiResourcesPolicy: serverConfig?.localPiResourcesPolicy ?? "auto",
+				noSession: Boolean(config.noSession),
+			}),
 			envFlags: {
 				turnTimeoutMs,
 				promptTimeoutMs,

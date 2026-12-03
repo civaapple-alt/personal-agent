@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Rewrite Agent 底座「运行边界」as a plain personal vs team comparison (current edition highlighted), without single-track / CLI-flag jargon.
+
 - Cull Settings → Runtime config to everyday-useful keys (port/host, DB, Pi resource policy, auth, session dir, plus any overrides); drop RPC/path/orchestrator dump and section filters.
 
 - Simplify Settings → Extensions into a compact expandable list: one status badge per row, tools always visible, paths/scope behind expand, and filter-tab counts only.

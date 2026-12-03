@@ -107,7 +107,7 @@ test("GET /api/runtime reports Pi base, built-in 0.10.1 extensions, and collabor
 	assert.equal(ownerPayload.base.defaultCwd, tempDir);
 	assert.deepEqual(
 		ownerPayload.base.isolationModes.map((mode) => mode.id),
-		["worker"],
+		["personal", "team"],
 	);
 
 	const unifiedBoardExt = ownerPayload.extensions.find((ext) => ext.id === "builtin-unified-board");
@@ -131,7 +131,12 @@ test("GET /api/runtime reports Pi base, built-in 0.10.1 extensions, and collabor
 		),
 	);
 	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "spec-graph")?.status, "conditional");
-	assert.match(ownerPayload.base.isolationModes[0]?.extensionsPolicy ?? "", /--no-extensions/);
+	assert.equal(ownerPayload.base.isolationModes[0]?.label, "个人版");
+	assert.equal(ownerPayload.base.isolationModes[0]?.usage, "对照");
+	assert.equal(ownerPayload.base.isolationModes[1]?.label, "团队版");
+	assert.equal(ownerPayload.base.isolationModes[1]?.usage, "当前实例");
+	assert.match(ownerPayload.base.isolationModes[0]?.extensionsPolicy ?? "", /Skills/);
+	assert.match(ownerPayload.base.isolationModes[1]?.extensionsPolicy ?? "", /不自动带入|always/);
 	assert.match(
 		ownerPayload.configSections
 			.find((section) => section.id === "orchestrator")

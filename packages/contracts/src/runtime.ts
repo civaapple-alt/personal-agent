@@ -42,7 +42,7 @@ export interface RuntimeExtensionDto {
 }
 
 export interface RuntimeIsolationModeDto {
-	id: "worker" | "decision" | "architect-aux";
+	id: "personal" | "team" | "worker" | "decision" | "architect-aux";
 	label: string;
 	usage: string;
 	sessionStrategy: string;
