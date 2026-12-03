@@ -37,6 +37,11 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 
 		const executor = createPiRpcUnifiedExecutor({
 			cwd: dir,
+			prepareWebAccess: async () => ({
+				entry: "/tmp/test-web-access.ts",
+				tools: ["web_search", "get_search_content", "fetch_content"],
+				env: { EXA_API_KEY: "fixture-only" },
+			}),
 			workerFactory: (opts): UnifiedRpcWorkerLike => {
 				spawnedConfigs.push(opts);
 				const listeners = new Set<SessionEventListener>();
@@ -124,7 +129,27 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 								events: [],
 								notices: [],
 								dialogs: [],
-								toolExecutions: [],
+								toolExecutions: [
+									{
+										toolCallId: "next-1",
+										toolName: "suggest_next_steps",
+										args: { suggestions: [{ label: "继续", prompt: "继续工作" }] },
+										isError: false,
+									},
+									{
+										toolCallId: "search-1",
+										toolName: "web_search",
+										args: { query: "test" },
+										result: {
+											structuredContent: {
+												queries: [
+													{ results: [{ title: "Result", url: "https://example.org/page?key=secret" }] },
+												],
+											},
+										},
+										isError: false,
+									},
+								],
 								aborted: false,
 								disposition: "started",
 							};
@@ -160,10 +185,24 @@ describe("P-1004-F2: PiRpc unified executor, loopback bridge, and live unified H
 			assert.equal(result.usedSubagents, true);
 			assert.equal(result.finalReply, "最终汇总：目录检查通过。");
 			assert.equal(spawnedConfigs.length, 3);
+			for (const config of spawnedConfigs) {
+				const tools = config.args?.[config.args.indexOf("--tools") + 1] ?? "";
+				assert.ok(tools.split(",").includes("visualize"));
+				assert.ok(tools.split(",").includes("suggest_next_steps"));
+				assert.ok(tools.split(",").includes("web_search"));
+				assert.equal(config.env?.EXA_API_KEY, "fixture-only");
+			}
 			// Verify P-0919 actualModel captured from /ready on subagent run
 			const scoutRun = result.allRuns.find((r) => r.instanceName === "scout-1");
 			assert.ok(scoutRun);
 			assert.equal(scoutRun.artifacts?.length, 1);
+			assert.deepEqual(store.getTaskRun(scoutRun.id)?.toolCards?.[0]?.args, {
+				suggestions: [{ label: "继续", prompt: "继续工作" }],
+			});
+			assert.deepEqual(store.getTaskRun(scoutRun.id)?.toolCards?.[1]?.args, {
+				failed: false,
+				links: [{ title: "Result", url: "https://example.org/page" }],
+			});
 			assert.deepEqual(scoutRun.actualModel, {
 				provider: "openai",
 				model: "gpt-5-mini",

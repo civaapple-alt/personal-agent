@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	title TEXT NOT NULL DEFAULT '',
 	trigger_source TEXT NOT NULL DEFAULT 'user_main' CHECK (trigger_source IN ('user_main', 'main_delegation', 'user_direct_subagent')),
 	artifacts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(artifacts_json)),
+	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,
@@ -191,6 +192,9 @@ export function openUnifiedDatabase(dbPath = ":memory:"): DatabaseSync {
 	}
 	db.exec(`PRAGMA application_id = ${UNIFIED_DATABASE_APPLICATION_ID};`);
 	db.exec(UNIFIED_STAGE2_SCHEMA_SQL);
+	const columns = db.prepare("PRAGMA table_info(task_runs)").all();
+	if (!columns.some((column) => column.name === "tool_cards_json"))
+		db.exec("ALTER TABLE task_runs ADD COLUMN tool_cards_json TEXT NOT NULL DEFAULT '[]'");
 	seedBuiltinProfiles(db);
 	return db;
 }

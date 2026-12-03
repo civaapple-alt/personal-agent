@@ -133,6 +133,11 @@ describe("Reviewer reports and model pool rules", () => {
 			});
 			store.transitionTaskRunStatus(run.id, "running");
 			store.settleTaskRunWithEvent(run.id, "completed", { outputText: "Historical review report" });
+			store.appendToolCard(run.id, {
+				toolCallId: "viz-history",
+				toolName: "visualize",
+				args: { type: "diagram", mermaid: "graph TD; A-->B" },
+			});
 			db.prepare(`INSERT INTO review_evidence (id, task_run_id, project_id, reviewer_instance_name, independence_status, freshness_status, start_digest_json, non_sandbox_notice, created_at, updated_at)
 				VALUES (?, ?, ?, ?, 'confirmed', 'fresh', '{}', 'notice', '2026-01-01', '2026-01-01')`).run(
 				"legacy",
@@ -144,6 +149,7 @@ describe("Reviewer reports and model pool rules", () => {
 			const reopened = openUnifiedDatabase(path);
 			const oldRun = new UnifiedRunStore(reopened).getTaskRun(run.id);
 			assert.equal(oldRun?.outputText, "Historical review report");
+			assert.equal(oldRun?.toolCards?.[0]?.toolName, "visualize");
 			assert.equal(oldRun?.piSessionFile, "/tmp/reviewer.jsonl");
 			assert.equal(
 				reopened.prepare("SELECT independence_status FROM review_evidence WHERE id = 'legacy'").get()

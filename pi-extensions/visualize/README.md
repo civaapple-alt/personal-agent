@@ -38,6 +38,7 @@ pi -e ./pi-extensions/visualize/index.ts
 
 ## 在 Personal Agent（PA）中使用
 
+- **PA 范围**：仅装配 `diagram` 和 `comparison`；`file` 仍是原生便携扩展能力，PA 不开放代码仓文件预览。
 - **双半边装配**：PA 宿主侧通过 [pa-extensions/visualize](../../pa-extensions/SPEC.md) 装配：
   - `server` 半边：为单轨统一会话按需加载本扩展入口；
   - `web` 半边：消费工具返回的 `details`，在聊天执行记录中渲染可折叠 Mermaid 图表、对比筹码与文件对比预览。

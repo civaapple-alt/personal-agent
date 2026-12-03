@@ -1,5 +1,7 @@
 # 网页检索扩展
 
-设置页可查看和安装服务账号的 `pi-web-access` 包，并管理相关配置。当前 PA 统一运行时没有显式装配该 Pi 扩展，也没有将其工具加入会话白名单；安装成功或设置密钥不代表 PA 对话可以使用网页检索。
+在「设置 → 扩展插件 → pi-web-access」主动安装第三方 Pi 包。安装后通过设置页或 `.env` 配置 Exa、DeepSeek 或 Moonshot 的搜索密钥；具体字段见 [.env.example](../../.env.example)。选择供应商或保留自动选择（Exa → DeepSeek → Kimi），设置页显示安装与配置状态。
 
-若在独立原生 Pi 环境中使用，请按 [pi-web-access 项目文档](https://github.com/nicobailon/pi-web-access) 配置，并以该 Pi 会话的实际工具为准。PA 运行时接入需要单独实现和验证。
+安装成功且选定供应商的密钥已配置后，PA 为 Main 和子代理的后续会话显式装配搜索工具。新配置不改变已经启动的会话；无安装或无密钥时不会自动安装或装配。搜索结果在运行记录中展示来源，点击链接会打开外部网站。
+
+可以在设置页测试供应商；该测试会产生真实网络请求。搜索扩展本身及供应商的配置详见 [pi-web-access 项目文档](https://github.com/nicobailon/pi-web-access)。

@@ -145,18 +145,39 @@ const VISUALIZE_PARAMETERS = {
 	},
 };
 
-export function createVisualizeExtension() {
+export function createVisualizeExtension(options: { allowFile?: boolean } = {}) {
 	return (pi: VisualizeExtensionApi): void => {
 		pi.registerTool({
 			name: "visualize",
 			label: "Visualize",
 			description:
-				"Render a rich visualization card (Mermaid diagram, side-by-side option comparison, or workspace file preview) instead of ASCII art or dense tables.",
+				options.allowFile === false
+					? "Render a Mermaid diagram or side-by-side option comparison."
+					: "Render a Mermaid diagram, option comparison, or workspace file preview.",
 			promptSnippet:
-				"Show Mermaid diagrams, option comparisons, or file previews as rich visualization cards when explaining architecture, flows, or trade-offs.",
-			parameters: VISUALIZE_PARAMETERS,
+				options.allowFile === false
+					? "Show Mermaid diagrams or option comparisons."
+					: "Show Mermaid diagrams, option comparisons, or file previews.",
+			parameters:
+				options.allowFile === false
+					? {
+							...VISUALIZE_PARAMETERS,
+							properties: {
+								title: VISUALIZE_PARAMETERS.properties.title,
+								mermaid: VISUALIZE_PARAMETERS.properties.mermaid,
+								options: VISUALIZE_PARAMETERS.properties.options,
+								type: {
+									type: "string",
+									enum: ["diagram", "comparison"],
+									description: "diagram needs mermaid; comparison needs options.",
+								},
+							},
+						}
+					: VISUALIZE_PARAMETERS,
 			async execute(_toolCallId, rawParams) {
 				const params = validateVisualizeParams(rawParams);
+				if (options.allowFile === false && params.type === "file")
+					throw new Error("File preview is not available in this host");
 				const markdown = formatVisualizeMarkdown(params);
 				return {
 					content: [{ type: "text", text: markdown }],

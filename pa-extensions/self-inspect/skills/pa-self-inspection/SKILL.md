@@ -12,11 +12,11 @@ Never guess how Personal Agent is wired or why a previous run failed from memory
 Run the bundled read-only script to inspect local Pi session `.jsonl` files (automatically masks home paths, tokens, keys, and emails):
 
 ```sh
-# Analyze recent Pi sessions in .data/sessions/
+# Analyze recent Pi sessions in .data/unified-sessions/
 node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs
 
-# Analyze sessions linked to a specific matter ID (reads SQLite read-only)
-node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs --matter <matterId>
+# Analyze sessions linked to a specific Chat ID (reads SQLite read-only)
+node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs --chat <chatId>
 
 # Machine-readable JSON output
 node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs --json
@@ -28,12 +28,12 @@ Look for these deterministic signals before changing prompts or code:
 - **File rework / repeated tool calls**: signals missing upfront specs or broken verification loops.
 - **Repeated user instructions**: evidence to inspect existing Skills and suggest a focused update or creation.
 
-When running inside a live PA matter, inspect the latest `<pa_runtime_context>` snapshot (and call `read_team_roles({ includeCapabilities: true })` for full colleague capability cards or `read_space` for saved documents), and users can view the same insights in **Settings → 运行洞察** (`#/settings/insights` / `GET /api/runtime/insights`).
+Use the current Chat and TaskRun records to identify relevant sessions. Users can view insights in **Settings → 运行洞察** (`GET /api/runtime/insights`).
 
 ## 2. Navigate PA Progressively (Do Not Rely on One Summary)
 
 When diagnosing system behavior, read [reference/architecture-map.md](reference/architecture-map.md) first to find the exact owning package and README, then read only the relevant source files:
-- Never assume a rule lives in prompts — in PA, session scoping, delegation depth, space publishing, and skill confirmation are enforced in `packages/server` runtime code.
+- Never assume a rule lives in prompts — in PA, session scoping, delegation and Space permissions are enforced in `packages/server`; Skill creation confirmation is a workflow instruction.
 - Distinguish portable `pi-extensions/*` (can run in vanilla Pi) from PA host-bridge `pa-extensions/*` (`pi/` + `server/` + `web/`).
 
 ## 3. Troubleshoot Runtime, MCP & Extensions

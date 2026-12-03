@@ -545,6 +545,12 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 				now,
 				now,
 			);
+			db.prepare("UPDATE task_runs SET tool_cards_json = ? WHERE id = ?").run(JSON.stringify([
+				{ toolCallId: "next-e2e", toolName: "suggest_next_steps", args: { suggestions: [{ label: "继续下一步", prompt: "请继续下一步" }] } },
+				{ toolCallId: "viz-e2e", toolName: "visualize", args: { type: "diagram", mermaid: "graph TD; A-->B" } },
+				{ toolCallId: "search-e2e", toolName: "web_search", args: { failed: false, links: [{ title: "参考资料", url: "https://example.org/result" }] } },
+			]), "run_s3_main_1");
+			db.prepare("UPDATE task_runs SET tool_cards_json = ? WHERE id = ?").run(JSON.stringify([{ toolCallId: "next-sub", toolName: "suggest_next_steps", args: { suggestions: [{ label: "追问调研", prompt: "请继续调研" }] } }]), "run_s3_sub_1");
 			db.close();
 
 			// Track EventSource for live SSE TaskRun update
@@ -570,6 +576,11 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			});
 			await page.goto(`${srv.baseUrl}/#/projects/${encodeURIComponent(project.id)}`);
 			await expect(page.getByRole("heading", { name: "P-1010 S3 闭环验证" })).toBeVisible();
+			await expect(page.getByLabel("可视化图表").locator("svg")).toBeVisible();
+			await expect(page.getByLabel("网页检索结果").getByRole("link", { name: "参考资料" })).toHaveAttribute("href", "https://example.org/result");
+			await page.getByRole("button", { name: "继续下一步" }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续下一步");
+			await page.getByLabel("统一对话输入框").fill("");
 
 			// 3. Right pane shows TaskRun activity grouped by status (zero Board post feed)
 			const rightPane = page.getByLabel("Project 右侧协作与资料面板");
@@ -622,6 +633,9 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await page.locator("article").first().getByRole("button", { name: "@scout-1" }).click();
 			await expect(agentTablist.getByRole("tab", { name: /@scout-1/ })).toHaveAttribute("aria-selected", "true");
 			await expect(page.getByRole("region", { name: "自报成果汇总" })).toContainText("调研结论");
+			await page.getByRole("button", { name: "追问调研" }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续调研");
+			await page.getByLabel("统一对话输入框").fill("");
 
 			// 9. Direct message in @scout-1 tab routes to subagent chatId (zero mode-switch steer/follow-up)
 			let postedSubChatPrompt: string | null = null;

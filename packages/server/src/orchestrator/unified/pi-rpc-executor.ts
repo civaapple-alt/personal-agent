@@ -79,6 +79,7 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	/** Permit Pi to discover explicitly trusted local project resources. */
 	approveProjectResources?: boolean;
 	projectContextFile?: string;
+	prepareWebAccess?: () => Promise<{ entry: string; tools: readonly string[]; env: Record<string, string> } | null>;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
 	/** Optional dialog handler bridging Pi `ctx.ui` dialogs to `DialogBroker`. */
@@ -266,7 +267,13 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		const resolvedSpecGraphExtensionPath = options.hasCodeWorkspace ? defaultSpecGraphExtensionPath : undefined;
 		const resolvedSpecGraphSkillDir = options.hasCodeWorkspace ? defaultSpecGraphSkillDir : undefined;
 
+		const webAccess = await options.prepareWebAccess?.().catch(() => null);
 		const spawnConfig = buildUnifiedPiSpawnConfig({
+			extraToolExtensions: [
+				{ path: resolveRepoAssetPath("pa-extensions/visualize/pi/index.ts"), tools: ["visualize"] },
+				{ path: resolveRepoAssetPath("pi-extensions/next-steps/index.ts"), tools: ["suggest_next_steps"] },
+				...(webAccess ? [{ path: webAccess.entry, tools: webAccess.tools }] : []),
+			],
 			role: request.role,
 			inheritLocalPiResources: options.inheritLocalPiResources,
 			approveProjectResources: options.approveProjectResources,
@@ -312,7 +319,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			provider: request.run.requestedModel?.provider,
 			model: request.run.requestedModel?.model,
 			args: extraArgs,
-			env: spawnConfig.env,
+			env: { ...spawnConfig.env, ...webAccess?.env },
 			onDialog: options.onDialog
 				? (dialogRequest) =>
 						options.onDialog!({
@@ -386,6 +393,51 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 				}
 			}
 
+			for (const item of result.toolExecutions) {
+				if (item.toolName === "web_search") {
+					const resultObject =
+						item.result && typeof item.result === "object" ? (item.result as Record<string, unknown>) : {};
+					const structured =
+						resultObject.structuredContent && typeof resultObject.structuredContent === "object"
+							? (resultObject.structuredContent as Record<string, unknown>)
+							: {};
+					const queries = Array.isArray(structured.queries) ? structured.queries : [];
+					const links: Array<{ title: string; url: string }> = [];
+					for (const query of queries) {
+						if (!query || typeof query !== "object" || !Array.isArray(query.results)) continue;
+						for (const hit of query.results) {
+							if (!hit || typeof hit.title !== "string" || typeof hit.url !== "string") continue;
+							try {
+								const url = new URL(hit.url);
+								if (!["http:", "https:"].includes(url.protocol)) continue;
+								url.username = "";
+								url.password = "";
+								for (const key of [...url.searchParams.keys()]) {
+									if (/^(?:key|api[_-]?key|token|access[_-]?token|auth|authorization|secret)$/i.test(key))
+										url.searchParams.delete(key);
+								}
+								url.hash = "";
+								links.push({ title: hit.title.slice(0, 200), url: url.toString() });
+							} catch {
+								/* Ignore invalid URLs. */
+							}
+						}
+					}
+					request.emitToolCard?.({
+						toolCallId: item.toolCallId,
+						toolName: "web_search",
+						args: { failed: item.isError, links: links.slice(0, 20) },
+					});
+					continue;
+				}
+				if (item.isError || (item.toolName !== "visualize" && item.toolName !== "suggest_next_steps")) continue;
+				if (!item.args || typeof item.args !== "object" || Array.isArray(item.args)) continue;
+				request.emitToolCard?.({
+					toolCallId: item.toolCallId,
+					toolName: item.toolName,
+					args: item.args as Record<string, unknown>,
+				});
+			}
 			const streamedText = streamedChunks.join("");
 			const finalText = result.assistantText.trim().length > 0 ? result.assistantText : streamedText;
 

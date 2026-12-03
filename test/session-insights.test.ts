@@ -197,3 +197,35 @@ test("GET /api/runtime/insights returns deterministic report", async () => {
 		rmSync(tmp, { recursive: true, force: true });
 	}
 });
+
+test("self-inspect CLI discovers sessions from current Chat TaskRuns", async () => {
+	const { openUnifiedDatabase, UnifiedRunStore } = await import(
+		"../packages/server/src/orchestrator/unified/run-state.ts"
+	);
+	const dir = mkdtempSync(join(tmpdir(), "pa-insights-chat-"));
+	const dbPath = join(dir, "data.db");
+	const sessionFile = join(dir, "session.jsonl");
+	try {
+		writeJsonl(sessionFile, [{ type: "session", id: "session-1" }]);
+		const db = openUnifiedDatabase(dbPath);
+		const store = new UnifiedRunStore(db);
+		const project = store.createProject({ name: "Test", createdByUserId: "owner" });
+		const chat = store.createChat({ projectId: project.id, ownerUserId: "owner", chatRole: "main", title: "Main" });
+		store.createTaskRun({
+			chatId: chat.id,
+			projectId: project.id,
+			instanceName: "main",
+			profileId: null,
+			tools: ["read"],
+			piSessionFile: sessionFile,
+		});
+		db.close();
+		const script = resolve("pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs");
+		const output = execFileSync(process.execPath, [script, "--db", dbPath, "--chat", chat.id, "--json"], {
+			encoding: "utf8",
+		});
+		assert.equal((JSON.parse(output) as { sessions: number }).sessions, 1);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

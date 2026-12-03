@@ -3,10 +3,12 @@ import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
 import { type ReactNode, useMemo } from "react";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 import { Badge } from "../../primitives/index.ts";
+import { RunToolCards } from "./RunToolCards.tsx";
 import { resolveSpaceDocByRef, resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
+	onUseSuggestion: (value: string) => void;
 	knownAgentNames: ReadonlySet<string>;
 	spaceDocs: readonly SpaceDocumentMetaDto[];
 	sharedSpaceId?: string | null;
@@ -24,6 +26,7 @@ const INLINE_TOKEN_RE =
 /** Middle-pane TaskRun card with inline @agent & Space doc live links, self-reported artifact summary. */
 export function UnifiedTaskRunCard({
 	run,
+	onUseSuggestion,
 	knownAgentNames,
 	spaceDocs,
 	sharedSpaceId,
@@ -239,6 +242,7 @@ export function UnifiedTaskRunCard({
 					reviewer 可使用 bash，不具备操作系统级只读隔离；请结合审查报告判断。
 				</p>
 			)}
+			<RunToolCards cards={run.toolCards ?? []} canExecute={canExecute} onUseSuggestion={onUseSuggestion} />
 		</article>
 	);
 }

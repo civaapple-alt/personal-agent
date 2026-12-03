@@ -6,6 +6,8 @@ import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contract
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
+import { resolveEnvFilePath } from "../../extensions/env-credentials.ts";
+import { prepareWebAccessForWorker } from "../../extensions/web-access/runtime.ts";
 import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
 import { type BackgroundCommandOutputResult, BackgroundCommandService } from "./background-command-service.ts";
@@ -306,6 +308,8 @@ export class UnifiedChatRuntime {
 			createPiRpcUnifiedExecutor({
 				cwd,
 				hasCodeWorkspace,
+				prepareWebAccess: () =>
+					prepareWebAccessForWorker({ store: this.store, envFilePath: resolveEnvFilePath(this.defaultCwd) }),
 				inheritLocalPiResources: inheritLocal,
 				approveProjectResources: trustedWorkspace && inheritLocal,
 				projectContextFile: !inheritLocal ? resources.contextFile : undefined,
@@ -561,6 +565,7 @@ export class UnifiedChatRuntime {
 			images: input.images,
 			signal: input.signal,
 			emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
+			emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
 			subagentTools: {
 				defineSubagent: () => {
 					throw new Error("个人轻量对话不支持子代理协作，请在 Project 中使用");

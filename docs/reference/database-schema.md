@@ -34,7 +34,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 | `chats` | `id`；项目单 `main` 唯一索引 + `(project_id, instance_name)` 唯一索引 | 对话会话：`project_id`（可空，独立主对话）、`workspace_id`、`owner_user_id`、`chat_role`（`main`/`subagent`）、`instance_name`、`profile_id`、`title`、`status` |
 | `unified_board_members` | `(project_id, instance_name)` | 项目公告板上已派生的专家分身：`profile_id`、`tools_json`、`assigned_model_json`、`last_read_post_no`、`pi_session_file` |
 | `unified_board_posts` | `id`；`UNIQUE(project_id, post_no)` | 公告板顺序板帖：`post_no`、`author_name`、`mentions_json`、`message` |
-| `task_runs` | `id` | 每次执行的运行记录：`chat_id`、`project_id`、`parent_run_id`、`instance_name`、`profile_id`、`tools_json`、`status`（`queued`/`running`/`waiting_human`/`completed`/`failed`/`cancelled`/`interrupted`）、`requested_model_json`、`actual_model_json`、`pi_session_file`、`output_text`、`error_message` |
+| `task_runs` | `id` | 每次执行的运行记录：`chat_id`、`project_id`、`parent_run_id`、`instance_name`、`profile_id`、`tools_json`、`status`（`queued`/`running`/`waiting_human`/`completed`/`failed`/`cancelled`/`interrupted`）、`requested_model_json`、`actual_model_json`、`pi_session_file`、`output_text`、`tool_cards_json`（图表、建议和筛选后的搜索来源）、`error_message` |
 | `review_evidence` | `id`；`UNIQUE(task_run_id)` | 历史数据，运行时不再写入或展示；旧字段包括 `reviewer_instance_name`、`reviewer_session_file`、`author_run_id`、`author_instance_name`、`independence_status`（`confirmed`/`unconfirmed`）、`freshness_status`（`fresh`/`stale`）、`start_digest_json`、`end_digest_json`、`non_sandbox_notice` |
 | `project_events` | `seq`；`UNIQUE(id)` | 项目事件总线事件及投递状态 |
 | `project_event_offsets` | `(project_id, consumer)` | 各消费者的事件消费位点 |

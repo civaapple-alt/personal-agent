@@ -15,6 +15,7 @@ import {
 	type TaskRunArtifactDto,
 	type TaskRunDto,
 	type TaskRunStatus,
+	type TaskRunToolCard,
 	type TaskRunTriggerSource,
 	transitionTaskRun,
 } from "@pa/contracts";
@@ -593,6 +594,14 @@ export class UnifiedRunStore {
 		});
 	}
 
+	appendToolCard(runId: string, card: TaskRunToolCard): void {
+		const current = this.getTaskRun(runId);
+		if (!current || (current.toolCards ?? []).some((item) => item.toolCallId === card.toolCallId)) return;
+		const next = [...(current.toolCards ?? []), card].slice(-24);
+		if (JSON.stringify(next).length > 100_000) return;
+		this.db.prepare("UPDATE task_runs SET tool_cards_json = ? WHERE id = ?").run(JSON.stringify(next), runId);
+	}
+
 	/** Appends self-reported artifacts onto an existing TaskRun. */
 	appendTaskRunArtifacts(runId: string, artifacts: TaskRunArtifactDto[]): TaskRunArtifactDto[] {
 		return this.runInImmediateTransaction(() => {
@@ -788,6 +797,7 @@ export class UnifiedRunStore {
 			title: String(row.title ?? ""),
 			triggerSource: (row.trigger_source as TaskRunTriggerSource | undefined) ?? "user_main",
 			artifacts: parseJson<TaskRunArtifactDto[]>(row.artifacts_json, []),
+			toolCards: parseJson<TaskRunToolCard[]>(row.tool_cards_json, []),
 			status: row.status as TaskRunStatus,
 			requestedModel: parseJson<ModelSelection | null>(row.requested_model_json, null),
 			actualModel: parseJson<TaskRunActualModel | null>(row.actual_model_json, null),

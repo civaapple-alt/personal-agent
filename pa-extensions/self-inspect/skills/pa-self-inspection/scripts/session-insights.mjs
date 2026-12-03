@@ -44,14 +44,14 @@ function extractText(content) {
 }
 
 function parseArgs(argv) {
-	const opts = { dir: null, db: null, matter: null, limit: 30, json: false, help: false };
+	const opts = { dir: null, db: null, chat: null, limit: 30, json: false, help: false };
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		if (arg === "-h" || arg === "--help") opts.help = true;
 		else if (arg === "--json") opts.json = true;
 		else if (arg === "--dir") opts.dir = argv[++i] ?? null;
 		else if (arg === "--db") opts.db = argv[++i] ?? null;
-		else if (arg === "--matter") opts.matter = argv[++i] ?? null;
+		else if (arg === "--chat") opts.chat = argv[++i] ?? null;
 		else if (arg === "--limit") opts.limit = Math.max(1, Math.min(100, Number(argv[++i] ?? "30") || 30));
 		else throw new Error(`Unknown argument: ${arg}`);
 	}
@@ -86,25 +86,15 @@ function discoverFiles(dir, limit) {
 	return found.slice(0, limit).map((x) => ({ sessionFile: x.file }));
 }
 
-function lookupMatterSessions(dbPath, matterId, limit) {
+function lookupChatSessions(dbPath, chatId, limit) {
 	if (!dbPath || !existsSync(dbPath)) return [];
 	const db = new DatabaseSync(dbPath, { readOnly: true });
 	try {
-		const rows = db
-			.prepare(
-				`SELECT pi_session_id, member_id, session_file, last_active_at
-				 FROM worker_sessions WHERE matter_id = ? AND session_file IS NOT NULL
-				 ORDER BY last_active_at DESC LIMIT ?`,
-			)
-			.all(matterId, limit);
-		return rows.map((r) => ({
-			sessionId: r.pi_session_id ? String(r.pi_session_id) : undefined,
-			memberId: String(r.member_id),
-			sessionFile: String(r.session_file),
-		}));
-	} finally {
-		db.close();
-	}
+		const rows = db.prepare(`SELECT pi_session_file, instance_name, MAX(created_at) AS latest
+			FROM task_runs WHERE chat_id = ? AND pi_session_file IS NOT NULL
+			GROUP BY pi_session_file, instance_name ORDER BY latest DESC LIMIT ?`).all(chatId, limit);
+		return rows.map((row) => ({ memberId: String(row.instance_name), sessionFile: String(row.pi_session_file) }));
+	} finally { db.close(); }
 }
 
 function analyzeFile(source) {
@@ -221,17 +211,17 @@ function main() {
   node pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs [options]
 
 Options:
-  --matter <id>   Inspect Pi sessions linked to a matter ID (read-only SQLite)
-  --dir <path>    Override sessions directory (default: <dataDir>/sessions)
+  --chat <id>     Inspect Pi sessions linked to a Chat ID (read-only SQLite)
+  --dir <path>    Override sessions directory (default: <dataDir>/unified-sessions)
   --db <path>     Override SQLite DB path (default: <dataDir>/personal-agent.db)
   --limit <N>     Max sessions to scan (default: 30)
   --json          Output structured JSON`);
 		return;
 	}
 	const dataDir = resolve(process.env.PA_DATA_DIR || join(REPO_ROOT, ".data"));
-	const sessionsDir = resolve(opts.dir || join(dataDir, "sessions"));
+	const sessionsDir = resolve(opts.dir || join(dataDir, "unified-sessions"));
 	const dbPath = resolve(opts.db || process.env.PA_DB_PATH || join(dataDir, "personal-agent.db"));
-	const sources = opts.matter ? lookupMatterSessions(dbPath, opts.matter, opts.limit) : discoverFiles(sessionsDir, opts.limit);
+	const sources = opts.chat ? lookupChatSessions(dbPath, opts.chat, opts.limit) : discoverFiles(sessionsDir, opts.limit);
 	const parsed = sources.map(analyzeFile).filter(Boolean);
 
 	const findings = [];

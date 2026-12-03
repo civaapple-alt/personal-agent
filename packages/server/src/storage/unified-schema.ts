@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	title TEXT NOT NULL DEFAULT '',
 	trigger_source TEXT NOT NULL DEFAULT 'user_main' CHECK (trigger_source IN ('user_main', 'main_delegation', 'user_direct_subagent')),
 	artifacts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(artifacts_json)),
+	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,

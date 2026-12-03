@@ -5,8 +5,7 @@
 Check the actual Pi session tool list and the unified runtime launch configuration. Registry entries do not prove a tool is mounted. `ask_user_question` is mounted for Main sessions with a dialog handler; subagents return questions to Main.
 
 ## 2. MCP Server Not Available
-- PA passes `--extension builtin:mcp` to Pi workers; MCP server definitions live in Pi's own config (`~/.pi/agent/mcp.json` or trusted workspace `.pi/mcp.json`).
-- Verify `GET /api/runtime` under `pi-builtin-mcp` to see which roles declared `mcpDependencies`.
+- Unified runtime does not explicitly mount `builtin:mcp`; registry presence does not prove availability.
 - Never claim an MCP tool ran unless a `tool_execution_end` event with `isError: false` is observed.
 
 ## 3. Skill Not Discovered
@@ -15,4 +14,4 @@ Check the Skill directory, its `SKILL.md` frontmatter, Pi resource discovery and
 
 ## 4. `pi-web-access` Search Issues
 - Provider priority is `Exa → DeepSeek → Kimi` (`auto`), configurable in **Settings → 扩展插件** or `.env`.
-- `worker-runtime` strips per-call `proxy` overrides and tags GitHub `fetch_content` results with `temporary_clone` vs `github_api` evidence.
+- Check installation and the selected provider key; Main and subagents mount the package only when both are available. Do not expose key values.

@@ -136,3 +136,28 @@ test("reopening refreshes builtin prompts while preserving custom profiles and b
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("existing databases gain tool-card storage without losing run data", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pa-tool-cards-upgrade-"));
+	const path = join(dir, "data.db");
+	try {
+		const db = openPersonalAgentDatabase(path);
+		db.prepare("INSERT INTO platform_settings VALUES (?, ?, ?)").run("preserved", "true", "2026-01-01");
+		db.exec("ALTER TABLE task_runs DROP COLUMN tool_cards_json");
+		db.close();
+		const reopened = openPersonalAgentDatabase(path);
+		assert.ok(
+			reopened
+				.prepare("PRAGMA table_info(task_runs)")
+				.all()
+				.some((column) => column.name === "tool_cards_json"),
+		);
+		assert.equal(
+			reopened.prepare("SELECT value_json FROM platform_settings WHERE key = 'preserved'").get()?.value_json,
+			"true",
+		);
+		reopened.close();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

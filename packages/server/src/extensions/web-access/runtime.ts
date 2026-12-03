@@ -37,19 +37,22 @@ export function resolveEffectiveWebSearchProvider(
 export async function prepareWebAccessForWorker({
 	store,
 	envFilePath = resolveEnvFilePath(),
+	findPackage = findInstalledPiWebAccess,
 }: {
 	store: Pick<PersonalAgentStore, "getPlatformSettings">;
 	envFilePath?: string;
+	findPackage?: typeof findInstalledPiWebAccess;
 }) {
 	const settings = store.getPlatformSettings();
-	const installed = await findInstalledPiWebAccess("pi");
+	const installed = await findPackage("pi");
 	if (!installed) {
 		return null;
 	}
 	const env = await readWebAccessEnvFromDotEnv(envFilePath);
 	const effectiveProvider = resolveEffectiveWebSearchProvider(settings.webSearchProvider, env);
-	if (effectiveProvider) {
-		env.PA_WEB_SEARCH_PROVIDER = effectiveProvider;
-	}
+	if (!effectiveProvider) return null;
+	const key = { exa: "EXA_API_KEY", deepseek: "DEEPSEEK_API_KEY", kimi: "MOONSHOT_API_KEY" }[effectiveProvider];
+	if (!process.env[key]?.trim() && !env[key]?.trim()) return null;
+	env.PA_WEB_SEARCH_PROVIDER = effectiveProvider;
 	return { entry: installed.entry, tools: PI_WEB_SEARCH_TOOLS, env };
 }

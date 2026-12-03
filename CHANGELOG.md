@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Restore configured web search and enable optional diagrams, comparisons, and draft-only next-step suggestions in Main and subagent run records.
+
 - Apply Pi user-resource policy to unified execution and native discovery, while preserving explicitly mounted Skills and trusted project context; scope command discovery and execution to authorized workspaces.
 
 - Align runtime and workbench capability descriptions with actual extension loading and background-command concurrency; document legacy Space upgrade, backups, and the verified Pi resource-isolation gap.

@@ -24,6 +24,8 @@ tags: [orchestrator, unified-runtime, board]
 - **审查结果可核查**：reviewer 通过 TaskRun 和会话交付范围、发现及结论；宿主不自动证明其独立性、目标版本或验收通过。reviewer 可使用 `bash`，不构成 OS 级只读沙箱。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。
 
+- **结构化工具记录**：`visualize`、`suggest_next_steps` 及经筛选的网页搜索来源写入 TaskRun；不持久化搜索密钥或原始搜索内容。
+
 ## 关键决策与权衡
 
 - **纯异步委派 + 子 Tab 零模式切换 `steer`**：`invoke_subagent` 入队后立即返回 `taskRunId` 而不阻塞主会话；人类在运行中的子代理 Tab 发送消息时直接经 Pi RPC `steer` 纠偏当前任务，若发送瞬间子代理刚结束则原子退化为 `user_direct_subagent` 新回合，结束后同样通过 `project_events` 通知 `main`。

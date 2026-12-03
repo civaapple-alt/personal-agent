@@ -305,23 +305,32 @@ export async function buildRuntimeOverview(options: {
 		packageListing ??= (options.listPiPackages ?? listPiPackages)(executable);
 		return packageListing;
 	};
-	const webAccessPackage =
-		isOwner && piProbe.available ? await findInstalledPiWebAccess(piProbe.executable, readPackages) : null;
+	const webAccessPackage = piProbe.available ? await findInstalledPiWebAccess(piProbe.executable, readPackages) : null;
 
+	const webAccessEnv = await readWebAccessEnvFromDotEnv(resolveEnvFilePath(config.defaultCwd));
+	const webProvider = resolveEffectiveWebSearchProvider(config.webSearchProvider ?? "auto", webAccessEnv);
+	const webKey = webProvider
+		? { exa: "EXA_API_KEY", deepseek: "DEEPSEEK_API_KEY", kimi: "MOONSHOT_API_KEY" }[webProvider]
+		: null;
+	const webConfigured = Boolean(webKey && (process.env[webKey]?.trim() || webAccessEnv[webKey]?.trim()));
 	const webAccessRoles = activeProfileNames.map((name, idx) => ({
 		id: `profile-${idx + 1}`,
 		name,
-		enabled: false,
+		enabled: Boolean(webAccessPackage && webConfigured),
 	}));
 	const webAccessExtensionItem: RuntimeExtensionItem = {
 		id: "pi-web-access",
 		name: "pi-web-access",
 		sourceKind: "pi_package",
-		status: "inactive",
-		entryPath: webAccessPackage?.entry ?? null,
+		status: webAccessPackage && webConfigured ? "conditional" : "inactive",
+		entryPath: webAccessPackage ? (isOwner ? webAccessPackage.entry : "pi-web-access") : null,
 		fileStatus: webAccessPackage ? "present" : "unknown",
-		scopeSummary: "统一运行时未显式装配；安装状态不代表当前会话可用",
-		description: "搜索公开网页并读取已保存的搜索结果。",
+		scopeSummary: "Main 与子代理；安装并配置有效供应商密钥后装配",
+		description: !webAccessPackage
+			? "请先主动安装 pi-web-access。"
+			: !webConfigured
+				? "已安装；请为选定供应商配置搜索密钥。"
+				: "搜索公开网页并读取搜索结果。",
 		registeredTools: [...PI_WEB_SEARCH_TOOLS],
 		hooks: [],
 		declaredByRoles: [],
@@ -381,12 +390,12 @@ export async function buildRuntimeOverview(options: {
 		id: "builtin-visualize",
 		name: "visualize",
 		sourceKind: "builtin",
-		status: visualizeFileStatus === "present" ? "inactive" : "error",
+		status: visualizeFileStatus === "present" ? "conditional" : "error",
 		entryPath: isOwner ? visualizePath : builtinExtensionPaths.visualize,
 		fileStatus: visualizeFileStatus,
-		scopeSummary: "统一运行时未显式装配此 Pi 工具",
-		description: "便携扩展可单独使用；宿主渲染支持不代表当前会话注册 visualize。",
-		registeredTools: [],
+		scopeSummary: "Main 与子代理；支持图表和对比",
+		description: "工作台呈现图表与方案对比，不开放文件预览。",
+		registeredTools: ["visualize"],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],
@@ -397,12 +406,12 @@ export async function buildRuntimeOverview(options: {
 		id: "builtin-next-steps",
 		name: "next-steps",
 		sourceKind: "builtin",
-		status: "inactive",
+		status: "conditional",
 		entryPath: isOwner ? resolveBuiltinExtensionPath("next-steps") : builtinExtensionPaths["next-steps"],
 		fileStatus: await checkFileOrDir(resolveBuiltinExtensionPath("next-steps")),
-		scopeSummary: "统一运行时未显式装配此 Pi 工具",
-		description: "便携扩展可单独使用，不代表当前会话注册 suggest_next_steps。",
-		registeredTools: [],
+		scopeSummary: "Main 与子代理",
+		description: "在运行记录中展示可选建议；点击填入输入框。",
+		registeredTools: ["suggest_next_steps"],
 		hooks: [],
 		declaredByRoles: [],
 		mcpServers: [],

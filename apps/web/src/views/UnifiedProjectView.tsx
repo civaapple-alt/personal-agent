@@ -667,6 +667,10 @@ export function UnifiedProjectView({
 									sharedSpaceId={project?.sharedSpaceId ?? null}
 									canExecute={canExecute}
 									onSelectAgentTab={setActiveAgentTab}
+									onUseSuggestion={(value) => {
+										setPromptText(value);
+										requestAnimationFrame(() => composerRef.current?.focus());
+									}}
 									onOpenSpaceDocTab={handleOpenSpaceDocTab}
 									onOpenSpacePane={() => setRightPaneTab("spaces")}
 									onOpenSpace={onOpenSpace}

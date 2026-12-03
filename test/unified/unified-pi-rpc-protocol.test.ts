@@ -9,8 +9,10 @@ import { fileURLToPath } from "node:url";
 import { PiRpcWorker, readPiDiscoveredCommands } from "@pa/pi-rpc";
 import {
 	buildUnifiedPiSpawnConfig,
+	createPiRpcUnifiedExecutor,
 	createUnifiedBoardHttpBridge,
 	openUnifiedDatabase,
+	runUnifiedTurn,
 	UnifiedRunStore,
 } from "../../packages/server/src/orchestrator/unified/index.ts";
 
@@ -706,6 +708,282 @@ test(
 			await worker.runPromptAndWait("Hello", { timeoutMs: 15000 });
 			assert.match(requestBody, /TRUSTED_PROJECT_MARKER/);
 			assert.doesNotMatch(requestBody, /PRIVATE_GLOBAL_MARKER|MANUAL_SKILL_MARKER/);
+		} finally {
+			await worker.stop();
+			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+);
+
+test(
+	"P-1012 S6 real Pi exposes visualization and next steps without file preview",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const root = mkdtempSync(join(tmpdir(), "pa-s6-tools-"));
+		const agentDir = join(root, "agent");
+		mkdirSync(agentDir, { recursive: true });
+		let calls = 0;
+		let firstRequest = "";
+		const server = createServer(async (req, res) => {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) chunks.push(Buffer.from(chunk));
+			calls++;
+			if (calls === 1) firstRequest = Buffer.concat(chunks).toString("utf8");
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			const emit = (delta: object, finish: string | null) =>
+				res.write(
+					`data: ${JSON.stringify({ id: "s6", object: "chat.completion.chunk", created: 1, model: "fake-chat", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
+				);
+			if (calls === 1) {
+				emit({ role: "assistant" }, null);
+				emit(
+					{
+						tool_calls: [
+							{
+								index: 0,
+								id: "viz-1",
+								type: "function",
+								function: {
+									name: "visualize",
+									arguments: JSON.stringify({ type: "diagram", mermaid: "graph TD; A-->B" }),
+								},
+							},
+							{
+								index: 1,
+								id: "next-1",
+								type: "function",
+								function: {
+									name: "suggest_next_steps",
+									arguments: JSON.stringify({
+										suggestions: [{ label: "Continue", prompt: "Continue the work" }],
+									}),
+								},
+							},
+						],
+					},
+					null,
+				);
+				emit({}, "tool_calls");
+			} else {
+				emit({ role: "assistant", content: "Done" }, null);
+				emit({}, "stop");
+			}
+			res.end("data: [DONE]\n\n");
+		});
+		await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+		const address = server.address();
+		assert.ok(address && typeof address !== "string");
+		writeFileSync(
+			join(agentDir, "models.json"),
+			JSON.stringify({
+				providers: {
+					localtest: {
+						baseUrl: `http://127.0.0.1:${address.port}/v1`,
+						api: "openai-completions",
+						apiKey: "local-test-key",
+						models: [
+							{
+								id: "fake-chat",
+								name: "Fake",
+								reasoning: false,
+								input: ["text"],
+								contextWindow: 4096,
+								maxTokens: 256,
+							},
+						],
+					},
+				},
+			}),
+		);
+		const worker = new PiRpcWorker({
+			cwd: root,
+			noSession: true,
+			provider: "localtest",
+			model: "fake-chat",
+			env: { PI_CODING_AGENT_DIR: agentDir },
+			args: [
+				"--no-extensions",
+				"--no-skills",
+				"--extension",
+				resolve(repoRoot, "pa-extensions/visualize/pi/index.ts"),
+				"--extension",
+				resolve(repoRoot, "pi-extensions/next-steps/index.ts"),
+				"--tools",
+				"visualize,suggest_next_steps",
+			],
+		});
+		try {
+			await worker.start();
+			const result = await worker.runPromptAndWait("Show a diagram and suggest a next step", { timeoutMs: 15000 });
+			assert.equal(result.toolExecutions[0]?.isError, false, JSON.stringify(result.toolExecutions[0]?.result));
+			assert.deepEqual(
+				result.toolExecutions.map((call) => [call.toolName, call.isError]),
+				[
+					["visualize", false],
+					["suggest_next_steps", false],
+				],
+			);
+			const req = JSON.parse(firstRequest) as {
+				tools: Array<{ function: { name: string; parameters: { properties: { type?: { enum?: string[] } } } } }>;
+			};
+			assert.deepEqual(
+				req.tools.find((tool) => tool.function.name === "visualize")?.function.parameters.properties.type?.enum,
+				["diagram", "comparison"],
+			);
+			calls = 0;
+			const db = openUnifiedDatabase(":memory:");
+			try {
+				const store = new UnifiedRunStore(db);
+				const project = store.createProject({ name: "S6", createdByUserId: "owner" });
+				const chat = store.createChat({
+					projectId: project.id,
+					ownerUserId: "owner",
+					chatRole: "main",
+					title: "Main",
+				});
+				const executor = createPiRpcUnifiedExecutor({
+					cwd: root,
+					workerFactory: (options) =>
+						new PiRpcWorker({
+							...options,
+							provider: "localtest",
+							model: "fake-chat",
+							env: { ...options.env, PI_CODING_AGENT_DIR: agentDir },
+						}),
+				});
+				const turn = await runUnifiedTurn({
+					store,
+					projectId: project.id,
+					chatId: chat.id,
+					initiatorUserId: "owner",
+					userPrompt: "Show diagram",
+					executor,
+				});
+				assert.deepEqual(
+					turn.mainRuns[0]?.toolCards?.map((card) => card.toolName),
+					["visualize", "suggest_next_steps"],
+				);
+			} finally {
+				db.close();
+			}
+		} finally {
+			await worker.stop();
+			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+);
+
+test(
+	"P-1012 S6 real Pi web search uses the configured local provider",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async (t) => {
+		const { findInstalledPiWebAccess } = await import("../../packages/server/src/extensions/web-access/package.ts");
+		const installed = await findInstalledPiWebAccess("pi");
+		if (!installed) {
+			t.skip("pi-web-access is not installed");
+			return;
+		}
+		const root = mkdtempSync(join(tmpdir(), "pa-s6-search-"));
+		const agentDir = join(root, "agent");
+		mkdirSync(agentDir, { recursive: true });
+		let modelCalls = 0;
+		let searchCalls = 0;
+		const server = createServer(async (req, res) => {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) chunks.push(Buffer.from(chunk));
+			if (req.url === "/search") {
+				searchCalls++;
+				res.writeHead(200, { "content-type": "application/json" });
+				res.end(
+					JSON.stringify({
+						results: [
+							{ title: "Local search result", url: "https://example.org/result", highlights: ["test result"] },
+						],
+					}),
+				);
+				return;
+			}
+			modelCalls++;
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			const emit = (delta: object, finish: string | null) =>
+				res.write(
+					`data: ${JSON.stringify({ id: "s6-search", object: "chat.completion.chunk", created: 1, model: "fake-chat", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
+				);
+			if (modelCalls === 1) {
+				emit({ role: "assistant" }, null);
+				emit(
+					{
+						tool_calls: [
+							{
+								index: 0,
+								id: "search-1",
+								type: "function",
+								function: { name: "web_search", arguments: JSON.stringify({ query: "local test" }) },
+							},
+						],
+					},
+					null,
+				);
+				emit({}, "tool_calls");
+			} else {
+				emit({ role: "assistant", content: "Done" }, null);
+				emit({}, "stop");
+			}
+			res.end("data: [DONE]\n\n");
+		});
+		await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+		const address = server.address();
+		assert.ok(address && typeof address !== "string");
+		writeFileSync(
+			join(agentDir, "models.json"),
+			JSON.stringify({
+				providers: {
+					localtest: {
+						baseUrl: `http://127.0.0.1:${address.port}/v1`,
+						api: "openai-completions",
+						apiKey: "local-test-key",
+						models: [
+							{
+								id: "fake-chat",
+								name: "Fake",
+								reasoning: false,
+								input: ["text"],
+								contextWindow: 4096,
+								maxTokens: 256,
+							},
+						],
+					},
+				},
+			}),
+		);
+		const worker = new PiRpcWorker({
+			cwd: root,
+			noSession: true,
+			provider: "localtest",
+			model: "fake-chat",
+			env: {
+				PI_CODING_AGENT_DIR: agentDir,
+				EXA_API_KEY: "local-test-key",
+				EXA_BASE_URL: `http://127.0.0.1:${address.port}`,
+				PA_WEB_SEARCH_PROVIDER: "exa",
+			},
+			args: [
+				"--no-extensions",
+				"--no-skills",
+				"--extension",
+				installed.entry,
+				"--tools",
+				"web_search,get_search_content,fetch_content",
+			],
+		});
+		try {
+			await worker.start();
+			const result = await worker.runPromptAndWait("Search the web", { timeoutMs: 15000 });
+			assert.equal(result.toolExecutions[0]?.isError, false, JSON.stringify(result.toolExecutions[0]?.result));
+			assert.equal(searchCalls, 1);
+			assert.match(JSON.stringify(result.toolExecutions[0]?.result), /Local search result/);
 		} finally {
 			await worker.stop();
 			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));

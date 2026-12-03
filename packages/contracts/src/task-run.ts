@@ -95,6 +95,12 @@ export interface TaskRunActualModel {
 	thinkingLevel?: string;
 }
 
+export interface TaskRunToolCard {
+	toolCallId: string;
+	toolName: "visualize" | "suggest_next_steps" | "web_search";
+	args: Record<string, unknown>;
+}
+
 export interface TaskRunDto {
 	id: string;
 	chatId: string;
@@ -115,6 +121,7 @@ export interface TaskRunDto {
 	triggerSource?: TaskRunTriggerSource;
 	/** 子代理自报的结构化成果列表（P-1010） */
 	artifacts?: TaskRunArtifactDto[];
+	toolCards?: TaskRunToolCard[];
 	status: TaskRunStatus;
 	requestedModel: ModelSelection | null;
 	/** 来自 Pi runtime_ready 的实际执行证据；未启动时为 null */

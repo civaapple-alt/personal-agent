@@ -14,6 +14,7 @@ import {
 	requiresWorkspaceWriteLock,
 	type TaskRunActualModel,
 	type TaskRunArtifactDto,
+	type TaskRunToolCard,
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
 import type { ImageContent } from "@pa/pi-rpc";
@@ -80,6 +81,7 @@ export interface UnifiedTurnExecutionRequest {
 	settledEvents?: ProjectEventDto[];
 	signal: AbortSignal;
 	emitTextDelta: (delta: string) => void;
+	emitToolCard?: (card: TaskRunToolCard) => void;
 	subagentTools: UnifiedTurnTools;
 	spaceTools?: UnifiedSpaceTools;
 	backgroundCommandTools?: UnifiedBackgroundCommandTools;
@@ -213,6 +215,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 	sessionFile: string;
 	inheritLocalPiResources?: boolean;
 	approveProjectResources?: boolean;
+	extraToolExtensions?: Array<{ path: string; tools: readonly string[] }>;
 	unifiedBoardExtensionPath?: string;
 	spaceExtensionPath?: string;
 	canSaveSpace?: boolean;
@@ -242,6 +245,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 	const hasBash = input.tools.includes("bash");
 	const normalizedTools = normalizePiTools([
 		...input.tools,
+		...(input.extraToolExtensions ?? []).flatMap((item) => item.tools),
 		...(input.unifiedBoardExtensionPath
 			? input.role === "main"
 				? ["define_subagent", "invoke_subagent"]
@@ -263,6 +267,10 @@ export function buildUnifiedPiSpawnConfig(input: {
 	}
 
 	const extraExtensions: string[] = [];
+	for (const entry of input.extraToolExtensions ?? []) {
+		args.push("--extension", entry.path);
+		extraExtensions.push(entry.path);
+	}
 	if (input.unifiedBoardExtensionPath) {
 		args.push("--extension", input.unifiedBoardExtensionPath);
 		extraExtensions.push(input.unifiedBoardExtensionPath);
@@ -529,6 +537,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					prompt: `任务标题：${scheduled.title}\n\n${scheduled.task}`,
 					signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+					emitToolCard: (card) => input.store.appendToolCard(run.id, card),
 					subagentTools: makeTurnTools(member.instanceName, run.id),
 					spaceTools: input.spaceToolsFactory?.({
 						role: "subagent",
@@ -637,6 +646,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 					settledEvents: pendingBatch,
 					signal,
 					emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+					emitToolCard: (card) => input.store.appendToolCard(run.id, card),
 					subagentTools: wrappedMainTools,
 					spaceTools: input.spaceToolsFactory?.({
 						role: "main",
@@ -863,6 +873,7 @@ export async function runDirectSubagentTurn(input: {
 			images: input.images,
 			signal,
 			emitTextDelta: (delta) => input.store.appendTaskRunOutputText(run.id, delta),
+			emitToolCard: (card) => input.store.appendToolCard(run.id, card),
 			subagentTools,
 			spaceTools: input.spaceToolsFactory?.({
 				role: "subagent",

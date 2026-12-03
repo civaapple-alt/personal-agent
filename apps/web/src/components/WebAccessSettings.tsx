@@ -46,7 +46,9 @@ export function WebAccessSettings({
 			if (onOverviewChange) onOverviewChange(overview);
 			else await onRefresh();
 			setProviderDraft(null);
-			onNotice?.(action === "install" ? "pi-web-access 已安装，角色下次运行时可使用" : "网页检索配置已保存");
+			onNotice?.(
+				action === "install" ? "pi-web-access 已安装；配置搜索密钥后，后续会话可使用" : "网页检索配置已保存",
+			);
 		} catch (cause) {
 			const message = cause instanceof Error ? cause.message : String(cause);
 			setError(message);
@@ -82,7 +84,7 @@ export function WebAccessSettings({
 		<div className="mt-1 pt-2.5 border-t border-dashed border-line flex flex-col gap-2 min-w-0">
 			{installedVersion ? (
 				<p className="m-0 text-xs text-ink-muted leading-normal">
-					Pi 已安装 v{installedVersion}。所有 AI 角色均可使用网页检索，供应商配置在下次运行生效。
+					Pi 已安装 v{installedVersion}。配置供应商密钥后，Main 与子代理的后续会话可使用网页检索。
 				</p>
 			) : (
 				<div className="flex items-center gap-2 flex-wrap">

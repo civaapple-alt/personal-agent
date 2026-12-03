@@ -123,9 +123,13 @@ test("GET /api/runtime reports Pi base, built-in 0.10.1 extensions, and collabor
 	assert.match(spaceExt.description, /目录式/);
 	assert.deepEqual(spaceExt.registeredTools, ["read_space", "save_space_page"]);
 
-	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "visualize")?.status, "inactive");
-	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "next-steps")?.status, "inactive");
-	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "pi-web-access")?.status, "inactive");
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "visualize")?.status, "conditional");
+	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "next-steps")?.status, "conditional");
+	assert.ok(
+		["conditional", "inactive"].includes(
+			ownerPayload.extensions.find((ext) => ext.name === "pi-web-access")?.status ?? "",
+		),
+	);
 	assert.equal(ownerPayload.extensions.find((ext) => ext.name === "spec-graph")?.status, "conditional");
 	assert.match(ownerPayload.base.isolationModes[0]?.extensionsPolicy ?? "", /--no-extensions/);
 	assert.match(
@@ -189,4 +193,21 @@ test("buildRuntimeOverview reports missing Pi CLI and resolves all 0.10.1 builti
 	assert.ok(statSync(resolveBuiltinExtensionPath("ask-user-question")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("workflow")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("visualize")).isFile());
+});
+
+test("web access mounts only after installation and a configured provider key", async (t) => {
+	const { prepareWebAccessForWorker } = await import("../packages/server/src/extensions/web-access/runtime.ts");
+	const dir = mkdtempSync(join(tmpdir(), "pa-s6-web-config-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const envFilePath = join(dir, ".env");
+	const store = { getPlatformSettings: () => ({ webSearchProvider: "exa" as const }) } as Parameters<
+		typeof prepareWebAccessForWorker
+	>[0]["store"];
+	const installed = async () => ({ entry: join(dir, "index.js"), version: "test" });
+	assert.equal(await prepareWebAccessForWorker({ store, envFilePath, findPackage: async () => null }), null);
+	writeFileSync(envFilePath, "EXA_API_KEY=fixture-key\n");
+	const configured = await prepareWebAccessForWorker({ store, envFilePath, findPackage: installed });
+	assert.equal(configured?.entry, join(dir, "index.js"));
+	assert.ok(configured?.tools.includes("web_search"));
+	assert.equal(configured?.env.PA_WEB_SEARCH_PROVIDER, "exa");
 });
