@@ -33,11 +33,7 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
 /** Tabs that replace the workbench sidebar with the settings shell nav. */
 export function isSettingsShellTab(tab: NavTab): boolean {
 	return (
-		tab === "deliverables" ||
-		tab === "materials" ||
-		tab === "organizations" ||
-		tab === "settings" ||
-		tab === "admin"
+		tab === "deliverables" || tab === "materials" || tab === "organizations" || tab === "settings" || tab === "admin"
 	);
 }
 

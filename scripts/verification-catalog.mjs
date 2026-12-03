@@ -6,6 +6,7 @@ export const groups = {
 			"board-model-pool",
 			"pi-rpc-worker",
 			"unified-contracts",
+			"unified/ephemeral-specialist",
 			"unified/project-workspaces",
 			"unified/space-handoff",
 			"unified/unified-stage2",
@@ -20,7 +21,7 @@ export const groups = {
 	},
 	storage: {
 		label: "存储、空间与工作区",
-		tests: ["database-baseline", "space-file-store", "workspace-folders"],
+		tests: ["database-baseline", "scratch-workspace", "space-file-store", "workspace-folders"],
 	},
 	server: {
 		label: "HTTP、鉴权与多租户",
@@ -34,7 +35,14 @@ export const groups = {
 	},
 	web: {
 		label: "工作台与浏览器交互",
-		tests: ["board-model-pool", "web-queries", "web-stores", "web-utils", "unified-task-run-card"],
+		tests: [
+			"board-model-pool",
+			"skills-trust-utils",
+			"web-queries",
+			"web-stores",
+			"web-utils",
+			"unified-task-run-card",
+		],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},
 	extensions: {

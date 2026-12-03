@@ -1,10 +1,6 @@
 import { type ComponentProps, memo, useState } from "react";
 import type { CollaboratorDto } from "../api.ts";
-import {
-	type HashRoute,
-	isSettingsShellTab,
-	type SettingsSection,
-} from "../hashRouter.ts";
+import { type HashRoute, isSettingsShellTab, type SettingsSection } from "../hashRouter.ts";
 import { Badge, IconButton, Input } from "../primitives/index.ts";
 import { useSessionStore, useWorkbenchStore, workbenchReturnRouteFromState } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
@@ -308,9 +304,7 @@ export const Sidebar = memo(function Sidebar({
 							tone={requireAuth ? "accent" : "neutral"}
 							size="xs"
 							className="w-fit"
-							title={
-								requireAuth ? "团队多成员版（PA_REQUIRE_AUTH=1）" : "个人本机版（未开启 PA_REQUIRE_AUTH）"
-							}
+							title={requireAuth ? "团队多成员版（PA_REQUIRE_AUTH=1）" : "个人本机版（未开启 PA_REQUIRE_AUTH）"}
 						>
 							{requireAuth ? "团队版" : "个人版"}
 						</Badge>

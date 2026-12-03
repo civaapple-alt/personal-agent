@@ -3,6 +3,7 @@ export * from "./existing-member-model.ts";
 export * from "./pi-rpc-executor.ts";
 export * from "./project-event-bus.ts";
 export * from "./run-state.ts";
+export * from "./space-handoff.ts";
 export * from "./space-tools.ts";
 export * from "./subagent-scheduler.ts";
 export * from "./subagent-tools.ts";

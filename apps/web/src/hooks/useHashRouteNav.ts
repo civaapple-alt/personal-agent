@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import {
-	formatHashRoute,
-	type HashRoute,
-	isSettingsShellTab,
-	isWorkbenchTab,
-	parseHashRoute,
-} from "../hashRouter.ts";
+import { formatHashRoute, type HashRoute, isSettingsShellTab, isWorkbenchTab, parseHashRoute } from "../hashRouter.ts";
 import { useWorkbenchStore, workbenchReturnRouteFromState } from "../stores/index.ts";
 import { transitionView } from "../viewTransitions.ts";
 

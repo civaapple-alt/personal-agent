@@ -663,15 +663,10 @@ export class UnifiedRepo {
 		if (patch.modelSelection !== undefined && current.chatRole !== "main") {
 			throw new UnifiedRepoError(400, "仅 Main 对话可设置会话模型");
 		}
-		const modelSelection =
-			patch.modelSelection !== undefined
-				? patch.modelSelection
-				: current.modelSelection;
+		const modelSelection = patch.modelSelection !== undefined ? patch.modelSelection : current.modelSelection;
 		const now = nowIso();
 		this.db
-			.prepare(
-				"UPDATE chats SET title = ?, status = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
-			)
+			.prepare("UPDATE chats SET title = ?, status = ?, model_selection_json = ?, updated_at = ? WHERE id = ?")
 			.run(title, status, modelSelection ? JSON.stringify(modelSelection) : null, now, chatId);
 		return this.getChat(chatId);
 	}

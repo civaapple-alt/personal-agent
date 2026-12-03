@@ -125,10 +125,7 @@ export function isPaContextGitTracked(rootDir: string): boolean {
 }
 
 /** Prepare a workspace-local ignore file without replacing existing rules. */
-export function ensurePaContextGitExcluded(
-	rootDir: string,
-	options?: { excludeContext?: boolean },
-): boolean {
+export function ensurePaContextGitExcluded(rootDir: string, options?: { excludeContext?: boolean }): boolean {
 	const excludeContext = options?.excludeContext !== false;
 	const paDir = resolve(rootDir, ".pa");
 	if (existsSync(paDir) && lstatSync(paDir).isSymbolicLink()) {

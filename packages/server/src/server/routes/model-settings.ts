@@ -25,9 +25,7 @@ export async function validateModelSelection(
 		const detail = error instanceof Error && error.message.trim() ? error.message.trim() : null;
 		throw new HttpRequestError(
 			503,
-			detail
-				? `读取 Pi 模型失败：${detail}`
-				: "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi",
+			detail ? `读取 Pi 模型失败：${detail}` : "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi",
 		);
 	});
 	const model = models.find((item) => item.provider === selection.provider && item.model === selection.model);
@@ -64,9 +62,7 @@ export function registerModelSettingsRoutes(app: Hono<ApiRouterEnv>): void {
 			const detail = error instanceof Error && error.message.trim() ? error.message.trim() : null;
 			throw new HttpRequestError(
 				503,
-				detail
-					? `读取 Pi 模型失败：${detail}`
-					: "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi",
+				detail ? `读取 Pi 模型失败：${detail}` : "读取 Pi 模型失败，请检查服务账号是否安装并配置了 Pi",
 			);
 		});
 		if (selection) {

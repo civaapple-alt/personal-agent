@@ -108,9 +108,7 @@ describe("project_workspaces bindings", () => {
 			assert.equal(subagent.modelSelection, null);
 			assert.throws(
 				() => store.unified.updateChat(subagent.id, { modelSelection: selection }),
-				(error: unknown) =>
-					error instanceof Error &&
-					/仅 Main 对话可设置会话模型/.test(error.message),
+				(error: unknown) => error instanceof Error && /仅 Main 对话可设置会话模型/.test(error.message),
 			);
 		} finally {
 			db.close();

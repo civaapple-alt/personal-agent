@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import {
 	MAIN_AGGREGATION_TITLE,
 	shouldShowUserPromptBubble,
-} from "../apps/web/src/components/unified/UnifiedTaskRunCard.tsx";
+} from "../apps/web/src/components/unified/unified-task-run-card.ts";
 
 describe("UnifiedTaskRunCard chat bubble gating", () => {
 	it("shows a user bubble for real user prompts on main/direct turns", () => {

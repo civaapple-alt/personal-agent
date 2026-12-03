@@ -5,6 +5,9 @@ import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge } from "../../primitives/index.ts";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
+import { shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
+
+export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
@@ -16,16 +19,6 @@ interface UnifiedTaskRunCardProps {
 	onOpenSpaceDocTab: (doc: SpaceDocumentMetaDto) => void;
 	onOpenSpacePane: () => void;
 	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
-}
-
-/** Fixed Main aggregation title — not a user prompt bubble. */
-export const MAIN_AGGREGATION_TITLE = "汇总子代理结果";
-
-export function shouldShowUserPromptBubble(run: Pick<UnifiedTaskRunDto, "triggerSource" | "title">): boolean {
-	if (run.triggerSource !== "user_main" && run.triggerSource !== "user_direct_subagent") return false;
-	const title = run.title?.trim();
-	if (!title || title === MAIN_AGGREGATION_TITLE) return false;
-	return true;
 }
 
 /** Middle-pane chat turn: user prompt right bubble + assistant left Markdown body with Space chips. */

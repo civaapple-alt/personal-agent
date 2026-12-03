@@ -1,10 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import {
-	PA_SCRATCH_WORKSPACE_ID,
-	PA_SCRATCH_WORKSPACE_NAME,
-} from "@pa/contracts";
+import { PA_SCRATCH_WORKSPACE_ID, PA_SCRATCH_WORKSPACE_NAME } from "@pa/contracts";
 import type { PersonalAgentStore } from "../storage/repositories.ts";
 import type { WorkspaceLink } from "../storage/types.ts";
 

@@ -5,17 +5,14 @@ import {
 	buildUnifiedSystemPrompt,
 	collectSpaceDocArtifactsFromSettledBatch,
 	formatSettledBatchPrompt,
+	openUnifiedDatabase,
 	promoteAdoptedSpaceDocsIfNeeded,
 	UNIFIED_MAIN_PROMPT_BUDGET_CHARS,
 	UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS,
-	openUnifiedDatabase,
 	UnifiedRunStore,
 } from "../../packages/server/src/orchestrator/unified/index.ts";
 
-function settledEvent(
-	seq: number,
-	payload: Record<string, unknown>,
-): ProjectEventDto {
+function settledEvent(seq: number, payload: Record<string, unknown>): ProjectEventDto {
 	return {
 		seq,
 		id: `ev-${seq}`,

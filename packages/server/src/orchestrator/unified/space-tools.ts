@@ -59,7 +59,11 @@ function readSafeWorkspaceFile(cwd: string, sourcePath: string): { content: stri
 	return { content, linkedFilePath: rel.replaceAll("\\", "/") };
 }
 
-/** Resolves the Space ID backing a unified Project or personal repository Chat. Subagents never fall back to user personal space. */
+/**
+ * Resolves the Space ID for a unified Project or personal Chat.
+ * Project → project Space; workspace-bound chat → workspace Space; otherwise user Space.
+ * Non-Project specialists share Main's workspace/user Space; only a missing userId yields null.
+ */
 export function resolveUnifiedSpaceId(
 	store: PersonalAgentStore,
 	ctx: { projectId: string | null; workspaceId: string | null; userId: string; isSubagent?: boolean },
@@ -79,8 +83,6 @@ export function resolveUnifiedSpaceId(
 			}).id;
 		}
 	}
-	// Lightweight (non-Project) specialists share the workspace/user Space with Main;
-	// only refuse Space when there is no workspace and no user fallback (avoid null tools).
 	if (ctx.workspaceId) {
 		const ws = store.getWorkspace(ctx.workspaceId);
 		if (ws) {

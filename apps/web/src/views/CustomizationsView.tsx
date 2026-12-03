@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchRuntimeOverview, type RuntimeExtensionDto } from "../api/runtime.ts";
 import {
 	type AgentProfileWithOverrideDto,
-	type PiNativeCommandDto,
 	createAgentProfile,
 	deleteAgentProfile,
 	fetchAgentProfiles,
 	fetchPiCommands,
+	type PiNativeCommandDto,
 } from "../api/unified.ts";
 import { copyTextToClipboard } from "../clipboard.ts";
 import { describeCommandOrigin } from "../components/skillsTrustUtils.ts";
@@ -369,13 +369,17 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 														>
 															<div className="min-w-0 flex-1">
 																<div className="flex items-center gap-2 flex-wrap">
-																	<span className="text-sm font-medium font-mono text-ink">{slash}</span>
+																	<span className="text-sm font-medium font-mono text-ink">
+																		{slash}
+																	</span>
 																	<Badge tone="neutral" size="xs" title={origin.title}>
 																		{origin.label}
 																	</Badge>
 																</div>
 																{cmd.description && (
-																	<p className="m-0 mt-0.5 text-xs text-ink-muted">{cmd.description}</p>
+																	<p className="m-0 mt-0.5 text-xs text-ink-muted">
+																		{cmd.description}
+																	</p>
 																)}
 															</div>
 															<Button

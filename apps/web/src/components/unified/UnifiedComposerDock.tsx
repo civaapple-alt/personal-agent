@@ -102,9 +102,7 @@ export function UnifiedComposerDock({
 }: UnifiedComposerDockProps) {
 	const workspaceSelectable = Boolean(workspaceChoices && onChangeWorkspaceId);
 	const activeWorkspace =
-		(workspaceSelectable
-			? workspaceChoices?.find((ws) => ws.id === selectedWorkspaceId)
-			: null) ??
+		(workspaceSelectable ? workspaceChoices?.find((ws) => ws.id === selectedWorkspaceId) : null) ??
 		boundWorkspaces[0] ??
 		null;
 	const activeSlashOptionRef = useRef<HTMLButtonElement | null>(null);
@@ -236,7 +234,9 @@ export function UnifiedComposerDock({
 										aria-selected={idx === slashIdx}
 										className={cn(
 											"flex items-center justify-between gap-2 w-full border-0 rounded-sm px-2.5 py-1.5 text-xs text-left cursor-pointer",
-											idx === slashIdx ? "bg-info-bg text-info-text" : "bg-transparent text-ink hover:bg-hover",
+											idx === slashIdx
+												? "bg-info-bg text-info-text"
+												: "bg-transparent text-ink hover:bg-hover",
 										)}
 										onMouseDown={(e) => e.preventDefault()}
 										onClick={() => onInsertSlashCommand(cmd)}
@@ -247,7 +247,10 @@ export function UnifiedComposerDock({
 												<span className="text-micro text-ink-muted truncate">{cmd.description}</span>
 											)}
 										</span>
-										<span className="text-micro text-ink-muted shrink-0 max-w-[40%] truncate" title={sourceTitle}>
+										<span
+											className="text-micro text-ink-muted shrink-0 max-w-[40%] truncate"
+											title={sourceTitle}
+										>
 											{sourceLabel}
 										</span>
 									</button>

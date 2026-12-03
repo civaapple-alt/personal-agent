@@ -215,14 +215,15 @@ describe("SpaceFileStore & Directory-Isolated Space (P-1010 S1)", () => {
 				(err: unknown) => err instanceof SpacePermissionError && err.statusCode === 403,
 			);
 
-			// Subagent never falls back to user personal space when not in a project
-			const noSpace = resolveUnifiedSpaceId(store, {
+			// Non-Project specialists share the user Space with Main when unbound;
+			// Project-bound subagents still resolve the project Space.
+			const userFallback = resolveUnifiedSpaceId(store, {
 				projectId: null,
 				workspaceId: null,
 				userId: owner.id,
 				isSubagent: true,
 			});
-			assert.equal(noSpace, null);
+			assert.equal(userFallback, store.spaces.ensureUserSpace({ id: owner.id, displayName: owner.displayName }).id);
 			assert.equal(
 				resolveUnifiedSpaceId(store, {
 					projectId: project.id,

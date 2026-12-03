@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-03
+
+See the [0.10.5 release guide](docs/releases/v0.10.5.md) for workbench polish, scratch New Chat, Customizations/slash UX, and workflow pacing updates.
+
 - Capture human–agent pace matching in `pa-asking-clarifications` (signal → ask/execute density) and soften `proposal-scoped-execution` so full-stage grind yields to low-bandwidth cues or a narrower reviewable slice.
 
 - Document a Light polish scale-down in `pa-brainstorming` / `pa-choosing-a-workflow` (short task-spec, skip interview when acceptance is already clear) and record the Settings-vs-Customizations/Composer “one deep surface” ownership rule in web Spec and goals.

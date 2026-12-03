@@ -218,8 +218,9 @@ test("web access mounts only after installation and a configured provider key", 
 });
 
 test("defaultCwd stays on host root when only defaultWorkspacesRoot is provided (web-search .env path)", async (t) => {
-	const { readWebAccessEnvFromDotEnv, resolveEnvFilePath } =
-		await import("../packages/server/src/extensions/env-credentials.ts");
+	const { readWebAccessEnvFromDotEnv, resolveEnvFilePath } = await import(
+		"../packages/server/src/extensions/env-credentials.ts"
+	);
 	const rootDir = mkdtempSync(join(tmpdir(), "pa-web-env-root-"));
 	const workspacesRoot = join(rootDir, ".data", "team-workspaces");
 	t.after(() => rmSync(rootDir, { recursive: true, force: true }));

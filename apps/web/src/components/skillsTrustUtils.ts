@@ -177,11 +177,10 @@ export function classifyHostUserRoot(filePath: string | null | undefined): "agen
 }
 
 /** Settings-aligned origin badge for Composer `/` commands (kind stays in section headers). */
-export function describeCommandOrigin(cmd: {
-	filePath: string | null;
-	origin?: string;
-	scope?: string;
-}): { label: string; title: string } {
+export function describeCommandOrigin(cmd: { filePath: string | null; origin?: string; scope?: string }): {
+	label: string;
+	title: string;
+} {
 	const path = cmd.filePath ? normalizeSkillPath(cmd.filePath) : "";
 	if (path.includes("/pa-extensions/workflow/skills/")) {
 		return { label: "PA 随包 · 协作工作流", title: path };

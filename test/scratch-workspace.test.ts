@@ -23,10 +23,7 @@ describe("scratch workspace seed", () => {
 			homeDir: "/Users/demo",
 		});
 		assert.equal(custom, "/tmp/pa-scratch-custom");
-		assert.equal(
-			resolveScratchWorkspaceDir({ homeDir: "/Users/demo" }),
-			"/Users/demo/.pa/workspaces/default",
-		);
+		assert.equal(resolveScratchWorkspaceDir({ homeDir: "/Users/demo" }), "/Users/demo/.pa/workspaces/default");
 	});
 
 	it("creates directory, AGENTS.md, and registers a fixed Workspace", async () => {

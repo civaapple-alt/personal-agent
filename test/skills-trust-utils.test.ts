@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import {
 	buildSkillsSourceCatalog,
 	classifyHostUserRoot,
-	describeCommandOrigin,
 	derivePiPackageRef,
 	deriveWorkspaceRepoRef,
+	describeCommandOrigin,
 	isPlatformManagedPath,
 	isWorkspaceRepoSkillPath,
 	pickDefaultSelection,
