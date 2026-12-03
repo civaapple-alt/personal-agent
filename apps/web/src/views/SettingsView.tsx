@@ -261,15 +261,9 @@ export function SettingsView({
 					{showExtensions && (
 						<section className="flex flex-col gap-2.5" aria-label="扩展插件">
 							<div className="flex items-center justify-between gap-3 flex-wrap">
-								<div className="flex items-center gap-2 flex-wrap">
-									<h2 className="m-0 text-md font-semibold text-ink">扩展插件（Pi Extensions）</h2>
-									{summary && (
-										<span className="text-xs text-ink-muted">
-											可用 {summary.activeCount} · 按条件 {summary.conditionalCount} · 外部{" "}
-											{summary.operatorCount}
-										</span>
-									)}
-								</div>
+								<p className="m-0 text-xs text-ink-muted">
+									会话是否装配取决于角色与权限；以当前会话实际工具为准。
+								</p>
 								<Tabs
 									variant="pill"
 									size="sm"
@@ -277,97 +271,117 @@ export function SettingsView({
 									value={extFilter}
 									onChange={(id) => setExtFilter(id as ExtensionFilter)}
 									items={[
-										{ id: "all", label: `全部 (${overview?.extensions.length ?? 0})` },
+										{ id: "all", label: `全部 ${overview?.extensions.length ?? 0}` },
 										{
 											id: "active",
-											label: `可用或按条件 (${(summary?.activeCount ?? 0) + (summary?.conditionalCount ?? 0)})`,
+											label: `活跃 ${(summary?.activeCount ?? 0) + (summary?.conditionalCount ?? 0)}`,
 										},
 										{
 											id: "operator",
-											label: `外部 (${overview?.extensions.filter(isExternalExtension).length ?? 0})`,
+											label: `外部 ${overview?.extensions.filter(isExternalExtension).length ?? 0}`,
 										},
 									]}
 								/>
 							</div>
 
-							<p className="m-0 text-xs text-ink-muted">
-								工具名称表示扩展能力，具体会话是否装配取决于角色与权限。
-							</p>
-							<div className="flex flex-col gap-2">
+							<div className="flex flex-col border border-line rounded-lg overflow-hidden bg-card">
 								{filteredExtensions.length === 0 ? (
-									<EmptyState
-										compact
-										title={extFilter === "operator" ? "没有可显示的外部扩展。" : "当前筛选条件下无扩展项。"}
-									/>
+									<div className="px-3 py-6">
+										<EmptyState
+											compact
+											title={extFilter === "operator" ? "没有可显示的外部扩展。" : "当前筛选条件下无扩展项。"}
+										/>
+									</div>
 								) : (
-									filteredExtensions.map((ext) => (
-										<Card key={ext.id} padding="sm" className="flex flex-col gap-1.5">
-											<div className="flex items-center justify-between gap-2 flex-wrap">
-												<div className="flex items-center gap-1.5 flex-wrap min-w-0">
-													<strong className="text-sm font-semibold text-ink">{ext.name}</strong>
-													<Badge tone={STATUS_BADGE_TONES[ext.status]} dot>
-														{STATUS_LABELS[ext.status]}
-													</Badge>
-													<Badge tone="neutral">{SOURCE_LABELS[ext.sourceKind]}</Badge>
-													{ext.fileStatus === "missing" && <Badge tone="danger">文件缺失</Badge>}
-												</div>
-												{ext.entryPath && (
-													<code className="font-mono text-micro text-ink-muted bg-subtle px-1.5 py-0.5 rounded-xs break-all">
-														{ext.entryPath}
-													</code>
-												)}
-											</div>
-
-											<div className="text-xs text-ink-secondary leading-normal">
-												<span>{ext.description}</span>
-												<span className="text-ink-muted"> · {ext.scopeSummary}</span>
-											</div>
-
-											{ext.error && <div className="text-xs text-danger-text">{ext.error}</div>}
-
-											{(ext.registeredTools.length > 0 ||
-												(ext.id === "pi-builtin-mcp" && ext.declaredByRoles.length > 0)) && (
-												<div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-													{ext.registeredTools.length > 0 && (
-														<div className="flex items-center gap-1 flex-wrap">
-															{ext.registeredTools.map((tool) => (
-																<Badge key={tool} tone="accent">
-																	{tool}
-																</Badge>
-															))}
+									filteredExtensions.map((ext) => {
+										const toolCount = ext.registeredTools.length;
+										const hasDetail =
+											Boolean(ext.entryPath) ||
+											Boolean(ext.scopeSummary) ||
+											Boolean(ext.error) ||
+											(ext.id === "pi-builtin-mcp" && ext.declaredByRoles.length > 0) ||
+											(ext.id === "pi-web-access" && isSuperAdmin);
+										return (
+											<details
+												key={ext.id}
+												className="group border-b border-line last:border-b-0 open:bg-subtle/40"
+											>
+												<summary className="list-none cursor-pointer select-none px-3 py-2.5 flex items-start gap-2 min-w-0">
+													<span
+														aria-hidden="true"
+														className="mt-0.5 text-micro text-ink-muted shrink-0 group-open:rotate-90 transition-transform"
+													>
+														▸
+													</span>
+													<div className="min-w-0 flex-1 flex flex-col gap-1">
+														<div className="flex items-center gap-1.5 flex-wrap min-w-0">
+															<strong className="text-sm font-semibold text-ink truncate">
+																{ext.name}
+															</strong>
+															<Badge tone={STATUS_BADGE_TONES[ext.status]} dot>
+																{STATUS_LABELS[ext.status]}
+															</Badge>
+															{ext.fileStatus === "missing" && (
+																<Badge tone="danger">文件缺失</Badge>
+															)}
+															<span className="text-micro text-ink-muted">
+																{SOURCE_LABELS[ext.sourceKind]}
+															</span>
 														</div>
-													)}
-													{ext.id === "pi-builtin-mcp" && ext.declaredByRoles.length > 0 && (
-														<span className="text-xs text-ink-muted">
-															声明角色：{ext.declaredByRoles.join("、")}（仅声明，需运行期核查 ·{" "}
-															<Button variant="inline" size="xs" onClick={onOpenTeam}>
-																查看团队
-															</Button>
-															）
-														</span>
-													)}
-												</div>
-											)}
-											{ext.id === "pi-web-access" && isSuperAdmin && (
-												<WebAccessSettings
-													base={base}
-													envItems={(overview?.envCredentials ?? []).filter(
-														(item) => item.scope === "web_access",
-													)}
-													onRefresh={onRefresh}
-													onOverviewChange={onOverviewChange}
-													onNotice={onNotice}
-													onError={onError}
-												/>
-											)}
-										</Card>
-									))
+														<p className="m-0 text-xs text-ink-secondary truncate">
+															{ext.description}
+														</p>
+														{toolCount > 0 && (
+															<p className="m-0 font-mono text-micro text-ink-muted break-all">
+																{ext.registeredTools.join(" · ")}
+															</p>
+														)}
+													</div>
+												</summary>
+												{hasDetail && (
+													<div className="px-3 pb-2.5 pl-7 flex flex-col gap-1.5 text-xs text-ink-secondary">
+														{ext.scopeSummary && (
+															<p className="m-0 text-ink-muted">{ext.scopeSummary}</p>
+														)}
+														{ext.entryPath && (
+															<code
+																className="font-mono text-micro text-ink-muted bg-subtle px-1.5 py-0.5 rounded-xs break-all w-fit max-w-full"
+																title={ext.entryPath}
+															>
+																{ext.entryPath}
+															</code>
+														)}
+														{ext.error && (
+															<div className="text-danger-text">{ext.error}</div>
+														)}
+														{ext.id === "pi-builtin-mcp" && ext.declaredByRoles.length > 0 && (
+															<span className="text-ink-muted">
+																声明角色：{ext.declaredByRoles.join("、")}（仅声明，需运行期核查 ·{" "}
+																<Button variant="inline" size="xs" onClick={onOpenTeam}>
+																	查看团队
+																</Button>
+																）
+															</span>
+														)}
+														{ext.id === "pi-web-access" && isSuperAdmin && (
+															<WebAccessSettings
+																base={base}
+																envItems={(overview?.envCredentials ?? []).filter(
+																	(item) => item.scope === "web_access",
+																)}
+																onRefresh={onRefresh}
+																onOverviewChange={onOverviewChange}
+																onNotice={onNotice}
+																onError={onError}
+															/>
+														)}
+													</div>
+												)}
+											</details>
+										);
+									})
 								)}
 							</div>
-
-							<p className="m-0 text-xs text-ink-muted leading-normal">
-								扩展以服务账户的权限运行。安装或配置不代表统一会话已装配；请以当前会话的实际工具为准。
-							</p>
 						</section>
 					)}
 

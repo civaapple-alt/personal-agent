@@ -44,3 +44,4 @@ tags: [web, react, ui]
 - **Composer 自动聚焦**：进入落地新对话或打开个人/仓库 Chat 时自动聚焦输入框。
 - **归档与恢复**：侧栏 Projects / 个人对话仅展示 `status=open`；行内归档；设置页「已归档」恢复 Project 与个人对话（`PATCH /api/projects/:id` / `PATCH /api/chats/:chatId` 的 `status`）。
 - **设置壳侧栏**：工作台点「设置」进入设置壳（默认 `#/settings/base`），整侧栏替换为设置导航（资料空间 / 工作区 / 组织 / Agent 底座 / 扩展插件 / 运行配置 / 技能 / 运行洞察 / 已归档 / 超管）；去掉底部弹层与 Settings 顶栏 Tabs；`#/settings` 归一到 `base`；「返回工作台」恢复 Projects / Repositories。
+- **扩展插件列表**：默认紧凑行（名称 + 状态 + 来源 + 一行描述 + 工具名列表）；路径、作用域与嵌入配置收进行内展开；筛选 Tab 保留计数，不再在标题旁重复汇总。
