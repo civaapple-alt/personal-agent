@@ -20,6 +20,8 @@ export interface ProjectDto {
 	status: ProjectStatus;
 	orgId: string | null;
 	sharedSpaceId: string | null;
+	/** Ordered workspace bindings from `project_workspaces` (first drives Main chat workspace). */
+	workspaceIds: string[];
 	createdByUserId: string;
 	createdAt: string;
 	updatedAt: string;

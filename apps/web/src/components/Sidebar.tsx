@@ -122,8 +122,8 @@ export const Sidebar = memo(function Sidebar({
 						variant="secondary"
 						active={activeTab === "customizations"}
 						className="rounded-full"
-						aria-label="自定义（Customizations）"
-						title="自定义（Customizations）"
+						aria-label="Customizations"
+						title="Customizations"
 						onClick={() => onNavigate({ tab: "customizations" })}
 					>
 						⚙
@@ -234,10 +234,7 @@ export const Sidebar = memo(function Sidebar({
 						aria-current={activeTab === "customizations" ? "page" : undefined}
 						onClick={() => onNavigate({ tab: "customizations" })}
 					>
-						<span>自定义（Customizations）</span>
-						<Badge tone={activeTab === "customizations" ? "accent" : "neutral"} size="xs">
-							Agents / Skills
-						</Badge>
+						<span>Customizations</span>
 					</button>
 					<button
 						type="button"

@@ -7,12 +7,15 @@ import {
 	fetchProjectBoard,
 	fetchProjects,
 	type UnifiedBoardMemberDto,
+	updateChat,
+	updateProject,
 } from "../api/unified.ts";
 import type { WorkspaceDto } from "../api.ts";
 import type { HashRoute } from "../hashRouter.ts";
-import { Badge, Button, Input } from "../primitives/index.ts";
+import { Badge } from "../primitives/index.ts";
 import { useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
+import { type ProjectEditorDraft, ProjectEditorModal } from "./unified/ProjectEditorModal.tsx";
 import { classifyToolBoundary } from "./unified/unified-links.ts";
 
 interface SidebarContainersSectionProps {
@@ -23,6 +26,8 @@ interface SidebarContainersSectionProps {
 	searchQuery: string;
 	onNavigate: (route: HashRoute) => void;
 }
+
+const EMPTY_DRAFT: ProjectEditorDraft = { name: "", groupName: "", workspaceIds: [] };
 
 /** 0.10.0 dual-container sidebar sections: Projects (multi-agent collaborative) + Repositories (personal single-repo chats). */
 export function SidebarContainersSection({
@@ -38,15 +43,15 @@ export function SidebarContainersSection({
 	const [personalChats, setPersonalChats] = useState<ChatDto[]>([]);
 	const [projectsCollapsed, setProjectsCollapsed] = useState(false);
 	const [reposCollapsed, setReposCollapsed] = useState(false);
-	const [creatingProject, setCreatingProject] = useState(false);
-	const [newProjectName, setNewProjectName] = useState("");
-	const [newProjectGroup, setNewProjectGroup] = useState("");
 	const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 	const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
 	const [agentsByProject, setAgentsByProject] = useState<Record<string, UnifiedBoardMemberDto[]>>({});
 	const [loadingProjectAgents, setLoadingProjectAgents] = useState<Record<string, boolean>>({});
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [editorMode, setEditorMode] = useState<"create" | "edit" | null>(null);
+	const [editingProject, setEditingProject] = useState<ProjectDto | null>(null);
+	const [draft, setDraft] = useState<ProjectEditorDraft>(EMPTY_DRAFT);
 
 	const toggleProjectAgents = useCallback(
 		async (projectId: string) => {
@@ -81,17 +86,18 @@ export function SidebarContainersSection({
 	}, [reload]);
 
 	const query = searchQuery.trim().toLowerCase();
+	const openProjects = useMemo(() => projects.filter((p) => p.status === "open"), [projects]);
 	const filteredProjects = useMemo(
 		() =>
 			query
-				? projects.filter(
+				? openProjects.filter(
 						(p) =>
 							p.name.toLowerCase().includes(query) ||
 							p.summary.toLowerCase().includes(query) ||
 							(p.groupName ?? "").toLowerCase().includes(query),
 					)
-				: projects,
-		[projects, query],
+				: openProjects,
+		[openProjects, query],
 	);
 
 	const groupedProjects = useMemo(() => {
@@ -116,6 +122,7 @@ export function SidebarContainersSection({
 	const chatsByWorkspace = useMemo(() => {
 		const map = new Map<string, ChatDto[]>();
 		for (const chat of personalChats) {
+			if (chat.status !== "open") continue;
 			if (query && !chat.title.toLowerCase().includes(query)) continue;
 			const key = chat.workspaceId ?? "__unbound__";
 			const list = map.get(key) ?? [];
@@ -125,19 +132,63 @@ export function SidebarContainersSection({
 		return map;
 	}, [personalChats, query]);
 
-	const handleCreateProject = async () => {
-		const name = newProjectName.trim();
-		if (!name || busy) return;
+	const openCreateEditor = () => {
+		setProjectsCollapsed(false);
+		setEditingProject(null);
+		setDraft(EMPTY_DRAFT);
+		setError(null);
+		setEditorMode("create");
+	};
+
+	const openEditEditor = (project: ProjectDto) => {
+		setEditingProject(project);
+		setDraft({
+			name: project.name,
+			groupName: project.groupName ?? "",
+			workspaceIds: [...project.workspaceIds],
+		});
+		setError(null);
+		setEditorMode("edit");
+	};
+
+	const closeEditor = () => {
+		if (busy) return;
+		setEditorMode(null);
+		setEditingProject(null);
+		setDraft(EMPTY_DRAFT);
+		setError(null);
+	};
+
+	const handleSubmitEditor = async () => {
+		const name = draft.name.trim();
+		if (!name || busy || !editorMode) return;
 		setBusy(true);
 		setError(null);
 		try {
-			const groupName = newProjectGroup.trim() || null;
-			const created = await createProject({ name, groupName });
-			setProjects((prev) => [created.project, ...prev]);
-			setNewProjectName("");
-			setNewProjectGroup("");
-			setCreatingProject(false);
-			onNavigate({ tab: "projects", projectId: created.project.id });
+			const groupName = draft.groupName.trim() || null;
+			if (editorMode === "create") {
+				const created = await createProject({
+					name,
+					groupName,
+					workspaceIds: draft.workspaceIds,
+				});
+				setProjects((prev) => [created.project, ...prev]);
+				setEditorMode(null);
+				setEditingProject(null);
+				setDraft(EMPTY_DRAFT);
+				onNavigate({ tab: "projects", projectId: created.project.id });
+			} else if (editingProject) {
+				const updated = await updateProject(editingProject.id, {
+					name,
+					groupName,
+					workspaceIds: draft.workspaceIds,
+				});
+				setProjects((prev) => prev.map((p) => (p.id === updated.project.id ? updated.project : p)));
+				setEditorMode(null);
+				setEditingProject(null);
+				setDraft(EMPTY_DRAFT);
+				onNavigate({ tab: "projects", projectId: updated.project.id });
+			}
 		} catch (err: unknown) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -163,6 +214,42 @@ export function SidebarContainersSection({
 		}
 	};
 
+	const handleArchiveProject = async (project: ProjectDto) => {
+		if (busy) return;
+		if (!globalThis.confirm(`归档 Project「${project.name}」？可在 设置 → 已归档 中恢复。`)) return;
+		setBusy(true);
+		setError(null);
+		try {
+			const updated = await updateProject(project.id, { status: "archived" });
+			setProjects((prev) => prev.map((p) => (p.id === updated.project.id ? updated.project : p)));
+			if (activeProjectId === project.id) {
+				onNavigate({ tab: "projects" });
+			}
+		} catch (err: unknown) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const handleArchivePersonalChat = async (chat: ChatDto) => {
+		if (busy) return;
+		if (!globalThis.confirm(`归档对话「${chat.title || "未命名对话"}」？可在 设置 → 已归档 中恢复。`)) return;
+		setBusy(true);
+		setError(null);
+		try {
+			const updated = await updateChat(chat.id, { status: "archived" });
+			setPersonalChats((prev) => prev.map((c) => (c.id === updated.chat.id ? updated.chat : c)));
+			if (activeUnifiedChatId === chat.id) {
+				onNavigate({ tab: "projects" });
+			}
+		} catch (err: unknown) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const renderProjectRow = (project: ProjectDto, indented: boolean) => {
 		const isActive = activeTab === "projects" && activeProjectId === project.id;
 		const expanded = Boolean(expandedProjects[project.id]);
@@ -172,7 +259,7 @@ export function SidebarContainersSection({
 			<div key={project.id} className="flex flex-col gap-0.5">
 				<div
 					className={cn(
-						"w-full border rounded-md pr-2 py-1 text-left text-xs flex items-center gap-1 transition-colors",
+						"w-full border rounded-md pr-1 py-1 text-left text-xs flex items-center gap-0.5 transition-colors",
 						indented ? "pl-3" : "pl-1.5",
 						isActive
 							? "bg-stage border-line text-ink font-semibold shadow-sm"
@@ -197,6 +284,25 @@ export function SidebarContainersSection({
 						<Badge tone={isActive ? "accent" : "neutral"} size="xs">
 							Project
 						</Badge>
+					</button>
+					<button
+						type="button"
+						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer shrink-0"
+						aria-label={`编辑 ${project.name}`}
+						title="编辑 Project"
+						onClick={() => openEditEditor(project)}
+					>
+						✎
+					</button>
+					<button
+						type="button"
+						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro text-ink-muted hover:text-danger-text hover:bg-subtle cursor-pointer shrink-0"
+						aria-label={`归档 ${project.name}`}
+						title="归档 Project"
+						disabled={busy}
+						onClick={() => void handleArchiveProject(project)}
+					>
+						归档
 					</button>
 				</div>
 				{expanded && (
@@ -251,55 +357,13 @@ export function SidebarContainersSection({
 					<button
 						type="button"
 						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro font-medium text-accent hover:bg-accent-soft cursor-pointer"
-						onClick={() => {
-							setProjectsCollapsed(false);
-							setCreatingProject((v) => !v);
-						}}
+						onClick={openCreateEditor}
 					>
 						+ Create Project
 					</button>
 				</div>
 
-				{creatingProject && (
-					<div className="flex flex-col gap-1 px-1 pt-0.5">
-						<div className="flex items-center gap-1">
-							<Input
-								size="sm"
-								aria-label="新 Project 名称"
-								placeholder="输入 Project 名称…"
-								value={newProjectName}
-								disabled={busy}
-								onChange={(e) => setNewProjectName(e.target.value)}
-								onKeyDown={(e) => {
-									if (e.key === "Enter") void handleCreateProject();
-									if (e.key === "Escape") setCreatingProject(false);
-								}}
-							/>
-							<Button
-								size="xs"
-								variant="primary"
-								disabled={busy || !newProjectName.trim()}
-								onClick={() => void handleCreateProject()}
-							>
-								创建
-							</Button>
-						</div>
-						<Input
-							size="sm"
-							aria-label="新 Project 分组（可选）"
-							placeholder="分组名（可选）"
-							value={newProjectGroup}
-							disabled={busy}
-							onChange={(e) => setNewProjectGroup(e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") void handleCreateProject();
-								if (e.key === "Escape") setCreatingProject(false);
-							}}
-						/>
-					</div>
-				)}
-
-				{error && (
+				{error && !editorMode && (
 					<p role="alert" className="m-0 px-1 text-micro text-danger-text">
 						{error}
 					</p>
@@ -340,11 +404,11 @@ export function SidebarContainersSection({
 			</section>
 
 			{/* Repositories section (personal single-repo chats) */}
-			<section aria-label="Repositories 容器" className="flex flex-col gap-1">
+			<section aria-label="Repositories 容器" className="flex flex-col gap-1.5">
 				<div className="flex items-center justify-between gap-1 px-1">
 					<button
 						type="button"
-						className="border-0 bg-transparent p-0 text-micro font-semibold text-ink-secondary hover:text-ink cursor-pointer inline-flex items-center gap-1"
+						className="border-0 bg-transparent p-0 text-micro font-semibold uppercase tracking-wide text-ink-muted hover:text-ink cursor-pointer inline-flex items-center gap-1"
 						aria-expanded={!reposCollapsed}
 						onClick={() => setReposCollapsed((v) => !v)}
 					>
@@ -357,16 +421,19 @@ export function SidebarContainersSection({
 				</div>
 
 				{!reposCollapsed && (
-					<div className="flex flex-col gap-1">
+					<div className="flex flex-col gap-1.5 pl-1 border-l border-line ml-1.5">
 						{workspaces.length === 0 ? (
 							<span className="px-2 py-1 text-micro text-ink-muted">暂无已登记仓库</span>
 						) : (
 							workspaces.slice(0, 6).map((ws) => {
 								const repoChats = chatsByWorkspace.get(ws.id) ?? [];
 								return (
-									<div key={ws.id} className="flex flex-col gap-0.5">
-										<div className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-sm hover:bg-hover/50">
-											<span className="text-micro font-medium text-ink truncate" title={ws.repoPath}>
+									<div key={ws.id} className="flex flex-col gap-0.5 pl-2">
+										<div className="flex items-center justify-between gap-1 px-1 py-0.5">
+											<span
+												className="text-micro font-semibold text-ink-secondary truncate"
+												title={ws.repoPath}
+											>
 												{ws.name}
 											</span>
 											<button
@@ -380,24 +447,42 @@ export function SidebarContainersSection({
 												+
 											</button>
 										</div>
-										{repoChats.map((chat) => {
-											const isActive = activeTab === "projects" && activeUnifiedChatId === chat.id;
-											return (
-												<button
-													key={chat.id}
-													type="button"
-													className={cn(
-														"w-full border rounded-md pl-4 pr-2 py-1 text-left text-xs truncate cursor-pointer transition-colors",
-														isActive
-															? "bg-stage border-line text-ink font-semibold shadow-sm"
-															: "border-transparent bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
-													)}
-													onClick={() => onNavigate({ tab: "projects", unifiedChatId: chat.id })}
-												>
-													{chat.title || "轻量对话"}
-												</button>
-											);
-										})}
+										{repoChats.length === 0 ? (
+											<span className="pl-2 text-micro text-ink-muted">暂无对话</span>
+										) : (
+											repoChats.map((chat) => {
+												const isActive = activeTab === "projects" && activeUnifiedChatId === chat.id;
+												return (
+													<div
+														key={chat.id}
+														className={cn(
+															"w-full rounded-sm pl-2 pr-1 py-0.5 flex items-center gap-0.5 transition-colors",
+															isActive
+																? "bg-stage text-ink font-medium"
+																: "text-ink-muted hover:bg-hover/60",
+														)}
+													>
+														<button
+															type="button"
+															className="flex-1 min-w-0 border-0 bg-transparent p-0 text-left text-micro truncate cursor-pointer text-inherit hover:text-ink"
+															onClick={() => onNavigate({ tab: "projects", unifiedChatId: chat.id })}
+														>
+															{chat.title || "轻量对话"}
+														</button>
+														<button
+															type="button"
+															className="border-0 bg-transparent px-1 py-0 text-micro text-ink-muted hover:text-danger-text cursor-pointer shrink-0"
+															aria-label={`归档 ${chat.title || "轻量对话"}`}
+															title="归档对话"
+															disabled={busy}
+															onClick={() => void handleArchivePersonalChat(chat)}
+														>
+															归档
+														</button>
+													</div>
+												);
+											})
+										)}
 									</div>
 								);
 							})
@@ -405,6 +490,19 @@ export function SidebarContainersSection({
 					</div>
 				)}
 			</section>
+
+			<ProjectEditorModal
+				mode={editorMode === "edit" ? "edit" : "create"}
+				open={editorMode !== null}
+				busy={busy}
+				draft={draft}
+				workspaces={workspaces}
+				error={editorMode ? error : null}
+				project={editingProject}
+				onChangeDraft={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+				onClose={closeEditor}
+				onSubmit={() => void handleSubmitEditor()}
+			/>
 		</div>
 	);
 }

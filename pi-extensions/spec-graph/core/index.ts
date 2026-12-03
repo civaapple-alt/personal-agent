@@ -51,6 +51,7 @@ export {
 	evictSpecIndex,
 	getSpecIndex,
 	IGNORED_SPEC_DIRS,
+	isPaContextGitTracked,
 	PA_CONTEXT_REL_DIR,
 	projectHasSpecs,
 	resolveSpecPath,

@@ -15,10 +15,13 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await expect(projectsSection).toBeVisible();
 			await expect(reposSection).toBeVisible();
 
-			// 2. Create a Project inline via "+ Create Project"
+			// 2. Create a Project via modal dialog
 			await projectsSection.getByRole("button", { name: "+ Create Project" }).click();
-			await projectsSection.getByLabel("新 Project 名称").fill("Alpha 统一协同");
-			await projectsSection.getByRole("button", { name: "创建" }).click();
+			const createDialog = page.getByRole("dialog", { name: "创建 Project" });
+			await expect(createDialog).toBeVisible();
+			await createDialog.getByLabel("Project 名称").fill("Alpha 统一协同");
+			await createDialog.getByRole("button", { name: "创建", exact: true }).click();
+			await expect(createDialog).toBeHidden();
 
 			// 3. Project view renders header, top Main tab, + Invite button, collapsible Agents strip, and pure-observation pane
 			await expect(page.getByRole("heading", { name: "Alpha 统一协同" })).toBeVisible();

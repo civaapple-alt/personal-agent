@@ -1,0 +1,2 @@
+# Personal Agent tracks `.pa/context/` task-specs in Git.
+# `prepare-context` / `spec_create` skip appending `/context/` when those paths are already tracked.

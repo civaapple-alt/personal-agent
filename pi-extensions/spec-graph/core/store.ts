@@ -5,6 +5,7 @@
  * Zero external dependencies.
  */
 
+import { spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	type Dirent,
@@ -109,8 +110,26 @@ export function resolveSpecPath(rootDir: string, inputPath: string): { absPath: 
 	return { absPath, relPath };
 }
 
+/** True when the workspace Git index already tracks paths under `.pa/context/`. */
+export function isPaContextGitTracked(rootDir: string): boolean {
+	const result = spawnSync("git", ["-C", rootDir, "ls-files", "--", ".pa/context"], {
+		encoding: "utf8",
+	});
+	if (result.error) throw result.error;
+	if (result.status !== 0) {
+		const err = (result.stderr || "").trim();
+		if (err.includes("not a git repository")) return false;
+		throw new Error(err || "git ls-files failed for .pa/context");
+	}
+	return Boolean(result.stdout.trim());
+}
+
 /** Prepare a workspace-local ignore file without replacing existing rules. */
-export function ensurePaContextGitExcluded(rootDir: string): boolean {
+export function ensurePaContextGitExcluded(
+	rootDir: string,
+	options?: { excludeContext?: boolean },
+): boolean {
+	const excludeContext = options?.excludeContext !== false;
 	const paDir = resolve(rootDir, ".pa");
 	if (existsSync(paDir) && lstatSync(paDir).isSymbolicLink()) {
 		throw new Error("Cannot prepare exclusion through a .pa symlink");
@@ -119,15 +138,18 @@ export function ensurePaContextGitExcluded(rootDir: string): boolean {
 	const ignoreFile = join(paDir, ".gitignore");
 	if (!existsSync(ignoreFile)) {
 		// Exclusive creation also rejects a dangling symlink or concurrent creator.
-		writeFileSync(ignoreFile, "/.gitignore\n/context/\n", { flag: "wx" });
+		writeFileSync(ignoreFile, excludeContext ? "/.gitignore\n/context/\n" : "/.gitignore\n", {
+			flag: "wx",
+		});
 		return true;
 	}
 	if (!lstatSync(ignoreFile).isFile()) {
 		throw new Error("Cannot modify a non-regular .pa/.gitignore");
 	}
+	if (!excludeContext) return false;
 	const existing = readFileSync(ignoreFile, "utf8");
 	const lines = existing.split(/\r?\n/).filter((line) => line.trim());
-	if (lines.at(-1)?.trim() === "/context/") return false;
+	if (lines.some((line) => line.trim() === "/context/")) return false;
 	appendFileSync(ignoreFile, `${existing && !existing.endsWith("\n") ? "\n" : ""}/context/\n`);
 	return true;
 }

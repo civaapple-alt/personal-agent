@@ -390,6 +390,7 @@ export function UnifiedProjectView({
 					: chats.find((c) => c.chatRole === "main");
 			pushWs(activeChat?.workspaceId);
 			for (const ch of chats) pushWs(ch.workspaceId);
+			for (const wsId of project.workspaceIds) pushWs(wsId);
 		} else {
 			pushWs(personalChat?.workspaceId ?? defaultWorkspaceId);
 		}

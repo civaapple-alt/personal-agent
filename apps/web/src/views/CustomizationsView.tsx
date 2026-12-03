@@ -146,7 +146,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 			<div className="max-w-4xl mx-auto flex flex-col gap-5">
 				<div className="flex items-start justify-between gap-4 flex-wrap">
 					<div>
-						<h1 className="m-0 text-lg font-semibold text-ink">自定义（Customizations）</h1>
+						<h1 className="m-0 text-lg font-semibold text-ink">Customizations</h1>
 						<p className="m-0 mt-1 text-xs text-ink-muted">
 							统一管理 Pi Extensions、Skills &amp; Rules、子 Agent Profiles 与 MCP Servers。
 						</p>

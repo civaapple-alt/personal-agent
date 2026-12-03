@@ -41,7 +41,7 @@ test("CustomizationsView lists 4 collapsible groups, filters via search, creates
 	page.on("pageerror", (error) => pageErrors.push(error));
 
 	await page.goto(`${activeServer.baseUrl}/#/customizations`);
-	await expect(page.getByRole("heading", { name: /自定义/, level: 1 })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Customizations", level: 1 })).toBeVisible();
 
 	// 4 collapsible counted sections are visible.
 	const agentsToggle = page.getByRole("button", { name: /Custom Agents/ });

@@ -101,6 +101,7 @@ export class UnifiedRunStore {
 			status: "open",
 			orgId: input.orgId ?? null,
 			sharedSpaceId: null,
+			workspaceIds: [],
 			createdByUserId: input.createdByUserId,
 			createdAt: now,
 			updatedAt: now,
@@ -141,6 +142,13 @@ export class UnifiedRunStore {
 			status: row.status as ProjectDto["status"],
 			orgId: row.org_id == null ? null : String(row.org_id),
 			sharedSpaceId: row.shared_space_id == null ? null : String(row.shared_space_id),
+			workspaceIds: (
+				this.db
+					.prepare(
+						"SELECT workspace_id FROM project_workspaces WHERE project_id = ? ORDER BY added_at ASC, workspace_id ASC",
+					)
+					.all(projectId) as Array<{ workspace_id: string }>
+			).map((entry) => String(entry.workspace_id)),
 			createdByUserId: String(row.created_by_user_id),
 			createdAt: String(row.created_at),
 			updatedAt: String(row.updated_at),

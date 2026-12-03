@@ -44,7 +44,12 @@ test("task-spec file workflow uses local ignore rules and handles non-Git worksp
 			0,
 		);
 		assert.equal(run("git", ["add", "-f", ".pa/context/TASK-example.md"]).status, 0);
-		assert.equal(run(process.execPath, [helper, root]).status, 1);
+		writeFileSync(join(root, ".pa/.gitignore"), "# tracking mode fixture\n");
+		const trackedPrep = run(process.execPath, [helper, root]);
+		assert.equal(trackedPrep.status, 0);
+		assert.match(trackedPrep.stdout, /tracking mode/i);
+		assert.equal(readFileSync(join(root, ".pa/.gitignore"), "utf8"), "# tracking mode fixture\n");
+		assert.equal(run("git", ["check-ignore", "-q", ".pa/context/TASK-example.md"]).status, 1);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -74,6 +79,10 @@ test("existing local rules are preserved and context exclusion is appended once"
 		assert.equal(readFileSync(file, "utf8"), "keep-existing\n/context/\n");
 		assert.equal(run().status, 0);
 		assert.equal(readFileSync(file, "utf8"), "keep-existing\n/context/\n");
+		// Already has /context/ anywhere — do not append a duplicate.
+		writeFileSync(file, "keep-existing\n/context/\nextra\n");
+		assert.equal(run().status, 0);
+		assert.equal(readFileSync(file, "utf8"), "keep-existing\n/context/\nextra\n");
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

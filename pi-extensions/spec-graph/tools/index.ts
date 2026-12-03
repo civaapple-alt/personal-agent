@@ -13,6 +13,7 @@ import {
 	type GraphSliceMode,
 	getSpecIndex,
 	grepSpecs,
+	isPaContextGitTracked,
 	PA_CONTEXT_REL_DIR,
 	resolveSpecPath,
 	searchSpecs,
@@ -360,7 +361,8 @@ export function registerSpecTools(pi: SpecExtensionApi): void {
 
 			let gitExcluded = false;
 			if (relPath === PA_CONTEXT_REL_DIR || relPath.startsWith(`${PA_CONTEXT_REL_DIR}/`)) {
-				gitExcluded = ensurePaContextGitExcluded(cwd);
+				const trackingContext = isPaContextGitTracked(cwd);
+				gitExcluded = ensurePaContextGitExcluded(cwd, { excludeContext: !trackingContext });
 			}
 
 			const frontmatter = serializeSpecFrontmatter({

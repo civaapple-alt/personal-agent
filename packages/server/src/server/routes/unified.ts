@@ -33,6 +33,20 @@ function resolveActorOrgId(actor: RequestActor | null): string | null {
 	return actor?.tokenAllowedOrgIds?.[0] ?? null;
 }
 
+function parseWorkspaceIds(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const ids: string[] = [];
+	const seen = new Set<string>();
+	for (const entry of raw) {
+		if (typeof entry !== "string") continue;
+		const id = entry.trim();
+		if (!id || seen.has(id)) continue;
+		seen.add(id);
+		ids.push(id);
+	}
+	return ids;
+}
+
 function toSpecNodeDto(node: SpecNode): SpecGraphNodeDto {
 	return {
 		id: node.id,
@@ -212,6 +226,12 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const rawName = typeof body.name === "string" ? body.name.trim() : "";
 		if (!rawName) throw new HttpRequestError(400, "Project 名称不能为空");
 		const groupName = typeof body.groupName === "string" ? body.groupName.trim() || null : null;
+		const workspaceIds = parseWorkspaceIds(body.workspaceIds);
+		for (const workspaceId of workspaceIds) {
+			const workspace = store.getWorkspace(workspaceId);
+			if (!workspace) throw new HttpRequestError(404, `工作区不存在：${workspaceId}`);
+			if (!canAccessWorkspace(store, actor, workspace)) throw new HttpRequestError(403, "无权绑定该工作区");
+		}
 		const projectId = `proj_${randomUUID()}`;
 		const sharedSpace = store.spaces.ensureProjectSpace({
 			id: projectId,
@@ -227,6 +247,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			groupName,
 			orgId,
 			sharedSpaceId: sharedSpace.id,
+			workspaceIds,
 			createdByUserId: userId,
 		});
 		broadcast("space_updated", { spaceId: sharedSpace.id });
@@ -257,15 +278,38 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(403, "当前成员无权修改该 Project");
 		}
 		const body = await parseJsonBody(c);
+		const workspaceIds = body.workspaceIds !== undefined ? parseWorkspaceIds(body.workspaceIds) : undefined;
+		if (workspaceIds) {
+			for (const workspaceId of workspaceIds) {
+				const workspace = store.getWorkspace(workspaceId);
+				if (!workspace) throw new HttpRequestError(404, `工作区不存在：${workspaceId}`);
+				if (!canAccessWorkspace(store, actor, workspace)) throw new HttpRequestError(403, "无权绑定该工作区");
+			}
+		}
+		const status =
+			body.status === "open" || body.status === "archived" ? (body.status as "open" | "archived") : undefined;
 		const updated = store.unified.updateProject(projectId, {
 			...(typeof body.name === "string" ? { name: body.name } : {}),
 			...(typeof body.summary === "string" ? { summary: body.summary } : {}),
 			...(body.groupName !== undefined
 				? { groupName: typeof body.groupName === "string" ? body.groupName : null }
 				: {}),
+			...(workspaceIds !== undefined ? { workspaceIds } : {}),
+			...(status !== undefined ? { status } : {}),
 		});
 		if (!updated) throw new HttpRequestError(404, "Project 不存在");
 		return c.json({ project: updated });
+	});
+
+	app.get("/api/projects/:id/workspaces", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const projectId = c.req.param("id");
+		const role = store.unified.getProjectMemberRole(projectId, userId);
+		if (!role) throw new HttpRequestError(403, "无权访问该 Project");
+		if (!store.unified.getProject(projectId)) throw new HttpRequestError(404, "Project 不存在");
+		return c.json({ workspaces: store.unified.listProjectWorkspaces(projectId) });
 	});
 
 	// ---- Read-only Project Specs Graph (P-1008 S3: zero disk write routes) ----
@@ -284,6 +328,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const fallbackWsId =
 			chats.find((chat) => chat.chatRole === "main" && chat.workspaceId)?.workspaceId ??
 			chats.find((chat) => chat.workspaceId)?.workspaceId ??
+			project.workspaceIds[0] ??
 			null;
 		const targetWsId = requestedWsId ?? fallbackWsId;
 
@@ -345,6 +390,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const fallbackWsId =
 			chats.find((chat) => chat.chatRole === "main" && chat.workspaceId)?.workspaceId ??
 			chats.find((chat) => chat.workspaceId)?.workspaceId ??
+			project.workspaceIds[0] ??
 			null;
 		const targetWsId = requestedWsId ?? fallbackWsId;
 		if (!targetWsId) throw new HttpRequestError(404, "当前 Project 未绑定代码工作区");
@@ -434,6 +480,32 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			title: typeof body.title === "string" ? body.title : "",
 		});
 		return c.json({ chat }, 201);
+	});
+
+	app.patch("/api/chats/:chatId", async (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const userId = resolveActorUserId(actor);
+		const chatId = c.req.param("chatId");
+		const chat = store.unified.getChat(chatId);
+		if (!chat) throw new HttpRequestError(404, "对话不存在");
+		if (chat.projectId) {
+			const role = store.unified.getProjectMemberRole(chat.projectId, userId);
+			if (!role || !canProjectMemberExecute(role)) {
+				throw new HttpRequestError(403, "无权修改该 Project 对话");
+			}
+		} else if (chat.ownerUserId !== userId) {
+			throw new HttpRequestError(403, "无权修改其他用户的个人对话");
+		}
+		const body = await parseJsonBody(c);
+		const status =
+			body.status === "open" || body.status === "archived" ? (body.status as "open" | "archived") : undefined;
+		const updated = store.unified.updateChat(chatId, {
+			...(typeof body.title === "string" ? { title: body.title } : {}),
+			...(status !== undefined ? { status } : {}),
+		});
+		if (!updated) throw new HttpRequestError(404, "对话不存在");
+		return c.json({ chat: updated });
 	});
 
 	// ---- F2: Live unified execution, board/run observation, and Pi native slash commands ----

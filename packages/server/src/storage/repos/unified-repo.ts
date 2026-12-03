@@ -14,6 +14,7 @@ import {
 	type ProjectDto,
 	type ProjectMemberDto,
 	type ProjectMemberRole,
+	type ProjectWorkspaceDto,
 	validateAgentProfileScopeBinding,
 	validateChatContainerInvariant,
 } from "@pa/contracts";
@@ -311,18 +312,69 @@ export class UnifiedRepo {
 	}
 
 	private mapProjectRow(row: Record<string, unknown>): ProjectDto {
+		const id = String(row.id);
 		return {
-			id: String(row.id),
+			id,
 			name: String(row.name),
 			summary: String(row.summary),
 			groupName: row.group_name == null ? null : String(row.group_name),
 			status: row.status as ProjectDto["status"],
 			orgId: row.org_id == null ? null : String(row.org_id),
 			sharedSpaceId: row.shared_space_id == null ? null : String(row.shared_space_id),
+			workspaceIds: this.listProjectWorkspaceIds(id),
 			createdByUserId: String(row.created_by_user_id),
 			createdAt: String(row.created_at),
 			updatedAt: String(row.updated_at),
 		};
+	}
+
+	listProjectWorkspaceIds(projectId: string): string[] {
+		const rows = this.db
+			.prepare(
+				"SELECT workspace_id FROM project_workspaces WHERE project_id = ? ORDER BY added_at ASC, workspace_id ASC",
+			)
+			.all(projectId) as Array<{ workspace_id: string }>;
+		return rows.map((row) => String(row.workspace_id));
+	}
+
+	listProjectWorkspaces(projectId: string): ProjectWorkspaceDto[] {
+		const rows = this.db
+			.prepare(
+				"SELECT project_id, workspace_id, added_at FROM project_workspaces WHERE project_id = ? ORDER BY added_at ASC, workspace_id ASC",
+			)
+			.all(projectId) as Array<{ project_id: string; workspace_id: string; added_at: string }>;
+		return rows.map((row) => ({
+			projectId: String(row.project_id),
+			workspaceId: String(row.workspace_id),
+			addedAt: String(row.added_at),
+		}));
+	}
+
+	/** Replace-all project workspace bindings and sync Main chat.workspaceId to the first id (or null). */
+	setProjectWorkspaces(projectId: string, workspaceIds: string[], now = nowIso()): string[] {
+		const uniqueIds: string[] = [];
+		const seen = new Set<string>();
+		for (const raw of workspaceIds) {
+			const id = raw.trim();
+			if (!id || seen.has(id)) continue;
+			seen.add(id);
+			uniqueIds.push(id);
+		}
+		this.db.prepare("DELETE FROM project_workspaces WHERE project_id = ?").run(projectId);
+		const insert = this.db.prepare(
+			"INSERT INTO project_workspaces (project_id, workspace_id, added_at) VALUES (?, ?, ?)",
+		);
+		for (const workspaceId of uniqueIds) {
+			insert.run(projectId, workspaceId, now);
+		}
+		this.db
+			.prepare(
+				`UPDATE chats
+				 SET workspace_id = ?, updated_at = ?
+				 WHERE project_id = ? AND chat_role = 'main'`,
+			)
+			.run(uniqueIds[0] ?? null, now, projectId);
+		return uniqueIds;
 	}
 
 	createProject(input: {
@@ -332,6 +384,7 @@ export class UnifiedRepo {
 		groupName?: string | null;
 		orgId?: string | null;
 		sharedSpaceId?: string | null;
+		workspaceIds?: string[];
 		createdByUserId: string;
 	}): {
 		project: ProjectDto;
@@ -342,42 +395,32 @@ export class UnifiedRepo {
 		const groupName = input.groupName?.trim() || null;
 		return runInImmediateTransaction(this.db, () => {
 			const now = nowIso();
-			const project: ProjectDto = {
-				id: input.id?.trim() || `proj_${randomUUID()}`,
-				name,
-				summary: (input.summary ?? "").trim(),
-				groupName,
-				status: "open",
-				orgId: input.orgId ?? null,
-				sharedSpaceId: input.sharedSpaceId ?? null,
-				createdByUserId: input.createdByUserId,
-				createdAt: now,
-				updatedAt: now,
-			};
+			const projectId = input.id?.trim() || `proj_${randomUUID()}`;
 			this.db
 				.prepare(
 					`INSERT INTO projects (id, name, summary, group_name, status, org_id, shared_space_id, created_by_user_id, created_at, updated_at)
 					 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				)
 				.run(
-					project.id,
-					project.name,
-					project.summary,
-					project.groupName ?? null,
-					project.status,
-					project.orgId,
-					project.sharedSpaceId,
-					project.createdByUserId,
-					project.createdAt,
-					project.updatedAt,
+					projectId,
+					name,
+					(input.summary ?? "").trim(),
+					groupName,
+					"open",
+					input.orgId ?? null,
+					input.sharedSpaceId ?? null,
+					input.createdByUserId,
+					now,
+					now,
 				);
 			this.db
 				.prepare(`INSERT INTO project_members (project_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`)
-				.run(project.id, input.createdByUserId, now);
+				.run(projectId, input.createdByUserId, now);
 
+			const workspaceIds = this.setProjectWorkspaces(projectId, input.workspaceIds ?? [], now);
 			const mainChat = this.insertChat({
-				projectId: project.id,
-				workspaceId: null,
+				projectId,
+				workspaceId: workspaceIds[0] ?? null,
 				ownerUserId: input.createdByUserId,
 				chatRole: "main",
 				instanceName: null,
@@ -385,13 +428,21 @@ export class UnifiedRepo {
 				title: "Main",
 				now,
 			});
+			const project = this.getProject(projectId);
+			if (!project) throw new UnifiedRepoError(500, "创建 Project 后读取失败");
 			return { project, mainChat };
 		});
 	}
 
 	updateProject(
 		projectId: string,
-		patch: { name?: string; summary?: string; groupName?: string | null },
+		patch: {
+			name?: string;
+			summary?: string;
+			groupName?: string | null;
+			workspaceIds?: string[];
+			status?: ProjectDto["status"];
+		},
 	): ProjectDto | null {
 		const current = this.getProject(projectId);
 		if (!current) return null;
@@ -399,11 +450,22 @@ export class UnifiedRepo {
 		if (!name) throw new UnifiedRepoError(400, "Project 名称不能为空");
 		const summary = patch.summary !== undefined ? patch.summary.trim() : current.summary;
 		const groupName = patch.groupName !== undefined ? patch.groupName?.trim() || null : (current.groupName ?? null);
+		const status = patch.status !== undefined ? patch.status : current.status;
+		if (status !== "open" && status !== "archived") {
+			throw new UnifiedRepoError(400, "Project 状态仅支持 open 或 archived");
+		}
 		const now = nowIso();
-		this.db
-			.prepare("UPDATE projects SET name = ?, summary = ?, group_name = ?, updated_at = ? WHERE id = ?")
-			.run(name, summary, groupName, now, projectId);
-		return this.getProject(projectId);
+		return runInImmediateTransaction(this.db, () => {
+			this.db
+				.prepare(
+					"UPDATE projects SET name = ?, summary = ?, group_name = ?, status = ?, updated_at = ? WHERE id = ?",
+				)
+				.run(name, summary, groupName, status, now, projectId);
+			if (patch.workspaceIds !== undefined) {
+				this.setProjectWorkspaces(projectId, patch.workspaceIds, now);
+			}
+			return this.getProject(projectId);
+		});
 	}
 
 	getProjectBySharedSpaceId(spaceId: string): ProjectDto | null {
@@ -578,6 +640,21 @@ export class UnifiedRepo {
 			| Record<string, unknown>
 			| undefined;
 		return row ? this.mapChatRow(row) : null;
+	}
+
+	updateChat(chatId: string, patch: { title?: string; status?: ChatDto["status"] }): ChatDto | null {
+		const current = this.getChat(chatId);
+		if (!current) return null;
+		const title = patch.title !== undefined ? patch.title.trim() : current.title;
+		const status = patch.status !== undefined ? patch.status : current.status;
+		if (status !== "open" && status !== "archived") {
+			throw new UnifiedRepoError(400, "Chat 状态仅支持 open 或 archived");
+		}
+		const now = nowIso();
+		this.db
+			.prepare("UPDATE chats SET title = ?, status = ?, updated_at = ? WHERE id = ?")
+			.run(title, status, now, chatId);
+		return this.getChat(chatId);
 	}
 
 	listChatsForUser(userId: string, projectId?: string | null): ChatDto[] {

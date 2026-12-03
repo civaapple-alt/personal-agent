@@ -14,7 +14,7 @@ pi --skill /path/to/personal-agent/pa-extensions/workflow/skills --skill /path/t
 
 也可在允许的项目级 Pi 配置中自行登记这些路径；移除时删除对应项目配置项。显式参数仅影响当前进程。加载项目资源仍受 Pi 信任设置约束；自动发现或 `get_commands` 可见不保证模型会选择或执行 Skill。
 
-在 Codex 或未加载 `spec-graph` 扩展的 Pi 中，用 [Spec Graph 退路](../../pi-extensions/spec-graph/skills/spec-graph/SKILL.md#non-pi-fallback)。CLI 路径指向 PA 源码，用 `--root` 指定目标工作区。普通文件工具创建 task-spec 前运行 `prepare-context.mjs`；它与 Pi `spec_create` 共用 `.pa/.gitignore` 准备逻辑，保留已有规则，不修改 Git 元数据。新建的忽略文件会忽略自身和 `context/`；已有文件保留原内容，按需追加 `/context/`。Git 工作区中辅助程序还检查已跟踪文件并验证排除，非 Git 目录也会准备规则。旧的 `.git/info/exclude` 规则不会自动删除。排除不影响已跟踪文件，也不是权限沙箱。
+在 Codex 或未加载 `spec-graph` 扩展的 Pi 中，用 [Spec Graph 退路](../../pi-extensions/spec-graph/skills/spec-graph/SKILL.md#non-pi-fallback)。CLI 路径指向 PA 源码，用 `--root` 指定目标工作区。普通文件工具创建 task-spec 前运行 `prepare-context.mjs`；它与 Pi `spec_create` 共用 `.pa/.gitignore` 准备逻辑，保留已有规则，不修改 Git 元数据。默认会准备忽略自身与 `context/` 的规则；若工作区已跟踪 `.pa/context/`（如本仓库），则进入 tracking mode，不再追加 `/context/`。非 Git 目录也会准备规则。旧的 `.git/info/exclude` 规则不会自动删除。排除只影响未跟踪文件，不是权限沙箱。
 
 ## 逐项能力与退路
 

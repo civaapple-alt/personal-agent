@@ -199,6 +199,7 @@ export function createProject(input: {
 	name: string;
 	summary?: string;
 	groupName?: string | null;
+	workspaceIds?: string[];
 	orgId?: string | null;
 }): Promise<{ project: ProjectDto; mainChat: ChatDto }> {
 	return requestJson<{ project: ProjectDto; mainChat: ChatDto }>("/api/projects", {
@@ -209,9 +210,25 @@ export function createProject(input: {
 
 export function updateProject(
 	projectId: string,
-	patch: { name?: string; summary?: string; groupName?: string | null },
+	patch: {
+		name?: string;
+		summary?: string;
+		groupName?: string | null;
+		workspaceIds?: string[];
+		status?: ProjectDto["status"];
+	},
 ): Promise<{ project: ProjectDto }> {
 	return requestJson<{ project: ProjectDto }>(`/api/projects/${encodeURIComponent(projectId)}`, {
+		method: "PATCH",
+		body: JSON.stringify(patch),
+	});
+}
+
+export function updateChat(
+	chatId: string,
+	patch: { title?: string; status?: ChatDto["status"] },
+): Promise<{ chat: ChatDto }> {
+	return requestJson<{ chat: ChatDto }>(`/api/chats/${encodeURIComponent(chatId)}`, {
 		method: "PATCH",
 		body: JSON.stringify(patch),
 	});

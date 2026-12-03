@@ -136,6 +136,7 @@ describe("0.10.0 projects + chats container contract", () => {
 			status: "open",
 			orgId: "org-1",
 			sharedSpaceId: "space-1",
+			workspaceIds: ["ws-1"],
 			createdByUserId: "user-1",
 			createdAt: NOW,
 			updatedAt: NOW,

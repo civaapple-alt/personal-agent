@@ -4,6 +4,12 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Restore logical archive/restore for Projects and personal Repositories chats: sidebar lists only open items, row actions archive with confirm, and Settings → 已归档 restores them via `PATCH` status updates.
+
+- Simplify the sidebar Customizations label, open Create/Edit Project in a modal with rename and existing-workspace binding, strengthen Repositories nesting, and wire `project_workspaces` through contracts and project APIs (Main chat follows the first bound workspace).
+
+- Track `.pa/context/` task-specs in this repository; `prepare-context` / `spec_create` enter tracking mode when those paths are already indexed and no longer re-append `/context/` to `.pa/.gitignore`.
+
 ## [0.10.4] - 2026-12-03
 
 See the [0.10.4 release guide](docs/releases/v0.10.4.md) for cross-agent Spec workflows, Pi resource scope, reviewer reporting, and workbench changes.

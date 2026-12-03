@@ -15,6 +15,7 @@ export const ProjectDtoSchema = v.object({
 	status: ProjectStatusSchema,
 	orgId: v.nullable(nonEmptyString("orgId must be non-empty when present")),
 	sharedSpaceId: v.nullable(nonEmptyString("sharedSpaceId must be non-empty when present")),
+	workspaceIds: v.array(nonEmptyString("workspace id is required")),
 	createdByUserId: nonEmptyString("createdByUserId is required"),
 	createdAt: nonEmptyString("createdAt is required"),
 	updatedAt: nonEmptyString("updatedAt is required"),
@@ -24,6 +25,13 @@ export const UpdateProjectSchema = v.object({
 	name: v.optional(nonEmptyString("project name cannot be empty")),
 	summary: v.optional(v.string()),
 	groupName: v.optional(v.nullable(v.string())),
+	workspaceIds: v.optional(v.array(nonEmptyString("workspace id is required"))),
+	status: v.optional(ProjectStatusSchema),
+});
+
+export const UpdateChatSchema = v.object({
+	title: v.optional(v.string()),
+	status: v.optional(ChatStatusSchema),
 });
 
 export const ProjectWorkspaceDtoSchema = v.object({

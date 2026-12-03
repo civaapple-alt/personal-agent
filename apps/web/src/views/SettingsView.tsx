@@ -9,6 +9,7 @@ import type {
 	RuntimeOverviewDto,
 	WorkspaceDto,
 } from "../api.ts";
+import { ArchivedItemsPanel } from "../components/ArchivedItemsPanel.tsx";
 import { SessionInsightsPanel } from "../components/SessionInsightsPanel.tsx";
 import { SkillsTrustPanel } from "../components/SkillsTrustPanel.tsx";
 import { WebAccessSettings } from "../components/WebAccessSettings.tsx";
@@ -59,6 +60,7 @@ const CATEGORY_TABS: Array<{ id: SettingsSection; label: string }> = [
 	{ id: "config", label: "运行配置" },
 	{ id: "skills", label: "技能" },
 	{ id: "insights", label: "运行洞察" },
+	{ id: "archived", label: "已归档" },
 ];
 
 const SOURCE_LABELS: Record<RuntimeExtensionSourceKind, string> = {
@@ -129,6 +131,7 @@ export function SettingsView({
 	const showConfig = activeSection === "all" || activeSection === "config";
 	const showSkills = activeSection === "skills";
 	const showInsights = activeSection === "insights";
+	const showArchived = activeSection === "archived";
 
 	return (
 		<PageShell maxWidth="wide">
@@ -452,6 +455,15 @@ export function SettingsView({
 					{showInsights && (
 						<SessionInsightsPanel onOpenMatter={onOpenMatter} onStartMatterWithPrompt={onStartMatterWithPrompt} />
 					)}
+					{showArchived && (
+						<section className="flex flex-col gap-2.5" aria-label="已归档">
+							<h2 className="m-0 text-md font-semibold text-ink">已归档</h2>
+							<p className="m-0 text-xs text-ink-secondary">
+								侧栏只显示进行中的 Project 与个人对话；在此恢复已归档项。
+							</p>
+							<ArchivedItemsPanel onNotice={onNotice} onError={onError} />
+						</section>
+					)}
 				</div>
 			) : showSkills ? (
 				<div className="mt-4">
@@ -465,6 +477,14 @@ export function SettingsView({
 			) : showInsights ? (
 				<div className="mt-4">
 					<SessionInsightsPanel onOpenMatter={onOpenMatter} onStartMatterWithPrompt={onStartMatterWithPrompt} />
+				</div>
+			) : showArchived ? (
+				<div className="mt-4 flex flex-col gap-2.5">
+					<h2 className="m-0 text-md font-semibold text-ink">已归档</h2>
+					<p className="m-0 text-xs text-ink-secondary">
+						侧栏只显示进行中的 Project 与个人对话；在此恢复已归档项。
+					</p>
+					<ArchivedItemsPanel onNotice={onNotice} onError={onError} />
 				</div>
 			) : null}
 		</PageShell>

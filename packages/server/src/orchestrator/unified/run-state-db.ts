@@ -22,6 +22,13 @@ CREATE TABLE IF NOT EXISTS projects (
 	updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS project_workspaces (
+	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	workspace_id TEXT NOT NULL,
+	added_at TEXT NOT NULL,
+	PRIMARY KEY (project_id, workspace_id)
+);
+
 CREATE TABLE IF NOT EXISTS project_members (
 	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 	user_id TEXT NOT NULL,
