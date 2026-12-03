@@ -11,7 +11,7 @@
 ## 工具清单
 
 - 只读与校验（5 个）：`spec_search`、`spec_grep`、`spec_get`、`spec_graph`、`spec_validate`
-- 管理（3 个）：`spec_create`（写入 `.pa/context/` 时自动写入 `.git/info/exclude`）、`spec_update`、`spec_delete`
+- 管理（3 个）：`spec_create`（写入 `.pa/context/` 前准备 `.pa/.gitignore`）、`spec_update`、`spec_delete`
 
 
 ## 跨 Agent 的 Spec 导航
@@ -32,4 +32,4 @@ node pi-extensions/spec-graph/cli.mjs validate
 
 如果 Node 或 CLI 不可用，按 [开发导航](../../AGENTS.md) 定位 Spec，用 `rg` 搜索 ID、关键词和 frontmatter 关系，再直接阅读文件。不要从目录位置猜测唯一归属。
 
-创建 task-spec 前，非 Pi 文件工具可运行 `node pi-extensions/spec-graph/prepare-context.mjs <workspace-root>` 检查或添加 Git 排除规则。完整步骤与限制见 [Spec Graph Skill](skills/spec-graph/SKILL.md#non-pi-fallback)。
+创建 task-spec 前，非 Pi 文件工具可运行 `node pi-extensions/spec-graph/prepare-context.mjs <workspace-root>` 准备局部 `.pa/.gitignore`，保留已有规则，并在 Git 工作区检查结果。完整步骤与限制见 [Spec Graph Skill](skills/spec-graph/SKILL.md#non-pi-fallback)。

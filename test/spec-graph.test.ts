@@ -223,7 +223,7 @@ describe("pi-extensions/spec-graph core", () => {
 		});
 	});
 
-	it("resolveSpecPath rejects ignored directories and traversal; ensurePaContextGitExcluded updates .git/info/exclude only", async () => {
+	it("resolveSpecPath rejects ignored directories and traversal; task specs use a local ignore file", async () => {
 		await withTempDir((dir) => {
 			assert.throws(() => resolveSpecPath(dir, "../outside.md"), /escapes/);
 			assert.throws(() => resolveSpecPath(dir, "node_modules/a.md"), /ignored/);
@@ -231,15 +231,10 @@ describe("pi-extensions/spec-graph core", () => {
 			assert.throws(() => resolveSpecPath(dir, ".pa/direct.md"), /\.pa\/context\//);
 			assert.equal(resolveSpecPath(dir, ".pa/context/TASK-1.md").relPath, ".pa/context/TASK-1.md");
 
-			// Non-git dir is a safe no-op.
-			assert.equal(ensurePaContextGitExcluded(dir), false);
-
-			// Git dir gets `.pa/context/` added idempotently without creating `.gitignore`.
-			mkdirSync(join(dir, ".git/info"), { recursive: true });
+			// Works before Git initialization and remains idempotent.
 			assert.equal(ensurePaContextGitExcluded(dir), true);
 			assert.equal(ensurePaContextGitExcluded(dir), false);
-			const excludeContent = readFileSync(join(dir, ".git/info/exclude"), "utf8");
-			assert.ok(excludeContent.includes(".pa/context/"));
+			assert.equal(readFileSync(join(dir, ".pa/.gitignore"), "utf8"), "/.gitignore\n/context/\n");
 		});
 	});
 });
@@ -312,7 +307,7 @@ describe("pi-extensions/spec-graph tools and extension hook", () => {
 				{ cwd: dir },
 			);
 			assert.equal((createRes.details as { gitExcluded: boolean }).gitExcluded, true);
-			assert.ok(readFileSync(join(dir, ".git/info/exclude"), "utf8").includes(".pa/context/"));
+			assert.equal(readFileSync(join(dir, ".pa/.gitignore"), "utf8"), "/.gitignore\n/context/\n");
 
 			const getRes = await registered.get("spec_get")!("c2", { id: "task-alpha" }, undefined, undefined, {
 				cwd: dir,

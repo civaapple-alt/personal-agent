@@ -311,9 +311,9 @@ export function registerSpecTools(pi: SpecExtensionApi): void {
 	pi.registerTool({
 		name: "spec_create",
 		label: "Create Spec",
-		promptSnippet: "Create a new spec file with canonical frontmatter (auto-excludes .pa/context/ in git)",
+		promptSnippet: "Create a new spec file with canonical frontmatter (prepares .pa/.gitignore for task-specs)",
 		description:
-			"Create a new spec markdown file with canonical frontmatter. Rejects ignored directories, existing files, and duplicate IDs. Automatically adds .pa/context/ to .git/info/exclude when creating task-specs.",
+			"Create a new spec markdown file with canonical frontmatter. Rejects ignored directories, existing files, and duplicate IDs. Prepares .pa/.gitignore when creating task-specs; preserves existing rules.",
 		parameters: {
 			type: "object",
 			properties: {

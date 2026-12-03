@@ -1,11 +1,21 @@
 /**
  * Derived, in-memory, revalidate-on-read SpecIndex over the filesystem (source of truth).
  * Enforces deterministic Unicode NFC total ordering, ignores external AI scratch directories,
- * scans `.pa/context/` for ephemeral task-specs, and auto-registers `.pa/context/` in `.git/info/exclude`.
+ * scans `.pa/context/` for ephemeral task-specs, and prepares a local `.pa/.gitignore`.
  * Zero external dependencies.
  */
 
-import { type Dirent, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	type Dirent,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { buildGraph, type SpecFileInput, type SpecGraph } from "./graph.ts";
 import { type ParsedSpecDocument, parseSpecDocument } from "./parse.ts";
@@ -99,49 +109,27 @@ export function resolveSpecPath(rootDir: string, inputPath: string): { absPath: 
 	return { absPath, relPath };
 }
 
-/**
- * Ensure `.pa/context/` is listed in the repository's `.git/info/exclude` without touching `.gitignore`.
- * Safe no-op for non-Git directories or when already excluded. Returns true if updated.
- */
+/** Prepare a workspace-local ignore file without replacing existing rules. */
 export function ensurePaContextGitExcluded(rootDir: string): boolean {
-	const resolvedRoot = resolve(rootDir);
-	const gitEntry = join(resolvedRoot, ".git");
-	if (!existsSync(gitEntry)) return false;
-
-	let gitDir = gitEntry;
-	try {
-		const st = statSync(gitEntry);
-		if (st.isFile()) {
-			// Linked git worktree: `.git` is a file containing `gitdir: <path>`.
-			const raw = readFileSync(gitEntry, "utf8");
-			const match = /^gitdir:\s*(.+)$/m.exec(raw);
-			if (!match) return false;
-			const target = match[1]!.trim();
-			gitDir = isAbsolute(target) ? target : resolve(resolvedRoot, target);
-		} else if (!st.isDirectory()) {
-			return false;
-		}
-	} catch {
-		return false;
+	const paDir = resolve(rootDir, ".pa");
+	if (existsSync(paDir) && lstatSync(paDir).isSymbolicLink()) {
+		throw new Error("Cannot prepare exclusion through a .pa symlink");
 	}
-
-	const infoDir = join(gitDir, "info");
-	const excludeFile = join(infoDir, "exclude");
-	const marker = ".pa/context/";
-
-	try {
-		mkdirSync(infoDir, { recursive: true });
-		const existing = existsSync(excludeFile) ? readFileSync(excludeFile, "utf8") : "";
-		const lines = existing.split(/\r?\n/).map((line) => line.trim());
-		if (lines.includes(marker) || lines.includes(".pa/context") || lines.includes(".pa/")) {
-			return false;
-		}
-		const prefix = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-		writeFileSync(excludeFile, `${existing}${prefix}${marker}\n`, "utf8");
+	mkdirSync(paDir, { recursive: true });
+	const ignoreFile = join(paDir, ".gitignore");
+	if (!existsSync(ignoreFile)) {
+		// Exclusive creation also rejects a dangling symlink or concurrent creator.
+		writeFileSync(ignoreFile, "/.gitignore\n/context/\n", { flag: "wx" });
 		return true;
-	} catch {
-		return false;
 	}
+	if (!lstatSync(ignoreFile).isFile()) {
+		throw new Error("Cannot modify a non-regular .pa/.gitignore");
+	}
+	const existing = readFileSync(ignoreFile, "utf8");
+	const lines = existing.split(/\r?\n/).filter((line) => line.trim());
+	if (lines.at(-1)?.trim() === "/context/") return false;
+	appendFileSync(ignoreFile, `${existing && !existing.endsWith("\n") ? "\n" : ""}/context/\n`);
+	return true;
 }
 
 interface CachedFileEntry {

@@ -45,6 +45,7 @@
 
 | 要核对的行为 | 阅读入口 |
 | --- | --- |
+| `P-1013` 跨 Agent Spec 工作流真实任务验证 | [P-1013 S3 验证记录](validation/p-1013-s3.md) |
 | `P-1010` 三栏工作台、纯异步委派、真实 `steer` 与 `background_command` 实机记录 | [P-1010 实机真模型验证](validation/p-1010-live-verification.md) |
 | `0.10.0` 统一引擎直做、跨模型独立审验与四步信任实机记录 | [0.10.0 统一引擎实机验证](validation/unified-010-live-verification.md) |
 | 测试层级、重叠与裁剪审计 | [测试套件审计](validation/test-suite-audit.md) |
