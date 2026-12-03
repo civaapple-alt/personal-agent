@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { BootstrapPayload } from "../api.ts";
 import { parseHashRoute } from "../hashRouter.ts";
-import { readStoredSetting } from "../utils/storage.ts";
+import { readStoredSetting, writeStoredSetting } from "../utils/storage.ts";
 import { resolveUpdater, type StateUpdater } from "./workbenchStore.ts";
 
 function syncEditionDocumentTitle(requireAuth: boolean | undefined): void {
@@ -49,7 +49,11 @@ export const useSessionStore = create<SessionStoreState>((set) => ({
 	},
 	setSelectedOrgId: (next) => set((state) => ({ selectedOrgId: resolveUpdater(state.selectedOrgId, next) })),
 	setSelectedWorkspaceId: (next) =>
-		set((state) => ({ selectedWorkspaceId: resolveUpdater(state.selectedWorkspaceId, next) })),
+		set((state) => {
+			const selectedWorkspaceId = resolveUpdater(state.selectedWorkspaceId, next);
+			writeStoredSetting("pa.defaultWorkspaceId", selectedWorkspaceId);
+			return { selectedWorkspaceId };
+		}),
 	setSelectedMemberId: (next) => set((state) => ({ selectedMemberId: resolveUpdater(state.selectedMemberId, next) })),
 	syncScopeFromBootstrap: (data) =>
 		set((state) => {

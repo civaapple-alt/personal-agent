@@ -1,4 +1,4 @@
-import type { ModelSelection, WorkspaceDto } from "@pa/contracts";
+import { isScratchWorkspace, type ModelSelection, type WorkspaceDto } from "@pa/contracts";
 import { type RefObject, useEffect, useRef } from "react";
 import type { ComposerFileAttachment, ComposerImageAttachment, PiNativeCommandDto } from "../../api/unified.ts";
 import { shouldFoldPastedText } from "../../imageAttachments.ts";
@@ -28,6 +28,12 @@ interface UnifiedComposerDockProps {
 	slashLoading: boolean;
 	filteredCommands: PiNativeCommandDto[];
 	boundWorkspaces: WorkspaceDto[];
+	/** Landing New Chat only: full workspace list for the anchor picker (includes scratch). */
+	workspaceChoices?: WorkspaceDto[];
+	/** Landing New Chat only: currently selected workspace id for the draft chat. */
+	selectedWorkspaceId?: string | null;
+	/** Landing New Chat only: change draft workspace before first send. */
+	onChangeWorkspaceId?: (workspaceId: string) => void;
 	isRunning: boolean;
 	sending: boolean;
 	/** Session-level Main model override; only rendered when Main tab is active. */
@@ -72,6 +78,9 @@ export function UnifiedComposerDock({
 	slashLoading,
 	filteredCommands,
 	boundWorkspaces,
+	workspaceChoices,
+	selectedWorkspaceId = null,
+	onChangeWorkspaceId,
 	isRunning,
 	sending,
 	modelSelection = null,
@@ -91,7 +100,13 @@ export function UnifiedComposerDock({
 	onSend,
 	onAbort,
 }: UnifiedComposerDockProps) {
-	const activeWorkspace = boundWorkspaces[0] ?? null;
+	const workspaceSelectable = Boolean(workspaceChoices && onChangeWorkspaceId);
+	const activeWorkspace =
+		(workspaceSelectable
+			? workspaceChoices?.find((ws) => ws.id === selectedWorkspaceId)
+			: null) ??
+		boundWorkspaces[0] ??
+		null;
 	const activeSlashOptionRef = useRef<HTMLButtonElement | null>(null);
 
 	useEffect(() => {
@@ -327,33 +342,55 @@ export function UnifiedComposerDock({
 								onSave={onChangeModelSelection}
 							/>
 						)}
-						<span
-							data-testid="workspace-anchor"
-							title={
-								activeWorkspace
-									? boundWorkspaces
-											.map((ws) => `${ws.name} (${ws.defaultBranch || "HEAD"}) · ${ws.repoPath}`)
-											.join("\n")
-									: "当前未绑定代码仓库，文件产出默认写入项目资料空间"
-							}
-							className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2 py-0.5 text-micro text-ink-secondary max-w-[260px] truncate"
-						>
-							{activeWorkspace ? (
-								<>
-									<span className="font-medium text-ink truncate">{activeWorkspace.name}</span>
-									{activeWorkspace.defaultBranch && (
-										<span className="font-mono text-ink-muted shrink-0">
-											:{activeWorkspace.defaultBranch}
-										</span>
-									)}
-									{boundWorkspaces.length > 1 && (
-										<span className="text-accent shrink-0">+{boundWorkspaces.length - 1} 仓</span>
-									)}
-								</>
-							) : (
-								<span className="text-ink-muted">未绑定代码仓</span>
-							)}
-						</span>
+						{workspaceSelectable ? (
+							<label className="inline-flex items-center gap-1 min-w-0 max-w-[280px]">
+								<span className="sr-only">选择工作区</span>
+								<select
+									data-testid="workspace-anchor-select"
+									className="max-w-full truncate rounded-pill border border-line bg-surface px-2 py-0.5 text-micro text-ink cursor-pointer"
+									value={selectedWorkspaceId || activeWorkspace?.id || ""}
+									disabled={!canExecute}
+									title={activeWorkspace?.repoPath ?? "选择本次对话工作区"}
+									onChange={(e) => onChangeWorkspaceId?.(e.target.value)}
+								>
+									{(workspaceChoices ?? []).map((ws) => (
+										<option key={ws.id} value={ws.id}>
+											{isScratchWorkspace(ws)
+												? `${ws.name}（不代入项目）`
+												: `${ws.name}${ws.defaultBranch ? ` :${ws.defaultBranch}` : ""}`}
+										</option>
+									))}
+								</select>
+							</label>
+						) : (
+							<span
+								data-testid="workspace-anchor"
+								title={
+									activeWorkspace
+										? boundWorkspaces
+												.map((ws) => `${ws.name} (${ws.defaultBranch || "HEAD"}) · ${ws.repoPath}`)
+												.join("\n")
+										: "当前未绑定代码仓库，文件产出默认写入项目资料空间"
+								}
+								className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2 py-0.5 text-micro text-ink-secondary max-w-[260px] truncate"
+							>
+								{activeWorkspace ? (
+									<>
+										<span className="font-medium text-ink truncate">{activeWorkspace.name}</span>
+										{!isScratchWorkspace(activeWorkspace) && activeWorkspace.defaultBranch && (
+											<span className="font-mono text-ink-muted shrink-0">
+												:{activeWorkspace.defaultBranch}
+											</span>
+										)}
+										{boundWorkspaces.length > 1 && (
+											<span className="text-accent shrink-0">+{boundWorkspaces.length - 1} 仓</span>
+										)}
+									</>
+								) : (
+									<span className="text-ink-muted">未绑定代码仓</span>
+								)}
+							</span>
+						)}
 						<span className="text-micro text-ink-muted hidden xl:inline">输入 / 呼出命令</span>
 					</div>
 					<div className="flex items-center gap-1.5">

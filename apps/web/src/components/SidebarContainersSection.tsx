@@ -1,4 +1,4 @@
-import type { ChatDto, ProjectDto } from "@pa/contracts";
+import { type ChatDto, isScratchWorkspace, type ProjectDto } from "@pa/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	createProject,
@@ -85,7 +85,24 @@ export function SidebarContainersSection({
 		void reload();
 	}, [reload]);
 
+	// Refresh after landing New Chat creates a chat (or when switching active personal chat).
+	useEffect(() => {
+		if (!activeUnifiedChatId) return;
+		void reload();
+	}, [activeUnifiedChatId, reload]);
+
 	const query = searchQuery.trim().toLowerCase();
+
+	const repoWorkspaces = useMemo(() => {
+		const list = [...workspaces];
+		list.sort((a, b) => {
+			const aScratch = isScratchWorkspace(a) ? 0 : 1;
+			const bScratch = isScratchWorkspace(b) ? 0 : 1;
+			if (aScratch !== bScratch) return aScratch - bScratch;
+			return a.name.localeCompare(b.name);
+		});
+		return list;
+	}, [workspaces]);
 	const openProjects = useMemo(() => projects.filter((p) => p.status === "open"), [projects]);
 	const filteredProjects = useMemo(
 		() =>
@@ -403,17 +420,17 @@ export function SidebarContainersSection({
 						<span aria-hidden="true">{reposCollapsed ? "▸" : "▾"}</span>
 						<span>Repositories</span>
 						<Badge tone="neutral" size="xs">
-							{workspaces.length}
+							{repoWorkspaces.length}
 						</Badge>
 					</button>
 				</div>
 
 				{!reposCollapsed && (
 					<div className="flex flex-col gap-1.5 pl-1 border-l border-line ml-1.5">
-						{workspaces.length === 0 ? (
+						{repoWorkspaces.length === 0 ? (
 							<span className="px-2 py-1 text-micro text-ink-muted">暂无已登记仓库</span>
 						) : (
-							workspaces.slice(0, 6).map((ws) => {
+							repoWorkspaces.map((ws) => {
 								const repoChats = chatsByWorkspace.get(ws.id) ?? [];
 								return (
 									<div key={ws.id} className="flex flex-col gap-0.5 pl-2">
@@ -422,7 +439,7 @@ export function SidebarContainersSection({
 												className="text-micro font-semibold text-ink-secondary truncate"
 												title={ws.repoPath}
 											>
-												{ws.name}
+												{isScratchWorkspace(ws) ? `${ws.name} · 临时` : ws.name}
 											</span>
 											<button
 												type="button"

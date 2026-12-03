@@ -3,6 +3,15 @@ export type WorkspaceVisibility = "org" | "restricted";
 export type WorkspaceFolderRole = "primary" | "attached";
 export type DiscoveredRuleMode = "full" | "pointer" | "disabled";
 
+/** Stable id for the boot-registered scratch workspace (`~/.pa/workspaces/default`). */
+export const PA_SCRATCH_WORKSPACE_ID = "ws_pa_scratch";
+/** Display name for the scratch / temporary Q&A workspace. */
+export const PA_SCRATCH_WORKSPACE_NAME = "临时问答";
+
+export function isScratchWorkspace(ws: { id?: string | null; name?: string | null }): boolean {
+	return ws.id === PA_SCRATCH_WORKSPACE_ID || ws.name === PA_SCRATCH_WORKSPACE_NAME;
+}
+
 /** Shared wire contract for a linked or cloned project workspace. */
 export interface WorkspaceDto {
 	id: string;

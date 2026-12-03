@@ -45,7 +45,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 产品级能力摘要（具体领域对象与契约见 [领域模型](docs/reference/domain-model.md) 与对应模块 `SPEC.md`）：
 
 - **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），默认允许发现用户级 Pi Skills（统一会话不自动装配扩展）；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
-- **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话。
+- **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话；另有独立「临时问答」工作区（默认 `~/.pa/workspaces/default`）供落地 New Chat 短问答，不强制代入业务仓库上下文。
 - **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中子 Tab `steer` 纠偏与空闲直聊；实质交付优先经 Space 回流并由 Main 短收口采用或改写，并保留 reviewer 的运行记录和报告。
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **无 Git 目录隔离资料空间（Spaces）**：以普通文件目录存储 `docs/` 与 `artifacts/`（支持多文件目录条目与沙盒 HTML 预览），项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离写权限（自己写、同项目全员读），彻底消除 Git 写锁与冲突。

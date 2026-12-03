@@ -1,3 +1,4 @@
+import { isScratchWorkspace } from "@pa/contracts";
 import { useCallback, useEffect, useMemo } from "react";
 import { fetchBootstrap } from "./api.ts";
 import { ModelCatalogProvider } from "./components/ModelPicker.tsx";
@@ -116,6 +117,10 @@ export function App() {
 	});
 	const handleSidebarNewChat = useStableCallback(() => {
 		setMobileNavOpen(false);
+		const scratch = bootstrap?.workspaces.find((ws) => isScratchWorkspace(ws));
+		if (scratch) {
+			useSessionStore.getState().setSelectedWorkspaceId(scratch.id);
+		}
 		navigateRoute({ tab: "projects" });
 	});
 	const handleSidebarSwitchOrLogout = useStableCallback(() => {

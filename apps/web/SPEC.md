@@ -43,6 +43,7 @@ tags: [web, react, ui]
 - **侧栏 Project 编辑与仓库层级**：主导航 `Customizations` 单标签；`+ Create Project` / 行内编辑打开弹窗（名称、可选分组、多选已登记工作区）；Repositories 以分区标题 + 缩进子对话呈现；仓库行 `+` 仅绑定工作区并打开落地「新对话」草稿（与顶部 `+ New Chat` 相同，首发才 `createChat`），不预建空会话；`ProjectDto.workspaceIds` 与 `project_workspaces` 对齐，首个绑定同步 Main 对话 `workspaceId`。
 - **Customizations 收口**：只展示 Custom Agents（含新建）、`pi install` 包（runtime `sourceKind=pi_package`）、以及与 Composer `/` 全量一致的斜杠命令（按 `skill` / `extension` / `prompt` 分 section，含 `/skill:…`，行内「复制」写入剪贴板；来源徽章与设置·技能同源分类，如 `Pi 包 · pstack` / `PA 随包` / `仓库 · …`）；页头「技能浏览」跳转设置·技能，不再内嵌 Skills 清单或 MCP / PA 宿主扩展总览。
 - **Composer `/` 菜单来源**：有 `filePath` 时右侧显示与设置同源的来源标签（如 `Pi 包 · pstack`）；无路径时回退 `skill` / `extension` / `prompt`；裸 `/` 展示完整命令列表（可滚动），不再截断为前 12 条；方向键切换高亮时 `scrollIntoView` 跟随选中项。
+- **落地 New Chat 选仓**：仅未建聊草稿可在 Composer 锚点选择工作区（含 boot 登记的「临时问答」scratch：`PA_DEFAULT_WORKSPACE_DIR` 或 `~/.pa/workspaces/default`）；`+ New Chat` 默认选中临时问答；已发送的个人对话与 Project 对话锚点只读、不可改绑；侧栏 Repositories 在 `activeUnifiedChatId` 变化时重载个人对话，临时问答置顶且不再截断为前 6 仓。
 - **Composer 自动聚焦**：进入落地新对话或打开个人/仓库 Chat 时自动聚焦输入框。
 - **归档与恢复**：侧栏 Projects / 个人对话仅展示 `status=open`；行内归档；设置页「已归档」恢复 Project 与个人对话（`PATCH /api/projects/:id` / `PATCH /api/chats/:chatId` 的 `status`）。
 - **设置壳侧栏**：工作台点「设置」进入设置壳（默认 `#/settings/base`），整侧栏替换为设置导航（资料空间 / 工作区 / 组织 / Agent 底座 / 扩展插件 / 运行配置 / 技能 / 运行洞察 / 已归档 / 超管）；去掉底部弹层与 Settings 顶栏 Tabs；`#/settings` 归一到 `base`；「返回工作台」恢复 Projects / Repositories。

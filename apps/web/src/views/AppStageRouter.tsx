@@ -125,6 +125,7 @@ export function AppStageRouter({
 						projectId={activeProjectId}
 						unifiedChatId={activeUnifiedChatId}
 						defaultWorkspaceId={selectedWorkspaceId || null}
+						onChangeWorkspaceId={(workspaceId) => setSelectedWorkspaceId(workspaceId)}
 						onSelectChat={(chatId) => navigateRoute({ tab: "projects", unifiedChatId: chatId })}
 						onSelectProject={(projectId) => navigateRoute({ tab: "projects", projectId })}
 						onOpenSpace={(spaceId) => navigateRoute({ tab: "deliverables", spacePageId: spaceId })}

@@ -2,10 +2,12 @@ import {
 	type BackgroundCommandDto,
 	type ChatDto,
 	canProjectMemberExecute,
+	isScratchWorkspace,
 	type ModelSelection,
 	type ProjectDto,
 	type ProjectMemberDto,
 	type ProjectMemberRole,
+	type WorkspaceDto,
 } from "@pa/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listSpaceDocuments, type SpaceDocumentMetaDto } from "../api/space.ts";
@@ -46,6 +48,7 @@ interface UnifiedProjectViewProps {
 	projectId: string | null;
 	unifiedChatId: string | null;
 	defaultWorkspaceId?: string | null;
+	onChangeWorkspaceId?: (workspaceId: string) => void;
 	onSelectChat?: (chatId: string) => void;
 	onSelectProject?: (projectId: string) => void;
 	onOpenSpace: (spaceId?: string) => void;
@@ -64,6 +67,7 @@ export function UnifiedProjectView({
 	projectId,
 	unifiedChatId,
 	defaultWorkspaceId = null,
+	onChangeWorkspaceId,
 	onSelectChat,
 	onOpenSpace,
 	onNotice,
@@ -405,6 +409,21 @@ export function UnifiedProjectView({
 		return list;
 	}, [bootstrap?.workspaces, project, activeAgentTab, chats, personalChat?.workspaceId, defaultWorkspaceId]);
 
+	/** Landing New Chat draft: no Project and no persisted personal chat yet. */
+	const isLandingNewChat = !projectId && !unifiedChatId && !personalChat;
+
+	const workspaceChoices = useMemo(() => {
+		if (!isLandingNewChat) return undefined;
+		const all = [...(bootstrap?.workspaces ?? [])];
+		all.sort((a, b) => {
+			const aScratch = isScratchWorkspace(a) ? 0 : 1;
+			const bScratch = isScratchWorkspace(b) ? 0 : 1;
+			if (aScratch !== bScratch) return aScratch - bScratch;
+			return a.name.localeCompare(b.name);
+		});
+		return all as WorkspaceDto[];
+	}, [bootstrap?.workspaces, isLandingNewChat]);
+
 	const handleOpenSpaceDocTab = useCallback((doc: SpaceDocumentMetaDto) => {
 		setRequestedFileDoc((prev) => ({ doc, nonce: (prev?.nonce ?? 0) + 1 }));
 	}, []);
@@ -492,7 +511,7 @@ export function UnifiedProjectView({
 			let targetChatId = activeTargetChatId;
 			if (!targetChatId) {
 				const created = await createChat({
-					workspaceId: defaultWorkspaceId,
+					workspaceId: defaultWorkspaceId || workspaceChoices?.[0]?.id || null,
 					title: trimmed ? trimmed.slice(0, 48) : "新对话",
 					modelSelection: draftModelSelection,
 				});
@@ -582,7 +601,6 @@ export function UnifiedProjectView({
 		}
 	};
 
-	const isLandingNewChat = !projectId && !unifiedChatId;
 	const paneOpen = project ? rightPaneOpen : personalSpacesOpen;
 	const paneToggleLabel = paneOpen ? "收起右侧栏" : "展开右侧栏";
 
@@ -864,6 +882,9 @@ export function UnifiedProjectView({
 						slashLoading={slashLoading}
 						filteredCommands={filteredCommands}
 						boundWorkspaces={boundWorkspaces}
+						workspaceChoices={workspaceChoices}
+						selectedWorkspaceId={isLandingNewChat ? defaultWorkspaceId : null}
+						onChangeWorkspaceId={isLandingNewChat ? onChangeWorkspaceId : undefined}
 						isRunning={isRunning}
 						sending={sending}
 						modelSelection={modelSelection}

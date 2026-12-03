@@ -18,6 +18,7 @@ import { DialogBroker } from "./dialog-broker.ts";
 import { closeHttpServer } from "./http-lifecycle.ts";
 import { PreviewManager } from "./preview-manager.ts";
 import { resolveRepoGitUserIdentity } from "./routes/context.ts";
+import { ensureScratchWorkspace } from "./scratch-workspace.ts";
 
 export interface BootHostOptions {
 	rootDir?: string;
@@ -270,6 +271,11 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 			description: "Personal Agent 主工作区（架构文档、编排核与工作台）",
 		});
 	}
+
+	ensureScratchWorkspace(store, {
+		orgId: defaultOrg.id,
+		defaultWorkspaceDir: options.defaultWorkspaceDir,
+	});
 
 	const pi = await piProbe;
 	const localPiResourcesPolicy = normalizeLocalPiResourcesPolicy(
