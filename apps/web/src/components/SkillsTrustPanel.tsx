@@ -6,12 +6,17 @@ import { ManagedSkillCard } from "./ManagedSkillCard.tsx";
 import { SkillPreviewDialog, useSkillPreview } from "./SkillPreviewDialog.tsx";
 import { SkillsTrustNav } from "./SkillsTrustNav.tsx";
 import {
+	buildSkillsSourceCatalog,
+	derivePiPackageRef,
 	formatPiSourceLabel,
-	type GroupedManagedSkills,
 	getActiveHeading,
+	isSelectionInCatalog,
+	nativeSkillsForRepo,
+	normalizeSkillPath,
+	pickDefaultSelection,
 	type SkillsNavSelection,
+	selectionItemCount,
 	skillKey,
-	stripScopePrefix,
 } from "./skillsTrustUtils.ts";
 
 interface SkillsTrustPanelProps {
@@ -21,14 +26,14 @@ interface SkillsTrustPanelProps {
 	onError?: (message: string) => void;
 }
 
-/** Browse PA-scoped and Pi-discovered Skills. */
+/** Browse skills by origin: platform, workspace repos, PA bundled, Pi packages, host-user. */
 export function SkillsTrustPanel({ organizations = [], workspaces = [] }: SkillsTrustPanelProps) {
 	const [skills, setSkills] = useState<ManagedSkillEntryDto[]>([]);
 	const [piNativeSkills, setPiNativeSkills] = useState<PiNativeSkillDto[]>([]);
 	const [piNativeSkillsError, setPiNativeSkillsError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
-	const [selection, setSelection] = useState<SkillsNavSelection>({ kind: "managed_all" });
+	const [selection, setSelection] = useState<SkillsNavSelection>({ kind: "platform_scope", scope: "personal" });
 	const [searchQuery, setSearchQuery] = useState("");
 	const preview = useSkillPreview();
 
@@ -51,114 +56,92 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 		void load(false);
 	}, [load]);
 
-	const groupedManaged = useMemo<GroupedManagedSkills>(() => {
-		const wsMap = new Map<string, { scopeId: string; label: string; count: number }>();
-		const orgMap = new Map<string, { scopeId: string; label: string; count: number }>();
-		for (const ws of workspaces) {
-			wsMap.set(ws.id, { scopeId: ws.id, label: ws.name, count: 0 });
-		}
-		for (const org of organizations) {
-			orgMap.set(org.id, { scopeId: org.id, label: org.name, count: 0 });
-		}
-		let personalCount = 0;
-		let globalCount = 0;
-		for (const item of skills) {
-			if (item.scope === "workspace") {
-				const existing = wsMap.get(item.scopeId);
-				if (existing) existing.count += 1;
-				else
-					wsMap.set(item.scopeId, {
-						scopeId: item.scopeId,
-						label: stripScopePrefix(item.scopeLabel),
-						count: 1,
-					});
-			} else if (item.scope === "org") {
-				const existing = orgMap.get(item.scopeId);
-				if (existing) existing.count += 1;
-				else
-					orgMap.set(item.scopeId, { scopeId: item.scopeId, label: stripScopePrefix(item.scopeLabel), count: 1 });
-			} else if (item.scope === "personal") {
-				personalCount += 1;
-			} else if (item.scope === "global") {
-				globalCount += 1;
+	const catalog = useMemo(
+		() =>
+			buildSkillsSourceCatalog({
+				managed: skills,
+				piNative: piNativeSkills,
+				organizations,
+				workspaces,
+			}),
+		[skills, piNativeSkills, organizations, workspaces],
+	);
+
+	useEffect(() => {
+		setSelection((current) => {
+			if (isSelectionInCatalog(current, catalog) && selectionItemCount(current, catalog) > 0) {
+				return current;
 			}
-		}
-		return {
-			workspaces: Array.from(wsMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
-			orgs: Array.from(orgMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
-			personalCount,
-			globalCount,
-		};
-	}, [skills, organizations, workspaces]);
+			return pickDefaultSelection(catalog);
+		});
+	}, [catalog]);
 
-	const { builtinSkills, hostPiSkills } = useMemo(() => {
-		const builtin: PiNativeSkillDto[] = [];
-		const host: PiNativeSkillDto[] = [];
-		for (const item of piNativeSkills) {
-			if (item.source.startsWith("pa-builtin:")) builtin.push(item);
-			else host.push(item);
-		}
-		return { builtinSkills: builtin, hostPiSkills: host };
-	}, [piNativeSkills]);
+	const managedPathSet = useMemo(() => {
+		const set = new Set<string>();
+		for (const item of skills) set.add(normalizeSkillPath(item.filePath));
+		return set;
+	}, [skills]);
 
-	const builtinSources = useMemo(() => {
-		const counts = new Map<string, number>();
-		for (const item of builtinSkills) {
-			counts.set(item.source, (counts.get(item.source) ?? 0) + 1);
-		}
-		return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-	}, [builtinSkills]);
-
-	const piSources = useMemo(() => {
-		const counts = new Map<string, number>();
-		for (const item of hostPiSkills) {
-			counts.set(item.source, (counts.get(item.source) ?? 0) + 1);
-		}
-		return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-	}, [hostPiSkills]);
-
-	const isReadOnlyPiView =
-		selection.kind === "builtin_all" ||
-		selection.kind === "builtin_source" ||
-		selection.kind === "pi_all" ||
-		selection.kind === "pi_source";
+	const isNativeView =
+		selection.kind === "pa_builtin" ||
+		selection.kind === "pi_package" ||
+		selection.kind === "host_user" ||
+		selection.kind === "workspace_repo";
 
 	const visibleManagedSkills = useMemo(() => {
-		if (isReadOnlyPiView) return [];
 		const q = searchQuery.trim().toLowerCase();
-		return skills.filter((item) => {
-			if (selection.kind === "managed_scope") {
+		let pool: ManagedSkillEntryDto[] = [];
+		if (selection.kind === "platform_scope") {
+			pool = catalog.platformSkills.filter((item) => {
 				if (item.scope !== selection.scope) return false;
 				if (selection.scopeId !== undefined && item.scopeId !== selection.scopeId) return false;
-			}
-			if (!q) return true;
-			return (
+				return true;
+			});
+		} else if (selection.kind === "workspace_repo") {
+			pool = catalog.repoSkills.filter((item) => {
+				const path = normalizeSkillPath(item.filePath);
+				return path === selection.repoKey || path.startsWith(`${selection.repoKey}/`);
+			});
+		} else {
+			return [];
+		}
+		if (!q) return pool;
+		return pool.filter(
+			(item) =>
 				item.name.toLowerCase().includes(q) ||
 				item.description.toLowerCase().includes(q) ||
 				item.scopeLabel.toLowerCase().includes(q) ||
-				item.scripts.some((s) => s.toLowerCase().includes(q))
-			);
-		});
-	}, [skills, selection, isReadOnlyPiView, searchQuery]);
+				item.scripts.some((s) => s.toLowerCase().includes(q)),
+		);
+	}, [catalog.platformSkills, catalog.repoSkills, selection, searchQuery]);
 
-	const visiblePiSkills = useMemo(() => {
-		if (!isReadOnlyPiView) return [];
-		const pool =
-			selection.kind === "builtin_all" || selection.kind === "builtin_source" ? builtinSkills : hostPiSkills;
+	const visibleNativeSkills = useMemo(() => {
 		const q = searchQuery.trim().toLowerCase();
-		return pool.filter((item) => {
-			if (selection.kind === "builtin_source" && item.source !== selection.source) return false;
-			if (selection.kind === "pi_source" && item.source !== selection.source) return false;
-			if (!q) return true;
-			return (
+		let pool: PiNativeSkillDto[] = [];
+		if (selection.kind === "pa_builtin") {
+			pool = catalog.builtinSkills.filter((item) => item.source === selection.source);
+		} else if (selection.kind === "pi_package") {
+			pool = catalog.packageSkills.filter((item) => derivePiPackageRef(item.filePath)?.id === selection.packageId);
+		} else if (selection.kind === "host_user") {
+			pool = selection.root === "agents" ? catalog.hostAgentsSkills : catalog.hostPiAgentSkills;
+		} else if (selection.kind === "workspace_repo") {
+			pool = nativeSkillsForRepo(piNativeSkills, selection.repoKey, managedPathSet);
+		} else {
+			return [];
+		}
+		if (!q) return pool;
+		return pool.filter(
+			(item) =>
 				item.name.toLowerCase().includes(q) ||
 				item.description.toLowerCase().includes(q) ||
-				item.source.toLowerCase().includes(q)
-			);
-		});
-	}, [builtinSkills, hostPiSkills, selection, isReadOnlyPiView, searchQuery]);
+				item.source.toLowerCase().includes(q),
+		);
+	}, [catalog, selection, searchQuery, piNativeSkills, managedPathSet]);
 
-	const activeHeading = useMemo(() => getActiveHeading(selection, groupedManaged), [selection, groupedManaged]);
+	const activeHeading = useMemo(() => getActiveHeading(selection, catalog), [selection, catalog]);
+
+	const showMixedRepo =
+		selection.kind === "workspace_repo" && (visibleManagedSkills.length > 0 || visibleNativeSkills.length > 0);
 
 	return (
 		<section className="flex flex-col gap-3">
@@ -166,8 +149,8 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 				<div className="min-w-0 flex-1">
 					<h2 className="m-0 text-md font-semibold text-ink">技能浏览</h2>
 					<p className="mt-1 mb-0 text-xs text-ink-muted leading-normal">
-						左栏按 PA 作用域与 Pi 原生来源分栏浏览；所有 Skill 本体保存在磁盘，点击任意 PA 托管技能可浮窗预览{" "}
-						<code className="font-mono text-xs bg-subtle px-1 py-0.5 rounded-xs">SKILL.md</code> 与脚本。
+						按来源浏览：PA 平台托管、工作区仓库、PA 随包、本机 Pi 包与宿主机用户目录。点击技能可预览{" "}
+						<code className="font-mono text-xs bg-subtle px-1 py-0.5 rounded-xs">SKILL.md</code>。
 					</p>
 				</div>
 				<Button variant="secondary" size="xs" onClick={() => void load(true)} disabled={loading}>
@@ -178,18 +161,7 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 			{error && <Banner tone="danger">读取 Skill 列表失败：{error}</Banner>}
 
 			<SplitPane
-				sidebar={
-					<SkillsTrustNav
-						selection={selection}
-						onSelect={setSelection}
-						managedCount={skills.length}
-						groupedManaged={groupedManaged}
-						builtinCount={builtinSkills.length}
-						builtinSources={builtinSources}
-						piNativeCount={hostPiSkills.length}
-						piSources={piSources}
-					/>
-				}
+				sidebar={<SkillsTrustNav selection={selection} onSelect={setSelection} catalog={catalog} />}
 				sidebarWidth="240px"
 			>
 				<div className="flex flex-col gap-3 min-w-0">
@@ -210,16 +182,44 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 						</div>
 					</div>
 
-					{isReadOnlyPiView ? (
+					{selection.kind === "workspace_repo" ? (
 						<>
 							{piNativeSkillsError && <Banner tone="danger">查询 Pi 原生技能失败：{piNativeSkillsError}</Banner>}
-							{!loading && !piNativeSkillsError && visiblePiSkills.length === 0 ? (
+							{!loading && !showMixedRepo ? (
+								<EmptyState compact title="该仓库下暂无 Skill" />
+							) : (
+								<div className="flex flex-col gap-2">
+									{visibleManagedSkills.map((skill) => {
+										const key = skillKey(skill);
+										return (
+											<ManagedSkillCard
+												key={key}
+												skill={skill}
+												onOpenPreview={(target) => void preview.openManaged(target)}
+											/>
+										);
+									})}
+									{visibleNativeSkills.map((item) => (
+										<NativeSkillCard
+											key={`native:${item.source}:${item.name}:${item.filePath ?? ""}`}
+											item={item}
+											badgeLabel={derivePiPackageRef(item.filePath)?.shortLabel}
+											onPreview={() => void preview.openNative(item)}
+										/>
+									))}
+								</div>
+							)}
+						</>
+					) : isNativeView ? (
+						<>
+							{piNativeSkillsError && <Banner tone="danger">查询 Pi 原生技能失败：{piNativeSkillsError}</Banner>}
+							{!loading && !piNativeSkillsError && visibleNativeSkills.length === 0 ? (
 								<EmptyState
 									compact
 									title={
 										piNativeSkills.length === 0
 											? "当前 Pi 运行环境未回报原生 Skill"
-											: "没有匹配搜索条件的 Pi 原生技能"
+											: "没有匹配搜索条件的技能"
 									}
 									description={
 										piNativeSkills.length === 0
@@ -229,53 +229,39 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 								/>
 							) : (
 								<div className="flex flex-col gap-2">
-									{visiblePiSkills.map((item) => (
-										<Card key={`${item.source}:${item.name}`} padding="sm" className="flex flex-col gap-1.5">
-											<div className="flex items-center justify-between gap-2 flex-wrap">
-												<div className="flex items-center gap-2 flex-wrap min-w-0">
-													<strong className="text-sm font-semibold text-ink">{item.name}</strong>
-													<Badge tone="neutral">{formatPiSourceLabel(item.source)}</Badge>
-												</div>
-												<span className="text-micro text-ink-muted">
-													{item.source.startsWith("pa-builtin:")
-														? "PA 内置"
+									{visibleNativeSkills.map((item) => {
+										const pkg = derivePiPackageRef(item.filePath);
+										return (
+											<NativeSkillCard
+												key={`${item.source}:${item.name}:${item.filePath ?? ""}`}
+												item={item}
+												badgeLabel={
+													selection.kind === "pi_package"
+														? (pkg?.shortLabel ?? item.source)
+														: selection.kind === "pa_builtin"
+															? formatPiSourceLabel(item.source)
+															: (pkg?.shortLabel ?? formatPiSourceLabel(item.source))
+												}
+												badgeTitle={pkg?.id ?? item.source}
+												originLabel={
+													item.source.startsWith("pa-builtin:")
+														? "PA 随包"
 														: item.origin === "package"
 															? "Pi 包"
-															: "用户级"}
-												</span>
-											</div>
-											{item.description && (
-												<p className="m-0 text-xs text-ink-secondary line-clamp-2 leading-normal">
-													{item.description}
-												</p>
-											)}
-											<div className="flex items-center justify-between gap-3 mt-0.5">
-												<span
-													className="flex-1 min-w-0 font-mono text-micro text-ink-muted truncate"
-													title={item.filePath ?? ""}
-												>
-													{item.filePath ?? ""}
-												</span>
-												{item.filePath && (
-													<Button
-														variant="secondary"
-														size="xs"
-														onClick={() => void preview.openNative(item)}
-													>
-														查看内容
-													</Button>
-												)}
-											</div>
-										</Card>
-									))}
+															: "用户级"
+												}
+												onPreview={() => void preview.openNative(item)}
+											/>
+										);
+									})}
 								</div>
 							)}
 						</>
 					) : !loading && visibleManagedSkills.length === 0 ? (
 						<EmptyState
 							compact
-							title="当前筛选条件下暂无已沉淀的 PA 托管 Skill"
-							description={`完成可复用流程后，可请 Agent 提出创建或更新 Skill 的方案；也可以点击左栏「Pi 原生发现（只读）」查看宿主机 Pi 已发现的 ${piNativeSkills.length} 个技能。`}
+							title="当前作用域暂无平台托管 Skill"
+							description="完成可复用流程后，可请 Agent 提出创建或更新方案并沉淀到 .data/skills。"
 						/>
 					) : (
 						<div className="flex flex-col gap-2">
@@ -296,5 +282,55 @@ export function SkillsTrustPanel({ organizations = [], workspaces = [] }: Skills
 
 			<SkillPreviewDialog preview={preview} />
 		</section>
+	);
+}
+
+function NativeSkillCard({
+	item,
+	badgeLabel,
+	badgeTitle,
+	originLabel,
+	onPreview,
+}: {
+	item: PiNativeSkillDto;
+	badgeLabel?: string;
+	badgeTitle?: string;
+	originLabel?: string;
+	onPreview: () => void;
+}) {
+	const label =
+		badgeLabel ??
+		(item.source.startsWith("pa-builtin:") ? undefined : item.source === "skill" ? undefined : item.source);
+	const right =
+		originLabel ??
+		(item.source.startsWith("pa-builtin:") ? "PA 随包" : item.origin === "package" ? "Pi 包" : "用户级");
+
+	return (
+		<Card padding="sm" className="flex flex-col gap-1.5">
+			<div className="flex items-center justify-between gap-2 flex-wrap">
+				<div className="flex items-center gap-2 flex-wrap min-w-0">
+					<strong className="text-sm font-semibold text-ink">{item.name}</strong>
+					{label && (
+						<Badge tone="neutral" title={badgeTitle}>
+							{label}
+						</Badge>
+					)}
+				</div>
+				<span className="text-micro text-ink-muted">{right}</span>
+			</div>
+			{item.description && (
+				<p className="m-0 text-xs text-ink-secondary line-clamp-2 leading-normal">{item.description}</p>
+			)}
+			<div className="flex items-center justify-between gap-3 mt-0.5">
+				<span className="flex-1 min-w-0 font-mono text-micro text-ink-muted truncate" title={item.filePath ?? ""}>
+					{item.filePath ?? ""}
+				</span>
+				{item.filePath && (
+					<Button variant="secondary" size="xs" onClick={onPreview}>
+						查看内容
+					</Button>
+				)}
+			</div>
+		</Card>
 	);
 }

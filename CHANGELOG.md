@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Regroup Settings → Skills by origin (platform `.data/skills`, per-repo workspace skills, PA bundled `--skill`, `pi list` packages with short/full ids, host-user `~/.agents` / `~/.pi/agent/skills`); drop per-section「全部」aggregate nav rows.
+
 - Fix web-search credential lookup: host `defaultCwd` no longer falls back to `team-workspaces`, so Settings「测试搜索」reads `DEEPSEEK_API_KEY` / peers from the repo-root `.env` again.
 
 - Collapse the settings-shell icon rail to a single「设置」control (plus return / optional admin) instead of one icon per settings submenu.

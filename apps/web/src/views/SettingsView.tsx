@@ -70,7 +70,10 @@ const SECTION_META: Record<SettingsSection, { title: string; subtitle: string }>
 	base: { title: "Agent 底座", subtitle: "Pi CLI 状态与当前实例的运行边界" },
 	extensions: { title: "扩展插件", subtitle: "当前宿主探测到的 Pi Extensions 与装配状态" },
 	config: { title: "运行配置", subtitle: "与本机实例相关的常用配置（已裁剪）" },
-	skills: { title: "技能", subtitle: "可浏览的 Skills 与信任相关能力" },
+	skills: {
+		title: "技能",
+		subtitle: "按来源浏览：平台托管、工作区仓库、PA 随包、本机 Pi 包与宿主机用户目录",
+	},
 	insights: { title: "运行洞察", subtitle: "会话扫描与可执行改进线索" },
 	archived: { title: "已归档", subtitle: "恢复已归档的 Project 与个人对话" },
 };
@@ -320,7 +323,9 @@ export function SettingsView({
 									<div className="px-3 py-6">
 										<EmptyState
 											compact
-											title={extFilter === "operator" ? "没有可显示的外部扩展。" : "当前筛选条件下无扩展项。"}
+											title={
+												extFilter === "operator" ? "没有可显示的外部扩展。" : "当前筛选条件下无扩展项。"
+											}
 										/>
 									</div>
 								) : (
@@ -352,16 +357,12 @@ export function SettingsView({
 															<Badge tone={STATUS_BADGE_TONES[ext.status]} dot>
 																{STATUS_LABELS[ext.status]}
 															</Badge>
-															{ext.fileStatus === "missing" && (
-																<Badge tone="danger">文件缺失</Badge>
-															)}
+															{ext.fileStatus === "missing" && <Badge tone="danger">文件缺失</Badge>}
 															<span className="text-micro text-ink-muted">
 																{SOURCE_LABELS[ext.sourceKind]}
 															</span>
 														</div>
-														<p className="m-0 text-xs text-ink-secondary truncate">
-															{ext.description}
-														</p>
+														<p className="m-0 text-xs text-ink-secondary truncate">{ext.description}</p>
 														{toolCount > 0 && (
 															<p className="m-0 font-mono text-micro text-ink-muted break-all">
 																{ext.registeredTools.join(" · ")}
@@ -371,9 +372,7 @@ export function SettingsView({
 												</summary>
 												{hasDetail && (
 													<div className="px-3 pb-2.5 pl-7 flex flex-col gap-1.5 text-xs text-ink-secondary">
-														{ext.scopeSummary && (
-															<p className="m-0 text-ink-muted">{ext.scopeSummary}</p>
-														)}
+														{ext.scopeSummary && <p className="m-0 text-ink-muted">{ext.scopeSummary}</p>}
 														{ext.entryPath && (
 															<code
 																className="font-mono text-micro text-ink-muted bg-subtle px-1.5 py-0.5 rounded-xs break-all w-fit max-w-full"
@@ -382,9 +381,7 @@ export function SettingsView({
 																{ext.entryPath}
 															</code>
 														)}
-														{ext.error && (
-															<div className="text-danger-text">{ext.error}</div>
-														)}
+														{ext.error && <div className="text-danger-text">{ext.error}</div>}
 														{ext.id === "pi-builtin-mcp" && ext.declaredByRoles.length > 0 && (
 															<span className="text-ink-muted">
 																声明角色：{ext.declaredByRoles.join("、")}（仅声明，需运行期核查 ·{" "}
@@ -418,9 +415,7 @@ export function SettingsView({
 
 					{showConfig && (
 						<section className="flex flex-col gap-2.5" aria-label="运行配置">
-							<p className="m-0 text-xs text-ink-muted">
-								仅展示与本机实例相关的常用项；非默认覆写会额外出现。
-							</p>
+							<p className="m-0 text-xs text-ink-muted">仅展示与本机实例相关的常用项；非默认覆写会额外出现。</p>
 							{visibleRuntimeConfigItems.length === 0 ? (
 								<EmptyState compact title="当前没有可展示的运行配置项。" />
 							) : (
