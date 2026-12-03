@@ -15,7 +15,7 @@ Shared norm for interviewing users and resolving ambiguity in Personal Agent. Ca
 
 ## Question quality & tool usage
 
-- Prefer `ask_user_question` when available: state the specific decision needed, why it matters, and 2–4 distinct, concrete options (lead with your recommended option when appropriate).
+- Prefer the current agent’s native question tool when available (Pi: `ask_user_question`): state the specific decision needed, why it matters, and 2–4 distinct, concrete options (lead with your recommended option when appropriate).
 - For inference confirmation (e.g. confirming product understanding or inferred architectural intent), present the concise summary and offer a single affirmative confirmation option — users can use free-text reply to correct or disagree.
 - Never fabricate a fake escape option like "Off base — ask differently" that hides the user's free-text correction.
 

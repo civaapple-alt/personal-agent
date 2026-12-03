@@ -14,9 +14,9 @@ Every feature, behavior change, or bug fix in a code workspace goes through this
 
 ## Workflow
 
-1. **Orient.** Use `spec_search` / `spec_graph` to locate specs governing the target area; read code second to confirm details. Do not read unrelated specs.
+1. **Orient.** Use **spec-graph** (native `spec_*`, or its CLI/file fallback) to locate specs governing the target area; read code second to confirm details. Do not read unrelated specs.
 2. **Scope check.** If the request mixes independent product decisions or subsystems, split them instead of blending unrelated work into one `task-spec`.
-3. **Open a task-spec.** `spec_create` a `task-spec` at `.pa/context/TASK-<slug>.md` (`status: draft`, `parent`: nearest owning module). Update it as decisions settle.
+3. **Open a task-spec.** Create a `task-spec` using **spec-graph** at `.pa/context/TASK-<slug>.md` (`status: draft`, `parent`: nearest owning module). Update it as decisions settle.
 4. **Bug?** If the request reports broken or unexpected behavior, read and follow `fixing-a-bug.md` now; it returns here at step 5 (actually a feature) or step 8 (ready to build).
 5. **Product phase.** Clarify *what* and *why* before *how*: user value, visible behavior (empty/error/edge states), and acceptance criteria. Use **pa-asking-clarifications** until no product decision is left assumed; look up facts instead of asking. Confirm product understanding before technical choices (skip asking only what the request already explicitly answered).
 6. **Technical phase.** Settle open technical choices: boundaries, compatibility, verification plan, and rejected alternatives with trade-offs (never silently pick between server/web or contract/display). Record **Design** in the `task-spec`.

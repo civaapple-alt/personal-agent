@@ -7,6 +7,10 @@ description: "Use when orchestrating multi-specialist collaboration via define_s
 
 Coordinate named `AgentProfile` specialists (`scout`, `planner`, `worker`, `reviewer`, or custom profiles via `define_subagent`) using pure-async `invoke_subagent` while keeping user communication and final Spec reconciliation owned by Main Agent.
 
+## Outside PA
+
+If PA Board tools are unavailable, use the current agent’s authorized delegation or perform the work directly. Give a human the reports for independent review; do not claim PA scheduling, isolation, Space delivery, or verification.
+
 ## Workflow
 
 1. **Choose the collaboration pattern** (Say-each-thing-once — follow the portable `pi-extensions/unified-board` skills by name rather than repeating their steps):

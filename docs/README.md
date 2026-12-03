@@ -36,6 +36,7 @@
 | 无 Git 目录隔离资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
 | 模块规范（分形 `SPEC.md`） | [server](../packages/server/SPEC.md)、[contracts](../packages/contracts/SPEC.md)、[pi-rpc](../packages/pi-rpc/SPEC.md)、[extension-api](../packages/extension-api/SPEC.md)、[extension-sdk](../packages/extension-sdk/SPEC.md)、[web](../apps/web/SPEC.md)、[cli](../apps/cli/SPEC.md)、[pa-extensions](../pa-extensions/SPEC.md)、[pi-extensions](../pi-extensions/SPEC.md) |
 | 开发环境、隔离团队沙盒、UI 设计系统与测试 | [开发指南](guides/development.md)、[UI 设计系统与组件规范](reference/ui-design-system.md)、[端到端测试（E2E）](../e2e/README.md)、[可运行示例](../examples/README.md) |
+| 跨 Agent 工作流与工具退路 | [跨 Agent 工作流矩阵](reference/cross-agent-workflows.md) |
 | pstack Skill 目录工具参考 | [pstack 方法工具参考](reference/pstack-tools.md) |
 
 ## 复核实现与验证证据

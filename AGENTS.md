@@ -53,3 +53,7 @@ Personal Agent（PA）是以本机 **Pi RPC 子进程** 为唯一执行引擎的
 验证读写变更、多账号切换或权限边界时使用临时工作区、数据库、会话或 `npm run start:team:sandbox`，保护 `.data/`、已登记业务仓库及本地未入库的 `.notes/`；仅做只读展示排查时可直接复用 `.data/`。源码和可分享定义中不加入私有工作背景、会话内容或密钥。Pi 本机权限不构成沙箱。
 
 会话范围、Board 并发写串行、独立审验与组织/工作区 ACL 均由服务端与编排模块强制执行；修改前沿 `SPEC.md` 找到拥有该规则的源码，避免用提示词声明替代实际能力。同步受影响的 `SPEC.md` 与 `CHANGELOG.md`，报告验证范围和保留限制。
+
+## 跨 Agent 工作流
+
+主 Agent 的新任务按 [工作流路由](pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md) 选择；普通问答和只读检查直接处理；子代理按其委派和权限工作，不强制进入主 Agent 的路由。先判断是否存在代码工作区，再判断 `spec_*` 工具是否可用。Codex 项目 Skills 位于 `.agents/skills/`，指向工作流的唯一正文；Pi 可使用原有宿主装配或显式 `--skill`，具体发现、退路与宿主限制见 [跨 Agent 工作流矩阵](docs/reference/cross-agent-workflows.md)。

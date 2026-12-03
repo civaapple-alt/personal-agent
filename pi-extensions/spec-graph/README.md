@@ -31,3 +31,5 @@ node pi-extensions/spec-graph/cli.mjs validate
 各命令可加 `--root DIR` 指定工作区，默认当前目录；`--json` 输出单个 JSON 对象，搜索结果在 `results` 数组中，空结果为 `[]`。成功与空结果退出码为 0，结构校验不通过为 1，参数、缺失节点或运行错误为 2。错误写入 stderr，JSON 模式下为 `{ "error": "..." }`。`--help` 输出文本帮助。搜索和图谱结果不保证覆盖所有相关规范，图谱也不提供源码路径的权威归属映射。索引遵循核心扫描规则，包含 `.pa/context/` 中的 task-spec，跳过 `.data/`；CLI 不写文件。
 
 如果 Node 或 CLI 不可用，按 [开发导航](../../AGENTS.md) 定位 Spec，用 `rg` 搜索 ID、关键词和 frontmatter 关系，再直接阅读文件。不要从目录位置猜测唯一归属。
+
+创建 task-spec 前，非 Pi 文件工具可运行 `node pi-extensions/spec-graph/prepare-context.mjs <workspace-root>` 检查或添加 Git 排除规则。完整步骤与限制见 [Spec Graph Skill](skills/spec-graph/SKILL.md#non-pi-fallback)。

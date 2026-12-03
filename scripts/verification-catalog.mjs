@@ -46,6 +46,7 @@ export const groups = {
 			"skill-trust",
 			"spec-graph",
 			"spec-graph-cli",
+			"spec-context-setup",
 			"visualize-extension",
 			"workflow-extension",
 		],

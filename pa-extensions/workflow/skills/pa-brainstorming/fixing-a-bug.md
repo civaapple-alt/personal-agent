@@ -5,7 +5,7 @@ Entry: a bug report arrived in `pa-brainstorming` (step 4) with a `task-spec` op
 A bug is a gap between recorded intent and actual behavior. Classify what the specs say before changing code:
 
 1. **Reproduce or trace.** Confirm the observed failure via tests, commands, or code inspection. Record observed vs. expected behavior in the `task-spec`'s **Bug** section.
-2. **Check governing specs.** Use `spec_search` / `spec_grep` to classify the spec state:
+2. **Check governing specs.** Use **spec-graph** search or file search to classify the spec state:
    - **`silent`**: specs do not specify this behavior. Confirm intended behavior with the user if non-obvious (per **pa-asking-clarifications**), record it in the `task-spec`, and proceed to `pa-brainstorming` step 8.
    - **`wrong`**: specs state the buggy behavior or contradict another decision. Confirm the corrected intent with the user, record it in the `task-spec`, and proceed to step 8.
    - **`right`**: specs already state the correct behavior and only code diverges. Record root cause and verification plan in the `task-spec`, and proceed directly to step 8.

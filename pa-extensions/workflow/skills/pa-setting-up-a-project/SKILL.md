@@ -9,7 +9,7 @@ Inspect the bound code workspace to classify its spec state and hand off to the 
 
 ## Classify
 
-1. **Check for durable specs.** Run `spec_graph` (or `spec_search`). Ignore ephemeral `.pa/context/` `task-spec` files — only durable specs (`type !== "task-spec"`) count as an existing spec graph.
+1. **Check for durable specs.** Use **spec-graph** to inspect the graph (native tools or CLI/file fallback). Ignore ephemeral `.pa/context/` `task-spec` files — only durable specs (`type !== "task-spec"`) count as an existing spec graph.
 2. **If no durable specs exist, inspect the workspace root** (`ls` / `find`) to tell whether source code already exists (ignore `.git`, `.pa`, README-only boilerplate, or empty scaffolds).
 
 ## Route

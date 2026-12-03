@@ -7,6 +7,10 @@ description: "Use when creating or updating formal cross-project plans, research
 
 Maintain formal cross-project documents and deliverables in PA Spaces without duplicating code-repository `SPEC.md` files.
 
+## Outside PA
+
+Without `read_space` / `save_space_page`, ask the user to provide the current page and revision, prepare a local draft, and ask them to save it. A local file does not provide Space ACL, ownership, revision checks, or publication.
+
 ## Workflow
 
 1. **Confirm the right home.**

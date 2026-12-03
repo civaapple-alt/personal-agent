@@ -11,7 +11,7 @@ Classify new workflow-eligible work and hand off to exactly one workflow skill. 
 
 Evaluate the new request in order:
 
-1. **No code workspace bound?** (No `spec_*` tools available / pure Space or conversation project.) Skip spec onboarding and brainstorming; classify directly across items 4–6 below.
+1. **No code workspace bound?** Inspect the actual workspace or attachment, independently of whether `spec_*` tools exist. A code workspace without Pi tools is still a code workspace. Skip spec onboarding and brainstorming; classify directly across items 4–6 below.
 2. **Project spec onboarding?** The user asks to initialize or import specs, or the bound code workspace has no durable specs yet and the user is starting or onboarding the project.
 3. **Changes what the product does?** A feature, behavior change, or bug fix in a code workspace — however small, and even when the request already spells out the design.
 4. **Multi-specialist delegation or independent review?** Work requiring parallel specialists (`scout`/`planner`/`worker`/`reviewer`) via `define_subagent` / `invoke_subagent` or independent reviewer reports.

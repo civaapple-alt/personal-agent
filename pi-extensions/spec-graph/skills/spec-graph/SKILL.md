@@ -1,6 +1,6 @@
 ---
 name: spec-graph
-description: "Use when searching, navigating, validating, creating, or updating frontmatter of project SPEC.md files and .pa/context/ task-specs via spec_* tools."
+description: "Use when searching, navigating, validating, creating, or updating frontmatter of project SPEC.md files and .pa/context/ task-specs using native tools, CLI, or file operations."
 ---
 
 # Spec Graph
@@ -27,7 +27,7 @@ tags: []
 ```
 
 - **Durable specs** live alongside code (`goal-and-requirements.md`, `architecture.md`, `**/SPEC.md`). Reviewed durable specs stay `active` (never `done`).
-- **Ephemeral task-specs** (`type: task-spec`) live under `.pa/context/TASK-<slug>.md` (auto-excluded via `.git/info/exclude`). When work lands, promote durable decisions into the owning specs and mark the task-spec `status: done` via `spec_update` (never delete it; finished task-specs drop out of default search/grep/graph).
+- **Ephemeral task-specs** (`type: task-spec`) live under `.pa/context/TASK-<slug>.md` (prepare Git exclusion before creating files; see below). When work lands, promote durable decisions into the owning specs and mark the task-spec `status: done` using `spec_update` or file editing (never delete it; finished task-specs drop out of default search/grep/graph).
 
 ## Tool selection
 
@@ -39,3 +39,10 @@ tags: []
 - `spec_create`: create a new spec file with canonical frontmatter.
 - `spec_update`: lossless in-place frontmatter update (preserves field order, comments, and body bytes). Never edits prose — use `edit` / `write` for prose.
 - `spec_delete`: delete a spec file by `id` or `path`.
+
+
+## Non-Pi fallback
+
+If `spec_*` tools are unavailable, use `node pi-extensions/spec-graph/cli.mjs` from the PA checkout as documented in its README: `search`, `show`, `graph`, and `validate`. Use `rg` and file reads for exact text and bodies. In another project, pass `--root <workspace>`; the CLI path still points to the PA checkout. Without the CLI, inspect frontmatter and relationships with file tools; report that structural validation was not performed.
+
+Create or edit durable specs with ordinary file tools using the frontmatter above. Preserve existing fields and prose. Before creating a task-spec with file tools, run `node pi-extensions/spec-graph/prepare-context.mjs <workspace-root>` from the PA checkout; it checks Git exclusion, preserves existing rules, and reports non-Git workspaces. Git `info/exclude` may be shared by linked worktrees; remove the added `.pa/context/` line to undo it. If it fails, stop and report the reason before creating the task file. `spec_create` handles exclusion on the Pi path; verify the path with `git check-ignore --no-index .pa/context/TASK-probe.md` and check `git status` before committing. After implementation, edit the task-spec status to `done`, validate, and confirm it is hidden from default graph/search. Do not use Git exclusion as proof that already-tracked files are protected.

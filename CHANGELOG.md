@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Adapt workflow Skills for Codex and native Pi, including project discovery links, Spec tool fallbacks and task-spec Git exclusion preparation (P-1013 S2).
+
 - Add an agent-neutral Spec navigation entry and a read-only CLI backed by the existing spec-graph core (P-1013 S1).
 
 - Keep Main and subagent composer drafts separate when switching tabs, including suggested next steps.

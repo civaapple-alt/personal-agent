@@ -17,10 +17,10 @@ Interview the user in two focused phases to establish a clean, living `goal-and-
    Confirm product understanding before discussing implementation details.
 2. **Architecture sketch (optional).** If the user is ready to decide stack, topology, or key boundaries, interview those technical choices and show rejected alternatives with trade-offs. Otherwise stop after the goal doc.
 3. **Create the root spec(s).**
-   - `spec_create` `goal-and-requirements.md` (`id: goal-and-requirements`, `type: goal-and-requirements`, `status: draft`).
-   - If architecture decisions settled, `spec_create` `architecture.md` (`id: architecture`, `type: architecture-design`, `parent: goal-and-requirements`, `status: draft`).
+   - Create `goal-and-requirements.md` using **spec-graph** (`id: goal-and-requirements`, `type: goal-and-requirements`, `status: draft`).
+   - If architecture decisions settled, create `architecture.md` using **spec-graph** (`id: architecture`, `type: architecture-design`, `parent: goal-and-requirements`, `status: draft`).
    - Write crisp prose following **pa-writing-specs** (no `[TBD]` placeholders, no V1/V2/roadmap splits).
-4. **Validate and summarize.** Run `spec_validate` and fix any issues. Report created specs and any unconfirmed assumptions in 2–4 concise lines.
+4. **Validate and summarize.** Validate using **spec-graph** and fix any issues. Report created specs and any unconfirmed assumptions in 2–4 concise lines.
 
 ## Ending
 
