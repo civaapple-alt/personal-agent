@@ -262,7 +262,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			request.spaceTools,
 			request.backgroundCommandTools,
 		);
-		const mountUnifiedBoard = request.run.projectId !== null;
+		const mountUnifiedBoard = request.run.projectId !== null || Boolean(request.mountDelegationTools);
 		const extensionPath = mountUnifiedBoard ? defaultExtensionPath : undefined;
 		const resolvedSpecGraphExtensionPath = options.hasCodeWorkspace ? defaultSpecGraphExtensionPath : undefined;
 		const resolvedSpecGraphSkillDir = options.hasCodeWorkspace ? defaultSpecGraphSkillDir : undefined;

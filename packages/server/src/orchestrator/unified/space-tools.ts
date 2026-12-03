@@ -79,9 +79,8 @@ export function resolveUnifiedSpaceId(
 			}).id;
 		}
 	}
-	if (ctx.isSubagent) {
-		return null;
-	}
+	// Lightweight (non-Project) specialists share the workspace/user Space with Main;
+	// only refuse Space when there is no workspace and no user fallback (avoid null tools).
 	if (ctx.workspaceId) {
 		const ws = store.getWorkspace(ctx.workspaceId);
 		if (ws) {
@@ -92,6 +91,9 @@ export function resolveUnifiedSpaceId(
 				visibility: ws.visibility ?? "org",
 			}).id;
 		}
+	}
+	if (ctx.isSubagent && !ctx.userId) {
+		return null;
 	}
 	const user = store.getUserById(ctx.userId);
 	return store.spaces.ensureUserSpace({ id: ctx.userId, displayName: user?.displayName ?? ctx.userId }).id;

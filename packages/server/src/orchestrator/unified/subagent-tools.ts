@@ -50,7 +50,10 @@ export interface ReportArtifactsArgs {
 }
 
 export interface SubagentToolCallerContext {
-	projectId: string;
+	/** Project id for full board delegation; null = lightweight ephemeral specialist on a personal/repo chat. */
+	projectId: string | null;
+	/** Required when `projectId` is null (ephemeral specialist runs live on this Main chat). */
+	chatId?: string | null;
 	authorName: string;
 	initiatorUserId: string;
 	orgId?: string | null;
@@ -78,6 +81,13 @@ export interface SubagentToolCallbacks {
 		task: string;
 		dispatchedSeq: number;
 	}) => "running" | "queued";
+	/** Fired for non-Project lightweight specialists (no board member / event seq). */
+	onEphemeralSpecialistDispatched?: (info: {
+		run: UnifiedTaskRunRecord;
+		title: string;
+		task: string;
+		profileName: string;
+	}) => "running" | "queued";
 	onArtifactsReported?: (runId: string, artifacts: TaskRunArtifactDto[]) => void;
 	onWorkerReady?: (info: {
 		authorName: string;
@@ -90,7 +100,7 @@ export interface SubagentToolOptions {
 	allowReviewerProfiles?: boolean;
 	allowWriteProfiles?: boolean;
 	getModelPolicy?: () => SubagentModelPolicy | null;
-	resolveSessionFile?: (projectId: string, instanceName: string) => string | null;
+	resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
 }
 
 const VALID_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -116,7 +126,7 @@ export class SubagentToolHandler {
 	private readonly allowReviewerProfiles: boolean;
 	private readonly allowWriteProfiles: boolean;
 	private readonly getModelPolicy?: () => SubagentModelPolicy | null;
-	private readonly resolveSessionFile?: (projectId: string, instanceName: string) => string | null;
+	private readonly resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
 
 	constructor(store: UnifiedRunStore, callbacks: SubagentToolCallbacks = {}, options: SubagentToolOptions = {}) {
 		this.store = store;
@@ -128,6 +138,10 @@ export class SubagentToolHandler {
 	}
 
 	private assertAuthorized(ctx: SubagentToolCallerContext, mode: "read" | "execute"): void {
+		if (!ctx.projectId) {
+			// Personal/repo chat: caller is already ACL'd at the HTTP turn boundary.
+			return;
+		}
 		const access = this.store.checkProjectAccess({
 			projectId: ctx.projectId,
 			userId: ctx.initiatorUserId,
@@ -280,6 +294,60 @@ export class SubagentToolHandler {
 			throw new SubagentToolError(`当前配置未开放包含写入工具的 Profile：${profile.name}`, 400);
 		}
 
+		let spawnModel: ModelSelection | null = null;
+		if (args.model !== undefined) {
+			try {
+				spawnModel = parseModelSelection(args.model);
+			} catch (error) {
+				throw new SubagentToolError(error instanceof Error ? error.message : String(error), 400);
+			}
+		}
+
+		// Lightweight non-Project specialist (same Main chat, read-only UI tabs).
+		if (!ctx.projectId) {
+			const chatId = ctx.chatId?.trim() || "";
+			if (!chatId) {
+				throw new SubagentToolError("轻量派工缺少 chatId", 400);
+			}
+			let assignedModel: ModelSelection | null = spawnModel ?? profile.modelPin;
+			const modelPolicy = this.getModelPolicy?.() ?? null;
+			if (modelPolicy) {
+				const resolved = resolveUnifiedModelPool({
+					pool: modelPolicy.pool,
+					mainModel: modelPolicy.mainModel,
+					profilePin: profile.modelPin,
+					orgOverride: modelPolicy.orgOverrides?.[profile.name],
+					spawnArg: spawnModel,
+					catalog: modelPolicy.catalog,
+				});
+				if (!resolved.ok) {
+					throw new SubagentToolError(resolved.message, 400, resolved.code);
+				}
+				assignedModel = resolved.selection;
+			}
+			const sessionFile = this.resolveSessionFile?.(null, instanceName) ?? null;
+			const dispatched = this.store.dispatchEphemeralSpecialist({
+				chatId,
+				instanceName,
+				profileId: profile.id,
+				tools: [...profile.tools],
+				assignedModel,
+				ownerUserId: ctx.initiatorUserId,
+				piSessionFile: sessionFile,
+				parentRunId: ctx.activeRunId ?? null,
+				title,
+				task,
+			});
+			const status =
+				this.callbacks.onEphemeralSpecialistDispatched?.({
+					run: dispatched.run,
+					title,
+					task: dispatched.task,
+					profileName: profile.name,
+				}) ?? "queued";
+			return { runId: dispatched.run.id, instanceName, status };
+		}
+
 		const existingMember = this.store.getBoardMember(ctx.projectId, instanceName);
 		let assignedModel: ModelSelection | null = null;
 		const modelPolicy = this.getModelPolicy?.() ?? null;
@@ -299,14 +367,6 @@ export class SubagentToolHandler {
 				assignedModel = existingMember.assignedModel;
 			}
 		} else {
-			let spawnModel: ModelSelection | null = null;
-			if (args.model !== undefined) {
-				try {
-					spawnModel = parseModelSelection(args.model);
-				} catch (error) {
-					throw new SubagentToolError(error instanceof Error ? error.message : String(error), 400);
-				}
-			}
 			assignedModel = spawnModel ?? profile.modelPin;
 			if (modelPolicy) {
 				const resolved = resolveUnifiedModelPool({

@@ -134,6 +134,16 @@ export function fetchProjectSpecDocument(
 	);
 }
 
+export function fetchWorkspaceSpecs(workspaceId: string): Promise<SpecGraphResponseDto> {
+	return requestJson<SpecGraphResponseDto>(`/api/workspaces/${encodeURIComponent(workspaceId)}/specs`);
+}
+
+export function fetchWorkspaceSpecDocument(workspaceId: string, specId: string): Promise<{ spec: SpecDocumentDto }> {
+	return requestJson<{ spec: SpecDocumentDto }>(
+		`/api/workspaces/${encodeURIComponent(workspaceId)}/specs/${encodeURIComponent(specId)}`,
+	);
+}
+
 export function fetchCustomizations(orgId?: string | null): Promise<CustomizationsPayload> {
 	const qs = orgId ? `?orgId=${encodeURIComponent(orgId)}` : "";
 	return requestJson<CustomizationsPayload>(`/api/customizations${qs}`);

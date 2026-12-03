@@ -24,7 +24,8 @@ export interface SpecGraphNodeDto {
 }
 
 export interface SpecGraphResponseDto {
-	projectId: string;
+	/** Project id when loaded via Project; null for workspace-scoped repo-chat Specs. */
+	projectId: string | null;
 	workspaceId: string | null;
 	workspaceName: string | null;
 	hasDurableSpecs: boolean;

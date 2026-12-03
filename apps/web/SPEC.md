@@ -46,5 +46,6 @@ tags: [web, react, ui]
 - **设置壳侧栏**：工作台点「设置」进入设置壳（默认 `#/settings/base`），整侧栏替换为设置导航（资料空间 / 工作区 / 组织 / Agent 底座 / 扩展插件 / 运行配置 / 技能 / 运行洞察 / 已归档 / 超管）；去掉底部弹层与 Settings 顶栏 Tabs；`#/settings` 归一到 `base`；「返回工作台」恢复 Projects / Repositories。
 - **扩展插件列表**：默认紧凑行（名称 + 状态 + 来源 + 一行描述 + 工具名列表）；路径、作用域与嵌入配置收进行内展开；筛选 Tab 保留计数，不再在标题旁重复汇总。
 - **技能浏览左栏按来源分层**：平台托管（仅 `.data/skills/…` 作用域）、工作区仓库（按绑定仓 `.agents/skills` / `.pi/skills`）、PA 随包（`--skill` / `pa-builtin:*`）、本机 Pi 包（`pi list` 短名 + 全称 `title`）、宿主机用户（`~/.agents/skills` / `~/.pi/agent/skills`）；各类不设「全部」汇总行，默认选中第一个非空叶子。
+- **非 Project 轻量子代理**：仓库/个人对话的 Main 可按 AgentProfile `invoke_subagent` 派 ephemeral TaskRun（同 chat、无 board / 无续聊）；Tab 只读（「不支持后续消息」）；Space 落 `agents/<instance>/`；右栏 Spaces + 只读 Specs（`GET /api/workspaces/:id/specs`）。Project 分身仍可 steer/直连。
 - **运行配置**：硬裁剪为常用项（端口/绑定、库路径、Pi 用户资源策略、访问模式、会话目录）及任意「已覆写」项；去掉 RPC/路径/编排细节与分组筛选。
 - **Agent 底座运行边界**：并排对照个人版 / 团队版（按是否强制登录标注「当前」）；白话说明 Main + 子代理（内置 / 自动发现 Agent Profile）、Skills 继承与工具权限，不沿用旧「角色」说法，也不强调 single-track / CLI flag。

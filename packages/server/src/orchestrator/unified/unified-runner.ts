@@ -88,6 +88,11 @@ export interface UnifiedTurnExecutionRequest {
 	backgroundCommandTools?: UnifiedBackgroundCommandTools;
 	markWaitingHuman: () => void;
 	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
+	/**
+	 * Mount `define_subagent` / `invoke_subagent` / `report_artifacts` even when `run.projectId` is null
+	 * (lightweight personal/repo-chat delegation).
+	 */
+	mountDelegationTools?: boolean;
 }
 
 export interface UnifiedTurnExecutionResult {

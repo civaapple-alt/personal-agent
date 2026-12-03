@@ -29,6 +29,7 @@ tags: [orchestrator, unified-runtime, board]
 ## 关键决策与权衡
 
 - **纯异步委派 + 子 Tab 零模式切换 `steer`**：`invoke_subagent` 入队后立即返回 `taskRunId` 而不阻塞主会话；人类在运行中的子代理 Tab 发送消息时直接经 Pi RPC `steer` 纠偏当前任务，若发送瞬间子代理刚结束则原子退化为 `user_direct_subagent` 新回合，结束后同样通过 `project_events` 通知 `main`。
+- **非 Project 轻量派工**：个人/仓库对话 Main 可 `invoke_subagent` 创建同 chat 的 ephemeral `TaskRun`（无 board / 无 subagent Chat）；UI 只读查看、禁止续聊；Space 解析到工作区/用户 Space 的 `agents/<instance>/`；与 Project 可续聊分身分轨。
 - **Space 优先交接**：实质交付经子代理 `ownerDir` Space + `space_doc` artifacts 回流；`formatSettledBatchPrompt` 优先指针而非长摘要；Main「汇总」回合在自身未写 Space 时提升批次 `space_doc` 到汇总卡（采用），已写则只保留 Main 文档（改写）。不硬门禁结算。
 - **同仓写串行优先于强制 Worktree**：默认通过内存 `WorkspaceWriteQueue`（按 `realpath` 归一化）串行化同仓写型实例，保留轻量单仓体验并兼容非 Git 目录；按需物理 Worktree 隔离延后为独立可选能力（不取代写队列兜底）。
 - **`main` 与 `subagent` 分层装配**：`pa-extensions/workflow` 仅注入 `main`（防止子代理被根路由劫持反向提问）；有代码仓的 `subagent` 仅装配 5 个只读 `spec_*` 工具，由 `main` 统一负责 Spec 建改与尾部收口，避免多 worker 并发乱建 Spec。

@@ -428,7 +428,10 @@ export function UnifiedProjectView({
 		});
 	};
 
-	const canExecute = !project || (myProjectRole ? canProjectMemberExecute(myProjectRole) : true);
+	const canExecuteBase = !project || (myProjectRole ? canProjectMemberExecute(myProjectRole) : true);
+	/** Non-Project specialist tabs are view-only (Grok-Build-like); Project subagent tabs stay interactive. */
+	const lightweightViewOnly = !project && activeAgentTab !== "main";
+	const canExecute = canExecuteBase && !lightweightViewOnly;
 	const isProjectOwner = Boolean(project) && myProjectRole === "owner";
 
 	// Autofocus composer on landing New Chat, workspace rebind via Repos +, and personal/repo chat open.
@@ -637,11 +640,11 @@ export function UnifiedProjectView({
 				</div>
 			</header>
 
-			{/* Top Main + named subagent multi-Tab bar with tool boundary summary (Project mode) */}
-			{project && (
+			{/* Agent tabs: Project (collaborative) or personal/repo lightweight specialists (view-only) */}
+			{(project || agentTabs.length > 1) && (
 				<div
 					role="tablist"
-					aria-label="Project Agent 视图"
+					aria-label={project ? "Project Agent 视图" : "轻量子代理视图"}
 					className="px-4 py-1.5 border-b border-line bg-surface flex items-center gap-1.5 overflow-x-auto shrink-0"
 				>
 					{agentTabs.map((name) => {
@@ -649,6 +652,7 @@ export function UnifiedProjectView({
 						const label = name === "main" ? "Main" : `@${name}`;
 						const member = name !== "main" ? memberByName.get(name) : undefined;
 						const boundary = member ? classifyToolBoundary(member.tools) : null;
+						const runHint = !member && name !== "main" ? runs.find((r) => r.instanceName === name) : undefined;
 						return (
 							<button
 								key={name}
@@ -656,7 +660,11 @@ export function UnifiedProjectView({
 								role="tab"
 								aria-selected={active}
 								title={
-									boundary ? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})` : label
+									boundary
+										? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})`
+										: runHint
+											? `${label} · 轻量只读`
+											: label
 								}
 								className={cn(
 									"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0 inline-flex items-center gap-1.5",
@@ -670,6 +678,11 @@ export function UnifiedProjectView({
 								{boundary && (
 									<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
 										{boundary.label}
+									</Badge>
+								)}
+								{!project && name !== "main" && (
+									<Badge size="xs" tone="neutral">
+										只读
 									</Badge>
 								)}
 							</button>
@@ -692,18 +705,32 @@ export function UnifiedProjectView({
 						{activeAgentTab !== "main" && (
 							<Banner tone="info">
 								<div className="flex items-center justify-between gap-2 flex-wrap">
-									<span>
-										当前与子 Agent <strong>@{activeAgentTab}</strong>{" "}
-										直连：运行中发送将自动纠偏（steer）并合并回流{" "}
-										<button
-											type="button"
-											className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
-											onClick={() => setActiveAgentTab("main")}
-										>
-											Main
-										</button>
-										；空闲时为直接追问（不回传 Main）。
-									</span>
+									{project ? (
+										<span>
+											当前与子 Agent <strong>@{activeAgentTab}</strong>{" "}
+											直连：运行中发送将自动纠偏（steer）并合并回流{" "}
+											<button
+												type="button"
+												className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
+												onClick={() => setActiveAgentTab("main")}
+											>
+												Main
+											</button>
+											；空闲时为直接追问（不回传 Main）。
+										</span>
+									) : (
+										<span>
+											轻量子代理 <strong>@{activeAgentTab}</strong> 只读查看（不支持后续消息）。回{" "}
+											<button
+												type="button"
+												className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
+												onClick={() => setActiveAgentTab("main")}
+											>
+												Main
+											</button>{" "}
+											继续派工或收口。
+										</span>
+									)}
 									{activeSubagentMember && (
 										<span className="text-micro font-mono text-ink-secondary">
 											{activeSubagentMember.profileName} ·{" "}
@@ -827,6 +854,7 @@ export function UnifiedProjectView({
 						composerRef={composerRef}
 						fileInputRef={fileInputRef}
 						canExecute={canExecute}
+						lightweightViewOnly={lightweightViewOnly}
 						activeAgentTab={activeAgentTab}
 						promptText={promptText}
 						pendingImages={pendingImages}
@@ -865,6 +893,8 @@ export function UnifiedProjectView({
 						activeWorkspaceId={
 							chats.find((c) => c.chatRole === "main" && c.workspaceId)?.workspaceId ??
 							chats.find((c) => c.workspaceId)?.workspaceId ??
+							personalChat?.workspaceId ??
+							defaultWorkspaceId ??
 							null
 						}
 						rightPaneTab={rightPaneTab}

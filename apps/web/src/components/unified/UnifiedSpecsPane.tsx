@@ -1,12 +1,18 @@
 import type { SpecDocumentDto, SpecGraphNodeDto, SpecGraphResponseDto } from "@pa/contracts";
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
-import { fetchProjectSpecDocument, fetchProjectSpecs } from "../../api/unified.ts";
+import {
+	fetchProjectSpecDocument,
+	fetchProjectSpecs,
+	fetchWorkspaceSpecDocument,
+	fetchWorkspaceSpecs,
+} from "../../api/unified.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, Button, Input } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 
 interface UnifiedSpecsPaneProps {
-	projectId: string;
+	/** When null, load Specs by `workspaceId` only (non-Project repo chat). */
+	projectId: string | null;
 	workspaceId: string | null;
 	refreshToken: number;
 	onTriggerSetup?: () => void;
@@ -107,8 +113,17 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 		setLoading(true);
 		setError(null);
 		try {
-			const res = await fetchProjectSpecs(projectId, workspaceId);
-			setData(res);
+			const res = projectId
+				? await fetchProjectSpecs(projectId, workspaceId)
+				: workspaceId
+					? await fetchWorkspaceSpecs(workspaceId)
+					: null;
+			if (!res) {
+				setData(null);
+				setError("未绑定代码工作区，无法加载 Specs");
+			} else {
+				setData(res);
+			}
 		} catch (err: unknown) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -127,7 +142,12 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 		}
 		let cancelled = false;
 		setDocLoading(true);
-		void fetchProjectSpecDocument(projectId, selectedSpecId, workspaceId)
+		const loader = projectId
+			? fetchProjectSpecDocument(projectId, selectedSpecId, workspaceId)
+			: workspaceId
+				? fetchWorkspaceSpecDocument(workspaceId, selectedSpecId)
+				: Promise.reject(new Error("未绑定代码工作区"));
+		void loader
 			.then((res) => {
 				if (!cancelled) setSelectedDoc(res.spec);
 			})

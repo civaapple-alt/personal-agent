@@ -1,7 +1,14 @@
 import { readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
+import type { SpecDocumentDto, SpecGraphNodeDto, SpecGraphResponseDto } from "@pa/contracts";
 import { UpdateWorkspaceFolderSchema, UpdateWorkspacePiTrustSchema } from "@pa/contracts/schemas";
 import type { Hono } from "hono";
+import {
+	getSpecIndex,
+	projectHasSpecs,
+	type SpecNode,
+	validateSpecs,
+} from "../../../../../pi-extensions/spec-graph/core/index.ts";
 import { buildWorkspaceCustomizations } from "../../orchestrator/runtime/workspace-customizations.ts";
 import { readPiProjectTrustState, writePiProjectTrustDecision } from "../../rpc/pi-trust.ts";
 import {
@@ -13,6 +20,22 @@ import {
 import { isSuperAdminActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
+
+function toWorkspaceSpecNodeDto(node: SpecNode): SpecGraphNodeDto {
+	return {
+		id: node.id,
+		type: node.type,
+		status: node.status,
+		title: node.title,
+		path: node.path,
+		parent: node.parent ?? null,
+		dependsOn: [...node["depends-on"]],
+		references: [...node.references],
+		implements: [...node.implements],
+		covers: [...node.covers],
+		tags: [...node.tags],
+	};
+}
 
 /** Register multi-folder workspace attachment, customizations breakdown, and Pi trust routes. */
 export function registerWorkspaceFolderRoutes(app: Hono<ApiRouterEnv>): void {
@@ -89,6 +112,69 @@ export function registerWorkspaceFolderRoutes(app: Hono<ApiRouterEnv>): void {
 		} catch (error) {
 			throw new HttpRequestError(403, error instanceof Error ? error.message : "无法读取目录");
 		}
+	});
+
+	/** Read-only Specs graph for a bound workspace (non-Project repo chats). */
+	app.get("/api/workspaces/:workspaceId/specs", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const res = c.var.nodeRes!;
+		if (!requireActiveActor(res, actor)) return c.body(null);
+		const workspaceId = c.req.param("workspaceId");
+		const workspace = store.getWorkspace(workspaceId);
+		if (!workspace) throw new HttpRequestError(404, "工作区不存在");
+		if (!canAccessWorkspace(store, actor, workspace)) {
+			throw new HttpRequestError(403, "无权访问该工作区的规格图谱");
+		}
+		if (!workspace.repoPath) {
+			const empty: SpecGraphResponseDto = {
+				projectId: null,
+				workspaceId: workspace.id,
+				workspaceName: workspace.name,
+				hasDurableSpecs: false,
+				nodes: [],
+				validationIssues: [],
+			};
+			return c.json(empty);
+		}
+		const graph = getSpecIndex(workspace.repoPath).getGraph();
+		const validation = validateSpecs(graph);
+		const response: SpecGraphResponseDto = {
+			projectId: null,
+			workspaceId: workspace.id,
+			workspaceName: workspace.name,
+			hasDurableSpecs: projectHasSpecs(workspace.repoPath),
+			nodes: graph.nodes.map(toWorkspaceSpecNodeDto),
+			validationIssues: validation.issues,
+		};
+		return c.json(response);
+	});
+
+	app.get("/api/workspaces/:workspaceId/specs/:specId", (c) => {
+		const { store } = c.var.routeCtx;
+		const actor = c.var.actor;
+		const res = c.var.nodeRes!;
+		if (!requireActiveActor(res, actor)) return c.body(null);
+		const workspaceId = c.req.param("workspaceId");
+		const specId = c.req.param("specId");
+		const workspace = store.getWorkspace(workspaceId);
+		if (!workspace) throw new HttpRequestError(404, "工作区不存在");
+		if (!canAccessWorkspace(store, actor, workspace)) {
+			throw new HttpRequestError(403, "无权访问该工作区的规格图谱");
+		}
+		if (!workspace.repoPath) throw new HttpRequestError(404, "工作区未绑定代码目录");
+		const graph = getSpecIndex(workspace.repoPath).getGraph();
+		const node = graph.byId.get(specId);
+		if (!node) throw new HttpRequestError(404, `未找到 Spec 节点：${specId}`);
+		const spec: SpecDocumentDto = {
+			...toWorkspaceSpecNodeDto(node),
+			children: [...(graph.childrenById.get(node.id) ?? [])],
+			dependents: [...(graph.dependentsById.get(node.id) ?? [])],
+			referencedBy: [...(graph.referencedById.get(node.id) ?? [])],
+			implementedBy: [...(graph.implementedById.get(node.id) ?? [])],
+			body: node.body,
+		};
+		return c.json({ spec });
 	});
 
 	app.get("/api/workspaces/:workspaceId/customizations", (c) => {

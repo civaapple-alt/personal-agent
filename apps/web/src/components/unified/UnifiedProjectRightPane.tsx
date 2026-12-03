@@ -232,23 +232,56 @@ export function UnifiedProjectRightPane({
 						</button>
 					)}
 
-					{project ? (
-						openBuiltinTabs.map((tab) => {
-							const isActive = !activeFileDocId && !activeStarterId && rightPaneTab === tab;
-							const label = tab === "spaces" ? "资料空间" : "Specs";
-							return (
-								<div
-									key={tab}
-									className={cn(
-										"inline-flex items-center border rounded-md transition-colors shrink-0",
-										isActive
-											? "bg-stage border-accent-border text-ink font-semibold"
-											: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
-									)}
-								>
+					{project
+						? openBuiltinTabs.map((tab) => {
+								const isActive = !activeFileDocId && !activeStarterId && rightPaneTab === tab;
+								const label = tab === "spaces" ? "资料空间" : "Specs";
+								return (
+									<div
+										key={tab}
+										className={cn(
+											"inline-flex items-center border rounded-md transition-colors shrink-0",
+											isActive
+												? "bg-stage border-accent-border text-ink font-semibold"
+												: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
+										)}
+									>
+										<button
+											type="button"
+											className="border-0 bg-transparent px-2 py-1 text-xs cursor-pointer text-inherit"
+											onClick={() => {
+												setActiveFileDocId(null);
+												setActiveStarterId(null);
+												onChangeTab(tab);
+											}}
+										>
+											{label}
+										</button>
+										<button
+											type="button"
+											aria-label="关闭面板标签"
+											title={`关闭 ${label}`}
+											className="border-0 bg-transparent pr-1.5 pl-0.5 py-1 text-micro text-ink-muted hover:text-ink cursor-pointer"
+											onClick={() => handleCloseBuiltinTab(tab)}
+										>
+											×
+										</button>
+									</div>
+								);
+							})
+						: openBuiltinTabs.map((tab) => {
+								const isActive = !activeFileDocId && !activeStarterId && rightPaneTab === tab;
+								const label = tab === "spaces" ? "资料空间" : "Specs";
+								return (
 									<button
+										key={tab}
 										type="button"
-										className="border-0 bg-transparent px-2 py-1 text-xs cursor-pointer text-inherit"
+										className={cn(
+											"border rounded-md px-2 py-1 text-xs cursor-pointer transition-colors shrink-0",
+											isActive
+												? "bg-stage border-accent-border text-ink font-semibold"
+												: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
+										)}
 										onClick={() => {
 											setActiveFileDocId(null);
 											setActiveStarterId(null);
@@ -257,32 +290,8 @@ export function UnifiedProjectRightPane({
 									>
 										{label}
 									</button>
-									<button
-										type="button"
-										aria-label="关闭面板标签"
-										title={`关闭 ${label}`}
-										className="border-0 bg-transparent pr-1.5 pl-0.5 py-1 text-micro text-ink-muted hover:text-ink cursor-pointer"
-										onClick={() => handleCloseBuiltinTab(tab)}
-									>
-										×
-									</button>
-								</div>
-							);
-						})
-					) : (
-						<button
-							type="button"
-							className={cn(
-								"border rounded-md px-2 py-1 text-xs cursor-pointer transition-colors shrink-0",
-								!activeFileDocId
-									? "bg-stage border-accent-border text-ink font-semibold"
-									: "border-transparent bg-transparent text-ink-secondary hover:bg-hover",
-							)}
-							onClick={() => setActiveFileDocId(null)}
-						>
-							资料空间
-						</button>
-					)}
+								);
+							})}
 
 					{openFileTabs.map((tab) => {
 						const isActive = activeFileDocId === tab.docId;
@@ -426,10 +435,10 @@ export function UnifiedProjectRightPane({
 							onOpenFullSpace={(docId) => onOpenSpace(docId)}
 						/>
 					</div>
-				) : !project || rightPaneTab === "spaces" ? (
+				) : rightPaneTab === "spaces" || (!project && rightPaneTab !== "specs") ? (
 					<UnifiedSpacesPane
 						spaceId={project?.sharedSpaceId ?? null}
-						workspaceId={personalChat?.workspaceId ?? null}
+						workspaceId={personalChat?.workspaceId ?? activeWorkspaceId}
 						refreshToken={spaceRefreshToken}
 						readOnly={readOnly}
 						onOpenDocumentTab={handleOpenDocumentTab}
@@ -437,12 +446,12 @@ export function UnifiedProjectRightPane({
 					/>
 				) : rightPaneTab === "specs" ? (
 					<UnifiedSpecsPane
-						projectId={project.id}
-						workspaceId={activeWorkspaceId}
+						projectId={project?.id ?? null}
+						workspaceId={activeWorkspaceId ?? personalChat?.workspaceId ?? null}
 						refreshToken={specRefreshToken}
-						onTriggerSetup={onTriggerSpecSetup}
+						onTriggerSetup={project ? onTriggerSpecSetup : undefined}
 					/>
-				) : (
+				) : project ? (
 					<UnifiedTaskActivityPane
 						projectId={project.id}
 						runs={runs}
@@ -456,7 +465,7 @@ export function UnifiedProjectRightPane({
 						onStopCommand={onStopCommand}
 						onResumeInterruptedRun={onResumeInterruptedRun}
 					/>
-				)}
+				) : null}
 			</aside>
 		</div>
 	);

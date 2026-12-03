@@ -16,6 +16,8 @@ interface UnifiedComposerDockProps {
 	composerRef: RefObject<HTMLTextAreaElement | null>;
 	fileInputRef: RefObject<HTMLInputElement | null>;
 	canExecute: boolean;
+	/** Non-Project specialist tab: view-only, no follow-up (overrides subagent steer copy). */
+	lightweightViewOnly?: boolean;
 	activeAgentTab: string;
 	promptText: string;
 	pendingImages: ComposerImageAttachment[];
@@ -59,6 +61,7 @@ export function UnifiedComposerDock({
 	composerRef,
 	fileInputRef,
 	canExecute,
+	lightweightViewOnly = false,
 	activeAgentTab,
 	promptText,
 	pendingImages,
@@ -229,11 +232,13 @@ export function UnifiedComposerDock({
 					disabled={!canExecute}
 					aria-label="统一对话输入框"
 					placeholder={
-						!canExecute
-							? "只读观察者（viewer）无法发送消息…"
-							: activeAgentTab === "main"
-								? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
-								: `直接向 @${activeAgentTab} 发言（运行中自动纠偏并回流 Main；空闲时直接追问）…`
+						lightweightViewOnly
+							? "此子智能体不支持后续消息"
+							: !canExecute
+								? "只读观察者（viewer）无法发送消息…"
+								: activeAgentTab === "main"
+									? "向 Main Agent 下达任务，或输入 / 调用 Pi 原生 Skill 与命令…"
+									: `直接向 @${activeAgentTab} 发言（运行中自动纠偏并回流 Main；空闲时直接追问）…`
 					}
 					className="w-full resize-none border-0 outline-none bg-transparent text-sm text-ink placeholder:text-ink-muted"
 					value={promptText}

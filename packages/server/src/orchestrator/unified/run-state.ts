@@ -513,6 +513,38 @@ export class UnifiedRunStore {
 		return run;
 	}
 
+	/**
+	 * Lightweight non-Project specialist: TaskRun on the parent Main chat with a distinct `instanceName`.
+	 * No board member, no subagent Chat row, no project event bus.
+	 */
+	dispatchEphemeralSpecialist(input: {
+		chatId: string;
+		instanceName: string;
+		profileId: string;
+		tools: string[];
+		assignedModel: ModelSelection | null;
+		ownerUserId: string;
+		piSessionFile: string | null;
+		parentRunId: string | null;
+		title: string;
+		task: string;
+	}): { run: UnifiedTaskRunRecord; task: string } {
+		const run = this.createTaskRun({
+			chatId: input.chatId,
+			projectId: null,
+			parentRunId: input.parentRunId,
+			instanceName: input.instanceName,
+			profileId: input.profileId,
+			tools: input.tools,
+			initiatorUserId: input.ownerUserId,
+			title: input.title,
+			triggerSource: "main_delegation",
+			requestedModel: input.assignedModel,
+			piSessionFile: input.piSessionFile,
+		});
+		return { run, task: input.task };
+	}
+
 	/** Creates or reuses a named subagent instance + Chat, creates its queued TaskRun, and publishes `task.dispatched` atomically. */
 	dispatchSubagentTaskInTx(input: {
 		projectId: string;

@@ -20,6 +20,7 @@ import {
 	type UnifiedTaskRunRecord,
 } from "./run-state.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
+import { SubagentToolHandler } from "./subagent-tools.ts";
 import {
 	type ActiveWorkerSteerHandle,
 	buildUnifiedSystemPrompt,
@@ -557,7 +558,53 @@ export class UnifiedChatRuntime {
 		});
 		this.runStore.transitionTaskRunStatus(run.id, "running");
 
-		const systemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles: [] });
+		const profiles = this.runStore.listAgentProfiles().filter((p) => p.enabled);
+		const systemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
+		let usedLightweightDelegation = false;
+
+		const toolHandler = new SubagentToolHandler(
+			this.runStore,
+			{
+				onEphemeralSpecialistDispatched: (info) => {
+					usedLightweightDelegation = true;
+					void this.runEphemeralSpecialistTurn({
+						chatId: input.chatId,
+						userId: input.userId,
+						runId: info.run.id,
+						task: info.task,
+						profileName: info.profileName,
+						executor: input.executor,
+						parentSignal: input.signal,
+					});
+					return "running";
+				},
+				onArtifactsReported: (runId, artifacts) => {
+					this.broadcast("unified_chat_started", {
+						chatId: input.chatId,
+						projectId: null,
+						runId,
+						instanceName: this.runStore.getTaskRun(runId)?.instanceName ?? "main",
+						role: "subagent",
+					});
+					void artifacts;
+				},
+			},
+			{
+				allowReviewerProfiles: true,
+				allowWriteProfiles: true,
+				resolveSessionFile: (_projectId, instanceName) =>
+					resolve(this.sessionsDir, `chat-${input.chatId}-${instanceName}.jsonl`),
+			},
+		);
+
+		const callerCtx = {
+			projectId: null as string | null,
+			chatId: input.chatId,
+			authorName: "main",
+			initiatorUserId: input.userId,
+			activeRunId: run.id,
+		};
+
 		const outcome = await input.executor({
 			run: this.runStore.getTaskRun(run.id) ?? run,
 			role: "main",
@@ -567,16 +614,13 @@ export class UnifiedChatRuntime {
 			prompt: input.prompt,
 			images: input.images,
 			signal: input.signal,
+			mountDelegationTools: true,
 			emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
 			emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
 			subagentTools: {
-				defineSubagent: () => {
-					throw new Error("个人轻量对话不支持子代理协作，请在 Project 中使用");
-				},
-				invokeSubagent: () => {
-					throw new Error("个人轻量对话不支持子代理协作，请在 Project 中使用");
-				},
-				reportArtifacts: () => ({ artifacts: [] }),
+				defineSubagent: (args) => toolHandler.defineSubagent(callerCtx, args),
+				invokeSubagent: (args) => toolHandler.invokeSubagent(callerCtx, args),
+				reportArtifacts: (args) => toolHandler.reportArtifacts(callerCtx, args),
 			},
 			spaceTools: input.spaceTools,
 			markWaitingHuman: () => {
@@ -603,9 +647,150 @@ export class UnifiedChatRuntime {
 			finalReply: updated.outputText,
 			cancelled: finalStatus === "cancelled",
 			circuitBroken: false,
-			usedBoardCollaboration: false,
+			usedBoardCollaboration: usedLightweightDelegation,
 			...(finalStatus === "failed" ? { errorMessage: updated.errorMessage } : {}),
 		});
+	}
+
+	/** Fire-and-forget lightweight specialist turn on a personal/repo chat (no steer / no follow-up). */
+	private async runEphemeralSpecialistTurn(input: {
+		chatId: string;
+		userId: string;
+		runId: string;
+		task: string;
+		profileName: string;
+		executor: UnifiedTurnExecutor;
+		parentSignal: AbortSignal;
+	}): Promise<void> {
+		const run = this.runStore.getTaskRun(input.runId);
+		if (!run) return;
+		const chat = this.store.unified.getChat(input.chatId);
+		const workspaceId = chat?.workspaceId ?? null;
+		const workspace = workspaceId ? this.store.getWorkspace(workspaceId) : null;
+		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
+
+		const controller = new AbortController();
+		const onParentAbort = () => controller.abort(input.parentSignal.reason);
+		if (input.parentSignal.aborted) controller.abort(input.parentSignal.reason);
+		else input.parentSignal.addEventListener("abort", onParentAbort, { once: true });
+
+		this.runStore.transitionTaskRunStatus(run.id, "running", {
+			piSessionFile:
+				run.piSessionFile ?? resolve(this.sessionsDir, `chat-${input.chatId}-${run.instanceName}.jsonl`),
+		});
+
+		const profile = this.runStore.getAgentProfileByName(input.profileName);
+		const systemPrompt = buildUnifiedSystemPrompt({
+			role: "subagent",
+			subagentProfile: profile ?? undefined,
+		});
+		const spaceId = resolveUnifiedSpaceId(this.store, {
+			projectId: null,
+			workspaceId,
+			userId: input.userId,
+			isSubagent: true,
+		});
+		const spaceTools = spaceId
+			? createUnifiedSpaceTools({
+					store: this.store,
+					spaceId,
+					cwd,
+					orgId: workspace?.orgId ?? null,
+					workspaceId,
+					actorId: run.instanceName,
+					actorName: `@${run.instanceName}`,
+					allowedOwnerDir: `agents/${run.instanceName}`,
+					canSaveSpace: true,
+					onSpacePageUpdated: (payload) => {
+						const docMeta = this.store.spaces.getDocumentMeta(payload.documentId);
+						if (docMeta) {
+							try {
+								this.runStore.appendTaskRunArtifacts(run.id, [
+									{
+										kind: "space_doc",
+										label: docMeta.title,
+										path: docMeta.filePath,
+										docId: docMeta.id,
+									},
+								]);
+							} catch {
+								// best-effort
+							}
+						}
+						this.broadcast("space_page_updated", {
+							spaceId: payload.spaceId,
+							documentId: payload.documentId,
+						});
+					},
+				})
+			: undefined;
+
+		const toolHandler = new SubagentToolHandler(this.runStore);
+		try {
+			const outcome = await input.executor({
+				run: this.runStore.getTaskRun(run.id) ?? run,
+				role: "subagent",
+				instanceName: run.instanceName,
+				tools: run.tools,
+				systemPrompt,
+				prompt: input.task,
+				signal: controller.signal,
+				mountDelegationTools: true,
+				emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
+				emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
+				subagentTools: {
+					defineSubagent: () => {
+						throw new Error("轻量子代理不可再派工");
+					},
+					invokeSubagent: () => {
+						throw new Error("轻量子代理不可再派工");
+					},
+					reportArtifacts: (args) =>
+						toolHandler.reportArtifacts(
+							{
+								projectId: null,
+								chatId: input.chatId,
+								authorName: run.instanceName,
+								initiatorUserId: input.userId,
+								activeRunId: run.id,
+							},
+							args,
+						),
+				},
+				spaceTools,
+				markWaitingHuman: () => {
+					this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
+				},
+			});
+			const latestText = this.runStore.getTaskRun(run.id)?.outputText ?? "";
+			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
+			const finalStatus =
+				controller.signal.aborted || outcome.status === "cancelled"
+					? "cancelled"
+					: outcome.status === "failed"
+						? "failed"
+						: "completed";
+			this.runStore.transitionTaskRunStatus(run.id, finalStatus, {
+				outputText: finalOutput,
+				errorMessage: outcome.errorMessage ?? null,
+				actualModel: outcome.actualModel,
+			});
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			this.runStore.transitionTaskRunStatus(run.id, controller.signal.aborted ? "cancelled" : "failed", {
+				errorMessage: message,
+			});
+		} finally {
+			input.parentSignal.removeEventListener("abort", onParentAbort);
+			this.broadcast("unified_chat_settled", {
+				chatId: input.chatId,
+				projectId: null,
+				finalReply: "",
+				cancelled: controller.signal.aborted,
+				circuitBroken: false,
+				usedBoardCollaboration: true,
+			});
+		}
 	}
 
 	abortTurn(chatId: string): boolean {
