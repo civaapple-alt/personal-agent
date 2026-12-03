@@ -46,6 +46,7 @@ flowchart LR
 
 - **纯异步零死锁**：`invoke_subagent` 在同一 SQLite 事务内落库 `TaskRun` 与 `task.dispatched` 并立即返回 `{ runId, instanceName, status: "running" | "queued" }`，不阻塞 Main，杜绝 Main 持写锁等待写仓子代理的死锁。
 - **严格星型路由与幂等聚合**：禁止子代理互连与递归派生；多个 `task.settled` / `command.settled` 在 `main` 订阅流中排队，空闲边界单批聚合唤醒一次 Main 并推进 `project_event_offsets`；Stop 后抑制唤醒，重启后保留未消费事件但绝不自动唤醒。
+- **Space 优先交接（软约定 + 硬展示）**：有实质交付（侦察报告、方案、审验、交接稿）的子代理应在自身 `ownerDir` 写入 Space 并 `report_artifacts`；结算唤醒优先给出 `space_doc` 指针并要求 Main `read_space`——无问题则短收口采用（汇总卡挂上该 Space），有问题或需合并则在 `main/` 写新文档后再短收口（汇总卡只挂 Main 新文档）。无 Space 的短任务仍用截断聊天摘要收口；宿主不因缺少 Space 拦截结算。
 - **子 Tab 零模式切换 `steer`**：人类在运行中的子代理 Tab 发言直接经 Pi RPC `steer` 纠偏当前任务，完成后合并回流 Main；若发送瞬间原回合刚结算则原子降级为 `user_direct_subagent` 追问并提示用户；空闲态直接追问不回传 Main。
 - **后台长命令（`background_command`）**：绑定项目且带 `bash` 权限的 Main 或子代理可运行非交互长命令（`start` / `list` / `output` / `stop`），有界截断日志、独立于单回合超时、不持有 `workspace-write-queue` 写锁；服务退出时 `dispose` 清理整个进程树；终结后发布 `command.settled`。
 - **Reviewer 审查**：明确目标和预期行为，审查报告保存在 TaskRun 和 Pi 会话中，供 Main 与用户判断；宿主不自动证明独立性或版本有效性。reviewer 可使用 `bash`，不具备 OS 级只读隔离。

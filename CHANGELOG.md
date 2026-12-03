@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Prefer Space handoff for substantive subagent deliverables: wakeup prompts lead with `space_doc` pointers, Main short-adopts or rewrites under `main/`, and aggregation cards surface clickable Space chips (adopt copies batch docs; rewrite keeps only Main’s).
+
 - Rewrite Agent 底座「运行边界」as a plain personal vs team comparison (current edition highlighted), without single-track / CLI-flag jargon.
 
 - Cull Settings → Runtime config to everyday-useful keys (port/host, DB, Pi resource policy, auth, session dir, plus any overrides); drop RPC/path/orchestrator dump and section filters.

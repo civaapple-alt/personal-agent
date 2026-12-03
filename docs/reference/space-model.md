@@ -23,6 +23,7 @@ Personal Agent 为正式方案、调研稿、审验报告与交接工件提供**
   - `main`：Main Agent 与人类协作者默认写入目录；
   - `agents/<instanceName>`：具名子 Agent 的独占写目录（同项目下重建同名实例复用同一目录）。
 - **双分类目录**：仅保留 `docs/`（方案、调研、设计说明）与 `artifacts/`（审验报告、数据汇总、交接产物）。
+- **子代理 → Main 交接**：实质交付应落在子代理 `ownerDir`；Main 采用时汇总卡展示该 `space_doc`，改写/合并时仅在 `main/` 新建文档（详见 [runtime-collaboration.md](runtime-collaboration.md)）。
 - **服务端硬门禁**：
   - 读权限：同项目内 Main、全部子 Agent 与人类成员（含 `viewer`）均可读取全部目录；
   - 写权限：每个 Agent 仅允许写入自身 `ownerDir`，越权写入他人目录、路径穿越（`..`）或符号链接（symlink）逃逸均由服务端返回 403/400 拒绝；

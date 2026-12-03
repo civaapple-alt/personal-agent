@@ -7,6 +7,7 @@ export const groups = {
 			"pi-rpc-worker",
 			"unified-contracts",
 			"unified/project-workspaces",
+			"unified/space-handoff",
 			"unified/unified-stage2",
 			"unified/unified-stage3",
 			"unified/unified-stage4",
