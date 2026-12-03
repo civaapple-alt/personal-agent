@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Capture human–agent pace matching in `pa-asking-clarifications` (signal → ask/execute density) and soften `proposal-scoped-execution` so full-stage grind yields to low-bandwidth cues or a narrower reviewable slice.
+
 - Document a Light polish scale-down in `pa-brainstorming` / `pa-choosing-a-workflow` (short task-spec, skip interview when acceptance is already clear) and record the Settings-vs-Customizations/Composer “one deep surface” ownership rule in web Spec and goals.
 
 - Tighten the left sidebar: Title Case section labels, icon-only Create/Archive/Settings actions, denser spacing, and less bilingual chrome (aligned with compact IDE nav patterns).

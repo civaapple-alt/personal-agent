@@ -20,7 +20,7 @@ Evaluate the new request in order:
 
 If none applies (plain questions, explanations, read-only checks, typos, doc/config-only edits, or mechanical refactors), proceed directly without announcing a workflow.
 
-If the route is genuinely ambiguous, ask one concise clarifying question per **pa-asking-clarifications** rather than guessing.
+If the route is genuinely ambiguous, ask one concise clarifying question per **pa-asking-clarifications** rather than guessing. Match ask count and execution density to user signals (high-bandwidth go-ahead vs fatigue / shallow topic familiarity) using that same norm — PA reduces collaboration friction, not only missing facts.
 
 ## Route
 
