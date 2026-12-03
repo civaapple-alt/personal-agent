@@ -12,7 +12,7 @@
 | `PA_DATA_DIR` | `<cwd>/.data` | 运行期数据根目录，包含 SQLite、目录式资料空间、Pi 会话与上传附件 |
 | `PA_DB_PATH` | `<PA_DATA_DIR>/personal-agent.db` | SQLite 数据库文件路径（`user_version = 1001`） |
 | `PA_SESSION_DIR` | `<PA_DATA_DIR>/pi-sessions` | Pi 会话 `.jsonl` 文件目录 |
-| `PA_LOCAL_PI_RESOURCES` | `auto` | 宿主 Skill / 命令列表发现策略：`auto`、`always`、`off`；不保证统一执行会话的资源隔离 |
+| `PA_LOCAL_PI_RESOURCES` | `auto` | 用户资源策略：`auto`（本机个人模式继承、团队模式隔离）、`always`（允许继承）、`off`（禁用自动发现） |
 | `PA_PI_BIN` | `pi` | 指定 Pi CLI 可执行文件路径 |
 
 ## 2. 目录结构与默认存储位置
@@ -51,6 +51,6 @@ PA 通过 `@pa/pi-rpc` 拉起 `pi --mode rpc` 子进程执行每条 `Chat` 与 `
 
 ## 项目信任与文件访问
 
-- **资源发现与执行**：`PA_LOCAL_PI_RESOURCES` 影响宿主的 Skill / 命令发现；当前统一执行路径显式传 `--no-extensions` 和 `--skill`，不按该设置传 `--offline` 或 `--approve`。本机 Pi 1.7.0 的隔离样例中，即使 `off`，执行进程仍发现临时 HOME 下的 `~/.agents/skills`；不能把列表发现策略当作执行沙箱。
+- **资源发现与执行**：隔离模式传 `--no-skills --no-prompt-templates --no-context-files --no-approve`，显式加载 PA Skill；受信任本地工作区的 `.pi/skills` / `.agents/skills` 单独装配，托管克隆仓不自动信任。该模式对明确受信任的本地工作区，通过 Pi 的 `--append-system-prompt` 文件参数装配根目录 `AGENTS.md`（若没有则用 `CLAUDE.md`），不读取父目录或全局上下文。Pi 命令菜单按当前工作区和 ACL 发现 Skills。个人继承模式按本地信任记录控制 `--approve`。统一执行器始终传 `--no-extensions`，不会自动加载用户扩展。Pi 及 shell 不构成 OS 沙箱。
 - **跨仓库参考**：在对话中引用宿主机可读的其他目录作为只读参考时，不需要信任该目录；但任何带写入或命令执行能力的工具仍以服务账号系统权限运行。
 - **安全红线**：应用层工具白名单与组织 ACL 不构成操作系统级沙箱；生产或团队共享部署前请务必核对 [SECURITY.md](../../SECURITY.md)。

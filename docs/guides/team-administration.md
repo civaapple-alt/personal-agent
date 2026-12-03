@@ -10,7 +10,7 @@
 HOST=0.0.0.0 PORT=4310 PA_REQUIRE_AUTH=1 PA_DATA_DIR=/srv/pa-data node apps/cli/dist/main.js
 ```
 
-- `PA_LOCAL_PI_RESOURCES=auto` 在团队模式限制宿主 Skill / 命令列表发现，但当前统一执行路径未将策略映射为 Pi 资源隔离参数，不能据此保证运行时隔离。共享部署应使用专用服务账号并核查其 Pi 资源（见 [配置参考](../reference/configuration.md) 与 [安全说明](../../SECURITY.md)）。
+- `PA_LOCAL_PI_RESOURCES=auto` 在团队模式关闭 Pi 自动 Skill、提示模板和上下文文件发现；PA 内置和受信任本地工作区 Skill 显式装配。`always` 会允许继承服务账号的用户级 Skill。共享部署仍应使用专用服务账号并核查其 Pi 资源（见 [配置参考](../reference/configuration.md) 与 [安全说明](../../SECURITY.md)）。
 - 首次访问时通过引导页创建首位 **超级管理员（`super_admin`）** 账号。
 
 ## 团队账号、超级管理员与组织协作

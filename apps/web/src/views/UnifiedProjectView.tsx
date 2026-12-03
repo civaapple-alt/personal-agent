@@ -131,7 +131,14 @@ export function UnifiedProjectView({
 		loading: slashLoading,
 		syncSlashFromCursor,
 		closeSlash,
-	} = usePiSlashCommands();
+	} = usePiSlashCommands(
+		(projectId
+			? chats.find(
+					(chat) =>
+						chat.instanceName === activeAgentTab || (activeAgentTab === "main" && chat.chatRole === "main"),
+				)?.workspaceId
+			: personalChat?.workspaceId) ?? defaultWorkspaceId,
+	);
 
 	const mainChatId = useMemo(() => {
 		if (projectId) {

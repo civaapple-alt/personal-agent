@@ -361,7 +361,13 @@ export function fetchChatRuns(chatId: string): Promise<{
 	}>(`/api/chats/${encodeURIComponent(chatId)}/runs`);
 }
 
-export function fetchPiCommands(refresh = false): Promise<{ commands: PiNativeCommandDto[] }> {
-	const qs = refresh ? "?refresh=1" : "";
+export function fetchPiCommands(
+	refresh = false,
+	workspaceId?: string | null,
+): Promise<{ commands: PiNativeCommandDto[] }> {
+	const params = new URLSearchParams();
+	if (refresh) params.set("refresh", "1");
+	if (workspaceId) params.set("workspaceId", workspaceId);
+	const qs = params.size ? `?${params}` : "";
 	return requestJson<{ commands: PiNativeCommandDto[] }>(`/api/pi/commands${qs}`);
 }

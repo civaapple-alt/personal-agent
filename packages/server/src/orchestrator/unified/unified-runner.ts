@@ -211,6 +211,8 @@ export function buildUnifiedPiSpawnConfig(input: {
 	role: "main" | "subagent";
 	tools: readonly string[];
 	sessionFile: string;
+	inheritLocalPiResources?: boolean;
+	approveProjectResources?: boolean;
 	unifiedBoardExtensionPath?: string;
 	spaceExtensionPath?: string;
 	canSaveSpace?: boolean;
@@ -251,6 +253,8 @@ export function buildUnifiedPiSpawnConfig(input: {
 		...specTools,
 	]);
 	const args: string[] = ["--mode", "rpc", "--no-extensions", "--session", input.sessionFile];
+	if (!input.inheritLocalPiResources) args.push("--no-skills", "--no-prompt-templates", "--no-context-files");
+	args.push(input.approveProjectResources ? "--approve" : "--no-approve");
 
 	if (normalizedTools.length > 0) {
 		args.push("--tools", normalizedTools.join(","));

@@ -33,4 +33,4 @@ tags: [orchestrator, unified-runtime, board]
 
 三条执行主链路的详细时序见 [运行与协作参考](../../../../docs/reference/runtime-collaboration.md)。
 
-- **资源发现不等于运行隔离**：`PA_LOCAL_PI_RESOURCES` 控制宿主列表发现；统一执行路径未传对应的 Pi Skill 隔离参数，本机 Pi 样例在 `off` 下仍发现用户级 Skill。多租户部署不能依赖该策略实现执行资源隔离。
+- **资源发现不等于运行隔离**：隔离模式传 `--no-skills`、`--no-prompt-templates`、`--no-context-files` 与 `--no-approve`；PA Skills 和受信任本地工作区 Skills 显式传入。命令列表按工作区 ACL 与信任发现资源；受信任的工作区根上下文文件通过 Pi 文件参数装配；`always` 允许用户级资源，Pi 工具不构成 OS 沙箱。

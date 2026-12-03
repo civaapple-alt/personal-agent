@@ -26,6 +26,9 @@ export interface ServerRouteContext {
 	}) => Promise<PiNativeSkillDto[]>;
 	readPiNativeCommands?: (options: {
 		inheritLocalPiResources: boolean;
+		cwd?: string;
+		extraSkillPaths?: string[];
+		approveProjectResources?: boolean;
 		refresh?: boolean;
 	}) => Promise<PiNativeCommandDto[]>;
 	getPiModels: (selection?: ModelSelection) => Promise<PiModelCatalog>;

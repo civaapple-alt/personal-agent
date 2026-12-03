@@ -143,10 +143,16 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 	};
 
 	const piCommandsCache = new Map<boolean, { expiresAt: number; commands: PiNativeCommandDto[] }>();
-	const readPiNativeCommands = async (opts: { inheritLocalPiResources: boolean; refresh?: boolean }) => {
+	const readPiNativeCommands = async (opts: {
+		inheritLocalPiResources: boolean;
+		refresh?: boolean;
+		cwd?: string;
+		extraSkillPaths?: string[];
+		approveProjectResources?: boolean;
+	}) => {
 		const now = Date.now();
 		const cached = piCommandsCache.get(opts.inheritLocalPiResources);
-		if (!opts.refresh && cached && cached.expiresAt > now) {
+		if (!opts.cwd && !opts.refresh && cached && cached.expiresAt > now) {
 			return cached.commands;
 		}
 		const workflowSkillsDir = resolveRepoAssetPath("pa-extensions/workflow/skills");
@@ -154,13 +160,25 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		const portableSkillsDir = resolveRepoAssetPath("pi-extensions/skills");
 		const loader =
 			options.readPiNativeCommands ??
-			(async (o: { inheritLocalPiResources: boolean }) =>
+			(async (o: {
+				inheritLocalPiResources: boolean;
+				cwd?: string;
+				extraSkillPaths?: string[];
+				approveProjectResources?: boolean;
+			}) =>
 				readPiDiscoveredCommands({
 					inheritLocalPiResources: o.inheritLocalPiResources,
-					extraSkillPaths: [workflowSkillsDir, selfInspectSkillsDir, portableSkillsDir],
+					extraSkillPaths: [
+						workflowSkillsDir,
+						selfInspectSkillsDir,
+						portableSkillsDir,
+						...(o.extraSkillPaths ?? []),
+					],
+					cwd: o.cwd,
+					approveProjectResources: o.approveProjectResources,
 				}));
-		const commands = await loader({ inheritLocalPiResources: opts.inheritLocalPiResources });
-		piCommandsCache.set(opts.inheritLocalPiResources, { expiresAt: now + 30_000, commands });
+		const commands = await loader(opts);
+		if (!opts.cwd) piCommandsCache.set(opts.inheritLocalPiResources, { expiresAt: now + 30_000, commands });
 		return commands;
 	};
 
@@ -174,6 +192,7 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 		dialogBroker,
 		defaultCwd,
 		sessionsDir: options.dataDir ? resolve(options.dataDir, "unified-sessions") : undefined,
+		inheritLocalPiResources: () => inheritsLocalPiResources(),
 		executorFactory: options.unifiedExecutorFactory,
 	});
 

@@ -18,6 +18,7 @@ import {
 	validateSpecs,
 } from "../../../../../pi-extensions/spec-graph/core/index.ts";
 import { listServerExtensionSummaries } from "../../extensions/registry.ts";
+import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
 import { canAccessWorkspace, canManageOrganization } from "../acl.ts";
 import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
@@ -418,6 +419,11 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const actor = c.var.actor;
 		const userId = resolveActorUserId(actor);
 		const body = await parseJsonBody(c);
+		if (typeof body.workspaceId === "string") {
+			const workspace = store.getWorkspace(body.workspaceId);
+			if (!workspace) throw new HttpRequestError(404, "工作区不存在");
+			if (!canAccessWorkspace(store, actor, workspace)) throw new HttpRequestError(403, "无权访问该工作区");
+		}
 		const chat = store.unified.createChat({
 			projectId: typeof body.projectId === "string" ? body.projectId : null,
 			workspaceId: typeof body.workspaceId === "string" ? body.workspaceId : null,
@@ -432,7 +438,7 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 
 	// ---- F2: Live unified execution, board/run observation, and Pi native slash commands ----
 	app.post("/api/chats/:chatId/messages", async (c) => {
-		const { unifiedRuntime } = c.var.routeCtx;
+		const { unifiedRuntime, store } = c.var.routeCtx;
 		if (!unifiedRuntime) throw new HttpRequestError(503, "统一执行引擎未初始化");
 		const actor = c.var.actor;
 		const userId = resolveActorUserId(actor);
@@ -442,6 +448,13 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const prompt =
 			typeof body.prompt === "string" ? body.prompt : typeof body.content === "string" ? body.content : "";
 		const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : null;
+		const chat = store.unified.getChat(chatId);
+		const targetWorkspaceId = workspaceId ?? chat?.workspaceId;
+		if (targetWorkspaceId) {
+			const workspace = store.getWorkspace(targetWorkspaceId);
+			if (!workspace) throw new HttpRequestError(404, "工作区不存在");
+			if (!canAccessWorkspace(store, actor, workspace)) throw new HttpRequestError(403, "无权访问该工作区");
+		}
 		const confirmFallbackToMain = body.confirmFallbackToMain === true;
 		const parsedImages = parseIncomingImages(body.images);
 		const parsedFiles = parseIncomingFiles(body.files);
@@ -606,12 +619,22 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 	});
 
 	app.get("/api/pi/commands", async (c) => {
-		const { readPiNativeCommands, getServerRuntimeConfig } = c.var.routeCtx;
-		const runtimeConfig = getServerRuntimeConfig?.();
-		const inheritLocalPiResources = Boolean(runtimeConfig?.inheritLocalPiResources);
-		const refresh = c.req.query("refresh") === "1";
+		const { store, readPiNativeCommands, getServerRuntimeConfig } = c.var.routeCtx;
+		const inheritLocalPiResources = Boolean(getServerRuntimeConfig?.()?.inheritLocalPiResources);
+		const workspaceId = c.req.query("workspaceId")?.trim();
+		const workspace = workspaceId ? store.getWorkspace(workspaceId) : null;
+		if (workspaceId && !workspace) throw new HttpRequestError(404, "工作区不存在");
+		if (workspace && !canAccessWorkspace(store, c.var.actor, workspace))
+			throw new HttpRequestError(403, "无权访问该工作区");
+		const resources = resolveTrustedProjectResources(workspace);
 		const commands = readPiNativeCommands
-			? await readPiNativeCommands({ inheritLocalPiResources, refresh }).catch(() => [])
+			? await readPiNativeCommands({
+					inheritLocalPiResources,
+					refresh: c.req.query("refresh") === "1",
+					cwd: workspace?.repoPath,
+					extraSkillPaths: !inheritLocalPiResources ? resources.skillDirs : [],
+					approveProjectResources: inheritLocalPiResources && resources.trusted,
+				}).catch(() => [])
 			: [];
 		return c.json({ commands });
 	});

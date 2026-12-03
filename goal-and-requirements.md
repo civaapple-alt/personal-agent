@@ -37,14 +37,14 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **`pi` 是唯一执行引擎**：所有模型调用、工具循环、上下文压缩、Skills/扩展装载与会话历史均由 `pi` 负责；PA 只通过本机 Pi RPC 子进程桥接，不维护第二套运行时。
 - **喂养而不自造（Influence by feeding, never by assembling）**：通过标准 Skills、便携 Pi 扩展、Space 上下文与精确 CLI flags 影响运行行为，不重造平行经验数据库、不动态拼接破坏 Prompt Cache 的工具清单、不拦截或改写用户输入开头的原生 `/` 命令。
 - **能力约束由结构落实**：工具白名单（`--tools`）、人工确认（`DialogBroker`）与组织/工作区 ACL 由服务端与运行层强制执行，不靠提示词声明替代。
-- **显式信任与透明证据**：宿主资源发现按 `PA_LOCAL_PI_RESOURCES` 三态配置，统一执行路径的资源隔离仍需验证和补齐；模型配置、实际执行工具与独立验收结论必须有运行期事实支撑，不把声明当作已验证结果。
+- **显式信任与透明证据**：宿主与 Pi 会话按 `PA_LOCAL_PI_RESOURCES` 配置用户 Skill 发现；工作区命令发现受 ACL 与信任约束；模型配置、实际执行工具与独立验收结论必须有运行期事实支撑，不把声明当作已验证结果。
 - **Spec-first 活文档纪律**：与代码并置的分形 `SPEC.md` 记录模块职责、公开面、边界与不变量；改变边界或行为时同步更新所属规范。
 
 ## 当前能力
 
 产品级能力摘要（具体领域对象与契约见 [领域模型](docs/reference/domain-model.md) 与对应模块 `SPEC.md`）：
 
-- **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），自动继承用户级 Pi 资源；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
+- **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），默认允许发现用户级 Pi Skills（统一会话不自动装配扩展）；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
 - **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话。
 - **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中子 Tab `steer` 纠偏与空闲直聊，并保留 reviewer 的运行记录和报告。
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { PiRpcWorker } from "@pa/pi-rpc";
+import { PiRpcWorker, readPiDiscoveredCommands } from "@pa/pi-rpc";
 import {
 	buildUnifiedPiSpawnConfig,
 	createUnifiedBoardHttpBridge,
@@ -533,6 +533,183 @@ test(
 		} finally {
 			await worker.stop();
 			rmSync(tmpRoot, { recursive: true, force: true });
+		}
+	},
+);
+
+test(
+	"P-1012 S5 real Pi respects isolated and inherited Skill discovery for main and subagent",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const root = mkdtempSync(join(tmpdir(), "pa-s5-resources-"));
+		const home = join(root, "home");
+		const cwd = join(root, "workspace");
+		const agentDir = join(home, ".pi", "agent");
+		const builtin = join(root, "builtin");
+		const project = join(cwd, ".agents", "skills", "project-probe");
+		const global = join(home, ".agents", "skills", "global-probe");
+		const manual = join(builtin, "manual-probe");
+		for (const [dir, name, manualOnly] of [
+			[project, "project-probe", false],
+			[global, "global-probe", false],
+			[manual, "manual-probe", true],
+		] as const) {
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(
+				join(dir, "SKILL.md"),
+				`---\nname: ${name}\ndescription: test skill\n${manualOnly ? "disable-model-invocation: true\n" : ""}---\nTest.\n`,
+			);
+		}
+		mkdirSync(agentDir, { recursive: true });
+		try {
+			const previousHome = process.env.HOME;
+			const previousAgent = process.env.PI_CODING_AGENT_DIR;
+			process.env.HOME = home;
+			process.env.PI_CODING_AGENT_DIR = agentDir;
+			try {
+				const menu = await readPiDiscoveredCommands({
+					cwd,
+					inheritLocalPiResources: false,
+					extraSkillPaths: [builtin, join(cwd, ".agents", "skills")],
+				});
+				const names = new Set(menu.map((cmd) => cmd.name));
+				assert.ok(names.has("skill:project-probe"));
+				assert.ok(names.has("skill:manual-probe"));
+				assert.equal(names.has("skill:global-probe"), false);
+			} finally {
+				if (previousHome === undefined) delete process.env.HOME;
+				else process.env.HOME = previousHome;
+				if (previousAgent === undefined) delete process.env.PI_CODING_AGENT_DIR;
+				else process.env.PI_CODING_AGENT_DIR = previousAgent;
+			}
+			for (const role of ["main", "subagent"] as const) {
+				for (const [inheritLocal, trusted] of [
+					[false, false],
+					[false, true],
+					[true, false],
+					[true, true],
+				] as const) {
+					const cfg = buildUnifiedPiSpawnConfig({
+						role,
+						tools: ["read"],
+						sessionFile: join(root, `${role}.jsonl`),
+						instanceName: role,
+						inheritLocalPiResources: inheritLocal,
+						approveProjectResources: inheritLocal && trusted,
+						skillDirs: [builtin, ...(!inheritLocal && trusted ? [join(cwd, ".agents", "skills")] : [])],
+					});
+					const args = cfg.args.filter(
+						(arg, i, all) =>
+							arg !== "--mode" && arg !== "--session" && all[i - 1] !== "--mode" && all[i - 1] !== "--session",
+					);
+					const worker = new PiRpcWorker({
+						cwd,
+						noSession: true,
+						args,
+						env: { ...cfg.env, HOME: home, PI_CODING_AGENT_DIR: agentDir },
+					});
+					try {
+						await worker.start();
+						const names = new Set((await worker.getCommands()).map((cmd) => cmd.name));
+						assert.equal(names.has("skill:global-probe"), inheritLocal);
+						assert.equal(names.has("skill:project-probe"), trusted);
+						assert.ok(names.has("skill:manual-probe"));
+					} finally {
+						await worker.stop();
+					}
+				}
+			}
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+);
+
+test(
+	"P-1012 S5 trusted project context reaches Pi without global context or manual Skill injection",
+	{ skip: !hasLocalPiBinary() && "local pi CLI binary not available" },
+	async () => {
+		const root = mkdtempSync(join(tmpdir(), "pa-s5-context-"));
+		const cwd = join(root, "workspace"),
+			agentDir = join(root, "agent"),
+			skills = join(root, "skills", "manual-probe");
+		mkdirSync(cwd, { recursive: true });
+		mkdirSync(agentDir, { recursive: true });
+		mkdirSync(skills, { recursive: true });
+		writeFileSync(join(cwd, "AGENTS.md"), "TRUSTED_PROJECT_MARKER");
+		writeFileSync(join(agentDir, "AGENTS.md"), "PRIVATE_GLOBAL_MARKER");
+		writeFileSync(
+			join(skills, "SKILL.md"),
+			"---\nname: manual-probe\ndescription: MANUAL_SKILL_MARKER\ndisable-model-invocation: true\n---\nManual only.\n",
+		);
+		let requestBody = "";
+		const server = createServer(async (req, res) => {
+			const chunks: Buffer[] = [];
+			for await (const chunk of req) chunks.push(Buffer.from(chunk));
+			requestBody = Buffer.concat(chunks).toString("utf8");
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ id: "local", object: "chat.completion.chunk", created: 1, model: "fake-chat", choices: [{ index: 0, delta: { role: "assistant", content: "OK" }, finish_reason: null }] })}\n\n`,
+			);
+			res.end(
+				`data: ${JSON.stringify({ id: "local", object: "chat.completion.chunk", created: 1, model: "fake-chat", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+			);
+		});
+		await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+		const address = server.address();
+		assert.ok(address && typeof address !== "string");
+		writeFileSync(
+			join(agentDir, "models.json"),
+			JSON.stringify({
+				providers: {
+					localtest: {
+						baseUrl: `http://127.0.0.1:${address.port}/v1`,
+						api: "openai-completions",
+						apiKey: "local-test-key",
+						models: [
+							{
+								id: "fake-chat",
+								name: "Fake",
+								reasoning: false,
+								input: ["text"],
+								contextWindow: 4096,
+								maxTokens: 256,
+							},
+						],
+					},
+				},
+			}),
+		);
+		const worker = new PiRpcWorker({
+			cwd,
+			noSession: true,
+			provider: "localtest",
+			model: "fake-chat",
+			env: { PI_CODING_AGENT_DIR: agentDir },
+			args: [
+				"--no-extensions",
+				"--no-skills",
+				"--no-context-files",
+				"--no-prompt-templates",
+				"--no-approve",
+				"--skill",
+				join(root, "skills"),
+				"--append-system-prompt",
+				join(cwd, "AGENTS.md"),
+				"--tools",
+				"read",
+			],
+		});
+		try {
+			await worker.start();
+			assert.ok((await worker.getCommands()).some((cmd) => cmd.name === "skill:manual-probe"));
+			await worker.runPromptAndWait("Hello", { timeoutMs: 15000 });
+			assert.match(requestBody, /TRUSTED_PROJECT_MARKER/);
+			assert.doesNotMatch(requestBody, /PRIVATE_GLOBAL_MARKER|MANUAL_SKILL_MARKER/);
+		} finally {
+			await worker.stop();
+			await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+			rmSync(root, { recursive: true, force: true });
 		}
 	},
 );

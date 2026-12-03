@@ -74,6 +74,11 @@ export interface CreatePiRpcUnifiedExecutorOptions {
 	workflowExtensionPath?: string;
 	/** Whether to mount the 3-line `pa-workflow` section router on `main` turns (default true). */
 	enableWorkflowRouting?: boolean;
+	/** Permit Pi to auto-discover user-level skills. */
+	inheritLocalPiResources?: boolean;
+	/** Permit Pi to discover explicitly trusted local project resources. */
+	approveProjectResources?: boolean;
+	projectContextFile?: string;
 	/** Optional `--skill` directories discovered by Pi natively. */
 	skillDirs?: readonly string[];
 	/** Optional dialog handler bridging Pi `ctx.ui` dialogs to `DialogBroker`. */
@@ -263,6 +268,8 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 
 		const spawnConfig = buildUnifiedPiSpawnConfig({
 			role: request.role,
+			inheritLocalPiResources: options.inheritLocalPiResources,
+			approveProjectResources: options.approveProjectResources,
 			tools: request.tools,
 			sessionFile,
 			unifiedBoardExtensionPath: extensionPath,
@@ -290,6 +297,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			}
 			extraArgs.push(arg);
 		}
+		if (options.projectContextFile) extraArgs.push("--append-system-prompt", options.projectContextFile);
 		if (request.systemPrompt.trim()) {
 			extraArgs.push("--append-system-prompt", request.systemPrompt);
 		}

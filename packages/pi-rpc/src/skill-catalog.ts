@@ -18,6 +18,7 @@ export async function readPiDiscoveredCommands(options?: {
 	extraExtensions?: string[];
 	extraSkillPaths?: string[];
 	commandTimeoutMs?: number;
+	approveProjectResources?: boolean;
 }): Promise<PiNativeCommandDto[]> {
 	const inheritLocal = options?.inheritLocalPiResources !== false;
 	const worker = new PiRpcWorker({
@@ -26,10 +27,10 @@ export async function readPiDiscoveredCommands(options?: {
 		commandTimeoutMs: options?.commandTimeoutMs ?? 5_000,
 		args: [
 			"--offline",
-			"--no-approve",
+			...(options?.approveProjectResources ? ["--approve"] : ["--no-approve"]),
 			"--no-tools",
 			"--no-context-files",
-			...(inheritLocal ? [] : ["--no-extensions"]),
+			...(inheritLocal ? [] : ["--no-extensions", "--no-skills", "--no-prompt-templates"]),
 			...(options?.extraExtensions ?? []).flatMap((entry) => ["--extension", entry]),
 			...(options?.extraSkillPaths ?? []).flatMap((path) => ["--skill", path]),
 		],
@@ -59,6 +60,7 @@ export async function readPiDiscoveredSkills(options?: {
 	extraExtensions?: string[];
 	extraSkillPaths?: string[];
 	commandTimeoutMs?: number;
+	approveProjectResources?: boolean;
 }): Promise<PiNativeSkillDto[]> {
 	const commands = await readPiDiscoveredCommands(options);
 	return commands

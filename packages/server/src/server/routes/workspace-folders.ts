@@ -124,7 +124,7 @@ export function registerWorkspaceFolderRoutes(app: Hono<ApiRouterEnv>): void {
 							eligible: true,
 							decision: state.decision,
 							matchedPath: state.matchedPath,
-							effectiveTrusted: state.decision !== false,
+							effectiveTrusted: state.decision === true,
 							canEdit: canEditPiTrust,
 						};
 					})();
@@ -165,7 +165,7 @@ export function registerWorkspaceFolderRoutes(app: Hono<ApiRouterEnv>): void {
 				eligible: true,
 				decision: state.decision,
 				matchedPath: state.matchedPath,
-				effectiveTrusted: state.decision !== false,
+				effectiveTrusted: state.decision === true,
 				canEdit: true,
 			},
 		});

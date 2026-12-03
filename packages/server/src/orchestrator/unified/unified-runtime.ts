@@ -6,6 +6,7 @@ import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contract
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
+import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
 import { type BackgroundCommandOutputResult, BackgroundCommandService } from "./background-command-service.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
@@ -45,6 +46,7 @@ export interface UnifiedChatRuntimeOptions {
 	dialogBroker?: UnifiedDialogBrokerLike;
 	defaultCwd?: string;
 	sessionsDir?: string;
+	inheritLocalPiResources?: () => boolean;
 	/** Optional injectable executor factory for offline integration tests. */
 	executorFactory?: (ctx: { cwd: string; chatId: string; projectId: string | null }) => UnifiedTurnExecutor;
 	/** Optional injectable worker factory passed to `createPiRpcUnifiedExecutor`. */
@@ -105,6 +107,7 @@ export class UnifiedChatRuntime {
 	private readonly activeSteerHandles = new Map<string, ActiveWorkerSteerHandle>();
 	private readonly defaultCwd: string;
 	private readonly sessionsDir: string;
+	private readonly inheritLocalPiResources: () => boolean;
 	private readonly executorFactory?: UnifiedChatRuntimeOptions["executorFactory"];
 	private readonly workerFactory?: UnifiedChatRuntimeOptions["workerFactory"];
 
@@ -116,6 +119,7 @@ export class UnifiedChatRuntime {
 		this.dialogBroker = options.dialogBroker;
 		this.defaultCwd = options.defaultCwd ?? process.cwd();
 		this.sessionsDir = options.sessionsDir ?? resolve(this.defaultCwd, ".unified-sessions");
+		this.inheritLocalPiResources = options.inheritLocalPiResources ?? (() => false);
 		this.executorFactory = options.executorFactory;
 		this.workerFactory = options.workerFactory;
 		this.backgroundCommands = new BackgroundCommandService({
@@ -240,6 +244,9 @@ export class UnifiedChatRuntime {
 		const workspace = workspaceId ? this.store.getWorkspace(workspaceId) : null;
 		const hasCodeWorkspace = Boolean(workspace?.repoPath);
 		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
+		const inheritLocal = this.inheritLocalPiResources();
+		const resources = resolveTrustedProjectResources(workspace);
+		const trustedWorkspace = resources.trusted;
 		mkdirSync(this.sessionsDir, { recursive: true });
 
 		const spaceToolsFactory = (ctx: {
@@ -299,11 +306,15 @@ export class UnifiedChatRuntime {
 			createPiRpcUnifiedExecutor({
 				cwd,
 				hasCodeWorkspace,
+				inheritLocalPiResources: inheritLocal,
+				approveProjectResources: trustedWorkspace && inheritLocal,
+				projectContextFile: !inheritLocal ? resources.contextFile : undefined,
 				workerFactory: this.workerFactory,
 				skillDirs: [
 					resolveRepoAssetPath("pa-extensions/workflow/skills"),
 					resolveRepoAssetPath("pa-extensions/self-inspect/skills"),
 					resolveRepoAssetPath("pi-extensions/skills"),
+					...(!inheritLocal ? resources.skillDirs : []),
 				],
 				onDialog: this.dialogBroker
 					? (dialogCtx) =>

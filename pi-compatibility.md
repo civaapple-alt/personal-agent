@@ -28,7 +28,7 @@ tags: [pi, compatibility]
 | 适配 ID | 现象 / 原因 | 当前宿主处理 | 移除或升级门禁 |
 | --- | --- | --- | --- |
 | `pi-offline-default` | Pi 启动时默认联网检查更新与模型目录，在离线/内网/受限环境会拖慢启动 | 当前统一执行路径未传 `--offline`；其他发现或探测路径需分别核实，不能将其写成统一运行时保证 | 当上游 Pi 提供内置非阻塞启动检查且不影响离线环境启动时复评 |
-| `pi-local-resources-tristate` | 个人本机期望继承 `~/.pi` / `~/.agents` / `pi install` 已装包，多租户团队部署需防止宿主机个人资源泄漏 | `PA_LOCAL_PI_RESOURCES` 控制宿主 Skill / 命令发现；统一执行路径未将该策略映射为 Pi 资源隔离 flags，实际执行隔离仍需补齐和验证 | 架构级安全边界，长期保留 |
+| `pi-local-resources-tristate` | 个人本机期望继承 `~/.pi` / `~/.agents` / `pi install` 已装包，多租户团队部署需防止宿主机个人资源泄漏 | 隔离模式传 `--no-skills --no-prompt-templates --no-context-files --no-approve`，PA 与受信任本地工作区 Skill 通过 `--skill` 显式装配；Pi 原生 `--append-system-prompt <file>` 装配可信工作区根上下文，真实 Pi 1.7.0 验证显式 Skill 与上下文，命令列表按工作区 ACL 发现 | 架构级安全边界，长期保留 |
 | `pi-workflow-section-active` | 旧版在 `before_agent_start` 返回完整 `systemPrompt` 会导致 Prompt Cache 失效，P-1008 S2 已验证本机 Pi `1.7.0` 支持原地修改 `event.systemPromptOptions.sections["pa-workflow"]` 且不返回 `systemPrompt` | `pa-extensions/workflow/pi/index.ts` 仅对 `role === "main"` 注入 3 行字节稳定路由段（含 compaction 重读兜底），`subagent` 绝不装载；离线单测见 `test/workflow-extension.test.ts`，3 条真机冒烟已实测通过 | 长期不变量（若上游 Pi 调整 `systemPromptOptions.sections` 签名时同步更新） |
 | `pi-slash-passthrough` | 用户输入的 `/skill:*` 等原生斜杠命令必须原样透传给 Pi | 由 `scripts/check-pi-contract.mjs` 规则 `no-slash-command-rewrite` 强制禁止拦截或转义 | 长期不变量，不可移除 |
 | `pi-ask-user-question-batch` | ThinkRail `ask_user_question` 使用 `message_end` hook 隔离同一模型消息中的提问工具调用，其他调用需在回答后重新发出 | 引入 Apache-2.0 便携扩展，仅在有对话处理器的 Main 会话精确装配；本机 Pi 1.7.0 与本地假模型验证提问、回答、取消和混合工具批次隔离 | Pi 或上游扩展原生提供等价批次语义时复评；升级时验证消息改写、工具执行顺序和取消行为 |

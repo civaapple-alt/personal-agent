@@ -1,25 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchPiCommands, type PiNativeCommandDto } from "../api/unified.ts";
 
-let cachedCommands: PiNativeCommandDto[] | null = null;
-let inflightCommands: Promise<PiNativeCommandDto[]> | null = null;
-
-function loadPiCommandsOnce(): Promise<PiNativeCommandDto[]> {
-	if (cachedCommands) return Promise.resolve(cachedCommands);
-	if (!inflightCommands) {
-		inflightCommands = fetchPiCommands()
-			.then((res) => {
-				cachedCommands = res.commands;
-				return res.commands;
-			})
-			.catch(() => [])
-			.finally(() => {
-				inflightCommands = null;
-			});
-	}
-	return inflightCommands;
-}
-
 export interface SlashTriggerState {
 	start: number;
 	end: number;
@@ -38,25 +19,33 @@ export function findSlashCommandTrigger(text: string, caret: number): SlashTrigg
 }
 
 /** Shared hook for Pi native `/` command autocomplete backed by `GET /api/pi/commands`. */
-export function usePiSlashCommands() {
-	const [commands, setCommands] = useState<PiNativeCommandDto[]>(() => cachedCommands ?? []);
+export function usePiSlashCommands(workspaceId?: string | null) {
+	const [commands, setCommands] = useState<PiNativeCommandDto[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [slashState, setSlashState] = useState<SlashTriggerState | null>(null);
 	const [slashIdx, setSlashIdx] = useState(0);
 
 	useEffect(() => {
+		setCommands([]);
+	}, [workspaceId]);
+
+	useEffect(() => {
 		if (!slashState || commands.length > 0) return;
 		let active = true;
 		setLoading(true);
-		void loadPiCommandsOnce().then((list) => {
-			if (!active) return;
-			setCommands(list);
-			setLoading(false);
-		});
+		void fetchPiCommands(false, workspaceId)
+			.then(({ commands: list }) => {
+				if (!active) return;
+				setCommands(list);
+				setLoading(false);
+			})
+			.catch(() => {
+				if (active) setLoading(false);
+			});
 		return () => {
 			active = false;
 		};
-	}, [slashState, commands.length]);
+	}, [slashState, commands.length, workspaceId]);
 
 	const filteredCommands = useMemo(() => {
 		if (!slashState) return [];

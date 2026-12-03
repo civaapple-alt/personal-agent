@@ -587,15 +587,15 @@ export async function buildRuntimeOverview(options: {
 				},
 				{
 					key: "PA_LOCAL_PI_RESOURCES",
-					label: "宿主资源发现策略",
+					label: "Pi 用户资源策略",
 					value:
 						serverConfig?.localPiResourcesPolicy === "always"
-							? "always（宿主列表发现；不保证执行隔离）"
+							? "always（允许用户级 Skill 自动发现，包括团队模式）"
 							: serverConfig?.localPiResourcesPolicy === "off"
-								? "off（宿主列表发现；不保证执行隔离）"
+								? "off（关闭自动 Skill / 提示模板 / 上下文发现）"
 								: serverConfig?.inheritLocalPiResources
-									? "auto（个人模式允许宿主列表发现；不保证执行隔离）"
-									: "auto（团队模式限制宿主列表发现；不保证执行隔离）",
+									? "auto（本机个人模式允许用户级 Skill 自动发现）"
+									: "auto（团队模式关闭自动 Skill / 提示模板 / 上下文发现）",
 					defaultValue: "auto（支持 1/always 或 0/off）",
 					overridden:
 						serverConfig?.localPiResourcesPolicy !== undefined
@@ -734,7 +734,7 @@ export async function buildRuntimeOverview(options: {
 							...mode,
 							...(config.noSession ? { sessionStrategy: "无持久 Pi 会话" } : {}),
 							extensionsPolicy:
-								"统一运行时传 --no-extensions，并按项目、角色和权限显式装配扩展及 --skill；此概览不证明某次会话的活动工具。",
+								"统一运行时传 --no-extensions；隔离模式另传 --no-skills --no-prompt-templates --no-context-files，仅显式加载 PA 和受信任本地工作区 Skill；此概览不证明某次会话的活动工具。",
 						}
 					: mode,
 			),

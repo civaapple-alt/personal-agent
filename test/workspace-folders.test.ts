@@ -92,3 +92,47 @@ test("WorkspaceFolderRepo and workspace-customizations manage multi-folder rules
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+test("Pi project resources require explicit trust and stay inside the workspace", async () => {
+	const { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const { resolveTrustedProjectResources } = await import("../packages/server/src/rpc/pi-resources.ts");
+	const { writePiProjectTrustDecision } = await import("../packages/server/src/rpc/pi-trust.ts");
+	const root = mkdtempSync(join(tmpdir(), "pa-trust-s5-"));
+	const cwd = join(root, "workspace");
+	const agent = join(root, "agent");
+	const outside = join(root, "outside");
+	const original = process.env.PI_CODING_AGENT_DIR;
+	try {
+		mkdirSync(cwd, { recursive: true });
+		mkdirSync(outside, { recursive: true });
+		mkdirSync(join(cwd, ".agents"), { recursive: true });
+		writeFileSync(join(cwd, "AGENTS.md"), "Trusted project context");
+		symlinkSync(outside, join(cwd, ".agents", "skills"));
+		process.env.PI_CODING_AGENT_DIR = agent;
+		const workspace = {
+			id: "w",
+			orgId: null,
+			name: "w",
+			repoPath: cwd,
+			defaultBranch: "main",
+			description: "",
+			sourceType: "local" as const,
+			createdAt: "2026-01-01",
+		};
+		assert.equal(resolveTrustedProjectResources(workspace).trusted, false);
+		writePiProjectTrustDecision(cwd, true, agent);
+		const result = resolveTrustedProjectResources(workspace);
+		assert.equal(result.trusted, true);
+		assert.match(result.contextFile ?? "", /AGENTS\.md$/);
+		assert.deepEqual(result.skillDirs, []);
+		assert.equal(resolveTrustedProjectResources({ ...workspace, sourceType: "cloned" }).trusted, false);
+		writePiProjectTrustDecision(cwd, false, agent);
+		assert.equal(resolveTrustedProjectResources(workspace).trusted, false);
+	} finally {
+		if (original === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = original;
+		rmSync(root, { recursive: true, force: true });
+	}
+});

@@ -374,6 +374,32 @@ test("Multi-tenant security: admin bootstrap, open registration/review, org isol
 			false,
 		);
 
+		// Workspace-scoped Pi discovery and execution enforce the same workspace ACL.
+		assert.equal(
+			(await fetch(`${baseUrl}/api/pi/commands?workspaceId=${clonedWs.id}`, { headers: { Cookie: bobCookie } }))
+				.status,
+			403,
+		);
+		const forbiddenChat = await fetch(`${baseUrl}/api/chats`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: bobCookie },
+			body: JSON.stringify({ workspaceId: clonedWs.id, title: "Forbidden" }),
+		});
+		assert.equal(forbiddenChat.status, 403);
+		const personalChatResponse = await fetch(`${baseUrl}/api/chats`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: bobCookie },
+			body: JSON.stringify({ title: "Personal" }),
+		});
+		assert.equal(personalChatResponse.status, 201);
+		const personalChat = (await personalChatResponse.json()) as { chat: { id: string } };
+		const forbiddenTurn = await fetch(`${baseUrl}/api/chats/${personalChat.chat.id}/messages`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Cookie: bobCookie },
+			body: JSON.stringify({ prompt: "test", workspaceId: clonedWs.id }),
+		});
+		assert.equal(forbiddenTurn.status, 403);
+
 		// Demote Bob to org_viewer -> blocked from directory browser
 		const bobViewerPatch = await fetch(
 			`${baseUrl}/api/organizations/${orgA.id}/members/${bobRegBody.accountUser.id}`,
