@@ -1,7 +1,12 @@
+import { resolve } from "node:path";
 import { JoinOrgSchema } from "@pa/contracts/schemas";
 import type { Hono } from "hono";
 import { buildRuntimeOverview } from "../../orchestrator/runtime/runtime-info.ts";
-import { buildSessionInsightsReport } from "../../orchestrator/runtime/session-insights.ts";
+import {
+	buildSessionInsightsReport,
+	discoverPiSessionFiles,
+	type SessionInsightSource,
+} from "../../orchestrator/runtime/session-insights.ts";
 import { toPublicUser } from "../../storage/repositories.ts";
 import type { OrgMemberRole } from "../../storage/types.ts";
 import {
@@ -12,10 +17,14 @@ import {
 	requireOrgAccess,
 	requireOrgAdmin,
 } from "../acl.ts";
-import { isSuperAdminActor, requireActiveActor } from "../auth.ts";
+import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { auditActorAction, formatWorkspaceForActor } from "./context.ts";
+
+function resolveInsightsActorUserId(actor: RequestActor): string {
+	return actor.user?.id ?? actor.collaborator.id;
+}
 
 function parseOrgMemberRole(raw: unknown): OrgMemberRole | null {
 	if (raw === "org_owner" || raw === "org_admin" || raw === "org_member" || raw === "org_viewer") {
@@ -108,12 +117,75 @@ export function registerBootstrapAndCollaboratorRoutes(app: Hono<ApiRouterEnv>):
 	});
 
 	app.get("/api/runtime/insights", (c) => {
+		const ctx = c.var.routeCtx;
+		const { store } = ctx;
 		const actor = c.var.actor;
 		const res = c.var.nodeRes!;
 		if (!requireActiveActor(res, actor)) return c.body(null);
-		const report = buildSessionInsightsReport([], {
-			matterId: null,
-			memberId: null,
+
+		const chatIdParam = c.req.query("matterId")?.trim() || c.req.query("chatId")?.trim() || undefined;
+		const instanceParam = c.req.query("memberId")?.trim() || undefined;
+		const limitParam = Number(c.req.query("limit") ?? "40");
+		const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, Math.floor(limitParam))) : 40;
+		const userId = resolveInsightsActorUserId(actor);
+		const isAdmin = isSuperAdminActor(actor);
+
+		if (chatIdParam) {
+			const chat = store.unified.getChat(chatIdParam);
+			if (!chat) throw new HttpRequestError(404, `Chat not found: ${chatIdParam}`);
+			if (chat.projectId) {
+				const role = store.unified.getProjectMemberRole(chat.projectId, userId);
+				if (!role && !isAdmin && actor.authKind !== "loopback") {
+					throw new HttpRequestError(403, "无权访问该对话的会话洞察");
+				}
+			}
+		}
+
+		const runStore = ctx.unifiedRuntime?.getRunStore();
+		const rawSessions =
+			runStore?.listRecentPiSessionFiles({
+				chatId: chatIdParam,
+				instanceName: instanceParam,
+				limit: limit * 2,
+			}) ?? [];
+
+		const projectAccess = new Map<string, boolean>();
+		const sources: SessionInsightSource[] = [];
+		for (const session of rawSessions) {
+			if (session.projectId) {
+				let allowed = projectAccess.get(session.projectId);
+				if (allowed === undefined) {
+					allowed =
+						isAdmin ||
+						actor.authKind === "loopback" ||
+						Boolean(store.unified.getProjectMemberRole(session.projectId, userId));
+					projectAccess.set(session.projectId, allowed);
+				}
+				if (!allowed) continue;
+			}
+			sources.push({
+				sessionFile: session.sessionFile,
+				sessionId: undefined,
+				// matterId = Project id for `#/projects/:id`; chatId for repo/personal `#/repo-chats/:id`.
+				matterId: session.projectId,
+				chatId: session.chatId,
+				memberId: session.instanceName,
+				memberName: session.instanceName,
+				updatedAt: session.updatedAt,
+			});
+			if (sources.length >= limit) break;
+		}
+
+		// Solo fallback: scan on-disk unified-sessions when TaskRuns have not recorded paths yet.
+		if (sources.length === 0 && !chatIdParam && (isAdmin || actor.authKind === "loopback") && ctx.dataDir) {
+			for (const disk of discoverPiSessionFiles(resolve(ctx.dataDir, "unified-sessions"), limit)) {
+				sources.push(disk);
+			}
+		}
+
+		const report = buildSessionInsightsReport(sources, {
+			matterId: chatIdParam ?? null,
+			memberId: instanceParam ?? null,
 		});
 		return c.json(report);
 	});

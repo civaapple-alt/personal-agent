@@ -5,7 +5,10 @@ import { Badge, type BadgeTone, Banner, Button, Card, CardBody, CardHeader, Empt
 
 interface SessionInsightsPanelProps {
 	onStartMatterWithPrompt?: (prompt: string) => void;
-	onOpenMatter?: (matterId: string) => void;
+	/** Open a Project by id (`#/projects/:id`). */
+	onOpenMatter?: (projectId: string) => void;
+	/** Open a unified chat without Project (`#/repo-chats/:id`). */
+	onOpenChat?: (chatId: string) => void;
 }
 
 function buildFindingPrompt(item: SessionInsightFinding): string {
@@ -28,7 +31,7 @@ const SEVERITY_BADGE: Record<"error" | "warn" | "info", { label: string; tone: B
 	info: { label: "洞察", tone: "accent" },
 };
 
-export function SessionInsightsPanel({ onStartMatterWithPrompt, onOpenMatter }: SessionInsightsPanelProps) {
+export function SessionInsightsPanel({ onStartMatterWithPrompt, onOpenMatter, onOpenChat }: SessionInsightsPanelProps) {
 	const [report, setReport] = useState<SessionInsightsReport | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -230,11 +233,15 @@ export function SessionInsightsPanel({ onStartMatterWithPrompt, onOpenMatter }: 
 											<span>
 												{session.turns} 轮 · {session.toolCalls} 工具 · ${session.costUsd.toFixed(3)}
 											</span>
-											{session.matterId && onOpenMatter && (
+											{session.matterId && onOpenMatter ? (
 												<Button variant="inline" size="xs" onClick={() => onOpenMatter(session.matterId!)}>
-													打开事项 →
+													打开 Project →
 												</Button>
-											)}
+											) : session.chatId && onOpenChat ? (
+												<Button variant="inline" size="xs" onClick={() => onOpenChat(session.chatId!)}>
+													打开对话 →
+												</Button>
+											) : null}
 										</div>
 									</div>
 								))}

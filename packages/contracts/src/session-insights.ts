@@ -43,7 +43,10 @@ export interface SessionInsightToolUsage {
 
 export interface SessionInsightSessionSummary {
 	sessionId: string;
+	/** Project id when the session belongs to a Project (Settings「打开」→ `#/projects/:id`). */
 	matterId?: string | null;
+	/** Unified chat id (Project Main / repo / personal); used when `matterId` is absent. */
+	chatId?: string | null;
 	memberId?: string | null;
 	memberName?: string | null;
 	title?: string;

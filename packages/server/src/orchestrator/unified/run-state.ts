@@ -801,6 +801,49 @@ export class UnifiedRunStore {
 		return rows.map((row) => this.mapTaskRunRow(row));
 	}
 
+	/** Distinct Pi session files from recent TaskRuns (for Session Insights). */
+	listRecentPiSessionFiles(options?: { chatId?: string; instanceName?: string; limit?: number }): Array<{
+		sessionFile: string;
+		projectId: string | null;
+		chatId: string;
+		instanceName: string;
+		updatedAt: string;
+	}> {
+		const limit = Math.max(1, Math.min(200, Math.floor(options?.limit ?? 80)));
+		const clauses: string[] = ["pi_session_file IS NOT NULL", "TRIM(pi_session_file) != ''"];
+		const params: Array<string | number> = [];
+		if (options?.chatId) {
+			clauses.push("chat_id = ?");
+			params.push(options.chatId);
+		}
+		if (options?.instanceName) {
+			clauses.push("instance_name = ?");
+			params.push(options.instanceName);
+		}
+		params.push(limit);
+		const rows = this.db
+			.prepare(
+				`SELECT pi_session_file AS session_file,
+				        project_id,
+				        chat_id,
+				        instance_name,
+				        MAX(COALESCE(ended_at, started_at, created_at)) AS latest
+				 FROM task_runs
+				 WHERE ${clauses.join(" AND ")}
+				 GROUP BY pi_session_file, project_id, chat_id, instance_name
+				 ORDER BY latest DESC
+				 LIMIT ?`,
+			)
+			.all(...params) as Array<Record<string, unknown>>;
+		return rows.map((row) => ({
+			sessionFile: String(row.session_file),
+			projectId: row.project_id == null ? null : String(row.project_id),
+			chatId: String(row.chat_id),
+			instanceName: String(row.instance_name),
+			updatedAt: String(row.latest),
+		}));
+	}
+
 	private mapBoardMemberRow(row: Record<string, unknown>): UnifiedBoardMemberRecord {
 		return {
 			projectId: String(row.project_id),

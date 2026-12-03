@@ -43,6 +43,7 @@ interface SettingsViewProps {
 	onError?: (message: string) => void;
 	onOpenTeam: () => void;
 	onOpenMatter?: (matterId: string) => void;
+	onOpenChat?: (chatId: string) => void;
 	onStartMatterWithPrompt?: (prompt: string) => void;
 }
 
@@ -114,6 +115,7 @@ export function SettingsView({
 	onError,
 	onOpenTeam,
 	onOpenMatter,
+	onOpenChat,
 	onStartMatterWithPrompt,
 }: SettingsViewProps) {
 	const [extFilter, setExtFilter] = useState<ExtensionFilter>("all");
@@ -450,7 +452,11 @@ export function SettingsView({
 						/>
 					)}
 					{showInsights && (
-						<SessionInsightsPanel onOpenMatter={onOpenMatter} onStartMatterWithPrompt={onStartMatterWithPrompt} />
+						<SessionInsightsPanel
+							onOpenMatter={onOpenMatter}
+							onOpenChat={onOpenChat}
+							onStartMatterWithPrompt={onStartMatterWithPrompt}
+						/>
 					)}
 					{showArchived && (
 						<section className="flex flex-col gap-2.5" aria-label="已归档">
@@ -472,7 +478,11 @@ export function SettingsView({
 				</div>
 			) : showInsights ? (
 				<div className="mt-4">
-					<SessionInsightsPanel onOpenMatter={onOpenMatter} onStartMatterWithPrompt={onStartMatterWithPrompt} />
+					<SessionInsightsPanel
+						onOpenMatter={onOpenMatter}
+						onOpenChat={onOpenChat}
+						onStartMatterWithPrompt={onStartMatterWithPrompt}
+					/>
 				</div>
 			) : showArchived ? (
 				<div className="mt-4 flex flex-col gap-2.5">

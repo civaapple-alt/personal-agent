@@ -174,11 +174,36 @@ test("GET /api/runtime/insights returns deterministic report", async () => {
 	const tmp = mkdtempSync(join(tmpdir(), "pa-insights-http-"));
 	const db = openPersonalAgentDatabase(":memory:");
 	const store = new PersonalAgentStore(db);
+	const sessionFile = join(tmp, "main.jsonl");
+	writeJsonl(sessionFile, [
+		{ type: "session", id: "sess-http-1" },
+		{
+			type: "message",
+			timestamp: "2026-01-01T00:00:00Z",
+			message: { role: "user", content: "hi", timestamp: "2026-01-01T00:00:00Z" },
+		},
+	]);
+	const { project, mainChat } = store.unified.createProject({
+		name: "Insights Project",
+		createdByUserId: "local-owner",
+	});
+	const { UnifiedRunStore } = await import("../packages/server/src/orchestrator/unified/run-state.ts");
+	const runStore = new UnifiedRunStore(db);
+	runStore.createTaskRun({
+		chatId: mainChat.id,
+		projectId: project.id,
+		instanceName: "main",
+		profileId: null,
+		tools: ["read"],
+		piSessionFile: sessionFile,
+	});
+
 	const { server } = createPersonalAgentServer({
 		store,
 		previewManager: new PreviewManager(),
 		dialogBroker: new DialogBroker(),
 		webDistDir: join(tmp, "web-dist"),
+		dataDir: tmp,
 		requireAuth: false,
 	});
 	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -190,7 +215,8 @@ test("GET /api/runtime/insights returns deterministic report", async () => {
 		const res = await fetch(`${baseUrl}/api/runtime/insights`);
 		assert.equal(res.status, 200);
 		const body = (await res.json()) as SessionInsightsReport;
-		assert.equal(body.usage.sessions, 0);
+		assert.equal(body.usage.sessions, 1);
+		assert.ok(body.usage.turns >= 1);
 	} finally {
 		await new Promise<void>((r) => server.close(() => r()));
 		db.close();

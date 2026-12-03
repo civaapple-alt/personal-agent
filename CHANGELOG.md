@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Restore Settings → 运行洞察 scanning of real Pi `.jsonl` sessions from unified `task_runs.pi_session_file` (with project ACL), instead of always returning an empty stub report;「打开」uses Project id or repo-chat id (not chat-as-project).
+
+- Fix Insights「打开事项」navigating with a chat id as `projectId` (403 无权访问该 Project).
+
 - Regroup Settings → Skills by origin (platform `.data/skills`, per-repo workspace skills, PA bundled `--skill`, `pi list` packages with short/full ids, host-user `~/.agents` / `~/.pi/agent/skills`); drop per-section「全部」aggregate nav rows.
 
 - Fix web-search credential lookup: host `defaultCwd` no longer falls back to `team-workspaces`, so Settings「测试搜索」reads `DEEPSEEK_API_KEY` / peers from the repo-root `.env` again.

@@ -17,7 +17,9 @@ import type {
 export interface SessionInsightSource {
 	sessionFile: string;
 	sessionId?: string;
+	/** Project id for navigation (legacy field name kept for wire compatibility). */
 	matterId?: string | null;
+	chatId?: string | null;
 	memberId?: string | null;
 	memberName?: string | null;
 	updatedAt?: string;
@@ -361,6 +363,7 @@ export function analyzePiSessionFile(source: SessionInsightSource): ParsedSessio
 		summary: {
 			sessionId,
 			matterId: source.matterId ?? null,
+			chatId: source.chatId ?? null,
 			memberId: source.memberId ?? null,
 			memberName: source.memberName ?? null,
 			title,

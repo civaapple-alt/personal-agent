@@ -147,6 +147,7 @@ export function AppStageRouter({
 						onError={(msg) => setErrorBanner(msg)}
 						onOpenTeam={() => navigateRoute({ tab: "customizations" })}
 						onOpenMatter={(projectId) => navigateRoute({ tab: "projects", projectId })}
+						onOpenChat={(chatId) => navigateRoute({ tab: "projects", unifiedChatId: chatId })}
 					/>
 				</ViewFade>
 			)}
