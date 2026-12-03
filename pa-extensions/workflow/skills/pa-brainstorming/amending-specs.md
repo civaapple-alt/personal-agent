@@ -1,6 +1,6 @@
 # Amending Specs — Brainstorming's Shared Tail
 
-Entry: the accepted change is implemented and verified (`pa-brainstorming` step 8). Saves: updated durable spec graph and retired `task-spec`. Ends: `pa-brainstorming`.
+Entry: the accepted change is implemented and verified (`pa-brainstorming` Build step). Saves: updated durable spec graph and retired `task-spec`. Ends: `pa-brainstorming`.
 
 Specs stay ground truth only when every behavioral change lands in them. Updating specs is your own responsibility — do it top-down without an extra approval round, and report the changes concisely. Read **pa-writing-specs** first.
 

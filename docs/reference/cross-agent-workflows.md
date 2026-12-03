@@ -22,11 +22,11 @@ pi --skill /path/to/personal-agent/pa-extensions/workflow/skills --skill /path/t
 
 | Skill | 类别与关键步骤 | Pi 与 Codex 路径、限制 | 已观察证据 |
 | --- | --- | --- | --- |
-| [pa-choosing-a-workflow](../../pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md) | 路由：判断工作区、任务类型并读取对应 Skill | 两者读取同一正文；无 `spec_*` 不等于无代码工作区。普通只读问题不进入完整工作流。 | Codex 行为变更路由；Pi 自然任务路由 |
+| [pa-choosing-a-workflow](../../pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md) | 路由：判断工作区、任务类型并读取对应 Skill；UI 抛光仍进 brainstorming（缩放而非绕过） | 两者读取同一正文；无 `spec_*` 不等于无代码工作区。普通只读问题不进入完整工作流。 | Codex 行为变更路由；Pi 自然任务路由 |
 | [pa-setting-up-a-project](../../pa-extensions/workflow/skills/pa-setting-up-a-project/SKILL.md) | 初始化路由：查 durable Spec、判断空项目或已有代码 | Pi 用 `spec_graph`，无工具时两者使用 CLI 或文件检查；task-spec 不算 durable Spec。 | Codex 与 Pi 初始化样本 |
 | [pa-starting-a-new-project](../../pa-extensions/workflow/skills/pa-starting-a-new-project/SKILL.md) | 产品访谈、可选架构、创建根 Spec、校验 | Pi 原生提问与 `spec_create`，或当前 Agent 的提问和文件工具；CLI 校验，缺少 CLI 时明确未校验。 | 仅发现及静态盘点；空项目流程未实测 |
 | [pa-importing-a-codebase](../../pa-extensions/workflow/skills/pa-importing-a-codebase/SKILL.md) | 核对已有 Spec、调查代码、确认意图、原位采纳或创建规范、校验 | Pi 原生工具或文件与 CLI；需保留原文并标记未确认推断。 | Codex 与 Pi 导入样本 |
-| [pa-brainstorming](../../pa-extensions/workflow/skills/pa-brainstorming/SKILL.md) | 查约束、建立 task-spec、产品与技术决策、实施、回写和完成状态 | Pi 原生工具或 Spec Graph 退路；文件创建前准备排除规则。bug 分支和回写步骤分别在 sibling 文档中。 | Codex 与 Pi 行为变更样本 |
+| [pa-brainstorming](../../pa-extensions/workflow/skills/pa-brainstorming/SKILL.md) | 查约束、建立 task-spec、产品与技术决策、实施、回写和完成状态；验收已清的 UI/chrome 抛光走 Light polish（短 task-spec，跳过访谈，仍须回写） | Pi 原生工具或 Spec Graph 退路；文件创建前准备排除规则。bug 分支和回写步骤分别在 sibling 文档中。 | Codex 与 Pi 行为变更样本 |
 | [pa-writing-specs](../../pa-extensions/workflow/skills/pa-writing-specs/SKILL.md) | 通用规范写作：职责、边界、决策与真实状态 | 两者均可用文件工具；图谱操作由 Spec Graph 提供。 | Codex 与 Pi 初始化及规范维护样本 |
 | [pa-asking-clarifications](../../pa-extensions/workflow/skills/pa-asking-clarifications/SKILL.md) | 先查事实，再分轮问决策 | Pi 可用 `ask_user_question`；Codex 使用当前原生提问工具，不可用时用文本并等待。 | 仅发现与静态盘点；提问工具未实测 |
 | [pa-capturing-skills](../../pa-extensions/workflow/skills/pa-capturing-skills/SKILL.md) | 以实际证据选择目标、提出变更、获得所需授权、写标准 Skill 并检查发现 | 两者均可用文件工具；目标 Agent 的发现机制和用户授权仍须核对，不虚构可用工具。 | 仅发现与静态盘点；创建流程未实测 |

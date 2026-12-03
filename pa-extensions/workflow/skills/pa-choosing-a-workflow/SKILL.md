@@ -13,7 +13,7 @@ Evaluate the new request in order:
 
 1. **No code workspace bound?** Inspect the actual workspace or attachment, independently of whether `spec_*` tools exist. A code workspace without Pi tools is still a code workspace. Skip spec onboarding and brainstorming; classify directly across items 4–6 below.
 2. **Project spec onboarding?** The user asks to initialize or import specs, or the bound code workspace has no durable specs yet and the user is starting or onboarding the project.
-3. **Changes what the product does?** A feature, behavior change, or bug fix in a code workspace — however small, and even when the request already spells out the design.
+3. **Changes what the product does?** A feature, behavior change, bug fix, or UI/chrome polish in a code workspace — however small, and even when the request already spells out the design or points at a visual reference. Light polish still routes here; **pa-brainstorming** scales down (short `task-spec`, skip interview) instead of exiting the workflow.
 4. **Multi-specialist delegation or independent review?** Work requiring parallel specialists (`scout`/`planner`/`worker`/`reviewer`) via `define_subagent` / `invoke_subagent` or independent reviewer reports.
 5. **Formal Space deliverable?** Creating or updating a cross-project plan, research brief, or formal deliverable in a PA Space (`save_space_page`).
 6. **Reusable skill or script capture?** Distilling a proven workflow, user correction, or deterministic helper script as a standard Pi Skill.
@@ -37,8 +37,8 @@ One route per piece of work. If a code change also needs multi-specialist execut
 
 ## Red flags — stop and re-route
 
-- Editing product code for a feature, behavior change, or bug fix without entering **pa-brainstorming**.
-- Treating "it's small" or "the user already specified the design" as a reason to skip — the workflow scales down, it does not switch off.
+- Editing product code for a feature, behavior change, bug fix, or UI polish without entering **pa-brainstorming**.
+- Treating "it's small", "the user already specified the design", or "just match this screenshot" as a reason to skip — the workflow scales down (light polish), it does not switch off.
 - Loading **pa-brainstorming** for plain questions, read-only checks, or non-behavior edits.
 - Re-entering this router while continuing an already-routed workflow.
 

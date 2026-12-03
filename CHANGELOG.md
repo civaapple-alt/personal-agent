@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Document a Light polish scale-down in `pa-brainstorming` / `pa-choosing-a-workflow` (short task-spec, skip interview when acceptance is already clear) and record the Settings-vs-Customizations/Composer “one deep surface” ownership rule in web Spec and goals.
+
 - Tighten the left sidebar: Title Case section labels, icon-only Create/Archive/Settings actions, denser spacing, and less bilingual chrome (aligned with compact IDE nav patterns).
 
 - Restore a boot-registered scratch workspace「临时问答」(`PA_DEFAULT_WORKSPACE_DIR` or `~/.pa/workspaces/default`) and let landing New Chat pick the workspace in Composer (defaulting to scratch); sent personal chats and Project chats keep a read-only anchor; sidebar Repositories reloads when the active chat changes, pins scratch first, and no longer truncates to six workspaces.
