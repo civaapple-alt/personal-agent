@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Cull Settings → Runtime config to everyday-useful keys (port/host, DB, Pi resource policy, auth, session dir, plus any overrides); drop RPC/path/orchestrator dump and section filters.
+
 - Simplify Settings → Extensions into a compact expandable list: one status badge per row, tools always visible, paths/scope behind expand, and filter-tab counts only.
 
 - Make Repositories workspace `+` open a draft New Chat bound to that workspace (create on first send), and autofocus the composer so empty sidebar rows are no longer created eagerly.

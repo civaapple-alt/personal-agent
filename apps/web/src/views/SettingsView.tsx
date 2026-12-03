@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type {
 	CollaboratorDto,
 	OrganizationDto,
-	RuntimeConfigSectionDto,
+	RuntimeConfigItemDto,
 	RuntimeExtensionDto,
 	RuntimeExtensionSourceKind,
 	RuntimeExtensionStatus,
@@ -46,16 +46,29 @@ interface SettingsViewProps {
 }
 
 type ExtensionFilter = "all" | "active" | "operator";
-type ConfigSectionFilter = "all" | RuntimeConfigSectionDto["id"];
+
+/** Everyday-useful runtime keys; overridden items from any section are always included. */
+const RUNTIME_CONFIG_KEEP_KEYS = new Set([
+	"PORT",
+	"PA_HOST",
+	"PA_DB_PATH",
+	"PA_LOCAL_PI_RESOURCES",
+	"authMode",
+	".data/pi-sessions",
+]);
 
 function isExternalExtension(item: RuntimeExtensionDto): boolean {
 	return item.sourceKind === "operator_env" || item.sourceKind === "pi_package";
 }
 
+function isVisibleRuntimeConfigItem(item: RuntimeConfigItemDto): boolean {
+	return RUNTIME_CONFIG_KEEP_KEYS.has(item.key) || Boolean(item.overridden);
+}
+
 const SECTION_META: Record<SettingsSection, { title: string; subtitle: string }> = {
 	base: { title: "Agent 底座", subtitle: "Pi CLI 可用性、会话模式与调用隔离策略" },
 	extensions: { title: "扩展插件", subtitle: "当前宿主探测到的 Pi Extensions 与装配状态" },
-	config: { title: "运行配置", subtitle: "查看当前运行实例的配置值" },
+	config: { title: "运行配置", subtitle: "与本机实例相关的常用配置（已裁剪）" },
 	skills: { title: "技能", subtitle: "可浏览的 Skills 与信任相关能力" },
 	insights: { title: "运行洞察", subtitle: "会话扫描与可执行改进线索" },
 	archived: { title: "已归档", subtitle: "恢复已归档的 Project 与个人对话" },
@@ -100,7 +113,6 @@ export function SettingsView({
 	onStartMatterWithPrompt,
 }: SettingsViewProps) {
 	const [extFilter, setExtFilter] = useState<ExtensionFilter>("all");
-	const [configFilter, setConfigFilter] = useState<ConfigSectionFilter>("all");
 
 	const filteredExtensions: RuntimeExtensionDto[] = useMemo(() => {
 		const list = overview?.extensions ?? [];
@@ -113,13 +125,18 @@ export function SettingsView({
 		return list;
 	}, [overview, extFilter]);
 
-	const filteredConfigSections: RuntimeConfigSectionDto[] = useMemo(() => {
-		const list = overview?.configSections ?? [];
-		if (activeSection === "config" && configFilter !== "all") {
-			return list.filter((sec) => sec.id === configFilter);
+	const visibleRuntimeConfigItems: RuntimeConfigItemDto[] = useMemo(() => {
+		const seen = new Set<string>();
+		const items: RuntimeConfigItemDto[] = [];
+		for (const section of overview?.configSections ?? []) {
+			for (const item of section.items) {
+				if (!isVisibleRuntimeConfigItem(item) || seen.has(item.key)) continue;
+				seen.add(item.key);
+				items.push(item);
+			}
 		}
-		return list;
-	}, [overview, activeSection, configFilter]);
+		return items;
+	}, [overview]);
 
 	const base = overview?.base ?? null;
 	const summary = overview?.summary ?? null;
@@ -387,65 +404,32 @@ export function SettingsView({
 
 					{showConfig && (
 						<section className="flex flex-col gap-2.5" aria-label="运行配置">
-							<div className="flex items-center justify-between gap-3 flex-wrap">
-								<div className="flex items-center gap-2 flex-wrap">
-									<h2 className="m-0 text-md font-semibold text-ink">运行配置</h2>
-									<span className="text-xs text-ink-muted">查看当前运行实例的配置值</span>
-								</div>
-								<Tabs
-									variant="pill"
-									size="sm"
-									ariaLabel="配置分组筛选"
-									value={configFilter}
-									onChange={(id) => setConfigFilter(id as ConfigSectionFilter)}
-									items={[
-										{ id: "all", label: "全部节" },
-										...(overview?.configSections ?? []).map((sec) => ({
-											id: sec.id,
-											label: sec.title,
-										})),
-									]}
-								/>
-							</div>
-
-							<div className="flex flex-col gap-2.5">
-								{filteredConfigSections.map((sec) => {
-									const defaultExpanded = activeSection === "config" || sec.id === "env" || sec.id === "paths";
-									return (
-										<details
-											key={`${sec.id}-${activeSection}`}
-											className="bg-card border border-line rounded-lg px-3.5 py-2.5 min-w-0"
-											open={defaultExpanded}
+							<p className="m-0 text-xs text-ink-muted">
+								仅展示与本机实例相关的常用项；非默认覆写会额外出现。
+							</p>
+							{visibleRuntimeConfigItems.length === 0 ? (
+								<EmptyState compact title="当前没有可展示的运行配置项。" />
+							) : (
+								<div className="border border-line rounded-lg overflow-hidden bg-card">
+									{visibleRuntimeConfigItems.map((item) => (
+										<div
+											key={item.key}
+											className="flex items-start justify-between gap-3 px-3 py-2.5 border-b border-line last:border-b-0 min-w-0"
 										>
-											<summary className="list-none flex items-center justify-between gap-2 cursor-pointer select-none">
-												<span className="text-sm font-semibold text-ink">{sec.title}</span>
-												<Badge tone="neutral">{sec.items.length} 项</Badge>
-											</summary>
-											<div className="mt-2.5 pt-2 border-t border-line grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
-												{sec.items.map((item) => (
-													<div
-														key={item.key}
-														className="flex items-start justify-between gap-3 py-1.5 border-b border-dashed border-line min-w-0"
-													>
-														<div className="flex items-center gap-1.5 flex-wrap text-xs text-ink-secondary shrink-0 max-w-[48%]">
-															<code className="font-mono text-xs bg-subtle px-1.5 py-0.5 rounded-xs whitespace-nowrap">
-																{item.key}
-															</code>
-															<span>{item.label}</span>
-														</div>
-														<div className="flex items-center justify-end gap-1.5 flex-wrap text-right text-xs text-ink flex-1 min-w-0">
-															<strong className="min-w-0 max-w-full font-mono break-all">
-																{item.value}
-															</strong>
-															{item.overridden && <Badge tone="accent">已覆写</Badge>}
-														</div>
-													</div>
-												))}
+											<div className="flex flex-col gap-0.5 min-w-0">
+												<span className="text-sm font-medium text-ink">{item.label}</span>
+												<code className="font-mono text-micro text-ink-muted">{item.key}</code>
 											</div>
-										</details>
-									);
-								})}
-							</div>
+											<div className="flex items-start justify-end gap-1.5 flex-wrap text-right text-xs text-ink flex-1 min-w-0">
+												<strong className="min-w-0 max-w-full font-mono break-all font-medium">
+													{item.value}
+												</strong>
+												{item.overridden && <Badge tone="accent">已覆写</Badge>}
+											</div>
+										</div>
+									))}
+								</div>
+							)}
 						</section>
 					)}
 					{showSkills && (
