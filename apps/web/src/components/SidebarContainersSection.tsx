@@ -11,11 +11,25 @@ import {
 } from "../api/unified.ts";
 import type { WorkspaceDto } from "../api.ts";
 import type { HashRoute } from "../hashRouter.ts";
-import { Badge } from "../primitives/index.ts";
 import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
 import { type ProjectEditorDraft, ProjectEditorModal } from "./unified/ProjectEditorModal.tsx";
 import { classifyToolBoundary } from "./unified/unified-links.ts";
+
+function ArchiveIcon() {
+	return (
+		<svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+			<path
+				d="M2.5 4.5h11M3.5 4.5v7.2c0 .7.5 1.3 1.2 1.3h6.6c.7 0 1.2-.6 1.2-1.3V4.5M6 7.5h4"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+			<path d="M2.5 4.5 3.3 2.8h9.4l.8 1.7" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+		</svg>
+	);
+}
 
 interface SidebarContainersSectionProps {
 	workspaces: WorkspaceDto[];
@@ -264,11 +278,11 @@ export function SidebarContainersSection({
 			<div key={project.id} className="flex flex-col gap-0.5">
 				<div
 					className={cn(
-						"w-full border rounded-md pr-1 py-1 text-left text-xs flex items-center gap-0.5 transition-colors",
-						indented ? "pl-3" : "pl-1.5",
+						"w-full rounded-md pr-0.5 py-1 text-left text-xs flex items-center gap-0.5 transition-colors",
+						indented ? "pl-2.5" : "pl-0.5",
 						isActive
-							? "bg-stage border-line text-ink font-semibold shadow-sm"
-							: "border-transparent bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
+							? "bg-subtle text-ink font-medium"
+							: "bg-transparent text-ink-secondary hover:bg-hover/70 hover:text-ink",
 					)}
 				>
 					<button
@@ -282,32 +296,29 @@ export function SidebarContainersSection({
 					</button>
 					<button
 						type="button"
-						className="flex-1 min-w-0 border-0 bg-transparent p-0 text-left text-inherit flex items-center justify-between gap-1.5 cursor-pointer"
+						className="flex-1 min-w-0 border-0 bg-transparent p-0 text-left text-inherit flex items-center gap-1.5 cursor-pointer"
 						onClick={() => onNavigate({ tab: "projects", projectId: project.id })}
 					>
 						<span className="truncate">{project.name}</span>
-						<Badge tone={isActive ? "accent" : "neutral"} size="xs">
-							Project
-						</Badge>
 					</button>
 					<button
 						type="button"
-						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer shrink-0"
+						className="border-0 bg-transparent p-1 rounded-sm text-micro text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer shrink-0"
 						aria-label={`编辑 ${project.name}`}
-						title="编辑 Project"
+						title="Edit Project"
 						onClick={() => openEditEditor(project)}
 					>
 						✎
 					</button>
 					<button
 						type="button"
-						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro text-ink-muted hover:text-danger-text hover:bg-subtle cursor-pointer shrink-0"
+						className="border-0 bg-transparent p-1 rounded-sm text-ink-muted hover:text-danger-text hover:bg-subtle cursor-pointer shrink-0 inline-flex items-center justify-center"
 						aria-label={`归档 ${project.name}`}
-						title="归档 Project"
+						title="归档"
 						disabled={busy}
 						onClick={() => void handleArchiveProject(project)}
 					>
-						归档
+						<ArchiveIcon />
 					</button>
 				</div>
 				{expanded && (
@@ -343,28 +354,28 @@ export function SidebarContainersSection({
 	};
 
 	return (
-		<div className="px-2.5 py-2 border-b border-line flex flex-col gap-2 shrink-0">
+		<div className="px-2 py-1.5 flex flex-col gap-3 shrink-0">
 			{/* Projects section */}
-			<section aria-label="Projects 容器" className="flex flex-col gap-1">
-				<div className="flex items-center justify-between gap-1 px-1">
+			<section aria-label="Projects 容器" className="flex flex-col gap-0.5">
+				<div className="flex items-center justify-between gap-1 px-1 min-h-6">
 					<button
 						type="button"
-						className="border-0 bg-transparent p-0 text-micro font-semibold text-ink-secondary hover:text-ink cursor-pointer inline-flex items-center gap-1"
+						className="border-0 bg-transparent p-0 text-micro font-medium text-ink-muted hover:text-ink cursor-pointer inline-flex items-center gap-1"
 						aria-expanded={!projectsCollapsed}
 						onClick={() => setProjectsCollapsed((v) => !v)}
 					>
 						<span aria-hidden="true">{projectsCollapsed ? "▸" : "▾"}</span>
 						<span>Projects</span>
-						<Badge tone="neutral" size="xs">
-							{filteredProjects.length}
-						</Badge>
+						<span className="text-ink-muted tabular-nums">{filteredProjects.length}</span>
 					</button>
 					<button
 						type="button"
-						className="border-0 bg-transparent px-1.5 py-0.5 rounded-sm text-micro font-medium text-accent hover:bg-accent-soft cursor-pointer"
+						className="border-0 bg-transparent w-6 h-6 rounded-sm text-sm font-medium text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer inline-flex items-center justify-center"
+						aria-label="Create Project"
+						title="Create Project"
 						onClick={openCreateEditor}
 					>
-						+ Create Project
+						+
 					</button>
 				</div>
 
@@ -377,7 +388,7 @@ export function SidebarContainersSection({
 				{!projectsCollapsed && (
 					<div className="flex flex-col gap-0.5">
 						{filteredProjects.length === 0 ? (
-							<span className="px-2 py-1 text-micro text-ink-muted">暂无 Project，点击上方创建</span>
+							<span className="px-2 py-1 text-micro text-ink-muted">No projects yet</span>
 						) : (
 							<>
 								{groupedProjects.ungrouped.map((project) => renderProjectRow(project, false))}
@@ -409,50 +420,48 @@ export function SidebarContainersSection({
 			</section>
 
 			{/* Repositories section (personal single-repo chats) */}
-			<section aria-label="Repositories 容器" className="flex flex-col gap-1.5">
-				<div className="flex items-center justify-between gap-1 px-1">
+			<section aria-label="Repositories 容器" className="flex flex-col gap-0.5">
+				<div className="flex items-center justify-between gap-1 px-1 min-h-6">
 					<button
 						type="button"
-						className="border-0 bg-transparent p-0 text-micro font-semibold uppercase tracking-wide text-ink-muted hover:text-ink cursor-pointer inline-flex items-center gap-1"
+						className="border-0 bg-transparent p-0 text-micro font-medium text-ink-muted hover:text-ink cursor-pointer inline-flex items-center gap-1"
 						aria-expanded={!reposCollapsed}
 						onClick={() => setReposCollapsed((v) => !v)}
 					>
 						<span aria-hidden="true">{reposCollapsed ? "▸" : "▾"}</span>
 						<span>Repositories</span>
-						<Badge tone="neutral" size="xs">
-							{repoWorkspaces.length}
-						</Badge>
+						<span className="text-ink-muted tabular-nums">{repoWorkspaces.length}</span>
 					</button>
 				</div>
 
 				{!reposCollapsed && (
-					<div className="flex flex-col gap-1.5 pl-1 border-l border-line ml-1.5">
+					<div className="flex flex-col gap-1">
 						{repoWorkspaces.length === 0 ? (
-							<span className="px-2 py-1 text-micro text-ink-muted">暂无已登记仓库</span>
+							<span className="px-2 py-1 text-micro text-ink-muted">No repositories yet</span>
 						) : (
 							repoWorkspaces.map((ws) => {
 								const repoChats = chatsByWorkspace.get(ws.id) ?? [];
 								return (
-									<div key={ws.id} className="flex flex-col gap-0.5 pl-2">
-										<div className="flex items-center justify-between gap-1 px-1 py-0.5">
+									<div key={ws.id} className="flex flex-col gap-0.5">
+										<div className="flex items-center justify-between gap-1 px-1 py-0.5 min-h-6">
 											<span
-												className="text-micro font-semibold text-ink-secondary truncate"
+												className="text-micro font-medium text-ink-secondary truncate"
 												title={ws.repoPath}
 											>
-												{isScratchWorkspace(ws) ? `${ws.name} · 临时` : ws.name}
+												{ws.name}
 											</span>
 											<button
 												type="button"
-												className="border-0 bg-transparent px-1 py-0 text-micro text-ink-muted hover:text-accent cursor-pointer shrink-0"
-												aria-label={`在 ${ws.name} 新建轻量对话`}
-												title={`在 ${ws.name} 新建轻量对话`}
+												className="border-0 bg-transparent w-6 h-6 rounded-sm text-sm text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer shrink-0 inline-flex items-center justify-center"
+												aria-label={`New chat in ${ws.name}`}
+												title={`New chat in ${ws.name}`}
 												onClick={() => handleStartRepoChat(ws)}
 											>
 												+
 											</button>
 										</div>
 										{repoChats.length === 0 ? (
-											<span className="pl-2 text-micro text-ink-muted">暂无对话</span>
+											<span className="pl-3 text-micro text-ink-muted">No chats</span>
 										) : (
 											repoChats.map((chat) => {
 												const isActive = activeTab === "projects" && activeUnifiedChatId === chat.id;
@@ -460,9 +469,9 @@ export function SidebarContainersSection({
 													<div
 														key={chat.id}
 														className={cn(
-															"w-full rounded-sm pl-2 pr-1 py-0.5 flex items-center gap-0.5 transition-colors",
+															"w-full rounded-md pl-3 pr-0.5 py-1 flex items-center gap-0.5 transition-colors",
 															isActive
-																? "bg-stage text-ink font-medium"
+																? "bg-subtle text-ink font-medium"
 																: "text-ink-muted hover:bg-hover/60",
 														)}
 													>
@@ -471,17 +480,17 @@ export function SidebarContainersSection({
 															className="flex-1 min-w-0 border-0 bg-transparent p-0 text-left text-micro truncate cursor-pointer text-inherit hover:text-ink"
 															onClick={() => onNavigate({ tab: "projects", unifiedChatId: chat.id })}
 														>
-															{chat.title || "轻量对话"}
+															{chat.title || "Chat"}
 														</button>
 														<button
 															type="button"
-															className="border-0 bg-transparent px-1 py-0 text-micro text-ink-muted hover:text-danger-text cursor-pointer shrink-0"
-															aria-label={`归档 ${chat.title || "轻量对话"}`}
-															title="归档对话"
+															className="border-0 bg-transparent p-1 rounded-sm text-ink-muted hover:text-danger-text cursor-pointer shrink-0 inline-flex items-center justify-center opacity-70 hover:opacity-100"
+															aria-label={`归档 ${chat.title || "Chat"}`}
+															title="归档"
 															disabled={busy}
 															onClick={() => void handleArchivePersonalChat(chat)}
 														>
-															归档
+															<ArchiveIcon />
 														</button>
 													</div>
 												);

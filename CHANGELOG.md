@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Tighten the left sidebar: Title Case section labels, icon-only Create/Archive/Settings actions, denser spacing, and less bilingual chrome (aligned with compact IDE nav patterns).
+
 - Restore a boot-registered scratch workspace「临时问答」(`PA_DEFAULT_WORKSPACE_DIR` or `~/.pa/workspaces/default`) and let landing New Chat pick the workspace in Composer (defaulting to scratch); sent personal chats and Project chats keep a read-only anchor; sidebar Repositories reloads when the active chat changes, pins scratch first, and no longer truncates to six workspaces.
 
 - Simplify Customizations to Agent Profiles, `pi install` packages (`sourceKind=pi_package`), and Composer `/` commands sectioned by `skill` / `extension` / `prompt` (full `get_commands`, including `/skill:…`, with per-row copy and Settings-aligned origin badges such as `Pi 包 · pstack`); Composer `/` autocomplete uses the same origin labels when `filePath` is present, lists the full command set on bare `/` (no 12-item truncation), and scrolls the keyboard-highlighted option into view; keep「技能浏览」jump and drop the in-page Skills list, MCP block, and PA host-extension dump.

@@ -88,10 +88,10 @@ export const Sidebar = memo(function Sidebar({
 
 	const navItemClass = (active: boolean) =>
 		cn(
-			"border-0 rounded-md px-2.5 py-1.5 flex items-center justify-between text-sm font-medium cursor-pointer text-left transition-colors w-full",
+			"border-0 rounded-md px-2 py-1.5 flex items-center justify-between text-xs font-medium cursor-pointer text-left transition-colors w-full",
 			active
-				? "bg-accent-soft text-accent font-semibold"
-				: "bg-transparent text-ink-secondary hover:bg-subtle hover:text-ink",
+				? "bg-subtle text-ink font-semibold"
+				: "bg-transparent text-ink-secondary hover:bg-hover hover:text-ink",
 		);
 
 	const returnToWorkbench = () => {
@@ -174,7 +174,7 @@ export const Sidebar = memo(function Sidebar({
 					) : (
 						<>
 							<CollapsedRailIcon
-								label="新建对话"
+								label="New Chat"
 								size="sm"
 								variant="secondary"
 								className="rounded-full"
@@ -429,14 +429,16 @@ export const Sidebar = memo(function Sidebar({
 							</div>
 						)}
 
-						<nav className="px-2.5 pb-2.5 flex flex-col gap-1 border-b border-line shrink-0" aria-label="主导航">
+						<nav className="px-2 pb-2 flex flex-col gap-0.5 border-b border-line shrink-0" aria-label="主导航">
 							<button
 								type="button"
-								className="border border-line rounded-md px-2.5 py-1.5 bg-stage text-ink text-xs font-semibold flex items-center justify-between cursor-pointer hover:border-accent-border hover:bg-subtle transition-colors"
+								className="border-0 rounded-md px-2 py-1.5 bg-subtle text-ink text-xs font-medium flex items-center gap-2 cursor-pointer hover:bg-hover transition-colors text-left w-full"
 								onClick={onNewChat}
 							>
-								<span>+ New Chat</span>
-								<span className="text-micro font-normal text-ink-muted">新建对话</span>
+								<span className="text-ink-muted" aria-hidden="true">
+									+
+								</span>
+								<span>New Chat</span>
 							</button>
 							<button
 								type="button"
@@ -467,12 +469,12 @@ export const Sidebar = memo(function Sidebar({
 							/>
 						</div>
 
-						<div className="border-t border-line px-2.5 py-2 shrink-0">
-							<div className="sidebar-footer-bar flex items-center gap-1.5 min-w-0">
+						<div className="border-t border-line px-2 py-1.5 shrink-0">
+							<div className="sidebar-footer-bar flex items-center gap-1 min-w-0">
 								<button
 									type="button"
 									className={cn(
-										"flex-1 min-w-0 border-0 px-1.5 py-1 -my-1 -ml-1.5 rounded-sm text-left cursor-pointer text-micro truncate transition-colors",
+										"flex-1 min-w-0 border-0 px-1.5 py-1 rounded-md text-left cursor-pointer text-micro truncate transition-colors",
 										activeTab === "account"
 											? "bg-hover text-ink font-semibold"
 											: "bg-transparent text-ink-secondary font-medium hover:bg-hover hover:text-ink",
@@ -485,8 +487,9 @@ export const Sidebar = memo(function Sidebar({
 								</button>
 								<button
 									type="button"
-									className="shrink-0 inline-flex items-center gap-1 px-2 py-1 border rounded-md text-micro font-medium cursor-pointer transition-colors border-line bg-stage text-ink-secondary hover:text-ink hover:border-accent-border"
-									aria-label="设置"
+									className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-md text-ink-secondary cursor-pointer transition-colors hover:bg-hover hover:text-ink"
+									aria-label="Settings"
+									title="Settings"
 									onClick={() => onNavigate({ tab: "settings", settingsSection: "base" })}
 								>
 									<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
@@ -498,7 +501,6 @@ export const Sidebar = memo(function Sidebar({
 											strokeLinecap="round"
 										/>
 									</svg>
-									<span>设置</span>
 								</button>
 							</div>
 						</div>

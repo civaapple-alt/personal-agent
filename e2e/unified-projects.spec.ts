@@ -16,7 +16,7 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await expect(reposSection).toBeVisible();
 
 			// 2. Create a Project via modal dialog
-			await projectsSection.getByRole("button", { name: "+ Create Project" }).click();
+			await projectsSection.getByRole("button", { name: "Create Project" }).click();
 			const createDialog = page.getByRole("dialog", { name: "创建 Project" });
 			await expect(createDialog).toBeVisible();
 			await createDialog.getByLabel("Project 名称").fill("Alpha 统一协同");
