@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { type ComponentProps, memo, useState } from "react";
 import type { CollaboratorDto } from "../api.ts";
 import {
 	type HashRoute,
@@ -19,6 +19,26 @@ interface SidebarProps {
 	onNavigate: (route: HashRoute) => void;
 	onNewChat: () => void;
 	onSwitchOrLogout?: () => void;
+}
+
+/** Collapsed rail icon with an immediate hover/focus label (native `title` alone is too easy to miss). */
+function CollapsedRailIcon({
+	label,
+	...buttonProps
+}: { label: string } & Omit<ComponentProps<typeof IconButton>, "aria-label" | "title" | "children"> & {
+		children: ComponentProps<typeof IconButton>["children"];
+	}) {
+	return (
+		<div className="relative group/rail">
+			<IconButton aria-label={label} title={label} {...buttonProps} />
+			<span
+				role="tooltip"
+				className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-line bg-card px-2 py-1 text-micro font-medium text-ink shadow-md opacity-0 transition-opacity group-hover/rail:opacity-100 group-focus-within/rail:opacity-100"
+			>
+				{label}
+			</span>
+		</div>
+	);
 }
 
 const SETTINGS_SECTION_ITEMS: Array<{ section: SettingsSection; label: string }> = [
@@ -88,22 +108,23 @@ export const Sidebar = memo(function Sidebar({
 	return (
 		<aside
 			className={cn(
-				"bg-sidebar border-r border-line flex flex-col min-w-0 min-h-0 overflow-hidden transition-[width] duration-150",
+				"bg-sidebar border-r border-line flex flex-col min-w-0 min-h-0 transition-[width] duration-150",
+				// Expanded (and mobile drawer) keep overflow clipped; collapsed desktop rail must paint hover labels into the stage.
+				sidebarCollapsed ? "overflow-visible max-[960px]:overflow-hidden" : "overflow-hidden",
 				"max-[960px]:fixed max-[960px]:inset-y-0 max-[960px]:left-0 max-[960px]:z-[60] max-[960px]:w-[min(338px,90vw)] max-[960px]:shadow-lg max-[960px]:transition-transform max-[960px]:duration-200 max-[960px]:ease-out",
 				mobileOpen ? "max-[960px]:translate-x-0" : "max-[960px]:-translate-x-[105%]",
 				sidebarCollapsed
-					? "min-[961px]:w-[48px] min-[961px]:shrink-0"
+					? "min-[961px]:w-[48px] min-[961px]:shrink-0 min-[961px]:relative min-[961px]:z-40"
 					: "min-[961px]:w-[232px] min-[961px]:shrink-0",
 			)}
 		>
 			{sidebarCollapsed ? (
-				<div className="hidden min-[961px]:flex flex-col items-center py-2.5 gap-2 flex-1">
-					<IconButton
+				<div className="hidden min-[961px]:flex flex-col items-center py-2.5 gap-2 flex-1 overflow-visible">
+					<CollapsedRailIcon
+						label="展开左侧栏"
 						size="sm"
 						variant="secondary"
 						className="rounded-full"
-						aria-label="展开左侧栏"
-						title="展开左侧栏"
 						onClick={() => setSidebarCollapsed(false)}
 					>
 						<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
@@ -115,121 +136,81 @@ export const Sidebar = memo(function Sidebar({
 								strokeLinejoin="round"
 							/>
 						</svg>
-					</IconButton>
+					</CollapsedRailIcon>
 					{shellMode ? (
 						<>
-							<IconButton
+							<CollapsedRailIcon
+								label="返回工作台"
 								size="sm"
 								variant="secondary"
 								className="rounded-full"
-								aria-label="返回工作台"
-								title="返回工作台"
 								onClick={returnToWorkbench}
 							>
 								←
-							</IconButton>
-							<IconButton
+							</CollapsedRailIcon>
+							<CollapsedRailIcon
+								label="设置"
 								size="sm"
 								variant="secondary"
-								active={activeTab === "deliverables"}
+								active={shellMode}
 								className="rounded-full"
-								aria-label="资料空间"
-								title="资料空间"
-								onClick={() => onNavigate({ tab: "deliverables" })}
-							>
-								◫
-							</IconButton>
-							<IconButton
-								size="sm"
-								variant="secondary"
-								active={activeTab === "materials"}
-								className="rounded-full"
-								aria-label="工作区"
-								title="工作区"
-								onClick={() => onNavigate({ tab: "materials" })}
-							>
-								⌂
-							</IconButton>
-							<IconButton
-								size="sm"
-								variant="secondary"
-								active={activeTab === "organizations"}
-								className="rounded-full"
-								aria-label="组织"
-								title="组织"
-								onClick={() => onNavigate({ tab: "organizations" })}
-							>
-								☰
-							</IconButton>
-							<IconButton
-								size="sm"
-								variant="secondary"
-								active={activeTab === "settings"}
-								className="rounded-full"
-								aria-label="Agent 底座"
-								title="Agent 底座"
 								onClick={() => onNavigate({ tab: "settings", settingsSection: "base" })}
 							>
-								⚙
-							</IconButton>
+								◎
+							</CollapsedRailIcon>
 							{isSuperAdmin && (
-								<IconButton
+								<CollapsedRailIcon
+									label="超管控制台"
 									size="sm"
 									variant="secondary"
 									active={activeTab === "admin"}
 									className="rounded-full"
-									aria-label="超管控制台"
-									title="超管控制台"
 									onClick={() => onNavigate({ tab: "admin" })}
 								>
 									★
-								</IconButton>
+								</CollapsedRailIcon>
 							)}
 						</>
 					) : (
 						<>
-							<IconButton
+							<CollapsedRailIcon
+								label="新建对话"
 								size="sm"
 								variant="secondary"
 								className="rounded-full"
-								aria-label="新建对话"
-								title="新建对话"
 								onClick={onNewChat}
 							>
 								+
-							</IconButton>
-							<IconButton
+							</CollapsedRailIcon>
+							<CollapsedRailIcon
+								label="Customizations"
 								size="sm"
 								variant="secondary"
 								active={activeTab === "customizations"}
 								className="rounded-full"
-								aria-label="Customizations"
-								title="Customizations"
 								onClick={() => onNavigate({ tab: "customizations" })}
 							>
 								⚙
-							</IconButton>
-							<IconButton
+							</CollapsedRailIcon>
+							<CollapsedRailIcon
+								label="Spaces"
 								size="sm"
 								variant="secondary"
 								active={activeTab === "deliverables"}
 								className="rounded-full"
-								aria-label="Spaces"
-								title="Spaces"
 								onClick={() => onNavigate({ tab: "deliverables" })}
 							>
 								◫
-							</IconButton>
-							<IconButton
+							</CollapsedRailIcon>
+							<CollapsedRailIcon
+								label="设置"
 								size="sm"
 								variant="secondary"
 								className="rounded-full"
-								aria-label="设置"
-								title="设置"
 								onClick={() => onNavigate({ tab: "settings", settingsSection: "base" })}
 							>
 								◎
-							</IconButton>
+							</CollapsedRailIcon>
 						</>
 					)}
 				</div>

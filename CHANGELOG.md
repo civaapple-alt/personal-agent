@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Collapse the settings-shell icon rail to a single「设置」control (plus return / optional admin) instead of one icon per settings submenu.
+
+- Show immediate hover labels on the collapsed sidebar icon rail (e.g.「新建对话」) instead of relying only on the delayed native `title` tooltip.
+
 - Fix Spaces「新建资料」crashing when unified bootstrap omits `matters` (`bootstrap?.matters?.length` in the editor form).
 
 - Render TaskRun assistant replies with `MarkdownView` (headings, lists, bold, code) instead of raw `<pre>` text in the middle chat stream.
