@@ -103,7 +103,10 @@ export function UnifiedProjectView({
 
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
-	const draftKey = `unified:${projectId ?? unifiedChatId ?? "none"}`;
+	const draftKey =
+		projectId && activeAgentTab !== "main"
+			? `unified:${projectId}:agent:${activeAgentTab}`
+			: `unified:${projectId ?? unifiedChatId ?? "none"}`;
 	const setComposerError = useCallback(
 		(message: string | null) => {
 			if (message) onError?.(message);

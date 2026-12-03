@@ -580,7 +580,18 @@ test.describe("0.10.0 Unified Projects, Repositories, and / Pi command menu (P-1
 			await expect(page.getByLabel("网页检索结果").getByRole("link", { name: "参考资料" })).toHaveAttribute("href", "https://example.org/result");
 			await page.getByRole("button", { name: "继续下一步" }).click();
 			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续下一步");
+			const draftTabs = page.getByRole("tablist", { name: "Project Agent 视图" });
+			await draftTabs.getByRole("tab", { name: /@scout-1/ }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("");
+			await page.getByRole("button", { name: "追问调研" }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续调研");
+			await draftTabs.getByRole("tab", { name: /Main/i }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续下一步");
 			await page.getByLabel("统一对话输入框").fill("");
+			await draftTabs.getByRole("tab", { name: /@scout-1/ }).click();
+			await expect(page.getByLabel("统一对话输入框")).toHaveValue("请继续调研");
+			await page.getByLabel("统一对话输入框").fill("");
+			await draftTabs.getByRole("tab", { name: /Main/i }).click();
 
 			// 3. Right pane shows TaskRun activity grouped by status (zero Board post feed)
 			const rightPane = page.getByLabel("Project 右侧协作与资料面板");

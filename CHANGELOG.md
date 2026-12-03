@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Keep Main and subagent composer drafts separate when switching tabs, including suggested next steps.
+
 - Restore configured web search and enable optional diagrams, comparisons, and draft-only next-step suggestions in Main and subagent run records.
 
 - Apply Pi user-resource policy to unified execution and native discovery, while preserving explicitly mounted Skills and trusted project context; scope command discovery and execution to authorized workspaces.
