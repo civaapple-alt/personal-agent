@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
@@ -212,6 +212,8 @@ export async function bootHost(options: BootHostOptions = {}): Promise<BootedHos
 				? resolve(rootDir, ".data/team-workspaces")
 				: resolve(dirname(resolve(dbPath)), "team-workspaces");
 	const dataDir = dbPath === ":memory:" ? resolve(rootDir, ".data") : dirname(resolve(dbPath));
+	// Model catalog / Pi probes use this as cwd; a missing directory surfaces as spawn ENOENT.
+	mkdirSync(defaultWorkspacesRoot, { recursive: true });
 	const log = createLogger("host.boot");
 	if (dbPath !== ":memory:") initLogging({ dataDir });
 	log.info("Booting Personal Agent host", { host, port, requireAuth, dbPath });

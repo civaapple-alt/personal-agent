@@ -23,6 +23,7 @@ tags: [server, http, sse, auth]
 
 - 所有写路由必须经过身份与组织/项目/工作区 ACL 校验，入参统一使用 `@pa/contracts/schemas`（Valibot）校验。
 - 路由层只做鉴权、校验、调用服务与响应组装，不直接拼装 Pi CLI 参数或编写 SQL 事务细节。
+- `bootHost` 必须确保 `defaultWorkspacesRoot`（默认 `.data/team-workspaces`）目录存在：`GET /api/models` 等 Pi 探测以该路径为 cwd，缺失时 Node `spawn` 会误报为可执行文件 ENOENT。
 
 ## 关键决策与权衡
 

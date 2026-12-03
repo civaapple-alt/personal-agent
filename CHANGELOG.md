@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Ensure `.data/team-workspaces` exists on host boot so Admin model pickers can load the Pi catalog (`GET /api/models` no longer fails with a misleading spawn ENOENT when the default workspaces root is missing).
+
 - Replace the sidebar settings popup with a settings shell: clicking 设置 swaps the left rail for persistent nav (Spaces, Workspaces, Organizations, split runtime sections, Admin), drops Settings page Tabs /「全部」, and returns to the workbench via「返回工作台」.
 
 - Restore logical archive/restore for Projects and personal Repositories chats: sidebar lists only open items, row actions archive with confirm, and Settings → 已归档 restores them via `PATCH` status updates.
