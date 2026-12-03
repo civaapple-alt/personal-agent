@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Fix Spaces「新建资料」crashing when unified bootstrap omits `matters` (`bootstrap?.matters?.length` in the editor form).
+
 - Render TaskRun assistant replies with `MarkdownView` (headings, lists, bold, code) instead of raw `<pre>` text in the middle chat stream.
 
 - Restore Project header expand/collapse for the right pane (drop the Spaces label), make `+` open a blank starter tab with in-pane shortcuts, and restyle the middle TaskRun stream as left/right chat messages.

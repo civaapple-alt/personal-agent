@@ -82,11 +82,11 @@ export function SpaceDocumentEditorForm({
 				</h2>
 			</div>
 
-			{!selectedDoc && (bootstrap?.matters.length ?? 0) > 0 && (
+			{!selectedDoc && (bootstrap?.matters?.length ?? 0) > 0 && (
 				<FieldGroup label="关联事项（可选）" htmlFor={matterIdInput}>
 					<Select id={matterIdInput} value={matterId} onChange={(e) => onMatterIdChange(e.target.value)}>
 						<option value="">不绑定特定事项</option>
-						{bootstrap?.matters.map((m) => (
+						{(bootstrap?.matters ?? []).map((m) => (
 							<option key={m.id} value={m.id}>
 								{m.title}
 							</option>
