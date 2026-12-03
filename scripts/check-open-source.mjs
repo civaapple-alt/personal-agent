@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { forbiddenReleasePath, secretIndicators } from "./release-policy.mjs";
 
@@ -35,8 +35,11 @@ async function main() {
 	const findings = [];
 	for (const path of paths) {
 		if (forbiddenReleasePath(path)) findings.push({ scope: "current", path, rule: "private-or-generated-path" });
-		for (const hit of secretIndicators(await readFile(join(root, path))))
-			findings.push({ scope: "current", path, ...hit });
+		const fullPath = join(root, path);
+		const entry = await lstat(fullPath);
+		// Audit the tracked link text, not the external target or directory it points to.
+		const content = entry.isSymbolicLink() ? Buffer.from(await readlink(fullPath)) : await readFile(fullPath);
+		for (const hit of secretIndicators(content)) findings.push({ scope: "current", path, ...hit });
 	}
 	let historyObjects = 0;
 	if (args.includes("--history")) {

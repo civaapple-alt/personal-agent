@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -151,3 +151,27 @@ test("Git exports omit unconfirmed reference images while preserving original pr
 	assert.ok((await readFile(join(root, "docs/references/grok-bot/official-overview.webp"))).length > 0);
 	git(root, ["cat-file", "-e", "HEAD:docs/references/grok-bot/official-overview.webp"]);
 });
+
+test(
+	"audit reads tracked symlink text without following directory or external targets",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const root = await fixture(t);
+		const outside = await mkdtemp(join(tmpdir(), "pa-open-source-outside-"));
+		t.after(() => rm(outside, { recursive: true, force: true }));
+		const token = ["sk", "a".repeat(40)].join("-");
+		await writeFile(join(outside, "private.txt"), token);
+		await symlink(outside, join(root, "external-dir"), "dir");
+		await symlink(join(outside, "private.txt"), join(root, "external-file"), "file");
+		git(root, ["add", "external-dir", "external-file"]);
+		const safe = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+		assert.equal(safe.status, 0, safe.stderr);
+		assert.ok(!safe.stdout.includes(token));
+		await symlink(token, join(root, "secret-in-link"), "file");
+		git(root, ["add", "secret-in-link"]);
+		const unsafe = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+		assert.equal(unsafe.status, 1);
+		assert.match(unsafe.stdout, /openai-style-key/);
+		assert.ok(!unsafe.stdout.includes(token));
+	},
+);
