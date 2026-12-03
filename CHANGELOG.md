@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-03
+
+See the [0.10.4 release guide](docs/releases/v0.10.4.md) for cross-agent Spec workflows, Pi resource scope, reviewer reporting, and workbench changes.
+
 - Prepare task-spec exclusion in workspace-local `.pa/.gitignore`, preserving existing rules and avoiding writes to Git metadata.
 
 - Adapt workflow Skills for Codex and native Pi, including project discovery links, Spec tool fallbacks and task-spec Git exclusion preparation (P-1013 S2).
