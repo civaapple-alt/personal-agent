@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchRuntimeOverview, type RuntimeExtensionDto } from "../api/runtime.ts";
 import {
 	type AgentProfileWithOverrideDto,
-	type CustomizationsPayload,
+	type PiNativeCommandDto,
 	createAgentProfile,
 	deleteAgentProfile,
-	fetchCustomizations,
+	fetchAgentProfiles,
+	fetchPiCommands,
 } from "../api/unified.ts";
+import { copyTextToClipboard } from "../clipboard.ts";
+import { describeCommandOrigin } from "../components/skillsTrustUtils.ts";
 import { Badge, Button, Input } from "../primitives/index.ts";
 
 export interface CustomizationsViewProps {
@@ -15,21 +19,41 @@ export interface CustomizationsViewProps {
 	onError?: (message: string) => void;
 }
 
-type SectionKey = "extensions" | "skills" | "agents" | "mcpServers";
+type SectionKey = "agents" | "piPackages" | "cmdSkill" | "cmdExtension" | "cmdPrompt" | "cmdOther";
 
+const KNOWN_COMMAND_SOURCES = new Set(["skill", "extension", "prompt"]);
+
+const COMMAND_SECTIONS: Array<{
+	key: Exclude<SectionKey, "agents" | "piPackages">;
+	title: string;
+	select: (cmd: PiNativeCommandDto) => boolean;
+}> = [
+	{ key: "cmdSkill", title: "Composer / · skill（/skill:…）", select: (cmd) => cmd.source === "skill" },
+	{ key: "cmdExtension", title: "Composer / · extension", select: (cmd) => cmd.source === "extension" },
+	{ key: "cmdPrompt", title: "Composer / · prompt", select: (cmd) => cmd.source === "prompt" },
+	{
+		key: "cmdOther",
+		title: "Composer / · other",
+		select: (cmd) => !KNOWN_COMMAND_SOURCES.has(cmd.source),
+	},
+];
 /**
- * 0.10.0 unified Customizations page (P-1004-E §1.1):
- * Global search + 4 collapsible counted sections (Pi Extensions / Plugins, Skills & Rules, Custom Agents, MCP Servers).
+ * Customizations hub: Agent Profiles, `pi install` packages, and Composer `/` commands
+ * (full `get_commands` surface, sectioned by source). Skills browsing stays a jump to Settings.
  */
 export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError }: CustomizationsViewProps) {
-	const [data, setData] = useState<CustomizationsPayload | null>(null);
+	const [agents, setAgents] = useState<AgentProfileWithOverrideDto[]>([]);
+	const [piPackages, setPiPackages] = useState<RuntimeExtensionDto[]>([]);
+	const [commands, setCommands] = useState<PiNativeCommandDto[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [query, setQuery] = useState("");
 	const [collapsed, setCollapsed] = useState<Record<SectionKey, boolean>>({
-		extensions: false,
-		skills: false,
 		agents: false,
-		mcpServers: false,
+		piPackages: false,
+		cmdSkill: false,
+		cmdExtension: false,
+		cmdPrompt: false,
+		cmdOther: true,
 	});
 	const [createOpen, setCreateOpen] = useState(false);
 	const [newName, setNewName] = useState("");
@@ -38,11 +62,22 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 	const [newPrompt, setNewPrompt] = useState("");
 	const [saving, setSaving] = useState(false);
 
+	const loadAgents = useCallback(async () => {
+		const { profiles } = await fetchAgentProfiles(orgId);
+		setAgents(profiles);
+	}, [orgId]);
+
 	const load = useCallback(async () => {
 		setLoading(true);
 		try {
-			const payload = await fetchCustomizations(orgId);
-			setData(payload);
+			const [profilesResult, overview, commandsResult] = await Promise.all([
+				fetchAgentProfiles(orgId),
+				fetchRuntimeOverview(),
+				fetchPiCommands(false),
+			]);
+			setAgents(profilesResult.profiles);
+			setPiPackages(overview.extensions.filter((ext) => ext.sourceKind === "pi_package"));
+			setCommands(commandsResult.commands);
 		} catch (error) {
 			onError?.(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -56,44 +91,36 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 
 	const q = query.trim().toLowerCase();
 
-	const filteredExtensions = useMemo(() => {
-		const list = data?.extensions ?? [];
-		if (!q) return list;
-		return list.filter(
-			(ext) =>
-				ext.name.toLowerCase().includes(q) ||
-				ext.title.toLowerCase().includes(q) ||
-				ext.description.toLowerCase().includes(q),
-		);
-	}, [data?.extensions, q]);
-
-	const filteredSkills = useMemo(() => {
-		const list = data?.skills ?? [];
-		if (!q) return list;
-		return list.filter(
-			(skill) =>
-				skill.name.toLowerCase().includes(q) ||
-				(skill.description ?? "").toLowerCase().includes(q) ||
-				(skill.source ?? "").toLowerCase().includes(q),
-		);
-	}, [data?.skills, q]);
-
 	const filteredAgents = useMemo(() => {
-		const list = data?.agents ?? [];
-		if (!q) return list;
-		return list.filter(
+		if (!q) return agents;
+		return agents.filter(
 			(agent) =>
 				agent.name.toLowerCase().includes(q) ||
 				agent.description.toLowerCase().includes(q) ||
 				agent.tools.some((t) => t.toLowerCase().includes(q)),
 		);
-	}, [data?.agents, q]);
+	}, [agents, q]);
 
-	const filteredMcp = useMemo(() => {
-		const list = data?.mcpServers ?? [];
-		if (!q) return list;
-		return list.filter((srv) => srv.name.toLowerCase().includes(q) || srv.status.toLowerCase().includes(q));
-	}, [data?.mcpServers, q]);
+	const filteredPackages = useMemo(() => {
+		if (!q) return piPackages;
+		return piPackages.filter(
+			(ext) =>
+				ext.name.toLowerCase().includes(q) ||
+				ext.description.toLowerCase().includes(q) ||
+				ext.id.toLowerCase().includes(q) ||
+				ext.registeredTools.some((t) => t.toLowerCase().includes(q)),
+		);
+	}, [piPackages, q]);
+
+	const filteredCommands = useMemo(() => {
+		if (!q) return commands;
+		return commands.filter(
+			(cmd) =>
+				cmd.name.toLowerCase().includes(q) ||
+				cmd.description.toLowerCase().includes(q) ||
+				cmd.source.toLowerCase().includes(q),
+		);
+	}, [commands, q]);
 
 	const toggleSection = (key: SectionKey) => {
 		setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -123,7 +150,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 			setNewPrompt("");
 			setCreateOpen(false);
 			onNotice?.("已创建自定义 Agent Profile");
-			await load();
+			await loadAgents();
 		} catch (error) {
 			onError?.(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -135,7 +162,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 		try {
 			await deleteAgentProfile(agent.id);
 			onNotice?.(`已删除 Agent Profile：${agent.name}`);
-			await load();
+			await loadAgents();
 		} catch (error) {
 			onError?.(error instanceof Error ? error.message : String(error));
 		}
@@ -148,7 +175,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 					<div>
 						<h1 className="m-0 text-lg font-semibold text-ink">Customizations</h1>
 						<p className="m-0 mt-1 text-xs text-ink-muted">
-							统一管理 Pi Extensions、Skills &amp; Rules、子 Agent Profiles 与 MCP Servers。
+							子 Agent Profiles、`pi install` 插件，以及与 Composer `/` 一致的斜杠命令；技能请用「技能浏览」。
 						</p>
 					</div>
 					<div className="flex items-center gap-2">
@@ -165,7 +192,7 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 
 				<Input
 					size="sm"
-					placeholder="搜索扩展、Skill、子 Agent Profile 或 MCP Server…"
+					placeholder="搜索 Agent、pi install 插件或 / 命令…"
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
 				/>
@@ -210,11 +237,10 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 					</div>
 				)}
 
-				{loading && !data ? (
+				{loading && agents.length === 0 && piPackages.length === 0 && commands.length === 0 ? (
 					<div className="text-xs text-ink-muted py-6">正在加载自定义能力清单…</div>
 				) : (
 					<div className="flex flex-col gap-3">
-						{/* 1. Custom Agents */}
 						<section className="rounded-lg border border-line bg-stage overflow-hidden">
 							<button
 								type="button"
@@ -267,76 +293,44 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 							)}
 						</section>
 
-						{/* 2. Skills & Rules */}
 						<section className="rounded-lg border border-line bg-stage overflow-hidden">
 							<button
 								type="button"
 								className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-								aria-expanded={!collapsed.skills}
-								onClick={() => toggleSection("skills")}
+								aria-expanded={!collapsed.piPackages}
+								onClick={() => toggleSection("piPackages")}
 							>
-								<span className="text-sm font-semibold text-ink">Skills &amp; Rules</span>
+								<span className="text-sm font-semibold text-ink">pi install 插件</span>
 								<Badge tone="neutral" size="xs">
-									{filteredSkills.length}
+									{filteredPackages.length}
 								</Badge>
 							</button>
-							{!collapsed.skills && (
+							{!collapsed.piPackages && (
 								<div className="divide-y divide-line">
-									{filteredSkills.length === 0 ? (
-										<div className="px-4 py-3 text-xs text-ink-muted">暂无匹配的 Skill。</div>
+									{filteredPackages.length === 0 ? (
+										<div className="px-4 py-3 text-xs text-ink-muted">
+											当前未探测到 `pi install` 安装包（sourceKind=pi_package）。
+										</div>
 									) : (
-										filteredSkills.map((skill) => (
-											<div key={`${skill.source ?? "pi"}:${skill.name}`} className="px-4 py-2.5">
+										filteredPackages.map((ext) => (
+											<div key={ext.id} className="px-4 py-2.5">
 												<div className="flex items-center gap-2 flex-wrap">
-													<span className="text-sm font-medium text-ink">{skill.name}</span>
-													{skill.source && (
-														<Badge tone="neutral" size="xs">
-															{skill.source}
-														</Badge>
-													)}
-												</div>
-												{skill.description && (
-													<p className="m-0 mt-0.5 text-xs text-ink-muted">{skill.description}</p>
-												)}
-											</div>
-										))
-									)}
-								</div>
-							)}
-						</section>
-
-						{/* 3. Pi Extensions / Plugins */}
-						<section className="rounded-lg border border-line bg-stage overflow-hidden">
-							<button
-								type="button"
-								className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-								aria-expanded={!collapsed.extensions}
-								onClick={() => toggleSection("extensions")}
-							>
-								<span className="text-sm font-semibold text-ink">Pi Extensions / Plugins</span>
-								<Badge tone="neutral" size="xs">
-									{filteredExtensions.length}
-								</Badge>
-							</button>
-							{!collapsed.extensions && (
-								<div className="divide-y divide-line">
-									{filteredExtensions.length === 0 ? (
-										<div className="px-4 py-3 text-xs text-ink-muted">暂无已注册扩展。</div>
-									) : (
-										filteredExtensions.map((ext) => (
-											<div key={ext.name} className="px-4 py-2.5">
-												<div className="flex items-center gap-2">
-													<span className="text-sm font-medium text-ink">{ext.title}</span>
+													<span className="text-sm font-medium text-ink">{ext.name}</span>
 													<Badge tone="neutral" size="xs">
-														{ext.name}
+														pi_package
 													</Badge>
 													<Badge tone="neutral" size="xs">
-														{ext.kind}
+														{ext.status}
 													</Badge>
 												</div>
 												{ext.description && (
 													<p className="m-0 mt-0.5 text-xs text-ink-muted">{ext.description}</p>
 												)}
+												{ext.registeredTools.length > 0 && (
+													<p className="m-0 mt-0.5 font-mono text-micro text-ink-muted break-all">
+														{ext.registeredTools.join(" · ")}
+													</p>
+												)}
 											</div>
 										))
 									)}
@@ -344,27 +338,70 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 							)}
 						</section>
 
-						{/* 4. MCP Servers */}
-						<section className="rounded-lg border border-line bg-stage overflow-hidden">
-							<button
-								type="button"
-								className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-								aria-expanded={!collapsed.mcpServers}
-								onClick={() => toggleSection("mcpServers")}
-							>
-								<span className="text-sm font-semibold text-ink">MCP Servers</span>
-								<Badge tone="neutral" size="xs">
-									{filteredMcp.length}
-								</Badge>
-							</button>
-							{!collapsed.mcpServers && (
-								<div className="px-4 py-3 text-xs text-ink-muted">
-									{filteredMcp.length === 0
-										? "当前未配置外部 MCP Server（子 Agent 默认零 MCP 轻量运行）。"
-										: filteredMcp.map((srv) => `${srv.name} (${srv.status})`).join(" · ")}
-								</div>
-							)}
-						</section>
+						{COMMAND_SECTIONS.map((section) => {
+							const list = filteredCommands.filter(section.select);
+							if (section.key === "cmdOther" && list.length === 0) return null;
+							return (
+								<section key={section.key} className="rounded-lg border border-line bg-stage overflow-hidden">
+									<button
+										type="button"
+										className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
+										aria-expanded={!collapsed[section.key]}
+										onClick={() => toggleSection(section.key)}
+									>
+										<span className="text-sm font-semibold text-ink">{section.title}</span>
+										<Badge tone="neutral" size="xs">
+											{list.length}
+										</Badge>
+									</button>
+									{!collapsed[section.key] && (
+										<div className="divide-y divide-line">
+											{list.length === 0 ? (
+												<div className="px-4 py-3 text-xs text-ink-muted">暂无匹配的命令。</div>
+											) : (
+												list.map((cmd) => {
+													const slash = `/${cmd.name}`;
+													const origin = describeCommandOrigin(cmd);
+													return (
+														<div
+															key={`${cmd.source}:${cmd.name}`}
+															className="px-4 py-2.5 flex items-start justify-between gap-3"
+														>
+															<div className="min-w-0 flex-1">
+																<div className="flex items-center gap-2 flex-wrap">
+																	<span className="text-sm font-medium font-mono text-ink">{slash}</span>
+																	<Badge tone="neutral" size="xs" title={origin.title}>
+																		{origin.label}
+																	</Badge>
+																</div>
+																{cmd.description && (
+																	<p className="m-0 mt-0.5 text-xs text-ink-muted">{cmd.description}</p>
+																)}
+															</div>
+															<Button
+																variant="secondary"
+																size="sm"
+																aria-label={`复制 ${slash}`}
+																title={`复制 ${slash}`}
+																onClick={() =>
+																	void copyTextToClipboard(
+																		slash,
+																		` ${slash}`,
+																		onNotice ?? (() => undefined),
+																	)
+																}
+															>
+																复制
+															</Button>
+														</div>
+													);
+												})
+											)}
+										</div>
+									)}
+								</section>
+							);
+						})}
 					</div>
 				)}
 			</div>

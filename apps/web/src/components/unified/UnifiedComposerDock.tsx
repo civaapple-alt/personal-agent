@@ -1,10 +1,11 @@
 import type { ModelSelection, WorkspaceDto } from "@pa/contracts";
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import type { ComposerFileAttachment, ComposerImageAttachment, PiNativeCommandDto } from "../../api/unified.ts";
 import { shouldFoldPastedText } from "../../imageAttachments.ts";
 import { Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import { MatterModelControl } from "../ModelPicker.tsx";
+import { describeCommandOrigin } from "../skillsTrustUtils.ts";
 
 interface SlashState {
 	start: number;
@@ -91,6 +92,12 @@ export function UnifiedComposerDock({
 	onAbort,
 }: UnifiedComposerDockProps) {
 	const activeWorkspace = boundWorkspaces[0] ?? null;
+	const activeSlashOptionRef = useRef<HTMLButtonElement | null>(null);
+
+	useEffect(() => {
+		if (!slashState) return;
+		activeSlashOptionRef.current?.scrollIntoView({ block: "nearest" });
+	}, [slashState, slashIdx, filteredCommands.length]);
 
 	return (
 		<div className="px-4 pb-3 pt-1 shrink-0">
@@ -201,28 +208,36 @@ export function UnifiedComposerDock({
 						) : filteredCommands.length === 0 ? (
 							<div className="px-2.5 py-1.5 text-xs text-ink-muted">无匹配的 Pi 命令</div>
 						) : (
-							filteredCommands.map((cmd, idx) => (
-								<button
-									key={`${cmd.source}:${cmd.name}`}
-									type="button"
-									role="option"
-									aria-selected={idx === slashIdx}
-									className={cn(
-										"flex items-center justify-between gap-2 w-full border-0 rounded-sm px-2.5 py-1.5 text-xs text-left cursor-pointer",
-										idx === slashIdx ? "bg-info-bg text-info-text" : "bg-transparent text-ink hover:bg-hover",
-									)}
-									onMouseDown={(e) => e.preventDefault()}
-									onClick={() => onInsertSlashCommand(cmd)}
-								>
-									<span className="truncate flex items-center gap-2">
-										<strong className="font-mono">/{cmd.name}</strong>
-										{cmd.description && (
-											<span className="text-micro text-ink-muted truncate">{cmd.description}</span>
+							filteredCommands.map((cmd, idx) => {
+								const origin = describeCommandOrigin(cmd);
+								const sourceLabel = cmd.filePath ? origin.label : cmd.source;
+								const sourceTitle = cmd.filePath ? origin.title : cmd.source;
+								return (
+									<button
+										key={`${cmd.source}:${cmd.name}`}
+										ref={idx === slashIdx ? activeSlashOptionRef : undefined}
+										type="button"
+										role="option"
+										aria-selected={idx === slashIdx}
+										className={cn(
+											"flex items-center justify-between gap-2 w-full border-0 rounded-sm px-2.5 py-1.5 text-xs text-left cursor-pointer",
+											idx === slashIdx ? "bg-info-bg text-info-text" : "bg-transparent text-ink hover:bg-hover",
 										)}
-									</span>
-									<span className="text-micro text-ink-muted shrink-0">{cmd.source}</span>
-								</button>
-							))
+										onMouseDown={(e) => e.preventDefault()}
+										onClick={() => onInsertSlashCommand(cmd)}
+									>
+										<span className="truncate flex items-center gap-2">
+											<strong className="font-mono">/{cmd.name}</strong>
+											{cmd.description && (
+												<span className="text-micro text-ink-muted truncate">{cmd.description}</span>
+											)}
+										</span>
+										<span className="text-micro text-ink-muted shrink-0 max-w-[40%] truncate" title={sourceTitle}>
+											{sourceLabel}
+										</span>
+									</button>
+								);
+							})
 						)}
 					</div>
 				)}

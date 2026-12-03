@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Simplify Customizations to Agent Profiles, `pi install` packages (`sourceKind=pi_package`), and Composer `/` commands sectioned by `skill` / `extension` / `prompt` (full `get_commands`, including `/skill:…`, with per-row copy and Settings-aligned origin badges such as `Pi 包 · pstack`); Composer `/` autocomplete uses the same origin labels when `filePath` is present, lists the full command set on bare `/` (no 12-item truncation), and scrolls the keyboard-highlighted option into view; keep「技能浏览」jump and drop the in-page Skills list, MCP block, and PA host-extension dump.
+
 - Allow non-Project repo chats to dispatch lightweight AgentProfile specialists (view-only tabs, no follow-up); workspace Space `agents/<instance>/` handoff; read-only Specs via `GET /api/workspaces/:id/specs`.
 
 - Restore Settings → 运行洞察 scanning of real Pi `.jsonl` sessions from unified `task_runs.pi_session_file` (with project ACL), instead of always returning an empty stub report;「打开」uses Project id or repo-chat id (not chat-as-project).

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
 	buildSkillsSourceCatalog,
 	classifyHostUserRoot,
+	describeCommandOrigin,
 	derivePiPackageRef,
 	deriveWorkspaceRepoRef,
 	isPlatformManagedPath,
@@ -22,6 +23,24 @@ describe("skillsTrustUtils path classification", () => {
 
 		const npm = derivePiPackageRef("/Users/cch/.pi/agent/npm/node_modules/pi-web-access/skills/foo/SKILL.md");
 		assert.deepEqual(npm, { id: "npm:pi-web-access", shortLabel: "pi-web-access" });
+	});
+
+	it("describes Composer command origins with Settings-aligned labels", () => {
+		const sharpen = describeCommandOrigin({
+			filePath: "/Users/cch/.pi/agent/git/github.com/backnotprop/pstack/skills/sharpen/SKILL.md",
+		});
+		assert.equal(sharpen.label, "Pi 包 · pstack");
+		assert.equal(sharpen.title, "git:github.com/backnotprop/pstack");
+
+		const workflow = describeCommandOrigin({
+			filePath: "/Users/cch/code/personal-agent/pa-extensions/workflow/skills/pa-brainstorming/SKILL.md",
+		});
+		assert.equal(workflow.label, "PA 随包 · 协作工作流");
+
+		const repo = describeCommandOrigin({
+			filePath: "/Users/cch/code/personal-agent/.agents/skills/team-queue/SKILL.md",
+		});
+		assert.equal(repo.label, "仓库 · personal-agent");
 	});
 
 	it("detects platform vs workspace-repo vs host-user paths", () => {

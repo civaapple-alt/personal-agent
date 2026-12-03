@@ -176,6 +176,52 @@ export function classifyHostUserRoot(filePath: string | null | undefined): "agen
 	return null;
 }
 
+/** Settings-aligned origin badge for Composer `/` commands (kind stays in section headers). */
+export function describeCommandOrigin(cmd: {
+	filePath: string | null;
+	origin?: string;
+	scope?: string;
+}): { label: string; title: string } {
+	const path = cmd.filePath ? normalizeSkillPath(cmd.filePath) : "";
+	if (path.includes("/pa-extensions/workflow/skills/")) {
+		return { label: "PA 随包 · 协作工作流", title: path };
+	}
+	if (path.includes("/pa-extensions/self-inspect/skills/")) {
+		return { label: "PA 随包 · 宿主自检", title: path };
+	}
+	if (path.includes("/pi-extensions/skills/")) {
+		return { label: "PA 随包 · 便携技能", title: path };
+	}
+	if (path && isPlatformManagedPath(path)) {
+		return { label: "平台托管", title: path };
+	}
+	const pkg = derivePiPackageRef(cmd.filePath);
+	if (pkg) {
+		return { label: `Pi 包 · ${pkg.shortLabel}`, title: pkg.id };
+	}
+	const hostRoot = classifyHostUserRoot(cmd.filePath);
+	if (hostRoot === "agents") {
+		return { label: "宿主机 · ~/.agents/skills", title: path || "~/.agents/skills" };
+	}
+	if (hostRoot === "pi_agent") {
+		return { label: "宿主机 · ~/.pi/agent/skills", title: path || "~/.pi/agent/skills" };
+	}
+	if (path && isWorkspaceRepoSkillPath(path)) {
+		const repo = deriveWorkspaceRepoRef(path);
+		return {
+			label: repo ? `仓库 · ${repo.repoLabel}` : "工作区仓库",
+			title: path,
+		};
+	}
+	if (cmd.origin === "package") {
+		return { label: "Pi 包", title: path || "package" };
+	}
+	if (cmd.scope === "project") {
+		return { label: "项目", title: path || "project" };
+	}
+	return { label: "本机用户", title: path || cmd.scope || "user" };
+}
+
 function emptyCatalog(): SkillsSourceCatalog {
 	return {
 		platformWorkspaces: [],

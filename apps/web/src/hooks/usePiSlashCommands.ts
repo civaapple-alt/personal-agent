@@ -50,15 +50,14 @@ export function usePiSlashCommands(workspaceId?: string | null) {
 	const filteredCommands = useMemo(() => {
 		if (!slashState) return [];
 		const q = slashState.query.trim().toLowerCase();
-		if (!q) return commands.slice(0, 12);
-		return commands
-			.filter(
-				(cmd) =>
-					cmd.name.toLowerCase().includes(q) ||
-					cmd.description.toLowerCase().includes(q) ||
-					cmd.source.toLowerCase().includes(q),
-			)
-			.slice(0, 12);
+		// Empty `/` must list the full menu (scrollable); a hard cap hid later skills like team-queue.
+		if (!q) return commands;
+		return commands.filter(
+			(cmd) =>
+				cmd.name.toLowerCase().includes(q) ||
+				cmd.description.toLowerCase().includes(q) ||
+				cmd.source.toLowerCase().includes(q),
+		);
 	}, [commands, slashState]);
 
 	const syncSlashFromCursor = useCallback((text: string, caret: number) => {
