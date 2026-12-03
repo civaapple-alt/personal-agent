@@ -12,3 +12,22 @@
 
 - 只读与校验（5 个）：`spec_search`、`spec_grep`、`spec_get`、`spec_graph`、`spec_validate`
 - 管理（3 个）：`spec_create`（写入 `.pa/context/` 时自动写入 `.git/info/exclude`）、`spec_update`、`spec_delete`
+
+
+## 跨 Agent 的 Spec 导航
+
+在仓库根目录用 Node.js 22.19 或更新版本运行，无需启动 PA 或 Pi，也无需额外依赖。先按任务检索，阅读命中段落及其所属 Spec；按需查看父节点和关联节点，然后对照代码。行为或边界变化涉及 Spec 时同步更新，最后运行结构校验和 `npm run check:docs`。结构校验不能证明 Spec 与代码一致。
+
+```sh
+node pi-extensions/spec-graph/cli.mjs search "Board execution"
+node pi-extensions/spec-graph/cli.mjs show submodule-server-orchestrator
+node pi-extensions/spec-graph/cli.mjs graph submodule-server-orchestrator --mode ancestors
+node pi-extensions/spec-graph/cli.mjs graph submodule-server-orchestrator --mode neighbors --depth 1
+node pi-extensions/spec-graph/cli.mjs validate
+```
+
+`search` 按核心的章节相关度排序，默认最多 10 条，`--limit` 接受 1 至 50。`show` 按精确 ID 返回元数据，正文用文件工具读取。`graph` 的模式为 `subtree`、`ancestors` 或 `neighbors`，深度默认为 2，范围为 1 至 10；省略 ID 时从顶层节点浏览。图输出最多 200 个节点和 500 条边，截断时标明 `truncated`。默认隐藏已完成 task-spec，显式指定的根节点除外。`validate` 返回全部结构问题，不限制结果数量。
+
+各命令可加 `--root DIR` 指定工作区，默认当前目录；`--json` 输出单个 JSON 对象，搜索结果在 `results` 数组中，空结果为 `[]`。成功与空结果退出码为 0，结构校验不通过为 1，参数、缺失节点或运行错误为 2。错误写入 stderr，JSON 模式下为 `{ "error": "..." }`。`--help` 输出文本帮助。搜索和图谱结果不保证覆盖所有相关规范，图谱也不提供源码路径的权威归属映射。索引遵循核心扫描规则，包含 `.pa/context/` 中的 task-spec，跳过 `.data/`；CLI 不写文件。
+
+如果 Node 或 CLI 不可用，按 [开发导航](../../AGENTS.md) 定位 Spec，用 `rg` 搜索 ID、关键词和 frontmatter 关系，再直接阅读文件。不要从目录位置猜测唯一归属。

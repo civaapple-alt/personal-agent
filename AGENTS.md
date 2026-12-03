@@ -6,6 +6,8 @@ Personal Agent（PA）是以本机 **Pi RPC 子进程** 为唯一执行引擎的
 
 不要每次通读全部历史文档；按当前任务触及的边界比例阅读所属规范：
 
+行为或边界变更先定位所属 Spec，再按需阅读父节点和依赖；修改边界时同步 Spec 并校验。可使用 [跨 Agent 的 Spec 导航与 CLI](pi-extensions/spec-graph/README.md#跨-agent-的-spec-导航)，工具不可用时直接读文件并用 `rg` 搜索。普通问答与不改变行为的小改动保持轻量。Spec 与代码不一致时先核对现状并说明。
+
 - 产品目标、原则、当前能力与非目标：[goal-and-requirements.md](goal-and-requirements.md)
 - 顶层架构、技术栈总表与三环依赖规则：[architecture.md](architecture.md)
 - Pi RPC / CLI / 扩展钩子适配与移除门禁：[pi-compatibility.md](pi-compatibility.md)

@@ -18,7 +18,7 @@ tags: [extensions, pi-extensions, portable]
 - `next-steps`：提供 `suggest_next_steps` 工具，输出结构化后续建议。
 - `unified-board`：提供纯异步子代理委派、成果汇报与后台长命令工具（`define_subagent`、`invoke_subagent`、`report_artifacts`、带 `bash` 权限时的 `background_command`）与配套 Skills（`independent-review`、`team-queue`）。
 - `visualize`：提供内联图表与 HTML 预览工具。
-- [spec-graph](spec-graph/README.md)：提供分形 `SPEC.md` 派生索引、8 个 `spec_*` 工具（5 只读/校验 + 3 frontmatter 管理）、读写自适应 `pi-spec-graph` 命名系统提示段与配套 Skill（[spec-graph/SKILL.md](spec-graph/skills/spec-graph/SKILL.md)）；`core/` 零 `@pa/*` 且零 Pi 依赖，可直接供宿主复用于只读检索与文档门禁。
+- [spec-graph](spec-graph/README.md)：提供分形 `SPEC.md` 派生索引、8 个 `spec_*` 工具（5 只读/校验 + 3 frontmatter 管理）、读写自适应 `pi-spec-graph` 命名系统提示段与配套 Skill（[spec-graph/SKILL.md](spec-graph/skills/spec-graph/SKILL.md)）；`core/` 零 `@pa/*` 且零 Pi 依赖，可直接供宿主复用于只读检索与文档门禁，并提供独立只读 CLI。
 - `shared`：跨便携扩展复用的零宿主依赖辅助模块。
 - `skills`：可独立加载的便携 Skill，包括访谈技能 [grill-me](skills/grill-me/SKILL.md)，不要求加载提问扩展。
 

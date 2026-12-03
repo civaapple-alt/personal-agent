@@ -45,6 +45,7 @@ export const groups = {
 			"session-insights",
 			"skill-trust",
 			"spec-graph",
+			"spec-graph-cli",
 			"visualize-extension",
 			"workflow-extension",
 		],

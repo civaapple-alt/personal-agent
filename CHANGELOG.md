@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Add an agent-neutral Spec navigation entry and a read-only CLI backed by the existing spec-graph core (P-1013 S1).
+
 - Keep Main and subagent composer drafts separate when switching tabs, including suggested next steps.
 
 - Restore configured web search and enable optional diagrams, comparisons, and draft-only next-step suggestions in Main and subagent run records.
