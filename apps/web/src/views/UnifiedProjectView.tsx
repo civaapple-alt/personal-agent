@@ -2,6 +2,7 @@ import {
 	type BackgroundCommandDto,
 	type ChatDto,
 	canProjectMemberExecute,
+	type ModelSelection,
 	type ProjectDto,
 	type ProjectMemberDto,
 	type ProjectMemberRole,
@@ -23,10 +24,12 @@ import {
 	stopProjectBackgroundCommand,
 	type UnifiedBoardMemberDto,
 	type UnifiedTaskRunDto,
+	updateChat,
 } from "../api/unified.ts";
 import type { PendingDialogDto } from "../api.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
+import { useModelCatalog } from "../components/ModelPicker.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
@@ -69,6 +72,7 @@ export function UnifiedProjectView({
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 	const requestedAgentTab = useWorkbenchStore((s) => s.requestedAgentTab);
 	const clearRequestedAgentTab = useWorkbenchStore((s) => s.clearRequestedAgentTab);
+	const { catalog } = useModelCatalog();
 
 	const [project, setProject] = useState<ProjectDto | null>(null);
 	const [projectMembers, setProjectMembers] = useState<ProjectMemberDto[]>([]);
@@ -92,6 +96,8 @@ export function UnifiedProjectView({
 	const [isRunning, setIsRunning] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
+	/** Held until the first send creates a personal chat on the landing composer. */
+	const [draftModelSelection, setDraftModelSelection] = useState<ModelSelection | null>(null);
 	const { lightboxImage, setLightboxImage, previewFile, openFilePreview, closeFilePreview } = useAttachmentPreview();
 
 	// + Invite modal state
@@ -432,6 +438,37 @@ export function UnifiedProjectView({
 		return mainChatId;
 	}, [projectId, unifiedChatId, activeAgentTab, chats, mainChatId]);
 
+	const mainChat = useMemo(() => chats.find((c) => c.chatRole === "main") ?? null, [chats]);
+	const activeMainChat = projectId ? mainChat : personalChat;
+	const modelSelection = activeMainChat?.modelSelection ?? draftModelSelection;
+	const platformDefaultModel = catalog?.platformDefault ?? catalog?.defaultModel ?? null;
+
+	useEffect(() => {
+		if (activeMainChat) setDraftModelSelection(null);
+	}, [activeMainChat?.id]);
+
+	const handleChangeModelSelection = useCallback(
+		async (value: ModelSelection | null) => {
+			if (!canExecute) return;
+			if (!activeMainChat) {
+				setDraftModelSelection(value);
+				return;
+			}
+			try {
+				const res = await updateChat(activeMainChat.id, { modelSelection: value });
+				if (projectId) {
+					setChats((prev) => prev.map((chat) => (chat.id === res.chat.id ? res.chat : chat)));
+				} else {
+					setPersonalChat(res.chat);
+				}
+			} catch (error) {
+				onError?.(error instanceof Error ? error.message : String(error));
+				throw error;
+			}
+		},
+		[activeMainChat, canExecute, onError, projectId],
+	);
+
 	const handleSend = async (overridePrompt?: string) => {
 		if (!canExecute) return;
 		const isOverride = typeof overridePrompt === "string";
@@ -445,8 +482,11 @@ export function UnifiedProjectView({
 				const created = await createChat({
 					workspaceId: defaultWorkspaceId,
 					title: trimmed ? trimmed.slice(0, 48) : "新对话",
+					modelSelection: draftModelSelection,
 				});
 				targetChatId = created.chat.id;
+				setPersonalChat(created.chat);
+				setDraftModelSelection(null);
 				onSelectChat?.(targetChatId);
 			}
 			const sendRes = await sendUnifiedChatMessage(targetChatId, {
@@ -774,6 +814,9 @@ export function UnifiedProjectView({
 						boundWorkspaces={boundWorkspaces}
 						isRunning={isRunning}
 						sending={sending}
+						modelSelection={modelSelection}
+						platformDefaultModel={platformDefaultModel}
+						onChangeModelSelection={handleChangeModelSelection}
 						onChangePromptText={setPromptText}
 						onSyncSlashFromCursor={syncSlashFromCursor}
 						onSetSlashIdx={setSlashIdx}

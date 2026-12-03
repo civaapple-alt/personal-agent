@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS chats (
 	profile_id TEXT REFERENCES agent_profiles(id) ON DELETE SET NULL,
 	title TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
+	model_selection_json TEXT CHECK (
+		model_selection_json IS NULL OR json_valid(model_selection_json)
+	),
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
@@ -199,9 +202,14 @@ export function openUnifiedDatabase(dbPath = ":memory:"): DatabaseSync {
 	}
 	db.exec(`PRAGMA application_id = ${UNIFIED_DATABASE_APPLICATION_ID};`);
 	db.exec(UNIFIED_STAGE2_SCHEMA_SQL);
-	const columns = db.prepare("PRAGMA table_info(task_runs)").all();
-	if (!columns.some((column) => column.name === "tool_cards_json"))
+	const taskRunColumns = db.prepare("PRAGMA table_info(task_runs)").all() as Array<{ name: string }>;
+	if (!taskRunColumns.some((column) => column.name === "tool_cards_json")) {
 		db.exec("ALTER TABLE task_runs ADD COLUMN tool_cards_json TEXT NOT NULL DEFAULT '[]'");
+	}
+	const chatColumns = db.prepare("PRAGMA table_info(chats)").all() as Array<{ name: string }>;
+	if (!chatColumns.some((column) => column.name === "model_selection_json")) {
+		db.exec("ALTER TABLE chats ADD COLUMN model_selection_json TEXT");
+	}
 	seedBuiltinProfiles(db);
 	return db;
 }

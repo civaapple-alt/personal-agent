@@ -8,6 +8,7 @@
 
 import {
 	type AgentProfileDto,
+	type ModelSelection,
 	normalizePiTools,
 	type ProjectEventDto,
 	projectAgentProfileSummaries,
@@ -108,6 +109,8 @@ export interface RunUnifiedTurnInput {
 	images?: ImageContent[];
 	mainTools?: string[];
 	mainSessionFile?: string;
+	/** Session-level Main model override from the chat record. */
+	mainRequestedModel?: ModelSelection | null;
 	executor: UnifiedTurnExecutor;
 	signal?: AbortSignal;
 	maxSubagentSteps?: number;
@@ -617,6 +620,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				initiatorUserId: input.initiatorUserId,
 				title: round === 0 ? input.userPrompt.trim().slice(0, 80) : "汇总子代理结果",
 				triggerSource: "user_main",
+				requestedModel: input.mainRequestedModel ?? null,
 				piSessionFile: input.mainSessionFile ?? `/tmp/unified-sessions/${input.projectId}-main.jsonl`,
 			});
 			input.store.transitionTaskRunStatus(run.id, "running");

@@ -233,7 +233,7 @@ export function MatterModelControl({
 	immediate = false,
 	onSave,
 }: {
-	label?: "主责模型" | "架构师模型";
+	label?: string;
 	value: ModelSelection | null;
 	roleModel: ModelSelection | null;
 	leadKnown: boolean;

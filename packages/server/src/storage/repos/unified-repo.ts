@@ -550,6 +550,7 @@ export class UnifiedRepo {
 			profileId: row.profile_id == null ? null : String(row.profile_id),
 			title: String(row.title),
 			status: row.status as ChatDto["status"],
+			modelSelection: parseJson<ChatDto["modelSelection"]>(row.model_selection_json, null),
 			createdAt: String(row.created_at),
 			updatedAt: String(row.updated_at),
 		};
@@ -563,6 +564,7 @@ export class UnifiedRepo {
 		instanceName: string | null;
 		profileId: string | null;
 		title: string;
+		modelSelection?: ChatDto["modelSelection"];
 		now: string;
 	}): ChatDto {
 		const invariant = validateChatContainerInvariant({
@@ -573,6 +575,7 @@ export class UnifiedRepo {
 		if (!invariant.ok) {
 			throw new UnifiedRepoError(400, invariant.message);
 		}
+		const modelSelection = input.chatRole === "main" ? (input.modelSelection ?? null) : null;
 		const chat: ChatDto = {
 			id: `chat_${randomUUID()}`,
 			projectId: input.projectId,
@@ -583,13 +586,14 @@ export class UnifiedRepo {
 			profileId: input.profileId,
 			title: input.title,
 			status: "open",
+			modelSelection,
 			createdAt: input.now,
 			updatedAt: input.now,
 		};
 		this.db
 			.prepare(
-				`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, model_selection_json, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				chat.id,
@@ -601,6 +605,7 @@ export class UnifiedRepo {
 				chat.profileId,
 				chat.title,
 				chat.status,
+				chat.modelSelection ? JSON.stringify(chat.modelSelection) : null,
 				chat.createdAt,
 				chat.updatedAt,
 			);
@@ -615,6 +620,7 @@ export class UnifiedRepo {
 		instanceName?: string | null;
 		profileId?: string | null;
 		title?: string;
+		modelSelection?: ChatDto["modelSelection"];
 	}): ChatDto {
 		const projectId = input.projectId ?? null;
 		if (projectId !== null) {
@@ -631,6 +637,7 @@ export class UnifiedRepo {
 			instanceName: input.instanceName ?? null,
 			profileId: input.profileId ?? null,
 			title: (input.title ?? "").trim(),
+			modelSelection: input.modelSelection ?? null,
 			now: nowIso(),
 		});
 	}
@@ -642,7 +649,10 @@ export class UnifiedRepo {
 		return row ? this.mapChatRow(row) : null;
 	}
 
-	updateChat(chatId: string, patch: { title?: string; status?: ChatDto["status"] }): ChatDto | null {
+	updateChat(
+		chatId: string,
+		patch: { title?: string; status?: ChatDto["status"]; modelSelection?: ChatDto["modelSelection"] },
+	): ChatDto | null {
 		const current = this.getChat(chatId);
 		if (!current) return null;
 		const title = patch.title !== undefined ? patch.title.trim() : current.title;
@@ -650,10 +660,19 @@ export class UnifiedRepo {
 		if (status !== "open" && status !== "archived") {
 			throw new UnifiedRepoError(400, "Chat 状态仅支持 open 或 archived");
 		}
+		if (patch.modelSelection !== undefined && current.chatRole !== "main") {
+			throw new UnifiedRepoError(400, "仅 Main 对话可设置会话模型");
+		}
+		const modelSelection =
+			patch.modelSelection !== undefined
+				? patch.modelSelection
+				: current.modelSelection;
 		const now = nowIso();
 		this.db
-			.prepare("UPDATE chats SET title = ?, status = ?, updated_at = ? WHERE id = ?")
-			.run(title, status, now, chatId);
+			.prepare(
+				"UPDATE chats SET title = ?, status = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
+			)
+			.run(title, status, modelSelection ? JSON.stringify(modelSelection) : null, now, chatId);
 		return this.getChat(chatId);
 	}
 

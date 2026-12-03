@@ -67,4 +67,53 @@ describe("project_workspaces bindings", () => {
 			db.close();
 		}
 	});
+
+	it("persists Main chat modelSelection and rejects subagent overrides", () => {
+		const db = openPersonalAgentDatabase(":memory:");
+		const store = new PersonalAgentStore(db);
+		try {
+			const owner = store.ensureLocalBootstrapAdmin("Owner");
+			const selection = {
+				provider: "anthropic",
+				model: "claude-sonnet",
+				thinkingLevel: "high" as const,
+			};
+			const main = store.unified.createChat({
+				ownerUserId: owner.id,
+				workspaceId: null,
+				title: "Main",
+				modelSelection: selection,
+			});
+			assert.deepEqual(main.modelSelection, selection);
+
+			const cleared = store.unified.updateChat(main.id, { modelSelection: null });
+			assert.equal(cleared?.modelSelection, null);
+			const restored = store.unified.updateChat(main.id, { modelSelection: selection });
+			assert.deepEqual(restored?.modelSelection, selection);
+			assert.deepEqual(store.unified.getChat(main.id)?.modelSelection, selection);
+
+			const project = store.unified.createProject({
+				name: "Model Project",
+				createdByUserId: owner.id,
+			});
+			const subagent = store.unified.createChat({
+				projectId: project.project.id,
+				ownerUserId: owner.id,
+				chatRole: "subagent",
+				instanceName: "worker-1",
+				profileId: store.unified.listAgentProfiles().find((p) => p.name === "coder")?.id ?? null,
+				title: "Worker",
+				modelSelection: selection,
+			});
+			assert.equal(subagent.modelSelection, null);
+			assert.throws(
+				() => store.unified.updateChat(subagent.id, { modelSelection: selection }),
+				(error: unknown) =>
+					error instanceof Error &&
+					/仅 Main 对话可设置会话模型/.test(error.message),
+			);
+		} finally {
+			db.close();
+		}
+	});
 });

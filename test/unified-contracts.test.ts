@@ -153,10 +153,27 @@ describe("0.10.0 projects + chats container contract", () => {
 			profileId: "prof-1",
 			title: "Bad personal subagent",
 			status: "open",
+			modelSelection: null,
 			createdAt: NOW,
 			updatedAt: NOW,
 		});
 		assert.equal(invalidPersonalSubagent.success, false);
+
+		const validMainWithModel = v.safeParse(ChatDtoSchema, {
+			id: "chat-2",
+			projectId: null,
+			workspaceId: null,
+			ownerUserId: "user-1",
+			chatRole: "main",
+			instanceName: null,
+			profileId: null,
+			title: "Personal",
+			status: "open",
+			modelSelection: { provider: "kimi-coding", model: "kimi-for-coding", thinkingLevel: "high" },
+			createdAt: NOW,
+			updatedAt: NOW,
+		});
+		assert.equal(validMainWithModel.success, true);
 	});
 });
 

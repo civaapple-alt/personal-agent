@@ -88,6 +88,9 @@ CREATE TABLE IF NOT EXISTS chats (
 	profile_id TEXT REFERENCES agent_profiles(id) ON DELETE SET NULL,
 	title TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'archived')),
+	model_selection_json TEXT CHECK (
+		model_selection_json IS NULL OR json_valid(model_selection_json)
+	),
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL,
 	CHECK (

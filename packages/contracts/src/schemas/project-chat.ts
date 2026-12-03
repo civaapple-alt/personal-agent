@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { CHAT_ROLES, CHAT_STATUSES, PROJECT_MEMBER_ROLES, PROJECT_STATUSES } from "../project-chat.ts";
-import { nonEmptyString, TrimmedStringSchema } from "./common.ts";
+import { ModelSelectionSchema, nonEmptyString, TrimmedStringSchema } from "./common.ts";
 
 export const ProjectStatusSchema = v.picklist(PROJECT_STATUSES);
 export const ProjectMemberRoleSchema = v.picklist(PROJECT_MEMBER_ROLES);
@@ -32,6 +32,7 @@ export const UpdateProjectSchema = v.object({
 export const UpdateChatSchema = v.object({
 	title: v.optional(v.string()),
 	status: v.optional(ChatStatusSchema),
+	modelSelection: v.optional(v.nullable(ModelSelectionSchema)),
 });
 
 export const ProjectWorkspaceDtoSchema = v.object({
@@ -58,6 +59,7 @@ export const ChatDtoSchema = v.pipe(
 		profileId: v.nullable(nonEmptyString("profileId must be non-empty when present")),
 		title: TrimmedStringSchema,
 		status: ChatStatusSchema,
+		modelSelection: v.nullable(ModelSelectionSchema),
 		createdAt: nonEmptyString("createdAt is required"),
 		updatedAt: nonEmptyString("updatedAt is required"),
 	}),

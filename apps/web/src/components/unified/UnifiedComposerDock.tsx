@@ -1,9 +1,10 @@
-import type { WorkspaceDto } from "@pa/contracts";
+import type { ModelSelection, WorkspaceDto } from "@pa/contracts";
 import type { RefObject } from "react";
 import type { ComposerFileAttachment, ComposerImageAttachment, PiNativeCommandDto } from "../../api/unified.ts";
 import { shouldFoldPastedText } from "../../imageAttachments.ts";
 import { Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
+import { MatterModelControl } from "../ModelPicker.tsx";
 
 interface SlashState {
 	start: number;
@@ -26,6 +27,10 @@ interface UnifiedComposerDockProps {
 	boundWorkspaces: WorkspaceDto[];
 	isRunning: boolean;
 	sending: boolean;
+	/** Session-level Main model override; only rendered when Main tab is active. */
+	modelSelection?: ModelSelection | null;
+	platformDefaultModel?: ModelSelection | null;
+	onChangeModelSelection?: (value: ModelSelection | null) => void | Promise<void>;
 	onChangePromptText: (text: string) => void;
 	onSyncSlashFromCursor: (text: string, cursor: number) => void;
 	onSetSlashIdx: (updater: (prev: number) => number) => void;
@@ -65,6 +70,9 @@ export function UnifiedComposerDock({
 	boundWorkspaces,
 	isRunning,
 	sending,
+	modelSelection = null,
+	platformDefaultModel = null,
+	onChangeModelSelection,
 	onChangePromptText,
 	onSyncSlashFromCursor,
 	onSetSlashIdx,
@@ -288,6 +296,17 @@ export function UnifiedComposerDock({
 						>
 							+ 附件
 						</Button>
+						{activeAgentTab === "main" && onChangeModelSelection && (
+							<MatterModelControl
+								label="模型"
+								value={modelSelection}
+								roleModel={platformDefaultModel}
+								leadKnown={false}
+								disabled={!canExecute}
+								immediate
+								onSave={onChangeModelSelection}
+							/>
+						)}
 						<span
 							data-testid="workspace-anchor"
 							title={

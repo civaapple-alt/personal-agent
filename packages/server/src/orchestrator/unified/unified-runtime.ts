@@ -467,6 +467,7 @@ export class UnifiedChatRuntime {
 						images: input.images,
 						spaceToolsFactory,
 						mainSessionFile: resolve(this.sessionsDir, `project-${chat.projectId}-main.jsonl`),
+						mainRequestedModel: chat.modelSelection,
 						allowReviewerProfiles: true,
 						allowWriteProfiles: true,
 						confirmFallbackToMain: input.confirmFallbackToMain,
@@ -540,6 +541,7 @@ export class UnifiedChatRuntime {
 		signal: AbortSignal;
 		executor: UnifiedTurnExecutor;
 	}): Promise<void> {
+		const chat = this.store.unified.getChat(input.chatId);
 		const run = this.runStore.createTaskRun({
 			chatId: input.chatId,
 			projectId: null,
@@ -550,6 +552,7 @@ export class UnifiedChatRuntime {
 			initiatorUserId: input.userId,
 			title: input.prompt.trim().slice(0, 80),
 			triggerSource: "user_main",
+			requestedModel: chat?.modelSelection ?? null,
 			piSessionFile: input.sessionFile,
 		});
 		this.runStore.transitionTaskRunStatus(run.id, "running");

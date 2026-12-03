@@ -1,5 +1,7 @@
 /** 0.10.0 container model DTOs and invariants: projects + chats (P-1004-A). */
 
+import type { ModelSelection } from "./model-selection.ts";
+
 export const PROJECT_STATUSES = ["open", "archived"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
@@ -51,6 +53,8 @@ export interface ChatDto {
 	profileId: string | null;
 	title: string;
 	status: ChatStatus;
+	/** Session-level Main model override; null inherits platform → Pi default. Only meaningful for main chats. */
+	modelSelection: ModelSelection | null;
 	createdAt: string;
 	updatedAt: string;
 }

@@ -215,13 +215,14 @@ export class UnifiedRunStore {
 			profileId: input.profileId ?? null,
 			title: input.title ?? "",
 			status: "open",
+			modelSelection: null,
 			createdAt: now,
 			updatedAt: now,
 		};
 		this.db
 			.prepare(
-				`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, model_selection_json, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				chat.id,
@@ -233,10 +234,32 @@ export class UnifiedRunStore {
 				chat.profileId,
 				chat.title,
 				chat.status,
+				null,
 				chat.createdAt,
 				chat.updatedAt,
 			);
 		return chat;
+	}
+
+	getChat(chatId: string): ChatDto | null {
+		const row = this.db.prepare("SELECT * FROM chats WHERE id = ?").get(chatId) as
+			| Record<string, unknown>
+			| undefined;
+		if (!row) return null;
+		return {
+			id: String(row.id),
+			projectId: row.project_id == null ? null : String(row.project_id),
+			workspaceId: row.workspace_id == null ? null : String(row.workspace_id),
+			ownerUserId: String(row.owner_user_id),
+			chatRole: row.chat_role as ChatDto["chatRole"],
+			instanceName: row.instance_name == null ? null : String(row.instance_name),
+			profileId: row.profile_id == null ? null : String(row.profile_id),
+			title: String(row.title),
+			status: row.status as ChatDto["status"],
+			modelSelection: parseJson<ChatDto["modelSelection"]>(row.model_selection_json, null),
+			createdAt: String(row.created_at),
+			updatedAt: String(row.updated_at),
+		};
 	}
 
 	listAgentProfiles(): AgentProfileDto[] {
@@ -543,6 +566,7 @@ export class UnifiedRunStore {
 					profileId: existingChat.profile_id == null ? null : String(existingChat.profile_id),
 					title: String(existingChat.title),
 					status: existingChat.status as ChatDto["status"],
+					modelSelection: parseJson<ChatDto["modelSelection"]>(existingChat.model_selection_json, null),
 					createdAt: String(existingChat.created_at),
 					updatedAt: String(existingChat.updated_at),
 				};
@@ -550,8 +574,8 @@ export class UnifiedRunStore {
 				const chatId = `chat_${randomUUID()}`;
 				this.db
 					.prepare(
-						`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, created_at, updated_at)
-						 VALUES (?, ?, NULL, ?, 'subagent', ?, ?, ?, 'open', ?, ?)`,
+						`INSERT INTO chats (id, project_id, workspace_id, owner_user_id, chat_role, instance_name, profile_id, title, status, model_selection_json, created_at, updated_at)
+						 VALUES (?, ?, NULL, ?, 'subagent', ?, ?, ?, 'open', NULL, ?, ?)`,
 					)
 					.run(
 						chatId,
@@ -573,6 +597,7 @@ export class UnifiedRunStore {
 					profileId: input.profileId,
 					title: `@${input.instanceName}`,
 					status: "open",
+					modelSelection: null,
 					createdAt: now,
 					updatedAt: now,
 				};

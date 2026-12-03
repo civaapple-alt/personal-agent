@@ -226,7 +226,11 @@ export function updateProject(
 
 export function updateChat(
 	chatId: string,
-	patch: { title?: string; status?: ChatDto["status"] },
+	patch: {
+		title?: string;
+		status?: ChatDto["status"];
+		modelSelection?: ModelSelection | null;
+	},
 ): Promise<{ chat: ChatDto }> {
 	return requestJson<{ chat: ChatDto }>(`/api/chats/${encodeURIComponent(chatId)}`, {
 		method: "PATCH",
@@ -270,6 +274,7 @@ export function createChat(input: {
 	projectId?: string | null;
 	workspaceId?: string | null;
 	title?: string;
+	modelSelection?: ModelSelection | null;
 }): Promise<{ chat: ChatDto }> {
 	return requestJson<{ chat: ChatDto }>("/api/chats", {
 		method: "POST",

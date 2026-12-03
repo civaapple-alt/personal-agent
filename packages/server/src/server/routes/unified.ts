@@ -24,6 +24,7 @@ import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../aut
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { parseIncomingFiles, parseIncomingImages } from "../uploads.ts";
+import { validateModelSelection } from "./model-settings.ts";
 
 function resolveActorUserId(actor: RequestActor | null): string {
 	return actor?.user?.id ?? actor?.collaborator.id ?? "local-owner";
@@ -470,14 +471,20 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			if (!workspace) throw new HttpRequestError(404, "工作区不存在");
 			if (!canAccessWorkspace(store, actor, workspace)) throw new HttpRequestError(403, "无权访问该工作区");
 		}
+		const chatRole = body.chatRole === "subagent" ? "subagent" : "main";
+		const modelSelection =
+			body.modelSelection !== undefined && chatRole === "main"
+				? await validateModelSelection(c.var.routeCtx, body.modelSelection)
+				: undefined;
 		const chat = store.unified.createChat({
 			projectId: typeof body.projectId === "string" ? body.projectId : null,
 			workspaceId: typeof body.workspaceId === "string" ? body.workspaceId : null,
 			ownerUserId: userId,
-			chatRole: body.chatRole === "subagent" ? "subagent" : "main",
+			chatRole,
 			instanceName: typeof body.instanceName === "string" ? body.instanceName : null,
 			profileId: typeof body.profileId === "string" ? body.profileId : null,
 			title: typeof body.title === "string" ? body.title : "",
+			...(modelSelection !== undefined ? { modelSelection } : {}),
 		});
 		return c.json({ chat }, 201);
 	});
@@ -500,9 +507,14 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const body = await parseJsonBody(c);
 		const status =
 			body.status === "open" || body.status === "archived" ? (body.status as "open" | "archived") : undefined;
+		const modelSelection =
+			body.modelSelection !== undefined
+				? await validateModelSelection(c.var.routeCtx, body.modelSelection)
+				: undefined;
 		const updated = store.unified.updateChat(chatId, {
 			...(typeof body.title === "string" ? { title: body.title } : {}),
 			...(status !== undefined ? { status } : {}),
+			...(modelSelection !== undefined ? { modelSelection } : {}),
 		});
 		if (!updated) throw new HttpRequestError(404, "对话不存在");
 		return c.json({ chat: updated });

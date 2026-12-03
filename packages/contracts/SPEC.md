@@ -14,8 +14,8 @@ tags: [contracts, wire, schemas]
 
 ## 公开面
 
-- `@pa/contracts`：领域 DTO 类型（Organization、Workspace、Project、Chat、AgentProfile、UnifiedBoard、TaskRun、Space、SpecGraph、Skill 发现、Customizations、DialogBroker）与 SSE 事件联合类型。
-- `@pa/contracts/schemas`：HTTP 请求体与响应边界的 Valibot 运行时校验 Schema。
+- `@pa/contracts`：领域 DTO 类型（Organization、Workspace、Project、Chat（含可空 `modelSelection`）、AgentProfile、UnifiedBoard、TaskRun、Space、SpecGraph、Skill 发现、Customizations、DialogBroker）与 SSE 事件联合类型。
+- `@pa/contracts/schemas`：HTTP 请求体与响应边界的 Valibot 运行时校验 Schema（含 `UpdateChatSchema.modelSelection`）。
 
 ## 边界
 
