@@ -17,6 +17,8 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "../../../..");
 const INSIGHTS_SCRIPT = resolve(REPO_ROOT, "pa-extensions/self-inspect/skills/pa-self-inspection/scripts/session-insights.mjs");
 const SELF = "node .agents/skills/pa-matter-retrospective/scripts/inspect-chat.mjs";
+/** Title of a host-woken Main round after subagents settle; recorded with trigger `user_main`. */
+const AGGREGATION_TITLE = "汇总子代理结果";
 
 function printHelp() {
 	console.log(`Usage:
@@ -446,6 +448,7 @@ export function buildReport(data, opts) {
 			createdAt: r.createdAt,
 			instanceName: r.instanceName,
 			triggerSource: r.triggerSource,
+			aggregationWake: r.triggerSource === "user_main" && r.title === AGGREGATION_TITLE,
 			status: r.status,
 			duration: durationOf(r),
 			model: modelOf(r.actualModel) ?? (r.requestedModel ? `${modelOf(r.requestedModel)} (requested)` : null),
@@ -480,7 +483,8 @@ function renderReport(r) {
 	}
 	out.push("", `## Run timeline (${r.runs.length})`, "");
 	for (const run of r.runs) {
-		const meta = [run.triggerSource, run.status, run.duration && `用时 ${run.duration}`, run.model].filter(Boolean).join(" · ");
+		const trigger = run.aggregationWake ? `${run.triggerSource} (aggregation wake-up)` : run.triggerSource;
+		const meta = [trigger, run.status, run.duration && `用时 ${run.duration}`, run.model].filter(Boolean).join(" · ");
 		out.push(`### ${run.createdAt} @${run.instanceName} — ${meta}`, "", `- run ${run.id}${run.parentRunId ? ` · parent ${run.parentRunId} (@${run.parentInstance})` : ""}`);
 		if (run.prompt) out.push(`- Prompt: ${run.prompt.replace(/\n/gu, " ⏎ ")}`);
 		if (run.tools.length) out.push(`- Tools: ${run.tools.join(", ")}`);

@@ -32,6 +32,7 @@ export interface ReportRun {
 	createdAt: string;
 	instanceName: string;
 	triggerSource: string;
+	aggregationWake: boolean;
 	status: string;
 	duration: string | null;
 	model: string | null;

@@ -22,6 +22,7 @@ describe("inspect-chat retrospective script", () => {
 	let chatId = "";
 	let projectId = "";
 	let delegatedRunId = "";
+	let aggregationRunId = "";
 
 	before(() => {
 		dir = mkdtempSync(join(tmpdir(), "pa-inspect-chat-"));
@@ -56,6 +57,13 @@ describe("inspect-chat retrospective script", () => {
 				"2026-12-06T10:02:03.000Z",
 				delegatedRunId,
 			);
+			aggregationRunId = runs.createTaskRun({
+				chatId,
+				projectId: null,
+				instanceName: "main",
+				tools: [],
+				title: "汇总子代理结果",
+			}).id;
 
 			const { project, mainChat } = store.unified.createProject({ name: "Lab", createdByUserId: owner.id });
 			projectId = project.id;
@@ -90,10 +98,14 @@ describe("inspect-chat retrospective script", () => {
 			full: false,
 		});
 		assert.equal(report.project, null);
-		assert.equal(report.runs.length, 2);
+		assert.equal(report.runs.length, 3);
 		const delegated = report.runs.find((r) => r.id === delegatedRunId);
 		assert.ok(delegated);
 		assert.equal(delegated.triggerSource, "main_delegation");
+		assert.equal(delegated.aggregationWake, false);
+		const aggregation = report.runs.find((r) => r.id === aggregationRunId);
+		assert.equal(aggregation?.triggerSource, "user_main");
+		assert.equal(aggregation?.aggregationWake, true);
 		assert.equal(delegated.parentInstance, "main");
 		assert.equal(delegated.duration, "2m 3s");
 		assert.ok(report.gaps.some((g) => g.includes("--sessions")));
@@ -113,8 +125,9 @@ describe("inspect-chat retrospective script", () => {
 		const out = execFileSync(process.execPath, [SCRIPT, chatId, "--source", "db", "--db", dbPath], {
 			encoding: "utf8",
 		});
-		assert.match(out, /## Run timeline \(2\)/);
+		assert.match(out, /## Run timeline \(3\)/);
 		assert.match(out, /@scout-docs — main_delegation · completed · 用时 2m 3s/);
+		assert.match(out, /@main — user_main \(aggregation wake-up\)/);
 		const missing = spawnSync(process.execPath, [SCRIPT, "chat_missing", "--source", "db", "--db", dbPath], {
 			encoding: "utf8",
 		});

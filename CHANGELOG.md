@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- `inspect-chat.mjs` marks host-woken「汇总子代理结果」Main rounds as `user_main (aggregation wake-up)` (`aggregationWake` in `--json`), so retrospectives no longer read them as user messages.
+
 - Repository proposals are layered as the durable in-repo planner above task-specs: `pa-brainstorming` (shipped) plans staged multi-module initiatives in the workspace's own planning convention and builds slices of an approved plan without re-asking its settled decisions; in this repository, `AGENTS.md` sends proposal work to the repo-local `proposal-design` / `proposal-scoped-execution`, which now open a linked task-spec per code slice, amend `SPEC.md`, and keep only stage status and evidence in the proposal.
 
 - Host restart (and project-wide Stop suppression) now marks only unconsumed project events as `wakeup_suppressed`; previously every event, including ones Main had already consumed, was flagged on each restart, so the flag could not show whether a settlement woke Main. Events flagged by earlier restarts are left unchanged.
