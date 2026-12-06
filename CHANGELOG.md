@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Repo-chat subagent tabs no longer show prompts sent on Main (pending bubbles are scoped to the sending tab), and lightweight specialists are no longer equipped with `suggest_next_steps`.
+
 - Split the five production files at 800+ lines by responsibility with no behavior change, moving code out in whole blocks: `UnifiedProjectView.tsx` 994 → 696 (header/agent tabs, transcript, Agents strip, invite and live-sync hooks, workspace helpers), `unified-runtime.ts` 970 → 569 (`runtime-broadcast.ts`, `personal-chat-turns.ts`), `unified-runner.ts` 926 → 600 (`unified-pi-config.ts`, `unified-turn-types.ts`, re-exported), `run-state.ts` 924 → 743 (`run-state-rows.ts`), and `session-insights.ts` 814 → 440 (`session-insights-parser.ts`).
 
 - Keep answered `ask_user_question` rounds in the transcript: the server records a compact Q&A card (questions, option labels, the user's answers) the moment the tool finishes and pushes it over the new `unified_chat_tool_card` SSE event; the web inserts it inline where the question was asked, showing each question with the user's answer.

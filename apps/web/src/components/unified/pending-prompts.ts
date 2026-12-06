@@ -5,6 +5,8 @@ import { shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 export interface PendingPrompt {
 	id: string;
 	chatId: string;
+	/** Agent tab it was sent from; repo-chat subagent tabs share Main's chat id. */
+	instanceName: string;
 	text: string;
 	sentAt: string;
 	/** Runs already visible at send time; a new user-triggered run outside this set takes over the bubble. */
@@ -15,13 +17,15 @@ export interface PendingPrompt {
 
 export type TranscriptItem = { kind: "run"; run: UnifiedTaskRunDto } | { kind: "prompt"; prompt: PendingPrompt };
 
+/** `runs` must be all runs of the chat (every tab), so a takeover on Main is seen from any tab. */
 export function visiblePendingPrompts(
 	pending: readonly PendingPrompt[],
 	chatId: string | null,
+	instanceName: string,
 	runs: readonly UnifiedTaskRunDto[],
 ): PendingPrompt[] {
 	return pending.filter((p) => {
-		if (p.chatId !== chatId) return false;
+		if (p.chatId !== chatId || p.instanceName !== instanceName) return false;
 		if (p.steered) return true;
 		const baseline = new Set(p.baselineRunIds);
 		return !runs.some((run) => !baseline.has(run.id) && shouldShowUserPromptBubble(run));

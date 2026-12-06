@@ -339,8 +339,9 @@ export function UnifiedProjectView({
 		return mainChatId;
 	}, [projectId, unifiedChatId, activeAgentTab, chats, mainChatId]);
 	const transcriptItems = useMemo(
-		() => mergeTranscript(filteredRuns, visiblePendingPrompts(pendingPrompts, activeTargetChatId, filteredRuns)),
-		[filteredRuns, pendingPrompts, activeTargetChatId],
+		() =>
+			mergeTranscript(filteredRuns, visiblePendingPrompts(pendingPrompts, activeTargetChatId, activeAgentTab, runs)),
+		[filteredRuns, pendingPrompts, activeTargetChatId, activeAgentTab, runs],
 	);
 
 	const mainChat = useMemo(() => chats.find((c) => c.chatRole === "main") ?? null, [chats]);
@@ -403,6 +404,7 @@ export function UnifiedProjectView({
 				const pending: PendingPrompt = {
 					id: pendingId,
 					chatId: targetChatId,
+					instanceName: activeAgentTab,
 					text: trimmed,
 					sentAt: new Date().toISOString(),
 					baselineRunIds: runs.map((r) => r.id),

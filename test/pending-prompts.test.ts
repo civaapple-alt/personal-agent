@@ -18,20 +18,33 @@ function run(id: string, startedAt: string, extra: Partial<UnifiedTaskRunDto> = 
 }
 
 function prompt(id: string, sentAt: string, extra: Partial<PendingPrompt> = {}): PendingPrompt {
-	return { id, chatId: "chat_1", text: `问题 ${id}`, sentAt, baselineRunIds: [], steered: false, ...extra };
+	return {
+		id,
+		chatId: "chat_1",
+		instanceName: "main",
+		text: `问题 ${id}`,
+		sentAt,
+		baselineRunIds: [],
+		steered: false,
+		...extra,
+	};
 }
 
 describe("pending user prompt bubbles", () => {
 	it("shows a sent prompt until a new user-triggered run takes over the bubble", () => {
 		const old = run("run_old", "2026-12-06T13:00:00.000Z", { title: "旧问题", triggerSource: "user_main" });
 		const pending = [prompt("p1", "2026-12-06T13:01:00.000Z", { baselineRunIds: ["run_old"] })];
-		assert.equal(visiblePendingPrompts(pending, "chat_1", [old]).length, 1);
+		assert.equal(visiblePendingPrompts(pending, "chat_1", "main", [old]).length, 1);
 
 		const started = run("run_new", "2026-12-06T13:01:01.000Z");
-		assert.equal(visiblePendingPrompts(pending, "chat_1", [old, started]).length, 1, "run without title keeps it");
+		assert.equal(
+			visiblePendingPrompts(pending, "chat_1", "main", [old, started]).length,
+			1,
+			"run without title keeps it",
+		);
 
 		const withBubble = { ...started, title: "问题 p1", triggerSource: "user_main" as const };
-		assert.equal(visiblePendingPrompts(pending, "chat_1", [old, withBubble]).length, 0);
+		assert.equal(visiblePendingPrompts(pending, "chat_1", "main", [old, withBubble]).length, 0);
 	});
 
 	it("filters by chat and keeps steered prompts", () => {
@@ -41,9 +54,18 @@ describe("pending user prompt bubbles", () => {
 		];
 		const newRun = run("run_new", "2026-12-06T13:03:00.000Z", { title: "x", triggerSource: "user_main" });
 		assert.deepEqual(
-			visiblePendingPrompts(pending, "chat_1", [newRun]).map((p) => p.id),
+			visiblePendingPrompts(pending, "chat_1", "main", [newRun]).map((p) => p.id),
 			["p2"],
 		);
+	});
+
+	it("stays on the tab it was sent from; takeover sees runs from every tab", () => {
+		const pending = [prompt("p1", "2026-12-06T13:01:00.000Z")];
+		assert.equal(visiblePendingPrompts(pending, "chat_1", "scout-frontend", []).length, 0);
+		const mainRun = run("run_main", "2026-12-06T13:01:01.000Z", { title: "问题 p1", triggerSource: "user_main" });
+		const scoutRun = run("run_scout", "2026-12-06T13:00:00.000Z", { instanceName: "scout-frontend" });
+		assert.equal(visiblePendingPrompts(pending, "chat_1", "main", [scoutRun]).length, 1);
+		assert.equal(visiblePendingPrompts(pending, "chat_1", "main", [scoutRun, mainRun]).length, 0);
 	});
 
 	it("places prompts before the first run started after them", () => {

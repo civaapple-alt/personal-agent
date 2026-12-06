@@ -233,6 +233,11 @@ export async function createUnifiedBoardHttpBridge(
 	};
 }
 
+/** Lightweight repo-chat specialists report to Main and their tab is view-only, so they get no user-facing suggestions. */
+export function equipsNextSteps(request: Pick<UnifiedTurnExecutionRequest, "role" | "run">): boolean {
+	return request.role === "main" || request.run.projectId !== null;
+}
+
 /** Creates a `UnifiedTurnExecutor` backed by real `PiRpcWorker` subprocesses (or an injected mock workerFactory). */
 export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOptions): UnifiedTurnExecutor {
 	const defaultExtensionPath = options.unifiedBoardExtensionPath
@@ -275,7 +280,9 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		const spawnConfig = buildUnifiedPiSpawnConfig({
 			extraToolExtensions: [
 				{ path: resolveRepoAssetPath("pa-extensions/visualize/pi/index.ts"), tools: ["visualize"] },
-				{ path: resolveRepoAssetPath("pi-extensions/next-steps/index.ts"), tools: ["suggest_next_steps"] },
+				...(equipsNextSteps(request)
+					? [{ path: resolveRepoAssetPath("pi-extensions/next-steps/index.ts"), tools: ["suggest_next_steps"] }]
+					: []),
 				...(webAccess ? [{ path: webAccess.entry, tools: webAccess.tools }] : []),
 			],
 			role: request.role,

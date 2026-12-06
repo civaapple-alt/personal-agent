@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { UnifiedChatRuntime } from "../../packages/server/src/orchestrator/unified/index.ts";
+import { equipsNextSteps } from "../../packages/server/src/orchestrator/unified/pi-rpc-executor.ts";
 import { UnifiedRunStore } from "../../packages/server/src/orchestrator/unified/run-state.ts";
 import { resolveUnifiedSpaceId } from "../../packages/server/src/orchestrator/unified/space-tools.ts";
 import { SubagentToolHandler } from "../../packages/server/src/orchestrator/unified/subagent-tools.ts";
@@ -196,4 +197,11 @@ test("stopping a repo chat turn skips the Main aggregation round", async () => {
 	} finally {
 		fx.cleanup();
 	}
+});
+
+test("lightweight specialists are not equipped with suggest_next_steps", () => {
+	const run = (projectId: string | null) => ({ projectId }) as Parameters<typeof equipsNextSteps>[0]["run"];
+	assert.equal(equipsNextSteps({ role: "subagent", run: run(null) }), false);
+	assert.equal(equipsNextSteps({ role: "subagent", run: run("proj_1") }), true);
+	assert.equal(equipsNextSteps({ role: "main", run: run(null) }), true);
 });

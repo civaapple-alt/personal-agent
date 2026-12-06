@@ -437,7 +437,7 @@ export async function buildRuntimeOverview(options: {
 		status: "conditional",
 		entryPath: isOwner ? resolveBuiltinExtensionPath("next-steps") : builtinExtensionPaths["next-steps"],
 		fileStatus: await checkFileOrDir(resolveBuiltinExtensionPath("next-steps")),
-		scopeSummary: "Main 与子代理",
+		scopeSummary: "Main 与项目子代理（仓库对话轻量子代理不装配）",
 		description: "在运行记录中展示可选建议；点击填入输入框。",
 		registeredTools: ["suggest_next_steps"],
 		hooks: [],
