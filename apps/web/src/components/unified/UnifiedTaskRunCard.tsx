@@ -2,7 +2,8 @@ import type { TaskRunArtifactDto } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
-import { Badge } from "../../primitives/index.ts";
+import { Badge, CompactAge } from "../../primitives/index.ts";
+import { formatRunDuration } from "../../utils/formatters.ts";
 import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { splitPromptSpaceDocs } from "./space-doc-refs.ts";
@@ -14,15 +15,17 @@ export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-ta
 interface UserPromptBubbleProps {
 	text: string;
 	note?: string;
+	/** Send time, revealed below the bubble on hover. */
+	sentAt?: string;
 	/** Resolves referenced Space docs to open them; unresolved references render inert. */
 	spaceDocs?: readonly SpaceDocumentMetaDto[];
 	onOpenSpaceDoc?: (doc: SpaceDocumentMetaDto) => void;
 }
 
-export function UserPromptBubble({ text, note, spaceDocs = [], onOpenSpaceDoc }: UserPromptBubbleProps) {
+export function UserPromptBubble({ text, note, sentAt, spaceDocs = [], onOpenSpaceDoc }: UserPromptBubbleProps) {
 	const { body, refs } = splitPromptSpaceDocs(text);
 	return (
-		<div className="flex flex-col items-end gap-1">
+		<div className="group flex flex-col items-end gap-1">
 			<div className="max-w-[min(100%,36rem)] rounded-2xl bg-subtle px-3.5 py-2.5 text-sm text-ink leading-relaxed whitespace-pre-wrap break-words flex flex-col gap-2">
 				{body && <span>{body}</span>}
 				{refs.length > 0 && (
@@ -56,6 +59,13 @@ export function UserPromptBubble({ text, note, spaceDocs = [], onOpenSpaceDoc }:
 				)}
 			</div>
 			{note && <span className="text-micro text-ink-muted">{note}</span>}
+			{sentAt && (
+				<CompactAge
+					iso={sentAt}
+					suffix="前"
+					className="text-micro text-ink-muted opacity-0 transition-opacity group-hover:opacity-100"
+				/>
+			)}
 		</div>
 	);
 }
@@ -89,6 +99,7 @@ export function UnifiedTaskRunCard({
 	const artifacts = run.artifacts ?? [];
 	const showUserBubble = shouldShowUserPromptBubble(run);
 	const agentLabel = run.instanceName === "main" ? "Main" : `@${run.instanceName}`;
+	const duration = run.status === "running" ? null : formatRunDuration(run.startedAt, run.endedAt);
 	const outputText = run.outputText.trim();
 	const askCards = (run.toolCards ?? []).filter((card) => card.toolName === "ask_user_question");
 	const otherCards = (run.toolCards ?? []).filter((card) => card.toolName !== "ask_user_question");
@@ -109,6 +120,7 @@ export function UnifiedTaskRunCard({
 			{showUserBubble && (
 				<UserPromptBubble
 					text={run.promptText || run.title || ""}
+					sentAt={run.createdAt}
 					spaceDocs={spaceDocs}
 					onOpenSpaceDoc={onOpenSpaceDocTab}
 				/>
@@ -146,6 +158,11 @@ export function UnifiedTaskRunCard({
 							<span className="font-mono truncate">
 								{run.actualModel.provider}/{run.actualModel.model}
 								{run.actualModel.thinkingLevel ? ` (${run.actualModel.thinkingLevel})` : ""}
+							</span>
+						)}
+						{duration && (
+							<span className="tabular-nums" title="运行用时">
+								用时 {duration}
 							</span>
 						)}
 						<div className="flex items-center gap-1 ml-auto shrink-0">

@@ -86,6 +86,34 @@ export function formatRelativeTime(iso: string, now: number = Date.now()): strin
 	return new Date(t).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
 }
 
+/** Compact age for dense lists: 刚刚 / 40m / 5h / 3d / 2w. */
+export function formatCompactAge(iso: string, now: number = Date.now()): string {
+	const t = new Date(iso).getTime();
+	if (Number.isNaN(t)) return "";
+	const minutes = Math.floor(Math.max(0, now - t) / 60_000);
+	if (minutes < 1) return "刚刚";
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) return `${hours}h`;
+	const days = Math.floor(hours / 24);
+	if (days < 14) return `${days}d`;
+	return `${Math.floor(days / 7)}w`;
+}
+
+/** Full run duration between two ISO times: 1h 2m 3s / 2m 3s / 45s; null when either is missing. */
+export function formatRunDuration(startedAt: string | null, endedAt: string | null): string | null {
+	if (!startedAt || !endedAt) return null;
+	const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
+	if (Number.isNaN(ms)) return null;
+	const total = Math.max(0, Math.round(ms / 1000));
+	const hours = Math.floor(total / 3600);
+	const mins = Math.floor((total % 3600) / 60);
+	const secs = total % 60;
+	if (hours > 0) return `${hours}h ${mins}m ${secs}s`;
+	if (mins > 0) return `${mins}m ${secs}s`;
+	return `${secs}s`;
+}
+
 export function formatElapsedDuration(totalSeconds: number): string {
 	const safe = Math.max(0, Math.round(totalSeconds));
 	if (safe < 60) return `${safe}s`;

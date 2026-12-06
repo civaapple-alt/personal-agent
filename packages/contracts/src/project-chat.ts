@@ -57,6 +57,8 @@ export interface ChatDto {
 	modelSelection: ModelSelection | null;
 	createdAt: string;
 	updatedAt: string;
+	/** Newest TaskRun `createdAt` in this chat (falls back to `updatedAt`); set by the personal chat list. */
+	lastActivityAt?: string;
 }
 
 export type ChatContainerValidationResult = { ok: true } | { ok: false; message: string };

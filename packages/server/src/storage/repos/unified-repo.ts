@@ -553,6 +553,7 @@ export class UnifiedRepo {
 			modelSelection: parseJson<ChatDto["modelSelection"]>(row.model_selection_json, null),
 			createdAt: String(row.created_at),
 			updatedAt: String(row.updated_at),
+			...(row.last_activity_at == null ? {} : { lastActivityAt: String(row.last_activity_at) }),
 		};
 	}
 
@@ -682,7 +683,10 @@ export class UnifiedRepo {
 		}
 		// Personal lightweight chats strictly private to ownerUserId
 		const rows = this.db
-			.prepare("SELECT * FROM chats WHERE project_id IS NULL AND owner_user_id = ? ORDER BY updated_at DESC")
+			.prepare(
+				`SELECT c.*, COALESCE((SELECT MAX(r.created_at) FROM task_runs r WHERE r.chat_id = c.id), c.updated_at) AS last_activity_at
+				FROM chats c WHERE c.project_id IS NULL AND c.owner_user_id = ? ORDER BY c.updated_at DESC`,
+			)
 			.all(userId) as Record<string, unknown>[];
 		return rows.map((row) => this.mapChatRow(row));
 	}

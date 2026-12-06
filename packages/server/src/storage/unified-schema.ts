@@ -171,6 +171,9 @@ CREATE TABLE IF NOT EXISTS project_events (
 CREATE INDEX IF NOT EXISTS idx_project_events_consumer
 	ON project_events(project_id, consumer, seq);
 
+CREATE INDEX IF NOT EXISTS idx_task_runs_chat_created
+	ON task_runs(chat_id, created_at);
+
 CREATE TABLE IF NOT EXISTS project_event_offsets (
 	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 	consumer TEXT NOT NULL,

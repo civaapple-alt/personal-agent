@@ -3,6 +3,7 @@ export * from "./Banner.tsx";
 export * from "./BotFaceIcon.tsx";
 export * from "./Button.tsx";
 export * from "./Card.tsx";
+export * from "./CompactAge.tsx";
 export * from "./Drawer.tsx";
 export * from "./ElapsedTimer.tsx";
 export * from "./EmptyState.tsx";

@@ -62,6 +62,7 @@ export const ChatDtoSchema = v.pipe(
 		modelSelection: v.nullable(ModelSelectionSchema),
 		createdAt: nonEmptyString("createdAt is required"),
 		updatedAt: nonEmptyString("updatedAt is required"),
+		lastActivityAt: v.optional(nonEmptyString("lastActivityAt must be non-empty when present")),
 	}),
 	v.check(
 		(chat) =>
