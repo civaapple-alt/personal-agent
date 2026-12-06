@@ -19,11 +19,13 @@ import {
 	UnifiedRunStore,
 	type UnifiedTaskRunRecord,
 } from "./run-state.ts";
+import { formatSettledSpecialistsPrompt, promoteAdoptedSpaceDocs, type SettledSpecialistRun } from "./space-handoff.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
 import { SubagentToolHandler } from "./subagent-tools.ts";
 import {
 	type ActiveWorkerSteerHandle,
 	buildUnifiedSystemPrompt,
+	MAIN_AGGREGATION_TITLE,
 	type RunUnifiedTurnResult,
 	runDirectSubagentTurn,
 	runUnifiedTurn,
@@ -97,6 +99,8 @@ interface ActiveUnifiedRun {
 }
 
 const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
+/** Same cap as Project Main rounds (user turn + specialist aggregation rounds). */
+const MAX_PERSONAL_MAIN_ROUNDS = 8;
 
 /** Orchestrates live unified chats (personal single-repo and multi-agent Projects) with SSE broadcast and subagent steer. */
 export class UnifiedChatRuntime {
@@ -559,31 +563,17 @@ export class UnifiedChatRuntime {
 		executor: UnifiedTurnExecutor;
 	}): Promise<void> {
 		const chat = this.store.unified.getChat(input.chatId);
-		const run = this.runStore.createTaskRun({
-			chatId: input.chatId,
-			projectId: null,
-			parentRunId: null,
-			instanceName: "main",
-			profileId: null,
-			tools: DEFAULT_MAIN_TOOLS,
-			initiatorUserId: input.userId,
-			title: input.prompt.trim().slice(0, 80),
-			triggerSource: "user_main",
-			requestedModel: chat?.modelSelection ?? null,
-			piSessionFile: input.sessionFile,
-		});
-		this.runStore.transitionTaskRunStatus(run.id, "running");
-
 		const profiles = this.runStore.listAgentProfiles().filter((p) => p.enabled);
 		const systemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
 		let usedLightweightDelegation = false;
+		let roundSpecialists: Promise<SettledSpecialistRun | null>[] = [];
 
 		const toolHandler = new SubagentToolHandler(
 			this.runStore,
 			{
 				onEphemeralSpecialistDispatched: (info) => {
 					usedLightweightDelegation = true;
-					void this.runEphemeralSpecialistTurn({
+					const turn = this.runEphemeralSpecialistTurn({
 						chatId: input.chatId,
 						userId: input.userId,
 						runId: info.run.id,
@@ -592,6 +582,7 @@ export class UnifiedChatRuntime {
 						executor: input.executor,
 						parentSignal: input.signal,
 					});
+					roundSpecialists.push(turn.catch(() => null));
 					return "running";
 				},
 				onArtifactsReported: (runId, artifacts) => {
@@ -613,62 +604,98 @@ export class UnifiedChatRuntime {
 			},
 		);
 
-		const callerCtx = {
-			projectId: null as string | null,
-			chatId: input.chatId,
-			authorName: "main",
-			initiatorUserId: input.userId,
-			activeRunId: run.id,
-		};
+		// Like Project mode, the chat turn stays active while this round's specialists run, then Main is woken once.
+		let prompt = input.prompt;
+		let handedOff: SettledSpecialistRun[] = [];
+		let updated: UnifiedTaskRunRecord | null = null;
+		let finalStatus: "completed" | "failed" | "cancelled" = "completed";
+		for (let round = 0; round < MAX_PERSONAL_MAIN_ROUNDS; round += 1) {
+			const run = this.runStore.createTaskRun({
+				chatId: input.chatId,
+				projectId: null,
+				parentRunId: null,
+				instanceName: "main",
+				profileId: null,
+				tools: DEFAULT_MAIN_TOOLS,
+				initiatorUserId: input.userId,
+				title: round === 0 ? input.prompt.trim().slice(0, 80) : MAIN_AGGREGATION_TITLE,
+				triggerSource: "user_main",
+				requestedModel: chat?.modelSelection ?? null,
+				piSessionFile: input.sessionFile,
+			});
+			this.runStore.transitionTaskRunStatus(run.id, "running");
+			const callerCtx = {
+				projectId: null as string | null,
+				chatId: input.chatId,
+				authorName: "main",
+				initiatorUserId: input.userId,
+				activeRunId: run.id,
+			};
 
-		const outcome = await input.executor({
-			run: this.runStore.getTaskRun(run.id) ?? run,
-			role: "main",
-			instanceName: "main",
-			tools: DEFAULT_MAIN_TOOLS,
-			systemPrompt,
-			prompt: input.prompt,
-			images: input.images,
-			signal: input.signal,
-			mountDelegationTools: true,
-			emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
-			emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
-			subagentTools: {
-				defineSubagent: (args) => toolHandler.defineSubagent(callerCtx, args),
-				invokeSubagent: (args) => toolHandler.invokeSubagent(callerCtx, args),
-				reportArtifacts: (args) => toolHandler.reportArtifacts(callerCtx, args),
-			},
-			spaceTools: input.spaceTools,
-			markWaitingHuman: () => {
-				this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
-			},
-		});
+			const outcome = await input.executor({
+				run: this.runStore.getTaskRun(run.id) ?? run,
+				role: "main",
+				instanceName: "main",
+				tools: DEFAULT_MAIN_TOOLS,
+				systemPrompt,
+				prompt,
+				images: round === 0 ? input.images : undefined,
+				signal: input.signal,
+				mountDelegationTools: true,
+				emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
+				emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
+				subagentTools: {
+					defineSubagent: (args) => toolHandler.defineSubagent(callerCtx, args),
+					invokeSubagent: (args) => toolHandler.invokeSubagent(callerCtx, args),
+					reportArtifacts: (args) => toolHandler.reportArtifacts(callerCtx, args),
+				},
+				spaceTools: input.spaceTools,
+				markWaitingHuman: () => {
+					this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
+				},
+			});
 
-		const latestText = this.runStore.getTaskRun(run.id)?.outputText ?? "";
-		const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
-		const finalStatus =
-			input.signal.aborted || outcome.status === "cancelled"
-				? "cancelled"
-				: outcome.status === "failed"
-					? "failed"
-					: "completed";
-		const updated = this.runStore.transitionTaskRunStatus(run.id, finalStatus, {
-			outputText: finalOutput,
-			errorMessage: outcome.errorMessage ?? null,
-			actualModel: outcome.actualModel,
-		});
+			const latestText = this.runStore.getTaskRun(run.id)?.outputText ?? "";
+			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
+			finalStatus =
+				input.signal.aborted || outcome.status === "cancelled"
+					? "cancelled"
+					: outcome.status === "failed"
+						? "failed"
+						: "completed";
+			updated = this.runStore.transitionTaskRunStatus(run.id, finalStatus, {
+				outputText: finalOutput,
+				errorMessage: outcome.errorMessage ?? null,
+				actualModel: outcome.actualModel,
+			});
+			if (finalStatus === "completed" && handedOff.length > 0) {
+				promoteAdoptedSpaceDocs(
+					this.runStore,
+					run.id,
+					handedOff.flatMap((s) => s.run.artifacts ?? []),
+				);
+				updated = this.runStore.getTaskRun(run.id) ?? updated;
+			}
+
+			const dispatched = roundSpecialists;
+			roundSpecialists = [];
+			if (finalStatus !== "completed" || dispatched.length === 0) break;
+			handedOff = (await Promise.all(dispatched)).filter((s): s is SettledSpecialistRun => s !== null);
+			if (input.signal.aborted || handedOff.length === 0) break;
+			prompt = formatSettledSpecialistsPrompt(handedOff);
+		}
 		this.broadcast("unified_chat_settled", {
 			chatId: input.chatId,
 			projectId: null,
-			finalReply: updated.outputText,
+			finalReply: updated?.outputText ?? "",
 			cancelled: finalStatus === "cancelled",
 			circuitBroken: false,
 			usedBoardCollaboration: usedLightweightDelegation,
-			...(finalStatus === "failed" ? { errorMessage: updated.errorMessage } : {}),
+			...(finalStatus === "failed" ? { errorMessage: updated?.errorMessage ?? null } : {}),
 		});
 	}
 
-	/** Fire-and-forget lightweight specialist turn on a personal/repo chat (no steer / no follow-up). */
+	/** Lightweight specialist turn on a personal/repo chat (no steer / no follow-up); resolves with the settled run for Main's handoff. */
 	private async runEphemeralSpecialistTurn(input: {
 		chatId: string;
 		userId: string;
@@ -677,9 +704,10 @@ export class UnifiedChatRuntime {
 		profileName: string;
 		executor: UnifiedTurnExecutor;
 		parentSignal: AbortSignal;
-	}): Promise<void> {
+	}): Promise<SettledSpecialistRun | null> {
 		const run = this.runStore.getTaskRun(input.runId);
-		if (!run) return;
+		if (!run) return null;
+		let summaryText: string | undefined;
 		const chat = this.store.unified.getChat(input.chatId);
 		const workspaceId = chat?.workspaceId ?? null;
 		const workspace = workspaceId ? this.store.getWorkspace(workspaceId) : null;
@@ -791,6 +819,7 @@ export class UnifiedChatRuntime {
 				errorMessage: outcome.errorMessage ?? null,
 				actualModel: outcome.actualModel,
 			});
+			summaryText = outcome.summaryText;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			this.runStore.transitionTaskRunStatus(run.id, controller.signal.aborted ? "cancelled" : "failed", {
@@ -807,6 +836,8 @@ export class UnifiedChatRuntime {
 				usedBoardCollaboration: true,
 			});
 		}
+		const settled = this.runStore.getTaskRun(run.id);
+		return settled ? { run: settled, summaryText } : null;
 	}
 
 	abortTurn(chatId: string): boolean {

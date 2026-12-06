@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { UnifiedChatRuntime } from "../../packages/server/src/orchestrator/unified/index.ts";
 import { UnifiedRunStore } from "../../packages/server/src/orchestrator/unified/run-state.ts";
 import { resolveUnifiedSpaceId } from "../../packages/server/src/orchestrator/unified/space-tools.ts";
 import { SubagentToolHandler } from "../../packages/server/src/orchestrator/unified/subagent-tools.ts";
@@ -85,5 +86,114 @@ test("invoke_subagent on personal chat dispatches ephemeral specialist TaskRun",
 		assert.equal(run.triggerSource, "main_delegation");
 	} finally {
 		db.close();
+	}
+});
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+	let resolve!: () => void;
+	const promise = new Promise<void>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}
+
+function personalRuntimeFixture(executor: ConstructorParameters<typeof UnifiedChatRuntime>[0]["executorFactory"]) {
+	const dir = mkdtempSync(join(tmpdir(), "pa-ephemeral-wake-"));
+	const db = openPersonalAgentDatabase(join(dir, "test.db"));
+	const store = new PersonalAgentStore(db);
+	const runtime = new UnifiedChatRuntime({
+		store,
+		broadcast: () => {},
+		defaultCwd: dir,
+		sessionsDir: join(dir, "sessions"),
+		executorFactory: executor,
+	});
+	const user = store.createUser({ email: "owner@lite.local", displayName: "Owner", password: "password1234" });
+	const chat = store.unified.createChat({
+		projectId: null,
+		ownerUserId: user.id,
+		chatRole: "main",
+		title: "Repo chat",
+	});
+	const mainRuns = () => runtime.listChatRuns(chat.id).filter((r) => r.instanceName === "main");
+	const cleanup = () => {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	};
+	return { runtime, user, chat, mainRuns, cleanup };
+}
+
+test("repo chat wakes Main once its lightweight specialists settle", async () => {
+	const gate = deferred();
+	const specialistStarted = deferred();
+	const mainPrompts: string[] = [];
+	const fx = personalRuntimeFixture(() => async (req) => {
+		if (req.role === "subagent") {
+			specialistStarted.resolve();
+			await gate.promise;
+			req.emitTextDelta("我先看一下目录。\n\n结论：backend 有 3 个真实边界。");
+			return {
+				status: "completed",
+				finalText: "我先看一下目录。\n\n结论：backend 有 3 个真实边界。",
+				summaryText: "结论：backend 有 3 个真实边界。",
+			};
+		}
+		mainPrompts.push(req.prompt);
+		if (mainPrompts.length === 1) {
+			req.subagentTools.invokeSubagent({
+				profile: "scout",
+				instanceName: "scout-backend",
+				title: "侦察 backend 模块边界",
+				task: "侦察 backend",
+			});
+			return { status: "completed", finalText: "已派 scout-backend，等它回报。" };
+		}
+		return { status: "completed", finalText: "backend 划为 3 个子模块。" };
+	});
+	try {
+		await fx.runtime.startTurn({ chatId: fx.chat.id, userId: fx.user.id, prompt: "细化 backend 子模块" });
+		await specialistStarted.promise;
+		await new Promise((r) => setTimeout(r, 20));
+		assert.equal(fx.mainRuns()[0]?.status, "completed");
+		assert.equal(fx.runtime.isRunning(fx.chat.id), true, "turn stays active while the specialist runs");
+
+		gate.resolve();
+		await fx.runtime.waitForIdle(fx.chat.id);
+		const runs = fx.mainRuns();
+		assert.equal(runs.length, 2);
+		assert.equal(runs[1]!.title, "汇总子代理结果");
+		assert.equal(runs[1]!.outputText, "backend 划为 3 个子模块。");
+		assert.equal(mainPrompts.length, 2);
+		assert.match(mainPrompts[1]!, /@scout-backend · 侦察 backend 模块边界 \(completed\)/);
+		assert.match(mainPrompts[1]!, /结论：backend 有 3 个真实边界。/);
+		assert.doesNotMatch(mainPrompts[1]!, /我先看一下目录/);
+		assert.equal(fx.runtime.isRunning(fx.chat.id), false);
+	} finally {
+		fx.cleanup();
+	}
+});
+
+test("stopping a repo chat turn skips the Main aggregation round", async () => {
+	const specialistStarted = deferred();
+	let mainCalls = 0;
+	const fx = personalRuntimeFixture(() => async (req) => {
+		if (req.role === "subagent") {
+			specialistStarted.resolve();
+			await new Promise<void>((resolve) => req.signal?.addEventListener("abort", () => resolve(), { once: true }));
+			return { status: "cancelled" };
+		}
+		mainCalls += 1;
+		req.subagentTools.invokeSubagent({ profile: "scout", instanceName: "scout-a", title: "侦察", task: "侦察" });
+		return { status: "completed", finalText: "已派工。" };
+	});
+	try {
+		await fx.runtime.startTurn({ chatId: fx.chat.id, userId: fx.user.id, prompt: "侦察一下" });
+		await specialistStarted.promise;
+		assert.equal(fx.runtime.abortTurn(fx.chat.id), true);
+		await fx.runtime.waitForIdle(fx.chat.id);
+		assert.equal(mainCalls, 1);
+		assert.equal(fx.mainRuns().length, 1);
+	} finally {
+		fx.cleanup();
 	}
 });

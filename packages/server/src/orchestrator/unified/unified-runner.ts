@@ -42,6 +42,9 @@ export {
 	promoteAdoptedSpaceDocsIfNeeded,
 } from "./space-handoff.ts";
 
+/** Title of a Main round woken by settled subagents (the web hides the user bubble for it). */
+export const MAIN_AGGREGATION_TITLE = "汇总子代理结果";
+
 /** Pi lightweight context & env budgets. */
 export const UNIFIED_MAIN_PROMPT_BUDGET_CHARS = 4_000;
 export const UNIFIED_SUBAGENT_PROMPT_BUDGET_CHARS = 2_000;
@@ -612,7 +615,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				profileId: null,
 				tools: mainTools,
 				initiatorUserId: input.initiatorUserId,
-				title: round === 0 ? input.userPrompt.trim().slice(0, 80) : "汇总子代理结果",
+				title: round === 0 ? input.userPrompt.trim().slice(0, 80) : MAIN_AGGREGATION_TITLE,
 				triggerSource: "user_main",
 				requestedModel: input.mainRequestedModel ?? null,
 				piSessionFile: input.mainSessionFile ?? `/tmp/unified-sessions/${input.projectId}-main.jsonl`,
