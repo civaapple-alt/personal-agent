@@ -3,7 +3,7 @@ id: task-collaboration-pacing
 type: task-spec
 status: done
 title: "Capture human–agent collaboration pacing signals"
-parent: module-workflow
+parent: module-pa-extensions
 depends-on: []
 references: []
 implements: []
