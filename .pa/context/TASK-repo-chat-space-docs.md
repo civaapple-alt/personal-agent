@@ -30,4 +30,4 @@ Two gaps observed on the Lab repo chat after scout-backend saved a Space doc:
 - `npm run check`, `npm test` (212 tests, 211 pass, 1 skip), `npm run build:web`, `npm run check:docs`; `test/space-doc-refs.test.ts`.
 - Browser on a temp DB/spaces copy (port 4321): the chip opens the doc tab in the right pane; 加入对话 shows the chip and enables send.
 - Not verified: an actual send with a reference (needs a real model turn).
-- `UnifiedProjectView.tsx` is at 994/1000 lines; split before the next change.
+- `UnifiedProjectView.tsx` was at 994/1000 lines; since split to 696 (see `module-web` in `apps/web/SPEC.md`).

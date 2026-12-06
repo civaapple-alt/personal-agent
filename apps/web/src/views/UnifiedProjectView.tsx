@@ -2,15 +2,13 @@ import {
 	type BackgroundCommandDto,
 	type ChatDto,
 	canProjectMemberExecute,
-	isScratchWorkspace,
 	type ModelSelection,
 	type ProjectDto,
 	type ProjectMemberDto,
 	type ProjectMemberRole,
-	type WorkspaceDto,
 } from "@pa/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { listSpaceDocuments, resolveChatSpaceId, type SpaceDocumentMetaDto } from "../api/space.ts";
+import type { SpaceDocumentMetaDto } from "../api/space.ts";
 import {
 	abortUnifiedChat,
 	createChat,
@@ -19,7 +17,6 @@ import {
 	fetchProjectBoard,
 	fetchProjectDetail,
 	fetchProjectRuns,
-	inviteProjectMember,
 	type PiNativeCommandDto,
 	resumeInterruptedProjectRun,
 	sendUnifiedChatMessage,
@@ -35,17 +32,18 @@ import { useModelCatalog } from "../components/ModelPicker.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { mergeTranscript, type PendingPrompt, visiblePendingPrompts } from "../components/unified/pending-prompts.ts";
 import { addSpaceDocRef, composePromptWithSpaceDocs, type SpaceDocRef } from "../components/unified/space-doc-refs.ts";
+import { UnifiedAgentsStrip } from "../components/unified/UnifiedAgentsStrip.tsx";
 import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
+import { UnifiedAgentTabs, UnifiedProjectHeader } from "../components/unified/UnifiedProjectHeader.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
-import { UnifiedTaskRunCard, UserPromptBubble } from "../components/unified/UnifiedTaskRunCard.tsx";
-import { classifyToolBoundary } from "../components/unified/unified-links.ts";
-import { appendRunToolCard, liveRunPlaceholder, markRunStarted } from "../components/unified/unified-task-run-card.ts";
+import { UnifiedTranscript } from "../components/unified/UnifiedTranscript.tsx";
+import { collectBoundWorkspaces, sortWorkspaceChoices } from "../components/unified/unified-workspaces.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
-import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
-import { Badge, Banner, Button } from "../primitives/index.ts";
+import { useProjectInvite } from "../hooks/useProjectInvite.ts";
+import { useChatSpaceDocIndex, useUnifiedSseSync } from "../hooks/useUnifiedLiveSync.ts";
+import { Banner } from "../primitives/index.ts";
 import { useSessionStore, useWorkbenchStore } from "../stores/index.ts";
-import { cn } from "../utils/cn.ts";
 
 interface UnifiedProjectViewProps {
 	projectId: string | null;
@@ -111,12 +109,7 @@ export function UnifiedProjectView({
 	const [draftModelSelection, setDraftModelSelection] = useState<ModelSelection | null>(null);
 	const { lightboxImage, setLightboxImage, previewFile, openFilePreview, closeFilePreview } = useAttachmentPreview();
 
-	// + Invite modal state
-	const [inviteOpen, setInviteOpen] = useState(false);
-	const [inviteUserId, setInviteUserId] = useState("");
-	const [inviteRole, setInviteRole] = useState<ProjectMemberRole>("member");
-	const [inviteBusy, setInviteBusy] = useState(false);
-	const [inviteError, setInviteError] = useState<string | null>(null);
+	const invite = useProjectInvite(projectId, setProjectMembers, onNotice);
 
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -248,89 +241,25 @@ export function UnifiedProjectView({
 		clearRequestedAgentTab();
 	}, [projectId, requestedAgentTab, clearRequestedAgentTab]);
 
-	// Keep project shared space document index fresh for inline Space chips & TaskRun artifact links.
-	const sharedSpaceId = project?.sharedSpaceId ?? null;
-	const chatWorkspaceId = personalChat?.workspaceId ?? null;
-	useEffect(() => {
-		if (!sharedSpaceId && !chatWorkspaceId) {
-			setSpaceDocs([]);
-			return;
-		}
-		let cancelled = false;
-		void resolveChatSpaceId(sharedSpaceId, chatWorkspaceId)
-			.then(async (spaceId) => (spaceId ? (await listSpaceDocuments(spaceId)).documents : []))
-			.then((documents) => {
-				if (!cancelled) setSpaceDocs(documents);
-			})
-			.catch(() => {
-				// Best-effort index refresh; Spaces pane reports load errors directly.
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [sharedSpaceId, chatWorkspaceId, spaceRefreshToken]);
-
-	// Subscribe directly to `/api/events` unified SSE stream (no 1.2s polling; refreshes snapshot on reconnect).
-	useEffect(() => {
-		const matchesContainer = (evtProjectId: string | null | undefined, evtChatId: string | null | undefined) => {
-			if (projectId && evtProjectId === projectId) return true;
-			if (mainChatId && evtChatId === mainChatId) return true;
-			return false;
-		};
-		return subscribeUnifiedSseEvents({
-			onReconnected: () => {
-				void reload();
-				setSpaceRefreshToken((n) => n + 1);
-				setSpecRefreshToken((n) => n + 1);
-			},
-			onUnifiedChatStarted: (ev) => {
-				if (!matchesContainer(ev.projectId, ev.chatId)) return;
-				setIsRunning(true);
-				setRuns((prev) => markRunStarted(prev, ev));
-			},
-			onUnifiedChatDelta: (ev) => {
-				if (!matchesContainer(ev.projectId, ev.chatId)) return;
-				setIsRunning(true);
-				setRuns((prev) => {
-					const idx = prev.findIndex((r) => r.id === ev.runId);
-					if (idx < 0) return [...prev, liveRunPlaceholder({ ...ev, outputText: ev.delta })];
-					const next = [...prev];
-					const target = next[idx]!;
-					next[idx] = { ...target, status: "running", outputText: `${target.outputText}${ev.delta}` };
-					return next;
-				});
-			},
-			onUnifiedChatToolCard: (ev) => {
-				if (!matchesContainer(ev.projectId, ev.chatId)) return;
-				setRuns((prev) => appendRunToolCard(prev, ev.runId, ev.card));
-			},
-			onUnifiedBoardUpdated: (ev) => {
-				if (!matchesContainer(ev.projectId, ev.chatId)) return;
-				void reload();
-			},
-			onUnifiedChatSettled: (ev) => {
-				if (!matchesContainer(ev.projectId, ev.chatId)) return;
-				setIsRunning(false);
-				if (ev.errorMessage) {
-					onError?.(ev.errorMessage);
-				}
-				setSpecRefreshToken((n) => n + 1);
-				void reload();
-			},
-			onDialogRequested: (ev) => {
-				const dlg = ev.dialog as PendingDialogDto | undefined;
-				if (!mainChatId || !dlg || dlg.matterId !== mainChatId) return;
-				setPendingDialogs((prev) => (prev.some((d) => d.id === dlg.id) ? prev : [...prev, dlg]));
-			},
-			onDialogResolved: (ev) => {
-				if (!mainChatId || ev.matterId !== mainChatId) return;
-				setPendingDialogs((prev) => prev.filter((d) => d.id !== ev.dialogId));
-			},
-			onSpaceUpdated: () => {
-				setSpaceRefreshToken((n) => n + 1);
-			},
-		});
-	}, [projectId, mainChatId, reload, onError]);
+	const bumpSpaceRefresh = useCallback(() => setSpaceRefreshToken((n) => n + 1), []);
+	const bumpSpecRefresh = useCallback(() => setSpecRefreshToken((n) => n + 1), []);
+	useChatSpaceDocIndex({
+		sharedSpaceId: project?.sharedSpaceId ?? null,
+		chatWorkspaceId: personalChat?.workspaceId ?? null,
+		refreshToken: spaceRefreshToken,
+		setSpaceDocs,
+	});
+	useUnifiedSseSync({
+		projectId,
+		mainChatId,
+		reload,
+		onError,
+		setIsRunning,
+		setRuns,
+		setPendingDialogs,
+		bumpSpaceRefresh,
+		bumpSpecRefresh,
+	});
 
 	const agentTabs = useMemo(() => {
 		const names = new Set<string>(["main"]);
@@ -346,47 +275,24 @@ export function UnifiedProjectView({
 	);
 	const activeSubagentMember = activeAgentTab !== "main" ? (memberByName.get(activeAgentTab) ?? null) : null;
 
-	const boundWorkspaces = useMemo(() => {
-		const allWs = bootstrap?.workspaces ?? [];
-		const wsById = new Map(allWs.map((ws) => [ws.id, ws]));
-		const seen = new Set<string>();
-		const list: typeof allWs = [];
-		const pushWs = (wsId: string | null | undefined) => {
-			if (!wsId || seen.has(wsId)) return;
-			const found = wsById.get(wsId);
-			if (found) {
-				seen.add(wsId);
-				list.push(found);
-			}
-		};
-		if (project) {
-			const activeChat =
-				activeAgentTab !== "main"
-					? chats.find((c) => c.chatRole === "subagent" && c.instanceName === activeAgentTab)
-					: chats.find((c) => c.chatRole === "main");
-			pushWs(activeChat?.workspaceId);
-			for (const ch of chats) pushWs(ch.workspaceId);
-			for (const wsId of project.workspaceIds) pushWs(wsId);
-		} else {
-			pushWs(personalChat?.workspaceId ?? defaultWorkspaceId);
-		}
-		return list;
-	}, [bootstrap?.workspaces, project, activeAgentTab, chats, personalChat?.workspaceId, defaultWorkspaceId]);
+	const boundWorkspaces = useMemo(
+		() =>
+			collectBoundWorkspaces({
+				workspaces: bootstrap?.workspaces ?? [],
+				project,
+				chats,
+				activeAgentTab,
+				fallbackWorkspaceId: personalChat?.workspaceId ?? defaultWorkspaceId,
+			}),
+		[bootstrap?.workspaces, project, activeAgentTab, chats, personalChat?.workspaceId, defaultWorkspaceId],
+	);
 
 	/** Landing New Chat draft: no Project and no persisted personal chat yet. */
 	const isLandingNewChat = !projectId && !unifiedChatId && !personalChat;
-
-	const workspaceChoices = useMemo(() => {
-		if (!isLandingNewChat) return undefined;
-		const all = [...(bootstrap?.workspaces ?? [])];
-		all.sort((a, b) => {
-			const aScratch = isScratchWorkspace(a) ? 0 : 1;
-			const bScratch = isScratchWorkspace(b) ? 0 : 1;
-			if (aScratch !== bScratch) return aScratch - bScratch;
-			return a.name.localeCompare(b.name);
-		});
-		return all as WorkspaceDto[];
-	}, [bootstrap?.workspaces, isLandingNewChat]);
+	const workspaceChoices = useMemo(
+		() => (isLandingNewChat ? sortWorkspaceChoices(bootstrap?.workspaces ?? []) : undefined),
+		[bootstrap?.workspaces, isLandingNewChat],
+	);
 
 	const handleOpenSpaceDocTab = useCallback((doc: SpaceDocumentMetaDto) => {
 		setRequestedFileDoc((prev) => ({ doc, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -571,133 +477,36 @@ export function UnifiedProjectView({
 		}
 	};
 
-	const handleInvite = async () => {
-		if (!projectId || !inviteUserId.trim() || inviteBusy) return;
-		setInviteBusy(true);
-		setInviteError(null);
-		try {
-			const res = await inviteProjectMember(projectId, inviteUserId.trim(), inviteRole);
-			setProjectMembers((prev) => {
-				const filtered = prev.filter((m) => m.userId !== res.member.userId);
-				return [...filtered, res.member];
-			});
-			setInviteUserId("");
-			setInviteOpen(false);
-			onNotice?.(`已邀请 ${res.member.userId}（${res.member.role}）加入 Project`);
-		} catch (err: unknown) {
-			setInviteError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setInviteBusy(false);
-		}
-	};
-
 	const paneOpen = project ? rightPaneOpen : personalSpacesOpen;
 	const openRightPane = () => (project ? setRightPaneOpen(true) : setPersonalSpacesOpen(true));
-	const paneToggleLabel = paneOpen ? "收起右侧栏" : "展开右侧栏";
 
 	return (
 		<div className="flex-1 min-h-0 flex flex-col bg-stage overflow-hidden">
-			{/* Top header */}
-			<header className="px-4 py-2.5 border-b border-line flex items-center justify-between gap-3 shrink-0">
-				<div className="min-w-0 flex items-center gap-2">
-					<h1 className="m-0 text-base font-semibold text-ink truncate">
-						{project ? project.name : isLandingNewChat ? "新对话" : personalChat?.title || "轻量仓库对话"}
-					</h1>
-					<Badge tone={project ? "accent" : "neutral"} size="xs">
-						{project ? "Project" : isLandingNewChat ? "Main Agent" : "Repository Chat"}
-					</Badge>
-					{project && <span className="text-xs text-ink-muted">{projectMembers.length} 位协作者</span>}
-				</div>
-				<div className="flex items-center gap-2 shrink-0">
-					{!isLandingNewChat && (
-						<Button
-							size="xs"
-							variant="secondary"
-							aria-label={paneToggleLabel}
-							title={paneToggleLabel}
-							onClick={() => {
-								if (project) setRightPaneOpen((open) => !open);
-								else setPersonalSpacesOpen((open) => !open);
-							}}
-						>
-							<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-								<path
-									d={
-										paneOpen
-											? "M9.5 4.5L6 8l3.5 3.5M6.5 4.5L3 8l3.5 3.5"
-											: "M6.5 4.5L10 8l-3.5 3.5M9.5 4.5L13 8l-3.5 3.5"
-									}
-									stroke="currentColor"
-									strokeWidth="1.6"
-									strokeLinecap="round"
-									strokeLinejoin="round"
-								/>
-							</svg>
-							<span>{paneToggleLabel}</span>
-						</Button>
-					)}
-					{isProjectOwner && (
-						<Button size="xs" variant="primary" onClick={() => setInviteOpen(true)}>
-							+ Invite
-						</Button>
-					)}
-					{!isLandingNewChat && (
-						<Button size="xs" variant="secondary" disabled={loading} onClick={() => void reload()}>
-							{loading ? "刷新中…" : "刷新"}
-						</Button>
-					)}
-				</div>
-			</header>
+			<UnifiedProjectHeader
+				project={project}
+				projectMemberCount={projectMembers.length}
+				isLandingNewChat={isLandingNewChat}
+				personalChatTitle={personalChat?.title ?? null}
+				paneOpen={paneOpen}
+				onTogglePane={() => {
+					if (project) setRightPaneOpen((open) => !open);
+					else setPersonalSpacesOpen((open) => !open);
+				}}
+				isProjectOwner={isProjectOwner}
+				onInvite={() => invite.setOpen(true)}
+				loading={loading}
+				onReload={() => void reload()}
+			/>
 
-			{/* Agent tabs: Project (collaborative) or personal/repo lightweight specialists (view-only) */}
 			{(project || agentTabs.length > 1) && (
-				<div
-					role="tablist"
-					aria-label={project ? "Project Agent 视图" : "轻量子代理视图"}
-					className="px-4 py-1.5 border-b border-line bg-surface flex items-center gap-1.5 overflow-x-auto shrink-0"
-				>
-					{agentTabs.map((name) => {
-						const active = activeAgentTab === name;
-						const label = name === "main" ? "Main" : `@${name}`;
-						const member = name !== "main" ? memberByName.get(name) : undefined;
-						const boundary = member ? classifyToolBoundary(member.tools) : null;
-						const runHint = !member && name !== "main" ? runs.find((r) => r.instanceName === name) : undefined;
-						return (
-							<button
-								key={name}
-								type="button"
-								role="tab"
-								aria-selected={active}
-								title={
-									boundary
-										? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})`
-										: runHint
-											? `${label} · 轻量只读`
-											: label
-								}
-								className={cn(
-									"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0 inline-flex items-center gap-1.5",
-									active
-										? "bg-stage border-accent-border text-ink font-semibold shadow-sm"
-										: "border-transparent bg-transparent text-ink-secondary hover:bg-hover hover:text-ink",
-								)}
-								onClick={() => setActiveAgentTab(name)}
-							>
-								<span>{label}</span>
-								{boundary && (
-									<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
-										{boundary.label}
-									</Badge>
-								)}
-								{!project && name !== "main" && (
-									<Badge size="xs" tone="neutral">
-										只读
-									</Badge>
-								)}
-							</button>
-						);
-					})}
-				</div>
+				<UnifiedAgentTabs
+					isProject={Boolean(project)}
+					agentTabs={agentTabs}
+					activeAgentTab={activeAgentTab}
+					memberByName={memberByName}
+					runs={runs}
+					onSelectAgentTab={setActiveAgentTab}
+				/>
 			)}
 
 			{loadError && (
@@ -710,146 +519,39 @@ export function UnifiedProjectView({
 			<div className="flex-1 min-h-0 flex overflow-hidden">
 				{/* Left/Center: Run stream + collapsible Agents strip + composer */}
 				<div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-					<div
-						ref={transcriptRef}
-						onScroll={(e) => {
-							const el = e.currentTarget;
-							followTranscriptRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+					<UnifiedTranscript
+						transcriptRef={transcriptRef}
+						followTranscriptRef={followTranscriptRef}
+						isProject={Boolean(project)}
+						activeAgentTab={activeAgentTab}
+						activeSubagentMember={activeSubagentMember}
+						transcriptItems={transcriptItems}
+						knownAgentNames={knownAgentNames}
+						spaceDocs={spaceDocs}
+						canExecute={canExecute}
+						onSelectAgentTab={setActiveAgentTab}
+						onUseSuggestion={(value) => {
+							setPromptText(value);
+							requestAnimationFrame(() => composerRef.current?.focus());
 						}}
-						className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3"
-					>
-						{activeAgentTab !== "main" && (
-							<Banner tone="info">
-								<div className="flex items-center justify-between gap-2 flex-wrap">
-									{project ? (
-										<span>
-											当前与子 Agent <strong>@{activeAgentTab}</strong>{" "}
-											直连：运行中发送将自动纠偏（steer）并合并回流{" "}
-											<button
-												type="button"
-												className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
-												onClick={() => setActiveAgentTab("main")}
-											>
-												Main
-											</button>
-											；空闲时为直接追问（不回传 Main）。
-										</span>
-									) : (
-										<span>
-											轻量子代理 <strong>@{activeAgentTab}</strong> 只读查看（不支持后续消息）。回{" "}
-											<button
-												type="button"
-												className="border-0 bg-transparent p-0 underline text-accent cursor-pointer"
-												onClick={() => setActiveAgentTab("main")}
-											>
-												Main
-											</button>{" "}
-											继续派工或收口。
-										</span>
-									)}
-									{activeSubagentMember && (
-										<span className="text-micro font-mono text-ink-secondary">
-											{activeSubagentMember.profileName} ·{" "}
-											{classifyToolBoundary(activeSubagentMember.tools).label}（
-											{classifyToolBoundary(activeSubagentMember.tools).summary}）
-										</span>
-									)}
-								</div>
-							</Banner>
-						)}
+						onOpenSpaceDocTab={(doc) => {
+							openRightPane();
+							handleOpenSpaceDocTab(doc);
+						}}
+						onOpenSpacePane={() => {
+							openRightPane();
+							setRightPaneTab("spaces");
+						}}
+						onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
+					/>
 
-						{transcriptItems.length === 0 ? (
-							<div className="py-10 text-center text-xs text-ink-muted">
-								{activeAgentTab === "main"
-									? "暂无运行记录。在下方输入指令（或输入 / 调用 Pi 原生 Skill 与命令）。"
-									: `@${activeAgentTab} 暂无 TaskRun 记录。`}
-							</div>
-						) : (
-							transcriptItems.map((item) =>
-								item.kind === "prompt" ? (
-									<div key={item.prompt.id} className="w-full max-w-3xl mx-auto">
-										<UserPromptBubble
-											text={item.prompt.text}
-											note={item.prompt.steered ? "已投递纠偏" : undefined}
-										/>
-									</div>
-								) : (
-									<UnifiedTaskRunCard
-										key={item.run.id}
-										run={item.run}
-										knownAgentNames={knownAgentNames}
-										spaceDocs={spaceDocs}
-										canExecute={canExecute}
-										onSelectAgentTab={setActiveAgentTab}
-										onUseSuggestion={(value) => {
-											setPromptText(value);
-											requestAnimationFrame(() => composerRef.current?.focus());
-										}}
-										onOpenSpaceDocTab={(doc) => {
-											openRightPane();
-											handleOpenSpaceDocTab(doc);
-										}}
-										onOpenSpacePane={() => {
-											openRightPane();
-											setRightPaneTab("spaces");
-										}}
-										onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
-									/>
-								),
-							)
-						)}
-					</div>
-
-					{/* Collapsible Agents active strip above composer (Project mode) */}
 					{project && (
-						<section
-							aria-label="活跃 Agents 状态条"
-							className="mx-4 mb-2 rounded-lg border border-line bg-surface px-3 py-1.5 flex flex-col gap-1.5 shrink-0"
-						>
-							<button
-								type="button"
-								className="w-full border-0 bg-transparent p-0 flex items-center justify-between text-xs text-ink-secondary hover:text-ink cursor-pointer"
-								aria-expanded={agentsStripOpen}
-								onClick={() => setAgentsStripOpen((v) => !v)}
-							>
-								<span className="inline-flex items-center gap-1.5 font-medium">
-									<span aria-hidden="true">{agentsStripOpen ? "▾" : "▸"}</span>
-									<span>Agents</span>
-									<Badge size="xs" tone="neutral">
-										{boardMembers.length}
-									</Badge>
-								</span>
-								<span className="text-micro text-ink-muted">点击切换子 Tab 直连或纠偏</span>
-							</button>
-							{agentsStripOpen && (
-								<div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-									{boardMembers.length === 0 ? (
-										<span className="text-micro text-ink-muted">
-											尚未拉起子 Agent（由 Main Agent 按需调用 invoke_subagent）
-										</span>
-									) : (
-										boardMembers.map((member) => {
-											const boundary = classifyToolBoundary(member.tools);
-											return (
-												<button
-													key={member.instanceName}
-													type="button"
-													title={`${member.profileName} · ${boundary.label} (${boundary.summary})`}
-													className="border border-line rounded-pill bg-stage px-2.5 py-0.5 text-micro text-ink hover:border-accent-border cursor-pointer inline-flex items-center gap-1"
-													onClick={() => setActiveAgentTab(member.instanceName)}
-												>
-													<strong>@{member.instanceName}</strong>
-													<span className="text-ink-muted">{member.profileName}</span>
-													<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
-														{boundary.label}
-													</Badge>
-												</button>
-											);
-										})
-									)}
-								</div>
-							)}
-						</section>
+						<UnifiedAgentsStrip
+							boardMembers={boardMembers}
+							open={agentsStripOpen}
+							onToggle={() => setAgentsStripOpen((v) => !v)}
+							onSelectAgentTab={setActiveAgentTab}
+						/>
 					)}
 
 					<div className="relative shrink-0">
@@ -979,15 +681,15 @@ export function UnifiedProjectView({
 			/>
 
 			<ProjectInviteModal
-				open={inviteOpen}
-				busy={inviteBusy}
-				userId={inviteUserId}
-				role={inviteRole}
-				error={inviteError}
-				onChangeUserId={setInviteUserId}
-				onChangeRole={setInviteRole}
-				onClose={() => setInviteOpen(false)}
-				onSubmit={() => void handleInvite()}
+				open={invite.open}
+				busy={invite.busy}
+				userId={invite.userId}
+				role={invite.role}
+				error={invite.error}
+				onChangeUserId={invite.setUserId}
+				onChangeRole={invite.setRole}
+				onClose={() => invite.setOpen(false)}
+				onSubmit={() => void invite.submit()}
 			/>
 		</div>
 	);

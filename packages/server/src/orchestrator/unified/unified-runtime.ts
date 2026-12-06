@@ -2,8 +2,7 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type BackgroundCommandDto, canProjectMemberExecute, type TaskRunToolCard } from "@pa/contracts";
-import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
+import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contracts";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import { resolveEnvFilePath } from "../../extensions/env-credentials.ts";
@@ -11,6 +10,7 @@ import { prepareWebAccessForWorker } from "../../extensions/web-access/runtime.t
 import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
 import { type BackgroundCommandOutputResult, BackgroundCommandService } from "./background-command-service.ts";
+import { PERSONAL_MAIN_TOOLS, type PersonalTurnContext, runPersonalDirectTurn } from "./personal-chat-turns.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
 import { agentBusAddress } from "./project-event-bus.ts";
 import {
@@ -19,22 +19,18 @@ import {
 	UnifiedRunStore,
 	type UnifiedTaskRunRecord,
 } from "./run-state.ts";
-import { formatSettledSpecialistsPrompt, promoteAdoptedSpaceDocs, type SettledSpecialistRun } from "./space-handoff.ts";
+import { createBroadcastingExecutor, recordSpaceDocArtifact, type UnifiedSseBroadcastFn } from "./runtime-broadcast.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
-import { SubagentToolHandler } from "./subagent-tools.ts";
 import {
 	type ActiveWorkerSteerHandle,
-	buildUnifiedSystemPrompt,
-	MAIN_AGGREGATION_TITLE,
 	type RunUnifiedTurnResult,
 	runDirectSubagentTurn,
 	runUnifiedTurn,
-	type UnifiedBackgroundCommandTools,
 	type UnifiedTurnExecutor,
 } from "./unified-runner.ts";
 import { WorkspaceWriteQueue } from "./workspace-write-queue.ts";
 
-export type UnifiedSseBroadcastFn = <K extends SseEventName>(eventName: K, payload: SseEventPayloadMap[K]) => void;
+export type { UnifiedSseBroadcastFn };
 
 export interface UnifiedDialogBrokerLike {
 	requestApproval(ctx: {
@@ -97,10 +93,6 @@ interface ActiveUnifiedRun {
 	controller: AbortController;
 	promise: Promise<void>;
 }
-
-const DEFAULT_MAIN_TOOLS = ["read", "grep", "find", "ls", "edit", "write", "bash"];
-/** Same cap as Project Main rounds (user turn + specialist aggregation rounds). */
-const MAX_PERSONAL_MAIN_ROUNDS = 8;
 
 /** Orchestrates live unified chats (personal single-repo and multi-agent Projects) with SSE broadcast and subagent steer. */
 export class UnifiedChatRuntime {
@@ -187,6 +179,16 @@ export class UnifiedChatRuntime {
 			}
 		};
 	};
+
+	private personalTurnContext(): PersonalTurnContext {
+		return {
+			store: this.store,
+			runStore: this.runStore,
+			broadcast: this.broadcast,
+			sessionsDir: this.sessionsDir,
+			defaultCwd: this.defaultCwd,
+		};
+	}
 
 	/**
 	 * Starts a unified turn or routes a subagent tab message without UI mode switching:
@@ -283,21 +285,7 @@ export class UnifiedChatRuntime {
 				canSaveSpace: true,
 				onSpacePageUpdated: (payload) => {
 					if (ctx.activeRunId) {
-						const docMeta = this.store.spaces.getDocumentMeta(payload.documentId);
-						if (docMeta) {
-							try {
-								this.runStore.appendTaskRunArtifacts(ctx.activeRunId, [
-									{
-										kind: "space_doc",
-										label: docMeta.title,
-										path: docMeta.filePath,
-										docId: docMeta.id,
-									},
-								]);
-							} catch {
-								// Best-effort artifact linkage.
-							}
-						}
+						recordSpaceDocArtifact(this.store, this.runStore, ctx.activeRunId, payload.documentId);
 					}
 					this.broadcast("space_page_updated", {
 						spaceId: payload.spaceId,
@@ -338,114 +326,13 @@ export class UnifiedChatRuntime {
 					: undefined,
 			});
 
-		const broadcastingExecutor: UnifiedTurnExecutor = async (req) => {
-			this.broadcast("unified_chat_started", {
-				chatId: req.run.chatId,
-				projectId: req.run.projectId,
-				runId: req.run.id,
-				instanceName: req.instanceName,
-				role: req.role,
-				title: req.run.title,
-				triggerSource: req.run.triggerSource,
-			});
-			const bgTools: UnifiedBackgroundCommandTools | undefined = req.tools.includes("bash")
-				? {
-						execute: async (args) => {
-							if (args.action === "start") {
-								const started = this.backgroundCommands.start({
-									projectId: req.run.projectId,
-									chatId: req.run.chatId,
-									ownerInstanceName: req.instanceName,
-									command: args.command ?? "",
-									cwd,
-								});
-								if (req.run.projectId) {
-									this.broadcast("unified_board_updated", {
-										projectId: req.run.projectId,
-										chatId: req.run.chatId,
-										action: "post_created",
-										memberName: req.instanceName,
-										postNo: 0,
-									});
-								}
-								return { command: started };
-							}
-							if (args.action === "list") {
-								return {
-									commands: this.backgroundCommands.list(
-										req.run.projectId ? { projectId: req.run.projectId } : { chatId: req.run.chatId },
-									),
-								};
-							}
-							if (args.action === "output") {
-								if (!args.id) throw new Error("background_command output 需要提供 id");
-								return this.backgroundCommands.output(args.id, { tailBytes: args.tailBytes });
-							}
-							if (args.action === "stop") {
-								if (!args.id) throw new Error("background_command stop 需要提供 id");
-								const stopped = await this.backgroundCommands.stop(args.id);
-								if (req.run.projectId) {
-									this.broadcast("unified_board_updated", {
-										projectId: req.run.projectId,
-										chatId: req.run.chatId,
-										action: "post_created",
-										memberName: req.instanceName,
-										postNo: 0,
-									});
-								}
-								return { command: stopped };
-							}
-							throw new Error(`未知 background_command action: ${String(args.action)}`);
-						},
-					}
-				: undefined;
-
-			const wrappedReq = {
-				...req,
-				backgroundCommandTools: req.backgroundCommandTools ?? bgTools,
-				emitTextDelta: (delta: string) => {
-					req.emitTextDelta(delta);
-					this.broadcast("unified_chat_delta", {
-						chatId: req.run.chatId,
-						projectId: req.run.projectId,
-						runId: req.run.id,
-						instanceName: req.instanceName,
-						delta,
-					});
-				},
-				emitToolCard: (card: TaskRunToolCard) => {
-					req.emitToolCard?.(card);
-					const stored = this.runStore
-						.getTaskRun(req.run.id)
-						?.toolCards?.find((item) => item.toolCallId === card.toolCallId);
-					if (!stored) return;
-					this.broadcast("unified_chat_tool_card", {
-						chatId: req.run.chatId,
-						projectId: req.run.projectId,
-						runId: req.run.id,
-						instanceName: req.instanceName,
-						card: stored,
-					});
-				},
-				subagentTools: {
-					...req.subagentTools,
-					invokeSubagent: (args: Parameters<typeof req.subagentTools.invokeSubagent>[0]) => {
-						const res = req.subagentTools.invokeSubagent(args);
-						if (req.run.projectId) {
-							this.broadcast("unified_board_updated", {
-								projectId: req.run.projectId,
-								chatId: req.run.chatId,
-								action: "member_added",
-								memberName: res.instanceName,
-								postNo: 0,
-							});
-						}
-						return res;
-					},
-				},
-			};
-			return await baseExecutor(wrappedReq);
-		};
+		const broadcastingExecutor = createBroadcastingExecutor({
+			baseExecutor,
+			broadcast: this.broadcast,
+			backgroundCommands: this.backgroundCommands,
+			runStore: this.runStore,
+			cwd,
+		});
 
 		const isDirectSubagent = chat.chatRole === "subagent" && Boolean(chat.projectId) && Boolean(chat.instanceName);
 
@@ -507,12 +394,12 @@ export class UnifiedChatRuntime {
 						usedBoardCollaboration: result.usedSubagents,
 					});
 				} else {
-					await this.runPersonalDirectTurn({
+					await runPersonalDirectTurn(this.personalTurnContext(), {
 						chatId: chat.id,
 						userId: input.userId,
 						prompt,
 						images: input.images,
-						spaceTools: spaceToolsFactory({ role: "main", instanceName: "main", tools: DEFAULT_MAIN_TOOLS }),
+						spaceTools: spaceToolsFactory({ role: "main", instanceName: "main", tools: PERSONAL_MAIN_TOOLS }),
 						sessionFile: resolve(this.sessionsDir, `chat-${chat.id}-main.jsonl`),
 						signal: controller.signal,
 						executor: broadcastingExecutor,
@@ -550,294 +437,6 @@ export class UnifiedChatRuntime {
 			accepted: true,
 			delivery: isDirectSubagent ? "direct" : "started",
 		};
-	}
-
-	private async runPersonalDirectTurn(input: {
-		chatId: string;
-		userId: string;
-		prompt: string;
-		images?: ImageContent[];
-		spaceTools?: UnifiedSpaceTools;
-		sessionFile: string;
-		signal: AbortSignal;
-		executor: UnifiedTurnExecutor;
-	}): Promise<void> {
-		const chat = this.store.unified.getChat(input.chatId);
-		const profiles = this.runStore.listAgentProfiles().filter((p) => p.enabled);
-		const systemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
-		let usedLightweightDelegation = false;
-		let roundSpecialists: Promise<SettledSpecialistRun | null>[] = [];
-
-		const toolHandler = new SubagentToolHandler(
-			this.runStore,
-			{
-				onEphemeralSpecialistDispatched: (info) => {
-					usedLightweightDelegation = true;
-					const turn = this.runEphemeralSpecialistTurn({
-						chatId: input.chatId,
-						userId: input.userId,
-						runId: info.run.id,
-						task: info.task,
-						profileName: info.profileName,
-						executor: input.executor,
-						parentSignal: input.signal,
-					});
-					roundSpecialists.push(turn.catch(() => null));
-					return "running";
-				},
-				onArtifactsReported: (runId, artifacts) => {
-					this.broadcast("unified_chat_started", {
-						chatId: input.chatId,
-						projectId: null,
-						runId,
-						instanceName: this.runStore.getTaskRun(runId)?.instanceName ?? "main",
-						role: "subagent",
-					});
-					void artifacts;
-				},
-			},
-			{
-				allowReviewerProfiles: true,
-				allowWriteProfiles: true,
-				resolveSessionFile: (_projectId, instanceName) =>
-					resolve(this.sessionsDir, `chat-${input.chatId}-${instanceName}.jsonl`),
-			},
-		);
-
-		// Like Project mode, the chat turn stays active while this round's specialists run, then Main is woken once.
-		let prompt = input.prompt;
-		let handedOff: SettledSpecialistRun[] = [];
-		let updated: UnifiedTaskRunRecord | null = null;
-		let finalStatus: "completed" | "failed" | "cancelled" = "completed";
-		for (let round = 0; round < MAX_PERSONAL_MAIN_ROUNDS; round += 1) {
-			const run = this.runStore.createTaskRun({
-				chatId: input.chatId,
-				projectId: null,
-				parentRunId: null,
-				instanceName: "main",
-				profileId: null,
-				tools: DEFAULT_MAIN_TOOLS,
-				initiatorUserId: input.userId,
-				title: round === 0 ? input.prompt.trim().slice(0, 80) : MAIN_AGGREGATION_TITLE,
-				triggerSource: "user_main",
-				requestedModel: chat?.modelSelection ?? null,
-				piSessionFile: input.sessionFile,
-			});
-			this.runStore.transitionTaskRunStatus(run.id, "running");
-			const callerCtx = {
-				projectId: null as string | null,
-				chatId: input.chatId,
-				authorName: "main",
-				initiatorUserId: input.userId,
-				activeRunId: run.id,
-			};
-
-			const outcome = await input.executor({
-				run: this.runStore.getTaskRun(run.id) ?? run,
-				role: "main",
-				instanceName: "main",
-				tools: DEFAULT_MAIN_TOOLS,
-				systemPrompt,
-				prompt,
-				images: round === 0 ? input.images : undefined,
-				signal: input.signal,
-				mountDelegationTools: true,
-				emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
-				emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
-				subagentTools: {
-					defineSubagent: (args) => toolHandler.defineSubagent(callerCtx, args),
-					invokeSubagent: (args) => toolHandler.invokeSubagent(callerCtx, args),
-					reportArtifacts: (args) => toolHandler.reportArtifacts(callerCtx, args),
-				},
-				spaceTools: input.spaceTools,
-				markWaitingHuman: () => {
-					this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
-				},
-			});
-
-			const latestText = this.runStore.getTaskRun(run.id)?.outputText ?? "";
-			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
-			finalStatus =
-				input.signal.aborted || outcome.status === "cancelled"
-					? "cancelled"
-					: outcome.status === "failed"
-						? "failed"
-						: "completed";
-			updated = this.runStore.transitionTaskRunStatus(run.id, finalStatus, {
-				outputText: finalOutput,
-				errorMessage: outcome.errorMessage ?? null,
-				actualModel: outcome.actualModel,
-			});
-			if (finalStatus === "completed" && handedOff.length > 0) {
-				promoteAdoptedSpaceDocs(
-					this.runStore,
-					run.id,
-					handedOff.flatMap((s) => s.run.artifacts ?? []),
-				);
-				updated = this.runStore.getTaskRun(run.id) ?? updated;
-			}
-
-			const dispatched = roundSpecialists;
-			roundSpecialists = [];
-			if (finalStatus !== "completed" || dispatched.length === 0) break;
-			handedOff = (await Promise.all(dispatched)).filter((s): s is SettledSpecialistRun => s !== null);
-			if (input.signal.aborted || handedOff.length === 0) break;
-			prompt = formatSettledSpecialistsPrompt(handedOff);
-		}
-		this.broadcast("unified_chat_settled", {
-			chatId: input.chatId,
-			projectId: null,
-			finalReply: updated?.outputText ?? "",
-			cancelled: finalStatus === "cancelled",
-			circuitBroken: false,
-			usedBoardCollaboration: usedLightweightDelegation,
-			...(finalStatus === "failed" ? { errorMessage: updated?.errorMessage ?? null } : {}),
-		});
-	}
-
-	/** Lightweight specialist turn on a personal/repo chat (no steer / no follow-up); resolves with the settled run for Main's handoff. */
-	private async runEphemeralSpecialistTurn(input: {
-		chatId: string;
-		userId: string;
-		runId: string;
-		task: string;
-		profileName: string;
-		executor: UnifiedTurnExecutor;
-		parentSignal: AbortSignal;
-	}): Promise<SettledSpecialistRun | null> {
-		const run = this.runStore.getTaskRun(input.runId);
-		if (!run) return null;
-		let summaryText: string | undefined;
-		const chat = this.store.unified.getChat(input.chatId);
-		const workspaceId = chat?.workspaceId ?? null;
-		const workspace = workspaceId ? this.store.getWorkspace(workspaceId) : null;
-		const cwd = workspace?.repoPath ? resolve(workspace.repoPath) : this.defaultCwd;
-
-		const controller = new AbortController();
-		const onParentAbort = () => controller.abort(input.parentSignal.reason);
-		if (input.parentSignal.aborted) controller.abort(input.parentSignal.reason);
-		else input.parentSignal.addEventListener("abort", onParentAbort, { once: true });
-
-		this.runStore.transitionTaskRunStatus(run.id, "running", {
-			piSessionFile:
-				run.piSessionFile ?? resolve(this.sessionsDir, `chat-${input.chatId}-${run.instanceName}.jsonl`),
-		});
-
-		const profile = this.runStore.getAgentProfileByName(input.profileName);
-		const systemPrompt = buildUnifiedSystemPrompt({
-			role: "subagent",
-			subagentProfile: profile ?? undefined,
-		});
-		const spaceId = resolveUnifiedSpaceId(this.store, {
-			projectId: null,
-			workspaceId,
-			userId: input.userId,
-			isSubagent: true,
-		});
-		const spaceTools = spaceId
-			? createUnifiedSpaceTools({
-					store: this.store,
-					spaceId,
-					cwd,
-					orgId: workspace?.orgId ?? null,
-					workspaceId,
-					actorId: run.instanceName,
-					actorName: `@${run.instanceName}`,
-					allowedOwnerDir: `agents/${run.instanceName}`,
-					canSaveSpace: true,
-					onSpacePageUpdated: (payload) => {
-						const docMeta = this.store.spaces.getDocumentMeta(payload.documentId);
-						if (docMeta) {
-							try {
-								this.runStore.appendTaskRunArtifacts(run.id, [
-									{
-										kind: "space_doc",
-										label: docMeta.title,
-										path: docMeta.filePath,
-										docId: docMeta.id,
-									},
-								]);
-							} catch {
-								// best-effort
-							}
-						}
-						this.broadcast("space_page_updated", {
-							spaceId: payload.spaceId,
-							documentId: payload.documentId,
-						});
-					},
-				})
-			: undefined;
-
-		const toolHandler = new SubagentToolHandler(this.runStore);
-		try {
-			const outcome = await input.executor({
-				run: this.runStore.getTaskRun(run.id) ?? run,
-				role: "subagent",
-				instanceName: run.instanceName,
-				tools: run.tools,
-				systemPrompt,
-				prompt: input.task,
-				signal: controller.signal,
-				mountDelegationTools: true,
-				emitTextDelta: (delta) => this.runStore.appendTaskRunOutputText(run.id, delta),
-				emitToolCard: (card) => this.runStore.appendToolCard(run.id, card),
-				subagentTools: {
-					defineSubagent: () => {
-						throw new Error("轻量子代理不可再派工");
-					},
-					invokeSubagent: () => {
-						throw new Error("轻量子代理不可再派工");
-					},
-					reportArtifacts: (args) =>
-						toolHandler.reportArtifacts(
-							{
-								projectId: null,
-								chatId: input.chatId,
-								authorName: run.instanceName,
-								initiatorUserId: input.userId,
-								activeRunId: run.id,
-							},
-							args,
-						),
-				},
-				spaceTools,
-				markWaitingHuman: () => {
-					this.runStore.transitionTaskRunStatus(run.id, "waiting_human");
-				},
-			});
-			const latestText = this.runStore.getTaskRun(run.id)?.outputText ?? "";
-			const finalOutput = outcome.finalText !== undefined ? outcome.finalText : latestText;
-			const finalStatus =
-				controller.signal.aborted || outcome.status === "cancelled"
-					? "cancelled"
-					: outcome.status === "failed"
-						? "failed"
-						: "completed";
-			this.runStore.transitionTaskRunStatus(run.id, finalStatus, {
-				outputText: finalOutput,
-				errorMessage: outcome.errorMessage ?? null,
-				actualModel: outcome.actualModel,
-			});
-			summaryText = outcome.summaryText;
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			this.runStore.transitionTaskRunStatus(run.id, controller.signal.aborted ? "cancelled" : "failed", {
-				errorMessage: message,
-			});
-		} finally {
-			input.parentSignal.removeEventListener("abort", onParentAbort);
-			this.broadcast("unified_chat_settled", {
-				chatId: input.chatId,
-				projectId: null,
-				finalReply: "",
-				cancelled: controller.signal.aborted,
-				circuitBroken: false,
-				usedBoardCollaboration: true,
-			});
-		}
-		const settled = this.runStore.getTaskRun(run.id);
-		return settled ? { run: settled, summaryText } : null;
 	}
 
 	abortTurn(chatId: string): boolean {

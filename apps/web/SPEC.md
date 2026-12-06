@@ -28,6 +28,7 @@ tags: [web, react, ui]
 - **Hydrate-then-SSE**：领域状态归服务端，前端通过 `/api/bootstrap` 与领域 API 拉取权威快照并经 `/api/events` 增量收敛；浏览器仅持有本地视图态、未发送草稿与侧栏布局。
 - **样式令牌化**：遵循语义 CSS 变量与 Tailwind v4 工具类约束，由 `npm run check:css` 校验。
 - **扩展渲染解耦**：宿主扩展的卡片渲染统一通过前端扩展注册表按工具名挂载，核心视图不硬编码具体扩展内部实现。
+- **`UnifiedProjectView` 只做容器**：视图持有容器加载（`reload`）、发送/中止/续接与权限判定；展示块拆到 `components/unified/`（`UnifiedProjectHeader` 顶栏与 Agent Tab、`UnifiedTranscript` 消息流、`UnifiedAgentsStrip`、`unified-workspaces` 工作区列表纯函数），SSE 订阅与 Space 文档索引在 `hooks/useUnifiedLiveSync.ts`，邀请弹窗状态在 `hooks/useProjectInvite.ts`。新增展示或订阅逻辑优先放进这些模块，不回堆到视图（文件规模门禁 `<1000` 行）。
 
 - **可选建议与可视化**：运行记录展示 Mermaid、方案对比及可选后续建议；点击建议只填入所属对话输入框，不自动发送。Main 与各子代理的未发送草稿各自保留，切换标签不会混用。
 
