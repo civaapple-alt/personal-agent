@@ -10,6 +10,8 @@ export const DialogRespondSchema = v.pipe(
 		cancelled: v.optional(v.boolean()),
 		confirmed: v.optional(v.boolean()),
 		value: v.optional(v.string()),
+		/** Answers the extension's next `input` dialog in the same chat (ask card inline「其他」). */
+		followUpInput: v.optional(v.pipe(v.string(), v.maxLength(4000))),
 	}),
 	v.check(
 		(input) => input.cancelled === true || typeof input.confirmed === "boolean" || typeof input.value === "string",

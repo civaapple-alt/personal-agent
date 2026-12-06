@@ -55,7 +55,7 @@ export interface UploadFilePayload {
 
 export function respondToDialog(
 	dialogId: string,
-	payload: { confirmed?: boolean; value?: string; cancelled?: boolean },
+	payload: { confirmed?: boolean; value?: string; cancelled?: boolean; followUpInput?: string },
 ): Promise<{ ok: boolean }> {
 	return requestJson<{ ok: boolean }>(`/api/dialogs/${encodeURIComponent(dialogId)}/respond`, {
 		method: "POST",

@@ -11,7 +11,16 @@ export const MAX_RECOMMENDED_REASON_LENGTH = 160;
 export const OTHER_LABEL = "Other";
 export const CHAT_LABEL = "Chat about this";
 export const DISCUSS_LABEL = "Discuss this…";
-export const RESERVED_LABELS = [OTHER_LABEL, "Type something.", CHAT_LABEL, DISCUSS_LABEL, "Next →"] as const;
+/** PA addition: skip only the current single-select question in dialogs mode. */
+export const SKIP_LABEL = "Skip";
+export const RESERVED_LABELS = [
+	OTHER_LABEL,
+	"Type something.",
+	CHAT_LABEL,
+	DISCUSS_LABEL,
+	"Next →",
+	SKIP_LABEL,
+] as const;
 
 export interface AskUserQuestionPreviewFields {
 	preview?: string;

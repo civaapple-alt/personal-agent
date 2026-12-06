@@ -33,6 +33,7 @@ tags: [pi, compatibility]
 | `pi-slash-passthrough` | 用户输入的 `/skill:*` 等原生斜杠命令必须原样透传给 Pi | 由 `scripts/check-pi-contract.mjs` 规则 `no-slash-command-rewrite` 强制禁止拦截或转义 | 长期不变量，不可移除 |
 | `pi-s6-tool-cards` | Pi 工具调用结果需要在 PA 运行记录中持久展示 | 精确装配 `visualize`、`suggest_next_steps`；只记录成功的结构化展示参数及筛选后的网页搜索来源，`visualize` 的 PA 适配禁止文件预览；`ask_user_question` 在 `tool_execution_end` 时记录精简问答（问题、选项标签、回答，不含预览）并带 `textOffset` 就地展示 | Pi 原生提供等价可持久工具展示并支持宿主级能力裁剪时复评；升级时验证工具 Schema、历史记录与取消语义 |
 | `pi-ask-user-question-batch` | ThinkRail `ask_user_question` 使用 `message_end` hook 隔离同一模型消息中的提问工具调用，其他调用需在回答后重新发出 | 引入 Apache-2.0 便携扩展，仅在有对话处理器的 Main 会话精确装配；本机 Pi 1.7.0 与本地假模型验证提问、回答、取消和混合工具批次隔离 | Pi 或上游扩展原生提供等价批次语义时复评；升级时验证消息改写、工具执行顺序和取消行为 |
+| `pa-ask-card-inline-other` | Pi `ui.select` 不能携带自由文本，扩展的「Other…」需再弹一次 `ui.input`；上游单选题没有「只跳过本题」 | 网页提问卡隐藏 `Discuss this…` / `Chat about this`，选项下内联「其他」输入：以 `value: "Other…"` + `followUpInput` 回应，`DialogBroker` 用该文本直接回答同一对话紧接着的 `input` 对话框（不再展示；下一个不是 `input`、Stop 或取消时丢弃）；扩展本地新增保留选项 `Skip`（本题记为未回答，继续下一题） | Pi 选择框原生支持自由文本、或上游扩展提供单题跳过时移除；升级扩展时核对保留标签与 `dialogs.ts` 的 Other→input 顺序 |
 
 ## 核验与升级流程
 

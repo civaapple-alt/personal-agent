@@ -8,6 +8,7 @@ import {
 	CHAT_LABEL,
 	DISCUSS_LABEL,
 	OTHER_LABEL,
+	SKIP_LABEL,
 } from "./core.ts";
 import { previewEcho } from "./questionnaire.ts";
 
@@ -88,11 +89,12 @@ async function askSingleSelect(
 ): Promise<Step> {
 	const title = dialogTitle(question, index, total);
 	const lines = question.options.map(optionLine);
-	const choices = [...lines, OTHER_CHOICE, DISCUSS_LABEL, CHAT_LABEL];
+	const choices = [...lines, OTHER_CHOICE, DISCUSS_LABEL, CHAT_LABEL, SKIP_LABEL];
 	for (;;) {
 		const choice = await ui.select(title, choices, dialogOptions(signal));
 		if (choice === undefined) return dismissed(signal);
 		if (choice === CHAT_LABEL) return { kind: "chat" };
+		if (choice === SKIP_LABEL) return { kind: "answer", answer: null };
 		if (choice === DISCUSS_LABEL) {
 			const text = await ui.input(question.question, DISCUSS_PLACEHOLDER, dialogOptions(signal));
 			if (text === undefined && signal?.aborted) return { kind: "stopped" };

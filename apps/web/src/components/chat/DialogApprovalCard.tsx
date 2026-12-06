@@ -4,6 +4,7 @@ import { respondToDialog } from "../../api.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Button, Card, Input } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
+import { ASK_OTHER_CHOICE, ASK_SKIP_CHOICE, askSelectLayout } from "./ask-dialog-options.ts";
 
 const LONG_OPTION_CHARS = 24;
 
@@ -32,6 +33,13 @@ export function DialogApprovalCard(p: {
 		.map((part) => part.trim())
 		.filter((part) => part.length > 0)
 		.join("\n\n");
+	const askLayout = dlg.request.method === "select" ? askSelectLayout(dlg.request.options) : null;
+	const submitOther = () => {
+		const text = p.dialogInput.trim();
+		if (!text) return;
+		void respondToDialog(dlg.id, { value: ASK_OTHER_CHOICE, followUpInput: text });
+		p.onClearInput();
+	};
 	const selectVariant = (opt: string): keyof typeof LONG_OPTION_VARIANTS =>
 		opt.includes("信任") || opt.includes("自主执行")
 			? "primary"
@@ -93,7 +101,7 @@ export function DialogApprovalCard(p: {
 							</Button>
 						))}
 					{dlg.request.method === "select" &&
-						dlg.request.options?.map((opt) =>
+						(askLayout ? askLayout.options : dlg.request.options)?.map((opt) =>
 							opt.length > LONG_OPTION_CHARS ? (
 								<button
 									key={opt}
@@ -140,17 +148,55 @@ export function DialogApprovalCard(p: {
 							</Button>
 						</div>
 					)}
-					<Button
-						variant="secondary"
-						size="sm"
-						className="rounded-pill"
-						onClick={() => {
-							void respondToDialog(dlg.id, { cancelled: true });
-							p.onClearInput();
-						}}
-					>
-						取消
-					</Button>
+					{askLayout && (
+						<div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
+							<Input
+								size="sm"
+								className="flex-1 min-w-[160px]"
+								aria-label="其他回答"
+								value={p.dialogInput}
+								onChange={(e) => p.onChangeInput(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter" && !e.nativeEvent.isComposing) submitOther();
+								}}
+								placeholder="其他：写下你的想法，如都不合适请重新问、1 和 2 都可以"
+							/>
+							<Button
+								variant="primary"
+								size="sm"
+								className="rounded-pill"
+								disabled={!p.dialogInput.trim()}
+								onClick={submitOther}
+							>
+								提交
+							</Button>
+						</div>
+					)}
+					{askLayout?.skippable ? (
+						<Button
+							variant="secondary"
+							size="sm"
+							className="rounded-pill"
+							onClick={() => {
+								void respondToDialog(dlg.id, { value: ASK_SKIP_CHOICE });
+								p.onClearInput();
+							}}
+						>
+							跳过此题
+						</Button>
+					) : (
+						<Button
+							variant="secondary"
+							size="sm"
+							className="rounded-pill"
+							onClick={() => {
+								void respondToDialog(dlg.id, { cancelled: true });
+								p.onClearInput();
+							}}
+						>
+							取消
+						</Button>
+					)}
 				</div>
 			)}
 		</Card>

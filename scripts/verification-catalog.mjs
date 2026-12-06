@@ -45,6 +45,7 @@ export const groups = {
 			"unified-task-run-card",
 			"pending-prompts",
 			"space-doc-refs",
+			"ask-card-options",
 		],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},

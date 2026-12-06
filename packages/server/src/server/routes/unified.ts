@@ -756,7 +756,8 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 			throw new HttpRequestError(400, "Expected confirmed, value, or cancelled");
 		}
 
-		const matched = dialogBroker.respond(dialogId, payload);
+		const followUpInput = "value" in payload ? body.followUpInput?.trim() || undefined : undefined;
+		const matched = dialogBroker.respond(dialogId, payload, followUpInput);
 		if (!matched) {
 			throw new HttpRequestError(404, `Pending dialog not found: ${dialogId}`);
 		}

@@ -34,7 +34,7 @@ function asAnswers(value: unknown): RecordAnswer[] {
 }
 
 function answerText(answer: RecordAnswer | undefined): string {
-	if (!answer) return "未回答";
+	if (!answer) return "已跳过";
 	if (answer.kind === "discuss") return answer.notes ? `想先讨论：${answer.notes}` : "想先讨论这个问题";
 	if (answer.kind === "custom") return `自定义：${answer.answer ?? ""}`;
 	if (answer.kind === "multi") {
