@@ -1,16 +1,18 @@
-import type { UnifiedBoardMemberDto } from "../../api/unified.ts";
 import { Badge } from "../../primitives/index.ts";
-import { classifyToolBoundary } from "./unified-links.ts";
+import { cn } from "../../utils/cn.ts";
+import type { AgentStripItem } from "./agent-strip-items.ts";
 
 interface UnifiedAgentsStripProps {
-	boardMembers: UnifiedBoardMemberDto[];
+	isProject: boolean;
+	agents: AgentStripItem[];
 	open: boolean;
 	onToggle: () => void;
 	onSelectAgentTab: (name: string) => void;
 }
 
-/** Collapsible Project Agents status strip docked above the composer. */
-export function UnifiedAgentsStrip({ boardMembers, open, onToggle, onSelectAgentTab }: UnifiedAgentsStripProps) {
+/** Collapsible Agents strip docked above the composer; clicking an agent opens its tab. */
+export function UnifiedAgentsStrip({ isProject, agents, open, onToggle, onSelectAgentTab }: UnifiedAgentsStripProps) {
+	const runningCount = agents.filter((agent) => agent.running).length;
 	return (
 		<section
 			aria-label="活跃 Agents 状态条"
@@ -26,36 +28,44 @@ export function UnifiedAgentsStrip({ boardMembers, open, onToggle, onSelectAgent
 					<span aria-hidden="true">{open ? "▾" : "▸"}</span>
 					<span>Agents</span>
 					<Badge size="xs" tone="neutral">
-						{boardMembers.length}
+						{agents.length}
 					</Badge>
+					{runningCount > 0 && (
+						<Badge size="xs" tone="info">
+							运行中 {runningCount}
+						</Badge>
+					)}
 				</span>
-				<span className="text-micro text-ink-muted">点击切换子 Tab 直连或纠偏</span>
+				<span className="text-micro text-ink-muted">
+					{isProject ? "点击打开子 Tab 直连或纠偏" : "点击打开子代理标签（只读）"}
+				</span>
 			</button>
 			{open && (
-				<div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-					{boardMembers.length === 0 ? (
+				<div className="flex items-center gap-1 flex-wrap pt-0.5 max-h-[3.5rem] overflow-y-auto overscroll-contain">
+					{agents.length === 0 ? (
 						<span className="text-micro text-ink-muted">
 							尚未拉起子 Agent（由 Main Agent 按需调用 invoke_subagent）
 						</span>
 					) : (
-						boardMembers.map((member) => {
-							const boundary = classifyToolBoundary(member.tools);
-							return (
-								<button
-									key={member.instanceName}
-									type="button"
-									title={`${member.profileName} · ${boundary.label} (${boundary.summary})`}
-									className="border border-line rounded-pill bg-stage px-2.5 py-0.5 text-micro text-ink hover:border-accent-border cursor-pointer inline-flex items-center gap-1"
-									onClick={() => onSelectAgentTab(member.instanceName)}
-								>
-									<strong>@{member.instanceName}</strong>
-									<span className="text-ink-muted">{member.profileName}</span>
-									<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
-										{boundary.label}
-									</Badge>
-								</button>
-							);
-						})
+						agents.map((agent) => (
+							<button
+								key={agent.instanceName}
+								type="button"
+								title={`${agent.title}${agent.running ? " · 运行中" : ""}`}
+								aria-label={`@${agent.instanceName}${agent.running ? "（运行中）" : ""}`}
+								className="border border-line rounded-pill bg-stage px-2 py-0.5 text-micro text-ink hover:border-accent-border cursor-pointer inline-flex items-center gap-1.5"
+								onClick={() => onSelectAgentTab(agent.instanceName)}
+							>
+								<span
+									aria-hidden="true"
+									className={cn(
+										"size-1.5 rounded-full shrink-0",
+										agent.running ? "bg-accent animate-pulse" : "bg-ink-muted opacity-50",
+									)}
+								/>
+								<span className="font-medium">@{agent.instanceName}</span>
+							</button>
+						))
 					)}
 				</div>
 			)}

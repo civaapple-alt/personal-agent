@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Subagent tabs open on demand in both Project and repo chats: historical subagents stay closed, newly started ones open automatically, tabs can be closed (×), and the Agents strip above the composer (now also in repo chats) opens any subagent's tab; it shows compact chips (name + status dot, running first, capped at ~2 rows) with a running count.
+
 - Repo-chat subagent tabs no longer show prompts sent on Main (pending bubbles are scoped to the sending tab), and lightweight specialists are no longer equipped with `suggest_next_steps`.
 
 - Split the five production files at 800+ lines by responsibility with no behavior change, moving code out in whole blocks: `UnifiedProjectView.tsx` 994 → 696 (header/agent tabs, transcript, Agents strip, invite and live-sync hooks, workspace helpers), `unified-runtime.ts` 970 → 569 (`runtime-broadcast.ts`, `personal-chat-turns.ts`), `unified-runner.ts` 926 → 600 (`unified-pi-config.ts`, `unified-turn-types.ts`, re-exported), `run-state.ts` 924 → 743 (`run-state-rows.ts`), and `session-insights.ts` 814 → 440 (`session-insights-parser.ts`).

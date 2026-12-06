@@ -88,6 +88,7 @@ interface UnifiedAgentTabsProps {
 	memberByName: Map<string, UnifiedBoardMemberDto>;
 	runs: UnifiedTaskRunDto[];
 	onSelectAgentTab: (name: string) => void;
+	onCloseAgentTab: (name: string) => void;
 }
 
 /** Project (collaborative) or personal/repo lightweight specialist (view-only) agent tabs. */
@@ -98,6 +99,7 @@ export function UnifiedAgentTabs({
 	memberByName,
 	runs,
 	onSelectAgentTab,
+	onCloseAgentTab,
 }: UnifiedAgentTabsProps) {
 	return (
 		<div
@@ -112,38 +114,53 @@ export function UnifiedAgentTabs({
 				const boundary = member ? classifyToolBoundary(member.tools) : null;
 				const runHint = !member && name !== "main" ? runs.find((r) => r.instanceName === name) : undefined;
 				return (
-					<button
+					<span
 						key={name}
-						type="button"
-						role="tab"
-						aria-selected={active}
-						title={
-							boundary
-								? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})`
-								: runHint
-									? `${label} · 轻量只读`
-									: label
-						}
 						className={cn(
-							"border rounded-md px-2.5 py-1 text-xs cursor-pointer transition-colors shrink-0 inline-flex items-center gap-1.5",
+							"rounded-md border shrink-0 inline-flex items-center transition-colors",
 							active
 								? "bg-stage border-accent-border text-ink font-semibold shadow-sm"
 								: "border-transparent bg-transparent text-ink-secondary hover:bg-hover hover:text-ink",
 						)}
-						onClick={() => onSelectAgentTab(name)}
 					>
-						<span>{label}</span>
-						{boundary && (
-							<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
-								{boundary.label}
-							</Badge>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={active}
+							title={
+								boundary
+									? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})`
+									: runHint
+										? `${label} · 轻量只读`
+										: label
+							}
+							className="border-0 bg-transparent text-inherit px-2.5 py-1 text-xs cursor-pointer inline-flex items-center gap-1.5"
+							onClick={() => onSelectAgentTab(name)}
+						>
+							<span>{label}</span>
+							{boundary && (
+								<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>
+									{boundary.label}
+								</Badge>
+							)}
+							{!isProject && name !== "main" && (
+								<Badge size="xs" tone="neutral">
+									只读
+								</Badge>
+							)}
+						</button>
+						{name !== "main" && (
+							<button
+								type="button"
+								aria-label={`关闭 ${label} 标签`}
+								title="关闭标签"
+								className="border-0 bg-transparent text-ink-muted hover:text-ink cursor-pointer pr-2 pl-0.5 py-1 text-xs leading-none"
+								onClick={() => onCloseAgentTab(name)}
+							>
+								×
+							</button>
 						)}
-						{!isProject && name !== "main" && (
-							<Badge size="xs" tone="neutral">
-								只读
-							</Badge>
-						)}
-					</button>
+					</span>
 				);
 			})}
 		</div>

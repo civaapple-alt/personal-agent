@@ -29,6 +29,7 @@ import type { PendingDialogDto } from "../api.ts";
 import { AttachmentPreviewModals, useAttachmentPreview } from "../components/chat/AttachmentPreviewModals.tsx";
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
 import { useModelCatalog } from "../components/ModelPicker.tsx";
+import { agentStripItems } from "../components/unified/agent-strip-items.ts";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { mergeTranscript, type PendingPrompt, visiblePendingPrompts } from "../components/unified/pending-prompts.ts";
 import { addSpaceDocRef, composePromptWithSpaceDocs, type SpaceDocRef } from "../components/unified/space-doc-refs.ts";
@@ -38,6 +39,7 @@ import { UnifiedAgentTabs, UnifiedProjectHeader } from "../components/unified/Un
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
 import { UnifiedTranscript } from "../components/unified/UnifiedTranscript.tsx";
 import { collectBoundWorkspaces, sortWorkspaceChoices } from "../components/unified/unified-workspaces.ts";
+import { useOpenAgentTabs } from "../components/unified/use-open-agent-tabs.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
 import { useProjectInvite } from "../hooks/useProjectInvite.ts";
@@ -108,6 +110,19 @@ export function UnifiedProjectView({
 	/** Held until the first send creates a personal chat on the landing composer. */
 	const [draftModelSelection, setDraftModelSelection] = useState<ModelSelection | null>(null);
 	const { lightboxImage, setLightboxImage, previewFile, openFilePreview, closeFilePreview } = useAttachmentPreview();
+
+	const { openTabs, resetAgentTabs, markLoadedRuns, openAgentTab, closeAgentTab } = useOpenAgentTabs(runs);
+	const selectAgentTab = useCallback(
+		(name: string) => {
+			openAgentTab(name);
+			setActiveAgentTab(name);
+		},
+		[openAgentTab],
+	);
+	const handleCloseAgentTab = (name: string) => {
+		closeAgentTab(name);
+		if (activeAgentTab === name) setActiveAgentTab("main");
+	};
 
 	const invite = useProjectInvite(projectId, setProjectMembers, onNotice);
 
@@ -198,6 +213,7 @@ export function UnifiedProjectView({
 				setBackgroundCommands(bgRes.commands);
 				setPendingDialogs(board.pendingDialogs ?? []);
 				setRuns(runsRes.runs);
+				markLoadedRuns(runsRes.runs);
 				setIsRunning(runsRes.runs.some((r) => r.status === "running" || r.status === "queued"));
 			} else if (unifiedChatId) {
 				const res = await fetchChatRuns(unifiedChatId);
@@ -211,6 +227,7 @@ export function UnifiedProjectView({
 				setSpaceDocs([]);
 				setPendingDialogs(res.pendingDialogs ?? []);
 				setRuns(res.runs);
+				markLoadedRuns(res.runs);
 				setIsRunning(res.running);
 			}
 		} catch (err: unknown) {
@@ -218,15 +235,16 @@ export function UnifiedProjectView({
 		} finally {
 			setLoading(false);
 		}
-	}, [projectId, unifiedChatId]);
+	}, [projectId, unifiedChatId, markLoadedRuns]);
 
 	useEffect(() => {
 		setActiveAgentTab("main");
+		resetAgentTabs();
 		setRightPaneTab("activity");
 		setRequestedFileDoc(null);
 		followTranscriptRef.current = true;
 		void reload();
-	}, [reload]);
+	}, [reload, resetAgentTabs]);
 
 	useLayoutEffect(() => {
 		const el = transcriptRef.current;
@@ -237,9 +255,9 @@ export function UnifiedProjectView({
 	useEffect(() => {
 		if (!projectId || !requestedAgentTab) return;
 		if (requestedAgentTab.projectId !== projectId) return;
-		setActiveAgentTab(requestedAgentTab.instanceName);
+		selectAgentTab(requestedAgentTab.instanceName);
 		clearRequestedAgentTab();
-	}, [projectId, requestedAgentTab, clearRequestedAgentTab]);
+	}, [projectId, requestedAgentTab, clearRequestedAgentTab, selectAgentTab]);
 
 	const bumpSpaceRefresh = useCallback(() => setSpaceRefreshToken((n) => n + 1), []);
 	const bumpSpecRefresh = useCallback(() => setSpecRefreshToken((n) => n + 1), []);
@@ -261,14 +279,14 @@ export function UnifiedProjectView({
 		bumpSpecRefresh,
 	});
 
-	const agentTabs = useMemo(() => {
+	const agentTabs = useMemo(() => ["main", ...openTabs], [openTabs]);
+	const knownAgentNames = useMemo(() => {
 		const names = new Set<string>(["main"]);
 		for (const member of boardMembers) names.add(member.instanceName);
 		for (const run of runs) names.add(run.instanceName);
-		return [...names];
+		return names;
 	}, [boardMembers, runs]);
-
-	const knownAgentNames = useMemo(() => new Set(agentTabs), [agentTabs]);
+	const stripAgents = useMemo(() => agentStripItems(boardMembers, runs, !project), [boardMembers, project, runs]);
 	const memberByName = useMemo(
 		() => new Map(boardMembers.map((member) => [member.instanceName, member])),
 		[boardMembers],
@@ -508,6 +526,7 @@ export function UnifiedProjectView({
 					memberByName={memberByName}
 					runs={runs}
 					onSelectAgentTab={setActiveAgentTab}
+					onCloseAgentTab={handleCloseAgentTab}
 				/>
 			)}
 
@@ -531,7 +550,7 @@ export function UnifiedProjectView({
 						knownAgentNames={knownAgentNames}
 						spaceDocs={spaceDocs}
 						canExecute={canExecute}
-						onSelectAgentTab={setActiveAgentTab}
+						onSelectAgentTab={selectAgentTab}
 						onUseSuggestion={(value) => {
 							setPromptText(value);
 							requestAnimationFrame(() => composerRef.current?.focus());
@@ -547,12 +566,13 @@ export function UnifiedProjectView({
 						onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 					/>
 
-					{project && (
+					{(project || stripAgents.length > 0) && (
 						<UnifiedAgentsStrip
-							boardMembers={boardMembers}
+							isProject={Boolean(project)}
+							agents={stripAgents}
 							open={agentsStripOpen}
 							onToggle={() => setAgentsStripOpen((v) => !v)}
-							onSelectAgentTab={setActiveAgentTab}
+							onSelectAgentTab={selectAgentTab}
 						/>
 					)}
 
@@ -646,7 +666,7 @@ export function UnifiedProjectView({
 						spaceRefreshToken={spaceRefreshToken}
 						specRefreshToken={specRefreshToken}
 						readOnly={!canExecute}
-						onSelectAgentTab={setActiveAgentTab}
+						onSelectAgentTab={selectAgentTab}
 						onOpenSpace={onOpenSpace}
 						onAddSpaceDocToChat={
 							canExecuteBase

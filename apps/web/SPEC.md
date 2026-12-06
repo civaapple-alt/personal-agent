@@ -56,6 +56,7 @@ tags: [web, react, ui]
 - **扩展插件列表**：默认紧凑行（名称 + 状态 + 来源 + 一行描述 + 工具名列表）；路径、作用域与嵌入配置收进行内展开；筛选 Tab 保留计数，不再在标题旁重复汇总。
 - **技能浏览左栏按来源分层**：平台托管（仅 `.data/skills/…` 作用域）、工作区仓库（按绑定仓 `.agents/skills` / `.pi/skills`）、PA 随包（`--skill` / `pa-builtin:*`）、本机 Pi 包（`pi list` 短名 + 全称 `title`）、宿主机用户（`~/.agents/skills` / `~/.pi/agent/skills`）；各类不设「全部」汇总行，默认选中第一个非空叶子。
 - **非 Project 轻量子代理**：仓库/个人对话的 Main 可按 AgentProfile `invoke_subagent` 派 ephemeral TaskRun（同 chat、无 board / 无续聊）；Tab 只读（「不支持后续消息」）；Space 落 `agents/<instance>/`；右栏 Spaces + 只读 Specs（`GET /api/workspaces/:id/specs`）。Project 分身仍可 steer/直连。仓库对话的 Space 文档索引按 `resolveChatSpaceId`（Project 共享 Space，否则对话工作区 Space）加载，成果 chip 与正文引用可直接在右栏打开。
+- **子代理标签按需打开**（Project 与仓库对话一致）：Main 标签常驻；打开对话时已有运行记录的子代理视为历史，不出标签；此后新开始运行的子代理自动打开标签（不抢焦点）；子代理标签带 × 可关闭（关当前标签回 Main），关闭后只有新的运行才会再次自动打开。Composer 上方 Agents 条在仓库对话（有子代理时）也显示，以紧凑胶囊列出子代理（`@名字` + 状态圆点，运行中闪烁并排在最前，派工标题放悬停提示；标题行显示「运行中 N」；超过约两行内部滚动），点击打开并切到该标签；侧栏请求与正文 `@agent` 链接同样会打开标签。打开集合只是视图状态，切换对话或刷新即重置（`components/unified/use-open-agent-tabs.ts`、`agent-strip-items.ts`）。
 - **Space 文档加入对话**：可发送时，右栏 Spaces 列表每行提供「加入对话」，在 Composer 显示可移除的 Space 标签；发送时只追加 `pageId` / 路径指针，由 Main 用 `read_space` 阅读最新版本，不内联正文（`components/unified/space-doc-refs.ts`）。
 - **运行配置**：硬裁剪为常用项（端口/绑定、库路径、Pi 用户资源策略、访问模式、会话目录）及任意「已覆写」项；去掉 RPC/路径/编排细节与分组筛选。
 - **Agent 底座运行边界**：并排对照个人版 / 团队版（按是否强制登录标注「当前」）；白话说明 Main + 子代理（内置 / 自动发现 Agent Profile）、Skills 继承与工具权限，不沿用旧「角色」说法，也不强调 single-track / CLI flag。
