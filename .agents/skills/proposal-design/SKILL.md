@@ -7,6 +7,8 @@ description: Design or revise a project proposal, RFC, or phased implementation 
 
 Turn the user's intent into a plan that can be reviewed and acted on without losing the relationship between the problem, the proposed solution, and its delivery. Scale the detail to the task; a small change may need only a short plan.
 
+A proposal is the repository's durable planner: it holds stages, acceptance, and decisions across sessions and agents. It does not replace the other layers. A single change belongs in a `task-spec` via **pa-brainstorming**; write a proposal when the work needs staged delivery, spans several modules, or needs a reviewable decision record. Current behavior stays in `SPEC.md`; a completed proposal's outcome is reflected there, not kept as the only source.
+
 ## Establish the context
 
 1. Identify the user's requested outcome, constraints, and intended audience. Inspect the relevant current behavior and project instructions before making claims; distinguish observed facts from assumptions and proposals.
@@ -26,4 +28,4 @@ Turn the user's intent into a plan that can be reviewed and acted on without los
 
 Keep current decisions, scope, stage status, and acceptance conditions easy to find. If the plan changes, reconcile affected goals, stages, dependencies, and acceptance criteria; retain historical decisions or progress as dated history so they cannot be mistaken for current status. Identify any work deliberately deferred and its owner or follow-up when known.
 
-Present the proposal and its unresolved decisions for review. When the user asks only for a proposal, do not start implementation. If the user also authorizes implementation, proceed within the authorized scope and follow the applicable execution workflow.
+Present the proposal and its unresolved decisions for review. When the user asks only for a proposal, do not start implementation. If the user also authorizes implementation, proceed within the authorized scope and follow **proposal-scoped-execution**.

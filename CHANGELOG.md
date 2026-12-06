@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Repository proposals are layered as the durable in-repo planner above task-specs: `pa-brainstorming` (shipped) plans staged multi-module initiatives in the workspace's own planning convention and builds slices of an approved plan without re-asking its settled decisions; in this repository, `AGENTS.md` sends proposal work to the repo-local `proposal-design` / `proposal-scoped-execution`, which now open a linked task-spec per code slice, amend `SPEC.md`, and keep only stage status and evidence in the proposal.
+
 - Host restart (and project-wide Stop suppression) now marks only unconsumed project events as `wakeup_suppressed`; previously every event, including ones Main had already consumed, was flagged on each restart, so the flag could not show whether a settlement woke Main. Events flagged by earlier restarts are left unchanged.
 
 - Rewrite the `pa-matter-retrospective` Skill for the single-track model: the matter-era `inspect-matter.mjs` / `board-evidence.mjs` (broken since 0.10.1, `no such table: matters`) are replaced by a read-only `inspect-chat.mjs` that reports a repo chat or Project (chats, board members, run timeline with trigger source, duration, model, tools and artifacts, project events, pending dialogs, evidence gaps) over HTTP or SQLite, with `--sessions`, `--insights` and `--recent`; SKILL.md now uses Main / subagent / TaskRun concepts, and the Account page token hint points to the new script.

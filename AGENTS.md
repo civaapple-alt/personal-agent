@@ -56,4 +56,4 @@ Personal Agent（PA）是以本机 **Pi RPC 子进程** 为唯一执行引擎的
 
 ## 跨 Agent 工作流
 
-主 Agent 的新任务按 [工作流路由](pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md) 选择；普通问答和只读检查直接处理；子代理按其委派和权限工作，不强制进入主 Agent 的路由。先判断是否存在代码工作区，再判断 `spec_*` 工具是否可用。Codex 项目 Skills 位于 `.agents/skills/`，指向工作流的唯一正文；Pi 可使用原有宿主装配或显式 `--skill`，具体发现、退路与宿主限制见 [跨 Agent 工作流矩阵](docs/reference/cross-agent-workflows.md)。
+主 Agent 的新任务按 [工作流路由](pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md) 选择；撰写/修订本仓库编号提案或推进指定阶段时，改用仓库本地的 [proposal-design](.agents/skills/proposal-design/SKILL.md) / [proposal-scoped-execution](.agents/skills/proposal-scoped-execution/SKILL.md)，阶段内每次代码改动仍经 brainstorming 建 task-spec；普通问答和只读检查直接处理；子代理按其委派和权限工作，不强制进入主 Agent 的路由。先判断是否存在代码工作区，再判断 `spec_*` 工具是否可用。Codex 项目 Skills 位于 `.agents/skills/`，指向工作流的唯一正文；Pi 可使用原有宿主装配或显式 `--skill`，具体发现、退路与宿主限制见 [跨 Agent 工作流矩阵](docs/reference/cross-agent-workflows.md)。
