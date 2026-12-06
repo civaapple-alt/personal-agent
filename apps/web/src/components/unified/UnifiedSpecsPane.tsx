@@ -1,5 +1,5 @@
-import type { SpecDocumentDto, SpecGraphNodeDto, SpecGraphResponseDto } from "@pa/contracts";
-import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import type { SpecDocumentDto, SpecGraphResponseDto } from "@pa/contracts";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	fetchProjectSpecDocument,
 	fetchProjectSpecs,
@@ -8,7 +8,8 @@ import {
 } from "../../api/unified.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, Button, Input } from "../../primitives/index.ts";
-import { cn } from "../../utils/cn.ts";
+import { SpecTree, SpecTypeIcon } from "./SpecTree.tsx";
+import { buildSpecTree, specTypeLabel, visibleSpecIds } from "./spec-tree.ts";
 
 interface UnifiedSpecsPaneProps {
 	/** When null, load Specs by `workspaceId` only (non-Project repo chat). */
@@ -18,93 +19,18 @@ interface UnifiedSpecsPaneProps {
 	onTriggerSetup?: () => void;
 }
 
-interface SpecTreeItem {
-	node: SpecGraphNodeDto;
-	children: SpecTreeItem[];
-}
-
-function specTypeBadge(type: string): string {
-	switch (type) {
-		case "goal-and-requirements":
-			return "MAIN SPEC";
-		case "architecture-design":
-			return "ARCH";
-		case "module-design":
-			return "MODULE";
-		case "submodule-design":
-			return "SUBMODULE";
-		case "task-spec":
-			return "TASK";
-		default:
-			return type.toUpperCase();
-	}
-}
-
-function buildSpecTree(nodes: readonly SpecGraphNodeDto[]): SpecTreeItem[] {
-	const byId = new Map<string, SpecTreeItem>();
-	for (const node of nodes) {
-		byId.set(node.id, { node, children: [] });
-	}
-	const roots: SpecTreeItem[] = [];
-	for (const node of nodes) {
-		const item = byId.get(node.id)!;
-		if (node.parent && node.parent !== node.id && byId.has(node.parent)) {
-			byId.get(node.parent)!.children.push(item);
-		} else {
-			roots.push(item);
-		}
-	}
-	return roots;
-}
-
-function renderTreeRows(
-	items: readonly SpecTreeItem[],
-	depth: number,
-	onSelect: (specId: string) => void,
-	visited: Set<string>,
-): ReactElement[] {
-	const rows: ReactElement[] = [];
-	for (const item of items) {
-		if (visited.has(item.node.id)) continue;
-		visited.add(item.node.id);
-		const padClass = depth === 0 ? "pl-2.5" : depth === 1 ? "pl-5" : "pl-7";
-		rows.push(
-			<button
-				key={item.node.id}
-				type="button"
-				className={cn(
-					"w-full text-left rounded-md border border-line bg-stage pr-2.5 py-2 flex flex-col gap-1 hover:border-accent-border cursor-pointer",
-					padClass,
-				)}
-				onClick={() => onSelect(item.node.id)}
-			>
-				<div className="flex items-center justify-between gap-1.5">
-					<strong className="text-xs text-ink truncate">{item.node.title}</strong>
-					<Badge size="xs" tone={item.node.type === "goal-and-requirements" ? "accent" : "neutral"}>
-						{specTypeBadge(item.node.type)}
-					</Badge>
-				</div>
-				<div className="flex items-center justify-between gap-1.5 text-micro text-ink-muted">
-					<span className="truncate">{item.node.path}</span>
-					<Badge size="xs" tone="neutral">
-						{item.node.status}
-					</Badge>
-				</div>
-			</button>,
-		);
-		if (item.children.length > 0) {
-			rows.push(...renderTreeRows(item.children, depth + 1, onSelect, visited));
-		}
-	}
-	return rows;
-}
-
 /** Right-pane pure read-only Specs Graph viewer for UnifiedProjectView (P-1008 S3). */
 export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTriggerSetup }: UnifiedSpecsPaneProps) {
 	const [data, setData] = useState<SpecGraphResponseDto | null>(null);
 	const [selectedSpecId, setSelectedSpecId] = useState<string | null>(null);
 	const [selectedDoc, setSelectedDoc] = useState<SpecDocumentDto | null>(null);
 	const [query, setQuery] = useState("");
+	const scopeKey = `${projectId ?? ""}:${workspaceId ?? ""}`;
+	const [expandedState, setExpandedState] = useState<{ scope: string; open: Record<string, boolean> }>({
+		scope: scopeKey,
+		open: {},
+	});
+	const expanded = expandedState.scope === scopeKey ? expandedState.open : {};
 	const [loading, setLoading] = useState(false);
 	const [docLoading, setDocLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -135,6 +61,16 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 		void loadGraph();
 	}, [loadGraph, refreshToken]);
 
+	const toggleExpanded = useCallback(
+		(key: string, open: boolean) => {
+			setExpandedState((prev) => ({
+				scope: scopeKey,
+				open: { ...(prev.scope === scopeKey ? prev.open : {}), [key]: open },
+			}));
+		},
+		[scopeKey],
+	);
+
 	useEffect(() => {
 		if (!selectedSpecId) {
 			setSelectedDoc(null);
@@ -162,20 +98,8 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 		};
 	}, [projectId, selectedSpecId, workspaceId, refreshToken]);
 
-	const filteredNodes = useMemo(() => {
-		const nodes = data?.nodes ?? [];
-		const q = query.trim().toLowerCase();
-		if (!q) return nodes;
-		return nodes.filter(
-			(n) =>
-				n.id.toLowerCase().includes(q) ||
-				n.title.toLowerCase().includes(q) ||
-				n.path.toLowerCase().includes(q) ||
-				n.tags.some((t) => t.toLowerCase().includes(q)),
-		);
-	}, [data?.nodes, query]);
-
-	const treeRoots = useMemo(() => buildSpecTree(filteredNodes), [filteredNodes]);
+	const tree = useMemo(() => buildSpecTree(data?.nodes ?? []), [data?.nodes]);
+	const visibleIds = useMemo(() => visibleSpecIds(data?.nodes ?? [], query), [data?.nodes, query]);
 
 	if (selectedSpecId) {
 		return (
@@ -198,10 +122,11 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 					) : selectedDoc ? (
 						<>
 							<div className="flex flex-col gap-1.5 border-b border-line pb-2.5">
-								<div className="flex items-center justify-between gap-1.5">
-									<strong className="text-sm text-ink break-words">{selectedDoc.title}</strong>
-									<Badge size="xs" tone="accent">
-										{specTypeBadge(selectedDoc.type)}
+								<div className="flex items-start gap-1.5">
+									<SpecTypeIcon type={selectedDoc.type} className="mt-0.5" />
+									<strong className="flex-1 min-w-0 text-sm text-ink break-words">{selectedDoc.title}</strong>
+									<Badge size="xs" tone="neutral">
+										{specTypeLabel(selectedDoc.type)}
 									</Badge>
 								</div>
 								<div className="flex items-center gap-1.5 flex-wrap text-micro text-ink-muted">
@@ -276,12 +201,17 @@ export function UnifiedSpecsPane({ projectId, workspaceId, refreshToken, onTrigg
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
 					/>
-					{filteredNodes.length === 0 ? (
+					{visibleIds && visibleIds.size === 0 ? (
 						<p className="m-0 text-micro text-ink-muted">无匹配的规格节点</p>
 					) : (
-						<section className="flex flex-col gap-1.5" aria-label="Specs 层级树">
-							{renderTreeRows(treeRoots, 0, setSelectedSpecId, new Set())}
-						</section>
+						<SpecTree
+							roots={tree.roots}
+							rootTasks={tree.rootTasks}
+							visibleIds={visibleIds}
+							expanded={expanded}
+							onToggle={toggleExpanded}
+							onSelect={setSelectedSpecId}
+						/>
 					)}
 				</>
 			)}

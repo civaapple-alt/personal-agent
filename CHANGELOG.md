@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Specs pane shows a real hierarchy tree: one-line rows with chevrons, per-type icons and truncated titles (status only when not active, path/tags in the tooltip); goal and architecture expanded by default with modules collapsed, task-specs folded into a collapsed「任务 N」group under their parent, search keeps matching nodes plus their ancestors, and expansion is kept when returning from a spec detail.
+
 - User bubbles show the full prompt: TaskRuns store `promptText` (new `task_runs.prompt_text` column, also sent on `unified_chat_started`) instead of relying on the 80-char title, and the composer's Space reference block renders as clickable doc chips. Repo chats no longer wipe the Space doc index on reload, so artifact and reference chips resolve reliably.
 
 - Refocus the right-pane Spaces list: this chat's outputs pinned on top, the rest grouped by owner (collapsible, newest first), one-line rows with relative time, a search box + 全部/文档/成果 switch instead of owner pills, and「加入对话」as a hover `+`.

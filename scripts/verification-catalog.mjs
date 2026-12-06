@@ -48,6 +48,7 @@ export const groups = {
 			"ask-card-options",
 			"agent-tabs",
 			"space-doc-groups",
+			"spec-tree",
 		],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},

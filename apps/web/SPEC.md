@@ -38,7 +38,7 @@ tags: [web, react, ui]
 
 - **审查结果呈现**：reviewer TaskRun 显示报告及 `bash` 非 OS 级沙箱提示，不展示宿主推断的独立性或新鲜度标签。
 
-- **右侧 `Specs` 面板纯只读 + 复用 SSE 刷新**：通过 `specRefreshToken`（随 `unified_chat_settled` 与 SSE 重连递增）加顶栏手动刷新驱动，不引入常驻后端文件监视器；无 durable Spec 空态直接提供一键发送 `/skill:pa-setting-up-a-project`，强制加载建图分发器而不依赖模型 description 命中。
+- **右侧 `Specs` 面板纯只读 + 复用 SSE 刷新**：层级树按 `parent` 嵌套（单行 chevron + 类型图标 + 标题，非 active 才显示状态，路径/标签进 tooltip），默认展开目标与架构、模块收起，展开状态由面板持有（打开详情再返回保持不变，切换工作区重置）；task-spec 收进上级下默认折叠的「任务 N」组，无上级的归入根级组；搜索只显示命中节点及其祖先并全部展开；通过 `specRefreshToken`（随 `unified_chat_settled` 与 SSE 重连递增）加顶栏手动刷新驱动，不引入常驻后端文件监视器；无 durable Spec 空态直接提供一键发送 `/skill:pa-setting-up-a-project`，强制加载建图分发器而不依赖模型 description 命中。
 - **三栏工作台、权限对齐与过程/成果闭环（P-1010）**：左栏默认收窄至 `232px` 并支持折叠、Project `groupName` 分组与按需展开子 Agent 列表；中栏保留顶栏 `Main | @agent` Tab，流式呈现左右 chat 消息（用户提示右气泡、助手左对齐并以 `MarkdownView` 渲染正文，`TaskRun` Space/汇总芯片嵌在助手侧）及中断「带简报续接」，底部 `WorkspaceFolder`/分支锚点与 Composer；子代理 Tab 支持零模式切换直连（运行中 `steer`、空闲 `user_direct_subagent`）；顶栏提供展开/收起右侧栏（不再用 Spaces 文案按钮）；右栏支持拖拽调宽与开合（`localStorage` 持久化）及多标签审阅流（`任务动态` / 可开关的资料空间与 Specs；`+` 新建空白标签页，页内快捷入口打开对应面板；点击文档或成果芯片新开文件 Tab）；`UnifiedProjectView` 按服务端返回的 `myRole` 与 `canProjectMemberExecute` 禁用 `viewer` 输入、附件、审批、停止命令、续接及 `+ Invite`。
 - **Composer Main 模型选择**：仅 Main 标签在输入区展示 `MatterModelControl`；选项来自 `/api/models` `choices`（常用模型池非空时收窄）；变更经 `PATCH /api/chats/:chatId` 持久化到 `ChatDto.modelSelection`（未建聊时先草稿，首发 `POST` 带上）；子代理标签不展示，沿用 profile/`modelPin`。
 - **侧栏 Project 编辑与仓库层级**：主导航 `Customizations` / `Spaces`；Projects / Repositories 分区 Title Case；创建 Project 仅 `+` 图标按钮；归档为小图标；Repositories 缩进子对话，仓行 `+` 打开落地草稿（首发才 `createChat`）；`ProjectDto.workspaceIds` 与 `project_workspaces` 对齐。
