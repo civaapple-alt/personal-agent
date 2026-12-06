@@ -10,6 +10,17 @@ import { shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-
 
 export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
+export function UserPromptBubble({ text, note }: { text: string; note?: string }) {
+	return (
+		<div className="flex flex-col items-end gap-1">
+			<div className="max-w-[min(100%,36rem)] rounded-2xl bg-subtle px-3.5 py-2.5 text-sm text-ink leading-relaxed whitespace-pre-wrap break-words">
+				{text}
+			</div>
+			{note && <span className="text-micro text-ink-muted">{note}</span>}
+		</div>
+	);
+}
+
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
 	onUseSuggestion: (value: string) => void;
@@ -56,13 +67,7 @@ export function UnifiedTaskRunCard({
 
 	return (
 		<div className="flex flex-col gap-2 w-full max-w-3xl mx-auto">
-			{showUserBubble && (
-				<div className="flex justify-end">
-					<div className="max-w-[min(100%,36rem)] rounded-2xl bg-subtle px-3.5 py-2.5 text-sm text-ink leading-relaxed whitespace-pre-wrap break-words">
-						{run.title}
-					</div>
-				</div>
-			)}
+			{showUserBubble && <UserPromptBubble text={run.title ?? ""} />}
 
 			<div className="flex justify-start">
 				<div className="max-w-[min(100%,42rem)] w-full flex flex-col gap-1.5 min-w-0">

@@ -48,6 +48,7 @@ tags: [web, react, ui]
 - **落地 New Chat 选仓**：仅未建聊草稿可在 Composer 锚点选择工作区（含 boot 登记的「临时问答」scratch：`PA_DEFAULT_WORKSPACE_DIR` 或 `~/.pa/workspaces/default`）；`+ New Chat` 默认选中临时问答；已发送的个人对话与 Project 对话锚点只读、不可改绑；侧栏 Repositories 在 `activeUnifiedChatId` 变化时重载个人对话，临时问答置顶且不再截断为前 6 仓。
 - **Composer 自动聚焦**：进入落地新对话或打开个人/仓库 Chat 时自动聚焦输入框。
 - **问答留痕**：已回答的 `ask_user_question` 以只读「向你提问」记录按 `textOffset` 插入助手正文对应位置，只显示每个问题和你的回答（不列其他候选项；取消 / 转对话讨论显示状态），运行中经 `unified_chat_tool_card` 即时出现，其余工具卡仍在正文之后。
+- **用户消息即时气泡**：用户气泡默认来自 TaskRun 的 `title` / `triggerSource`，而 run 在发送请求后才异步创建；因此发送时前端先插入本地待定气泡（完整原文，按目标对话过滤），一旦出现发送时不存在的、带用户气泡的新 run 即交给 run 卡片显示（此后为 `title` 的前 80 字），请求失败则撤掉。`delivery: "steered"` 的纠偏消息不产生 run，作为「已投递纠偏」气泡按发送时间插入并保留到刷新为止；跨刷新持久化需服务端暴露 `task.steered`，当前未做。逻辑见 `components/unified/pending-prompts.ts`。
 - **消息流跟随与待确认卡**：打开对话落在最新一轮；用户停留在底部（距底 80px 内）时，新 run 与流式增量保持贴底，上滑后停止跟随。DialogBroker 待确认卡吸附在 Composer 正上方、与 Composer 同宽，浮在消息流之上（绝对定位，不改变消息流布局），整体最高约 `45vh` 并内部滚动；每张卡可临时收起为单行标题条以查看被遮挡的正文，新出现的卡默认展开。`DialogApprovalCard` 以 `MarkdownView` 渲染标题后的预览与说明，超过 24 字的 `select` 选项为卡内可换行的整行按钮，短选项保持胶囊按钮。
 - **归档与恢复**：侧栏 Projects / 个人对话仅展示 `status=open`；行内归档；设置页「已归档」恢复 Project 与个人对话（`PATCH /api/projects/:id` / `PATCH /api/chats/:chatId` 的 `status`）。
 - **设置壳侧栏**：工作台点「设置」进入设置壳（默认 `#/settings/base`），整侧栏替换为设置导航（资料空间 / 工作区 / 组织 / Agent 底座 / 扩展插件 / 运行配置 / 技能 / 运行洞察 / 已归档 / 超管）；去掉底部弹层与 Settings 顶栏 Tabs；`#/settings` 归一到 `base`；「返回工作台」恢复 Projects / Repositories。

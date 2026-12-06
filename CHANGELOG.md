@@ -6,6 +6,7 @@ All notable changes to Personal Agent are documented in this file.
 
 - Keep answered `ask_user_question` rounds in the transcript: the server records a compact Q&A card (questions, option labels, the user's answers) the moment the tool finishes and pushes it over the new `unified_chat_tool_card` SSE event; the web inserts it inline where the question was asked, showing each question with the user's answer.
 
+- Fix the user's prompt bubble only appearing after the turn finished: the web shows the sent prompt immediately and hands the bubble over to the run card once it arrives (`unified_chat_started` now carries the run `title` / `triggerSource`); prompts steered into a running subagent show as「已投递纠偏」for the session.
 - Fix TaskRun reply text being cut down to the last assistant message on settle, which dropped everything Main wrote before a tool call (e.g. the findings shown before a clarification). `outputText` now keeps the full streamed reply with blank lines between assistant messages, while a delegated subagent's `task.settled` summary for Main still uses its concluding segment.
 
 - Dock pending DialogBroker cards (e.g. `ask_user_question`) on top of the composer at composer width, floating over the transcript without reflowing it (max ~45vh, internal scroll), with a per-card collapse/expand toggle to peek at the reply underneath; keep the transcript pinned to the latest turn on open and while at the bottom; render dialog previews as Markdown and wrap long select options inside the card.

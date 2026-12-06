@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	liveRunPlaceholder,
 	MAIN_AGGREGATION_TITLE,
 	shouldShowUserPromptBubble,
 } from "../apps/web/src/components/unified/unified-task-run-card.ts";
@@ -45,5 +46,14 @@ describe("UnifiedTaskRunCard chat bubble gating", () => {
 			}),
 			false,
 		);
+	});
+
+	it("shows the user bubble on the live placeholder built from unified_chat_started", () => {
+		const base = { runId: "run_1", chatId: "chat_1", projectId: "proj_1", instanceName: "main" };
+		assert.equal(
+			shouldShowUserPromptBubble(liveRunPlaceholder({ ...base, title: "看一下目录", triggerSource: "user_main" })),
+			true,
+		);
+		assert.equal(shouldShowUserPromptBubble(liveRunPlaceholder(base)), false);
 	});
 });

@@ -43,6 +43,7 @@ export const groups = {
 			"web-stores",
 			"web-utils",
 			"unified-task-run-card",
+			"pending-prompts",
 		],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},

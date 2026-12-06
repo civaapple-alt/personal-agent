@@ -1,7 +1,42 @@
-import type { TaskRunToolCard } from "@pa/contracts";
+import type { TaskRunToolCard, TaskRunTriggerSource } from "@pa/contracts";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 
 export type RunBodySegment = { kind: "text"; start: number; text: string } | { kind: "card"; card: TaskRunToolCard };
+
+/** Running run created from SSE before the next reload; carries title/triggerSource so the user bubble shows at once. */
+export function liveRunPlaceholder(ev: {
+	runId: string;
+	chatId: string;
+	projectId: string | null;
+	instanceName: string;
+	title?: string;
+	triggerSource?: TaskRunTriggerSource;
+	outputText?: string;
+}): UnifiedTaskRunDto {
+	const now = new Date().toISOString();
+	return {
+		id: ev.runId,
+		chatId: ev.chatId,
+		projectId: ev.projectId,
+		parentRunId: null,
+		instanceName: ev.instanceName,
+		profileId: null,
+		tools: [],
+		status: "running",
+		initiatorUserId: "",
+		triggerPostNo: null,
+		requestedModel: null,
+		actualModel: null,
+		piSessionFile: null,
+		errorMessage: null,
+		startedAt: now,
+		endedAt: null,
+		createdAt: now,
+		outputText: ev.outputText ?? "",
+		title: ev.title,
+		triggerSource: ev.triggerSource,
+	};
+}
 
 /** Appends a live tool card to its run once (SSE `unified_chat_tool_card`). */
 export function appendRunToolCard<R extends Pick<UnifiedTaskRunDto, "id" | "toolCards">>(

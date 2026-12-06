@@ -341,6 +341,8 @@ export class UnifiedChatRuntime {
 				runId: req.run.id,
 				instanceName: req.instanceName,
 				role: req.role,
+				title: req.run.title,
+				triggerSource: req.run.triggerSource,
 			});
 			const bgTools: UnifiedBackgroundCommandTools | undefined = req.tools.includes("bash")
 				? {

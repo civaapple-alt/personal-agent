@@ -5,7 +5,7 @@ import type {
 	BoardPostKind,
 	MatterEventType,
 } from "./board.ts";
-import type { TaskRunToolCard } from "./task-run.ts";
+import type { TaskRunToolCard, TaskRunTriggerSource } from "./task-run.ts";
 
 /**
  * Centralized Server-Sent Events (`/api/events`) name & payload contract shared
@@ -64,6 +64,8 @@ export interface SseEventPayloadMap {
 		runId: string;
 		instanceName: string;
 		role: "main" | "subagent";
+		title?: string;
+		triggerSource?: TaskRunTriggerSource;
 	};
 	unified_chat_delta: {
 		chatId: string;

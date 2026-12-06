@@ -33,11 +33,12 @@ import { AttachmentPreviewModals, useAttachmentPreview } from "../components/cha
 import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
 import { useModelCatalog } from "../components/ModelPicker.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
+import { mergeTranscript, type PendingPrompt, visiblePendingPrompts } from "../components/unified/pending-prompts.ts";
 import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
-import { UnifiedTaskRunCard } from "../components/unified/UnifiedTaskRunCard.tsx";
+import { UnifiedTaskRunCard, UserPromptBubble } from "../components/unified/UnifiedTaskRunCard.tsx";
 import { classifyToolBoundary } from "../components/unified/unified-links.ts";
-import { appendRunToolCard } from "../components/unified/unified-task-run-card.ts";
+import { appendRunToolCard, liveRunPlaceholder } from "../components/unified/unified-task-run-card.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
@@ -89,6 +90,7 @@ export function UnifiedProjectView({
 	const [spaceDocs, setSpaceDocs] = useState<SpaceDocumentMetaDto[]>([]);
 	const [requestedFileDoc, setRequestedFileDoc] = useState<{ doc: SpaceDocumentMetaDto; nonce: number } | null>(null);
 	const [runs, setRuns] = useState<UnifiedTaskRunDto[]>([]);
+	const [pendingPrompts, setPendingPrompts] = useState<PendingPrompt[]>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
 	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
@@ -234,7 +236,7 @@ export function UnifiedProjectView({
 	useLayoutEffect(() => {
 		const el = transcriptRef.current;
 		if (el && followTranscriptRef.current) el.scrollTop = el.scrollHeight;
-	}, [runs, activeAgentTab]);
+	}, [runs, pendingPrompts, activeAgentTab]);
 
 	// Consume sidebar subagent click requests targeting this project.
 	useEffect(() => {
@@ -282,33 +284,18 @@ export function UnifiedProjectView({
 				setIsRunning(true);
 				setRuns((prev) => {
 					if (prev.some((r) => r.id === ev.runId)) {
-						return prev.map((r) => (r.id === ev.runId ? { ...r, status: "running" } : r));
+						return prev.map((r) =>
+							r.id === ev.runId
+								? {
+										...r,
+										status: "running",
+										title: r.title || ev.title,
+										triggerSource: r.triggerSource ?? ev.triggerSource,
+									}
+								: r,
+						);
 					}
-					const now = new Date().toISOString();
-					return [
-						...prev,
-						{
-							id: ev.runId,
-							chatId: ev.chatId,
-							projectId: ev.projectId,
-							parentRunId: null,
-							instanceName: ev.instanceName,
-							profileId: null,
-							tools: [],
-							status: "running",
-							initiatorUserId: "",
-							triggerPostNo: null,
-							requestedModel: null,
-							actualModel: null,
-							piSessionFile: null,
-							errorMessage: null,
-							startedAt: now,
-							endedAt: null,
-							createdAt: now,
-							updatedAt: now,
-							outputText: "",
-						},
-					];
+					return [...prev, liveRunPlaceholder(ev)];
 				});
 			},
 			onUnifiedChatDelta: (ev) => {
@@ -316,33 +303,7 @@ export function UnifiedProjectView({
 				setIsRunning(true);
 				setRuns((prev) => {
 					const idx = prev.findIndex((r) => r.id === ev.runId);
-					if (idx < 0) {
-						const now = new Date().toISOString();
-						return [
-							...prev,
-							{
-								id: ev.runId,
-								chatId: ev.chatId,
-								projectId: ev.projectId,
-								parentRunId: null,
-								instanceName: ev.instanceName,
-								profileId: null,
-								tools: [],
-								status: "running",
-								initiatorUserId: "",
-								triggerPostNo: null,
-								requestedModel: null,
-								actualModel: null,
-								piSessionFile: null,
-								errorMessage: null,
-								startedAt: now,
-								endedAt: null,
-								createdAt: now,
-								updatedAt: now,
-								outputText: ev.delta,
-							},
-						];
-					}
+					if (idx < 0) return [...prev, liveRunPlaceholder({ ...ev, outputText: ev.delta })];
 					const next = [...prev];
 					const target = next[idx]!;
 					next[idx] = { ...target, status: "running", outputText: `${target.outputText}${ev.delta}` };
@@ -481,6 +442,10 @@ export function UnifiedProjectView({
 		}
 		return mainChatId;
 	}, [projectId, unifiedChatId, activeAgentTab, chats, mainChatId]);
+	const transcriptItems = useMemo(
+		() => mergeTranscript(filteredRuns, visiblePendingPrompts(pendingPrompts, activeTargetChatId, filteredRuns)),
+		[filteredRuns, pendingPrompts, activeTargetChatId],
+	);
 
 	const mainChat = useMemo(() => chats.find((c) => c.chatRole === "main") ?? null, [chats]);
 	const activeMainChat = projectId ? mainChat : personalChat;
@@ -520,6 +485,7 @@ export function UnifiedProjectView({
 		const hasAttachments = !isOverride && (pendingImages.length > 0 || pendingFiles.length > 0);
 		if ((!trimmed && !hasAttachments) || sending) return;
 		setSending(true);
+		const pendingId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 		try {
 			let targetChatId = activeTargetChatId;
 			if (!targetChatId) {
@@ -532,6 +498,18 @@ export function UnifiedProjectView({
 				setPersonalChat(created.chat);
 				setDraftModelSelection(null);
 				onSelectChat?.(targetChatId);
+			}
+			if (trimmed) {
+				followTranscriptRef.current = true;
+				const pending: PendingPrompt = {
+					id: pendingId,
+					chatId: targetChatId,
+					text: trimmed,
+					sentAt: new Date().toISOString(),
+					baselineRunIds: runs.map((r) => r.id),
+					steered: false,
+				};
+				setPendingPrompts((prev) => [...prev, pending]);
 			}
 			const sendRes = await sendUnifiedChatMessage(targetChatId, {
 				prompt: trimmed,
@@ -549,10 +527,13 @@ export function UnifiedProjectView({
 			if (sendRes.notice) {
 				onNotice?.(sendRes.notice);
 			}
-			if (sendRes.delivery !== "steered") {
+			if (sendRes.delivery === "steered") {
+				setPendingPrompts((prev) => prev.map((p) => (p.id === pendingId ? { ...p, steered: true } : p)));
+			} else {
 				setIsRunning(true);
 			}
 		} catch (err: unknown) {
+			setPendingPrompts((prev) => prev.filter((p) => p.id !== pendingId));
 			const msg = err instanceof Error ? err.message : String(err);
 			onError?.(msg);
 		} finally {
@@ -780,36 +761,45 @@ export function UnifiedProjectView({
 							</Banner>
 						)}
 
-						{filteredRuns.length === 0 ? (
+						{transcriptItems.length === 0 ? (
 							<div className="py-10 text-center text-xs text-ink-muted">
 								{activeAgentTab === "main"
 									? "暂无运行记录。在下方输入指令（或输入 / 调用 Pi 原生 Skill 与命令）。"
 									: `@${activeAgentTab} 暂无 TaskRun 记录。`}
 							</div>
 						) : (
-							filteredRuns.map((run) => (
-								<UnifiedTaskRunCard
-									key={run.id}
-									run={run}
-									knownAgentNames={knownAgentNames}
-									spaceDocs={spaceDocs}
-									canExecute={canExecute}
-									onSelectAgentTab={setActiveAgentTab}
-									onUseSuggestion={(value) => {
-										setPromptText(value);
-										requestAnimationFrame(() => composerRef.current?.focus());
-									}}
-									onOpenSpaceDocTab={(doc) => {
-										setRightPaneOpen(true);
-										handleOpenSpaceDocTab(doc);
-									}}
-									onOpenSpacePane={() => {
-										setRightPaneOpen(true);
-										setRightPaneTab("spaces");
-									}}
-									onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
-								/>
-							))
+							transcriptItems.map((item) =>
+								item.kind === "prompt" ? (
+									<div key={item.prompt.id} className="w-full max-w-3xl mx-auto">
+										<UserPromptBubble
+											text={item.prompt.text}
+											note={item.prompt.steered ? "已投递纠偏" : undefined}
+										/>
+									</div>
+								) : (
+									<UnifiedTaskRunCard
+										key={item.run.id}
+										run={item.run}
+										knownAgentNames={knownAgentNames}
+										spaceDocs={spaceDocs}
+										canExecute={canExecute}
+										onSelectAgentTab={setActiveAgentTab}
+										onUseSuggestion={(value) => {
+											setPromptText(value);
+											requestAnimationFrame(() => composerRef.current?.focus());
+										}}
+										onOpenSpaceDocTab={(doc) => {
+											setRightPaneOpen(true);
+											handleOpenSpaceDocTab(doc);
+										}}
+										onOpenSpacePane={() => {
+											setRightPaneOpen(true);
+											setRightPaneTab("spaces");
+										}}
+										onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
+									/>
+								),
+							)
 						)}
 					</div>
 
