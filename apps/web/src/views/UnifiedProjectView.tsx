@@ -9,7 +9,7 @@ import {
 	type ProjectMemberRole,
 	type WorkspaceDto,
 } from "@pa/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listSpaceDocuments, type SpaceDocumentMetaDto } from "../api/space.ts";
 import {
 	abortUnifiedChat,
@@ -115,6 +115,8 @@ export function UnifiedProjectView({
 
 	const composerRef = useRef<HTMLTextAreaElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const transcriptRef = useRef<HTMLDivElement | null>(null);
+	const followTranscriptRef = useRef(true);
 	const draftKey =
 		projectId && activeAgentTab !== "main"
 			? `unified:${projectId}:agent:${activeAgentTab}`
@@ -224,8 +226,14 @@ export function UnifiedProjectView({
 		setActiveAgentTab("main");
 		setRightPaneTab("activity");
 		setRequestedFileDoc(null);
+		followTranscriptRef.current = true;
 		void reload();
 	}, [reload]);
+
+	useLayoutEffect(() => {
+		const el = transcriptRef.current;
+		if (el && followTranscriptRef.current) el.scrollTop = el.scrollHeight;
+	}, [runs, activeAgentTab]);
 
 	// Consume sidebar subagent click requests targeting this project.
 	useEffect(() => {
@@ -719,7 +727,14 @@ export function UnifiedProjectView({
 			<div className="flex-1 min-h-0 flex overflow-hidden">
 				{/* Left/Center: Run stream + collapsible Agents strip + composer */}
 				<div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-					<div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3">
+					<div
+						ref={transcriptRef}
+						onScroll={(e) => {
+							const el = e.currentTarget;
+							followTranscriptRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+						}}
+						className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-3"
+					>
 						{activeAgentTab !== "main" && (
 							<Banner tone="info">
 								<div className="flex items-center justify-between gap-2 flex-wrap">
@@ -845,65 +860,70 @@ export function UnifiedProjectView({
 						</section>
 					)}
 
-					{/* DialogBroker approval & clarification cards */}
-					{pendingDialogs.length > 0 && (
-						<section className="px-4 pb-2 flex flex-col gap-2 shrink-0" aria-label="待处理人工确认与澄清">
-							{pendingDialogs.map((dlg) => (
-								<DialogApprovalCard
-									key={dlg.id}
-									dlg={dlg}
-									canRespond={canExecute}
-									dialogInput={dialogInputs[dlg.id] ?? ""}
-									onChangeInput={(val) => setDialogInputs((prev) => ({ ...prev, [dlg.id]: val }))}
-									onClearInput={() =>
-										setDialogInputs((prev) => {
-											const next = { ...prev };
-											delete next[dlg.id];
-											return next;
-										})
-									}
-								/>
-							))}
-						</section>
-					)}
+					<div className="relative shrink-0">
+						{/* DialogBroker approval & clarification cards float over the transcript, docked above the composer */}
+						{pendingDialogs.length > 0 && (
+							<section
+								className="absolute bottom-full inset-x-4 z-20 flex flex-col gap-2 max-h-[45vh] overflow-y-auto overscroll-contain"
+								aria-label="待处理人工确认与澄清"
+							>
+								{pendingDialogs.map((dlg) => (
+									<DialogApprovalCard
+										key={dlg.id}
+										dlg={dlg}
+										canRespond={canExecute}
+										dialogInput={dialogInputs[dlg.id] ?? ""}
+										onChangeInput={(val) => setDialogInputs((prev) => ({ ...prev, [dlg.id]: val }))}
+										onClearInput={() =>
+											setDialogInputs((prev) => {
+												const next = { ...prev };
+												delete next[dlg.id];
+												return next;
+											})
+										}
+									/>
+								))}
+							</section>
+						)}
 
-					{/* Composer with `/` native Pi command autocomplete, attachments, and workspace anchor */}
-					<UnifiedComposerDock
-						composerRef={composerRef}
-						fileInputRef={fileInputRef}
-						canExecute={canExecute}
-						lightweightViewOnly={lightweightViewOnly}
-						activeAgentTab={activeAgentTab}
-						promptText={promptText}
-						pendingImages={pendingImages}
-						pendingFiles={pendingFiles}
-						slashState={slashState}
-						slashIdx={slashIdx}
-						slashLoading={slashLoading}
-						filteredCommands={filteredCommands}
-						boundWorkspaces={boundWorkspaces}
-						workspaceChoices={workspaceChoices}
-						selectedWorkspaceId={isLandingNewChat ? defaultWorkspaceId : null}
-						onChangeWorkspaceId={isLandingNewChat ? onChangeWorkspaceId : undefined}
-						isRunning={isRunning}
-						sending={sending}
-						modelSelection={modelSelection}
-						platformDefaultModel={platformDefaultModel}
-						onChangeModelSelection={handleChangeModelSelection}
-						onChangePromptText={setPromptText}
-						onSyncSlashFromCursor={syncSlashFromCursor}
-						onSetSlashIdx={setSlashIdx}
-						onCloseSlash={closeSlash}
-						onInsertSlashCommand={insertSlashCommand}
-						onAddAttachments={handleAddComposerAttachments}
-						onAddPastedText={handleAddPastedText}
-						onRemoveImage={handleRemoveComposerImage}
-						onRemoveFile={handleRemoveComposerFile}
-						onPreviewImage={setLightboxImage}
-						onPreviewFile={openFilePreview}
-						onSend={() => handleSend()}
-						onAbort={handleAbort}
-					/>
+						{/* Composer with `/` native Pi command autocomplete, attachments, and workspace anchor */}
+						<UnifiedComposerDock
+							composerRef={composerRef}
+							fileInputRef={fileInputRef}
+							canExecute={canExecute}
+							lightweightViewOnly={lightweightViewOnly}
+							activeAgentTab={activeAgentTab}
+							promptText={promptText}
+							pendingImages={pendingImages}
+							pendingFiles={pendingFiles}
+							slashState={slashState}
+							slashIdx={slashIdx}
+							slashLoading={slashLoading}
+							filteredCommands={filteredCommands}
+							boundWorkspaces={boundWorkspaces}
+							workspaceChoices={workspaceChoices}
+							selectedWorkspaceId={isLandingNewChat ? defaultWorkspaceId : null}
+							onChangeWorkspaceId={isLandingNewChat ? onChangeWorkspaceId : undefined}
+							isRunning={isRunning}
+							sending={sending}
+							modelSelection={modelSelection}
+							platformDefaultModel={platformDefaultModel}
+							onChangeModelSelection={handleChangeModelSelection}
+							onChangePromptText={setPromptText}
+							onSyncSlashFromCursor={syncSlashFromCursor}
+							onSetSlashIdx={setSlashIdx}
+							onCloseSlash={closeSlash}
+							onInsertSlashCommand={insertSlashCommand}
+							onAddAttachments={handleAddComposerAttachments}
+							onAddPastedText={handleAddPastedText}
+							onRemoveImage={handleRemoveComposerImage}
+							onRemoveFile={handleRemoveComposerFile}
+							onPreviewImage={setLightboxImage}
+							onPreviewFile={openFilePreview}
+							onSend={() => handleSend()}
+							onAbort={handleAbort}
+						/>
+					</div>
 				</div>
 
 				{/* Right pane: TaskRun Activity + Spaces + Specs + File Tabs (Project mode) or Spaces pane (Personal repo chat) */}

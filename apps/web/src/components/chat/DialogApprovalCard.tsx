@@ -1,6 +1,17 @@
+import { useState } from "react";
 import type { PendingDialogDto } from "../../api.ts";
 import { respondToDialog } from "../../api.ts";
+import { MarkdownView } from "../../MarkdownView.tsx";
 import { Button, Card, Input } from "../../primitives/index.ts";
+import { cn } from "../../utils/cn.ts";
+
+const LONG_OPTION_CHARS = 24;
+
+const LONG_OPTION_VARIANTS = {
+	primary: "bg-cta text-stage border-transparent hover:opacity-90",
+	secondary: "bg-stage text-ink border-line hover:bg-hover hover:border-line-strong",
+	danger: "bg-danger-bg text-danger-text border-danger-border hover:brightness-95",
+} as const;
 
 export function DialogApprovalCard(p: {
 	dlg: PendingDialogDto;
@@ -10,31 +21,59 @@ export function DialogApprovalCard(p: {
 	onClearInput: () => void;
 }) {
 	const { dlg } = p;
-	const lines = dlg.request.title.split("\n").filter((line) => line.trim().length > 0);
-	const heading = lines[0] ?? dlg.request.title;
-	const commandLine = lines.find((line) => line.startsWith("命令："));
+	const [collapsed, setCollapsed] = useState(false);
+	const title = dlg.request.title.trim();
+	const headingEnd = title.indexOf("\n");
+	const heading = headingEnd < 0 ? title : title.slice(0, headingEnd).trim();
+	const restLines = headingEnd < 0 ? [] : title.slice(headingEnd + 1).split("\n");
+	const commandLine = restLines.find((line) => line.startsWith("命令："));
 	const commandText = commandLine ? commandLine.slice("命令：".length).trim() : null;
-	const extraLines = lines.slice(1).filter((line) => line !== commandLine);
-	const selectVariant = (opt: string) =>
+	const body = [restLines.filter((line) => line !== commandLine).join("\n"), dlg.request.message ?? ""]
+		.map((part) => part.trim())
+		.filter((part) => part.length > 0)
+		.join("\n\n");
+	const selectVariant = (opt: string): keyof typeof LONG_OPTION_VARIANTS =>
 		opt.includes("信任") || opt.includes("自主执行")
 			? "primary"
 			: opt.includes("拒绝") || opt.includes("取消")
 				? "danger"
 				: "secondary";
+	const header = (
+		<div className={cn("flex items-start gap-2", !collapsed && "mb-1.5")}>
+			<div className="min-w-0 flex-1">
+				<div className="text-xs text-ink-muted">需要你确认 · 来自【{dlg.memberName}】</div>
+				<h3
+					className={cn("mt-1 mb-0 text-md font-semibold leading-snug text-ink", collapsed && "truncate")}
+					title={collapsed ? heading : undefined}
+				>
+					{heading}
+				</h3>
+			</div>
+			<Button variant="ghost" size="xs" aria-expanded={!collapsed} onClick={() => setCollapsed((v) => !v)}>
+				{collapsed ? "展开" : "收起"}
+			</Button>
+		</div>
+	);
+	if (collapsed) {
+		return (
+			<Card padding="sm" className="w-full shadow-lg">
+				{header}
+			</Card>
+		);
+	}
 	return (
-		<Card padding="md" className="self-start w-full max-w-[520px] shadow-sm">
-			<div className="text-xs text-ink-muted">需要你确认 · 来自【{dlg.memberName}】</div>
-			<h3 className="mt-1 mb-1.5 text-md font-semibold leading-snug text-ink">{heading}</h3>
+		<Card padding="md" className="w-full shadow-lg">
+			{header}
 			{commandText && (
 				<pre className="my-2 p-2.5 rounded-md bg-subtle border border-line overflow-x-auto font-mono text-xs leading-normal text-ink">
 					<code>{commandText}</code>
 				</pre>
 			)}
-			{[...extraLines, ...(dlg.request.message ? [dlg.request.message] : [])].map((line) => (
-				<p key={line} className="mt-0 mb-2.5 text-sm text-ink-secondary">
-					{line}
-				</p>
-			))}
+			{body && (
+				<div className="mb-2.5 text-sm text-ink-secondary">
+					<MarkdownView content={body} />
+				</div>
+			)}
 			{!p.canRespond ? (
 				<p className="m-0 text-xs text-ink-muted">
 					当前处于只读观察模式（viewer），工具/操作确认弹窗仅可由有执行权限的成员处理。
@@ -54,17 +93,31 @@ export function DialogApprovalCard(p: {
 							</Button>
 						))}
 					{dlg.request.method === "select" &&
-						dlg.request.options?.map((opt) => (
-							<Button
-								key={opt}
-								variant={selectVariant(opt)}
-								size="sm"
-								className="rounded-pill"
-								onClick={() => void respondToDialog(dlg.id, { value: opt })}
-							>
-								{opt}
-							</Button>
-						))}
+						dlg.request.options?.map((opt) =>
+							opt.length > LONG_OPTION_CHARS ? (
+								<button
+									key={opt}
+									type="button"
+									className={cn(
+										"w-full rounded-md border px-2.5 py-1.5 text-left text-xs leading-snug font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+										LONG_OPTION_VARIANTS[selectVariant(opt)],
+									)}
+									onClick={() => void respondToDialog(dlg.id, { value: opt })}
+								>
+									{opt}
+								</button>
+							) : (
+								<Button
+									key={opt}
+									variant={selectVariant(opt)}
+									size="sm"
+									className="rounded-pill"
+									onClick={() => void respondToDialog(dlg.id, { value: opt })}
+								>
+									{opt}
+								</Button>
+							),
+						)}
 					{(dlg.request.method === "input" || dlg.request.method === "editor") && (
 						<div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full">
 							<Input

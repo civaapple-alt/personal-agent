@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Dock pending DialogBroker cards (e.g. `ask_user_question`) on top of the composer at composer width, floating over the transcript without reflowing it (max ~45vh, internal scroll), with a per-card collapse/expand toggle to peek at the reply underneath; keep the transcript pinned to the latest turn on open and while at the bottom; render dialog previews as Markdown and wrap long select options inside the card.
+
 ## [0.10.5] - 2026-12-03
 
 See the [0.10.5 release guide](docs/releases/v0.10.5.md) for workbench polish, scratch New Chat, Customizations/slash UX, and workflow pacing updates.
