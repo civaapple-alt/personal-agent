@@ -446,6 +446,8 @@ export function UnifiedProjectRightPane({
 						onOpenDocumentTab={handleOpenDocumentTab}
 						onAddToChat={onAddSpaceDocToChat}
 						onOpenFullSpace={(targetId) => onOpenSpace(targetId)}
+						runs={runs}
+						pinnedLabel={project ? "本项目成果" : "本对话成果"}
 					/>
 				) : rightPaneTab === "specs" ? (
 					<UnifiedSpecsPane

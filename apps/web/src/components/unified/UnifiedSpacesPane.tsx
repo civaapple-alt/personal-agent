@@ -6,10 +6,16 @@ import {
 	type SpaceDocumentType,
 	spaceDocTypeLabel,
 } from "../../api/space.ts";
-import { Badge, Button } from "../../primitives/index.ts";
+import type { UnifiedTaskRunDto } from "../../api/unified.ts";
+import { Badge, Button, Input } from "../../primitives/index.ts";
 import { selectMemberName, useSessionStore } from "../../stores/index.ts";
 import { cn } from "../../utils/cn.ts";
+import { formatRelativeTime } from "../../utils/formatters.ts";
 import { MatterDocSidePane } from "../chat/MatterDocSidePane.tsx";
+import { filterSpaceDocs, groupSpaceDocs, runArtifactDocIds } from "./space-doc-groups.ts";
+
+/** Groups beyond this many (by recency) start collapsed. */
+const EXPANDED_GROUPS = 3;
 
 interface UnifiedSpacesPaneProps {
 	spaceId: string | null;
@@ -20,6 +26,9 @@ interface UnifiedSpacesPaneProps {
 	/** Adds the doc to the composer as a `read_space` reference; omitted when the user cannot send. */
 	onAddToChat?: (doc: SpaceDocumentMetaDto) => void;
 	onOpenFullSpace: (docOrSpaceId?: string) => void;
+	/** Runs of the current chat / Project; their artifact doc ids are pinned on top. */
+	runs?: readonly UnifiedTaskRunDto[];
+	pinnedLabel?: string;
 }
 
 /** Right-pane directory-isolated Spaces browser (P-1010: ownerDir + docs/artifacts). */
@@ -31,6 +40,8 @@ export function UnifiedSpacesPane({
 	onOpenDocumentTab,
 	onAddToChat,
 	onOpenFullSpace,
+	runs = [],
+	pinnedLabel = "本对话成果",
 }: UnifiedSpacesPaneProps) {
 	const bootstrap = useSessionStore((s) => s.bootstrap);
 	const workspaces = bootstrap?.workspaces ?? [];
@@ -39,7 +50,8 @@ export function UnifiedSpacesPane({
 	const [resolvedSpaceId, setResolvedSpaceId] = useState<string | null>(spaceId);
 	const [docs, setDocs] = useState<SpaceDocumentMetaDto[]>([]);
 	const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-	const [ownerFilter, setOwnerFilter] = useState<string>("all");
+	const [query, setQuery] = useState("");
+	const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
 	const [docTypeFilter, setDocTypeFilter] = useState<"all" | SpaceDocumentType>("all");
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -75,20 +87,43 @@ export function UnifiedSpacesPane({
 		void loadSpaceDocs();
 	}, [loadSpaceDocs, refreshToken, isEditing]);
 
-	const ownerDirs = useMemo(() => {
-		const set = new Set<string>();
-		for (const doc of docs) set.add(doc.ownerDir || "main");
-		return Array.from(set).sort((a, b) => (a === "main" ? -1 : b === "main" ? 1 : a.localeCompare(b)));
-	}, [docs]);
+	const filteredDocs = useMemo(() => filterSpaceDocs(docs, query, docTypeFilter), [docs, query, docTypeFilter]);
+	const pinnedIds = useMemo(() => runArtifactDocIds(runs), [runs]);
+	const { pinned, groups } = useMemo(() => groupSpaceDocs(filteredDocs, pinnedIds), [filteredDocs, pinnedIds]);
+	const searching = query.trim().length > 0;
 
-	const filteredDocs = useMemo(
-		() =>
-			docs.filter((doc) => {
-				if (ownerFilter !== "all" && (doc.ownerDir || "main") !== ownerFilter) return false;
-				if (docTypeFilter !== "all" && doc.docType !== docTypeFilter) return false;
-				return true;
-			}),
-		[docs, ownerFilter, docTypeFilter],
+	const openDoc = (doc: SpaceDocumentMetaDto) => {
+		if (onOpenDocumentTab) onOpenDocumentTab(doc);
+		else setSelectedDocId(doc.id);
+	};
+	const docRow = (doc: SpaceDocumentMetaDto) => (
+		<li key={doc.id} className="group flex items-center rounded-md hover:bg-hover">
+			<button
+				type="button"
+				title={`${doc.filePath} · v${doc.revision}`}
+				className="flex-1 min-w-0 border-0 bg-transparent px-2 py-1 flex items-center gap-1.5 text-left cursor-pointer"
+				onClick={() => openDoc(doc)}
+			>
+				<span className="flex-1 min-w-0 truncate text-xs text-ink">{doc.title}</span>
+				{doc.docType === "artifacts" && (
+					<Badge size="xs" tone="accent">
+						{spaceDocTypeLabel(doc.docType)}
+					</Badge>
+				)}
+				<span className="shrink-0 text-micro text-ink-muted">{formatRelativeTime(doc.updatedAt)}</span>
+			</button>
+			{onAddToChat && (
+				<button
+					type="button"
+					aria-label={`加入对话：${doc.title}`}
+					title="作为引用加入对话，发送时由 Main 用 read_space 阅读"
+					className="shrink-0 border-0 bg-transparent px-1.5 text-sm leading-none text-accent cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+					onClick={() => onAddToChat(doc)}
+				>
+					+
+				</button>
+			)}
+		</li>
 	);
 
 	if (!onOpenDocumentTab && selectedDocId) {
@@ -128,7 +163,7 @@ export function UnifiedSpacesPane({
 				<div className="flex items-center gap-1.5">
 					<h2 className="m-0 text-xs font-semibold text-ink">资料空间</h2>
 					<Badge size="xs" tone="neutral">
-						{filteredDocs.length}
+						{docs.length}
 					</Badge>
 				</div>
 				<div className="flex items-center gap-1.5">
@@ -144,37 +179,29 @@ export function UnifiedSpacesPane({
 			</div>
 
 			{docs.length > 0 && (
-				<div className="flex flex-col gap-1.5">
-					<fieldset className="border-0 p-0 m-0 flex items-center gap-1 flex-wrap" aria-label="按目录筛选">
-						{(["all", ...ownerDirs] as const).map((dir) => (
-							<button
-								key={dir}
-								type="button"
-								className={cn(
-									"border rounded-pill px-2 py-0.5 text-micro cursor-pointer transition-colors font-mono",
-									ownerFilter === dir
-										? "bg-accent-soft border-accent-border text-accent font-semibold"
-										: "border-line bg-stage text-ink-secondary hover:text-ink",
-								)}
-								onClick={() => setOwnerFilter(dir)}
-							>
-								{dir === "all" ? "全部目录" : dir}
-							</button>
-						))}
-					</fieldset>
-					<fieldset className="border-0 p-0 m-0 flex items-center gap-1" aria-label="按分类筛选">
+				<div className="flex items-center gap-1.5">
+					<Input
+						size="sm"
+						className="flex-1 min-w-0"
+						aria-label="搜索文档标题或目录"
+						placeholder="搜索标题或目录"
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+					/>
+					<fieldset className="border-0 p-0 m-0 flex items-center gap-0.5 shrink-0" aria-label="按分类筛选">
 						{(
 							[
 								{ id: "all", label: "全部" },
-								{ id: "docs", label: "docs/" },
-								{ id: "artifacts", label: "artifacts/" },
+								{ id: "docs", label: "文档" },
+								{ id: "artifacts", label: "成果" },
 							] as const
 						).map((item) => (
 							<button
 								key={item.id}
 								type="button"
+								aria-pressed={docTypeFilter === item.id}
 								className={cn(
-									"border rounded-md px-2 py-0.5 text-micro cursor-pointer transition-colors",
+									"border rounded-md px-1.5 py-0.5 text-micro cursor-pointer transition-colors",
 									docTypeFilter === item.id
 										? "bg-stage border-accent-border text-ink font-semibold"
 										: "border-transparent bg-transparent text-ink-muted hover:text-ink",
@@ -194,52 +221,49 @@ export function UnifiedSpacesPane({
 				<p className="m-0 text-micro text-ink-muted">
 					当前对话尚未关联资料空间；调用 <code>save_space_page</code> 后将自动初始化资料空间。
 				</p>
-			) : filteredDocs.length === 0 ? (
+			) : docs.length === 0 ? (
 				<p className="m-0 text-micro text-ink-muted">
 					暂无文档。Main 与子 Agent 可通过 <code>save_space_page</code> 写入各自目录的 <code>docs/</code> 与{" "}
 					<code>artifacts/</code>。
 				</p>
+			) : filteredDocs.length === 0 ? (
+				<p className="m-0 text-micro text-ink-muted">没有匹配的文档。</p>
 			) : (
-				<div className="flex flex-col gap-1.5">
-					{filteredDocs.map((doc) => (
-						<div
-							key={doc.id}
-							className="w-full rounded-md border border-line bg-stage flex items-stretch hover:border-accent-border"
+				<div className="flex flex-col gap-2">
+					{pinned.length > 0 && (
+						<section
+							aria-label={pinnedLabel}
+							className="rounded-lg border border-accent-border bg-accent-soft/40 p-1.5"
 						>
-							<button
-								type="button"
-								className="flex-1 min-w-0 text-left border-0 bg-transparent px-2.5 py-2 flex flex-col gap-1 cursor-pointer"
-								onClick={() => {
-									if (onOpenDocumentTab) {
-										onOpenDocumentTab(doc);
-									} else {
-										setSelectedDocId(doc.id);
-									}
-								}}
-							>
-								<div className="flex items-center justify-between gap-1.5">
-									<strong className="text-xs text-ink truncate">{doc.title}</strong>
-									<Badge size="xs" tone={doc.docType === "artifacts" ? "accent" : "info"}>
-										{spaceDocTypeLabel(doc.docType)}
-									</Badge>
-								</div>
-								<div className="flex items-center justify-between gap-1 text-micro text-ink-muted font-mono">
-									<span className="truncate">{doc.ownerDir}</span>
-									<span className="shrink-0">v{doc.revision}</span>
-								</div>
-							</button>
-							{onAddToChat && (
+							<h3 className="m-0 px-2 pb-1 text-micro font-semibold text-accent">
+								{pinnedLabel} · {pinned.length}
+							</h3>
+							<ul className="m-0 p-0 list-none flex flex-col">{pinned.map(docRow)}</ul>
+						</section>
+					)}
+					{groups.map((group, index) => {
+						const open = searching || (groupOpen[group.ownerDir] ?? index < EXPANDED_GROUPS);
+						return (
+							<section key={group.ownerDir} aria-label={group.label}>
 								<button
 									type="button"
-									title="作为引用加入对话，发送时由 Main 用 read_space 阅读"
-									className="shrink-0 border-0 border-l border-line bg-transparent px-2 text-micro text-accent hover:bg-hover cursor-pointer"
-									onClick={() => onAddToChat(doc)}
+									aria-expanded={open}
+									className="w-full border-0 bg-transparent px-1 py-1 flex items-center gap-1.5 text-left cursor-pointer text-ink-secondary hover:text-ink"
+									onClick={() => setGroupOpen((prev) => ({ ...prev, [group.ownerDir]: !open }))}
 								>
-									加入对话
+									<span aria-hidden="true" className="text-micro w-3">
+										{open ? "▾" : "▸"}
+									</span>
+									<span className="text-xs font-semibold">{group.label}</span>
+									<span className="text-micro text-ink-muted">{group.docs.length} 篇</span>
+									<span className="ml-auto text-micro text-ink-muted">
+										{formatRelativeTime(group.latestAt)}
+									</span>
 								</button>
-							)}
-						</div>
-					))}
+								{open && <ul className="m-0 p-0 pl-3 list-none flex flex-col">{group.docs.map(docRow)}</ul>}
+							</section>
+						);
+					})}
 				</div>
 			)}
 		</div>
