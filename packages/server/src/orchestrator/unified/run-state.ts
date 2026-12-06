@@ -18,7 +18,7 @@ import {
 	type TaskRunTriggerSource,
 	transitionTaskRun,
 } from "@pa/contracts";
-import { agentBusAddress, ProjectEventBus } from "./project-event-bus.ts";
+import { agentBusAddress, ProjectEventBus, SUPPRESS_UNCONSUMED_WAKEUPS_SQL } from "./project-event-bus.ts";
 import {
 	mapAgentProfileRow,
 	mapBoardMemberRow,
@@ -723,7 +723,7 @@ export class UnifiedRunStore {
 				recovered.push({ ...next, outputText: run.outputText });
 			}
 			// P-1010: keep unconsumed events inspectable on restart, but never auto-replay wakeups.
-			this.db.prepare("UPDATE project_events SET wakeup_suppressed = 1 WHERE wakeup_suppressed = 0").run();
+			this.db.prepare(SUPPRESS_UNCONSUMED_WAKEUPS_SQL).run();
 			return recovered;
 		});
 	}

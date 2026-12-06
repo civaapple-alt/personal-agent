@@ -307,6 +307,38 @@ describe("P-1010 S2 SQLite pub-sub bus, define_subagent / pure-async invoke_suba
 		}
 	});
 
+	it("5b. restart and project-wide suppression leave already-consumed events unflagged", () => {
+		const { db, store, project } = setupStage2Env();
+		try {
+			const publishSettled = (summary: string) =>
+				store.events.publish({
+					projectId: project.id,
+					eventType: "task.settled",
+					producer: agentBusAddress("scout-1"),
+					consumer: "main",
+					payload: { status: "completed", summary },
+				});
+			const consumed = publishSettled("woke Main before the restart");
+			store.events.ackConsumerOffset(project.id, "main", consumed.seq);
+			const pending = publishSettled("still pending at restart");
+
+			store.recoverInterruptedRunsOnRestart("2026-12-02T15:00:00.000Z");
+			const flags = () =>
+				new Map(store.events.listProjectEvents(project.id).map((e) => [e.seq, e.wakeupSuppressed]));
+			assert.equal(flags().get(consumed.seq), false, "consumed history keeps its original flag");
+			assert.equal(flags().get(pending.seq), true);
+
+			const later = publishSettled("published after restart");
+			store.events.ackConsumerOffset(project.id, "main", later.seq);
+			const stillPending = publishSettled("pending at Stop");
+			assert.equal(store.events.suppressPendingWakeups(project.id), 1);
+			assert.equal(flags().get(later.seq), false);
+			assert.equal(flags().get(stillPending.seq), true);
+		} finally {
+			db.close();
+		}
+	});
+
 	it("6. subagent zero-mode-switch routing: running steer merges back to Main, race-settle falls back to direct, idle direct never wakes Main", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "pa-s2-steer-"));
 		const db = openPersonalAgentDatabase(":memory:");

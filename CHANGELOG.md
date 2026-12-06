@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Host restart (and project-wide Stop suppression) now marks only unconsumed project events as `wakeup_suppressed`; previously every event, including ones Main had already consumed, was flagged on each restart, so the flag could not show whether a settlement woke Main. Events flagged by earlier restarts are left unchanged.
+
 - Rewrite the `pa-matter-retrospective` Skill for the single-track model: the matter-era `inspect-matter.mjs` / `board-evidence.mjs` (broken since 0.10.1, `no such table: matters`) are replaced by a read-only `inspect-chat.mjs` that reports a repo chat or Project (chats, board members, run timeline with trigger source, duration, model, tools and artifacts, project events, pending dialogs, evidence gaps) over HTTP or SQLite, with `--sessions`, `--insights` and `--recent`; SKILL.md now uses Main / subagent / TaskRun concepts, and the Account page token hint points to the new script.
 
 - Less clutter above the composer: the collapsed Agents strip is a left-aligned「Agents N」pill, a collapsed question card shrinks to a left「问题」pill (heading in the tooltip), and question cards now float above the Agents strip instead of covering it.

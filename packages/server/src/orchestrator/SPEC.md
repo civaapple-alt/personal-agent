@@ -19,7 +19,7 @@ tags: [orchestrator, unified-runtime, board]
 ## 边界与不变量
 
 - **单轨唯一**：不再维护任何平行编排器或角色专用执行轨；所有会话与子代理实例均经同一套 `pi-rpc-executor` 驱动。
-- **严格星型路由与事件不丢失**：`project_events` 仅由子代理状态事件单向投递给 `main`（禁止子代理互连与递归派生）；事件与状态变更同事务提交，幂等位点（`project_event_offsets`）按批次聚合唤醒 `main`，用户主动 Stop 仅标记抑制位而不丢失事件，服务重启将未完运行标记为抑制态且绝不自动唤醒。
+- **严格星型路由与事件不丢失**：`project_events` 仅由子代理状态事件单向投递给 `main`（禁止子代理互连与递归派生）；事件与状态变更同事务提交，幂等位点（`project_event_offsets`）按批次聚合唤醒 `main`，用户主动 Stop 仅标记抑制位而不丢失事件，服务重启将未完运行标记为 `interrupted` 且绝不自动唤醒；Stop 与重启都只把消费位点之后的未消费事件标记 `wakeup_suppressed`，已消费的历史保持原值（`SUPPRESS_UNCONSUMED_WAKEUPS_SQL`）。
 - **同仓写串行**：参与调度的写入型运行在当前 PA 进程内经 `workspace-write-queue` 串行；后台命令不持锁，外部进程也不受该队列约束，可能与同仓任务并发写入。
 - **审查结果可核查**：reviewer 通过 TaskRun 和会话交付范围、发现及结论；宿主不自动证明其独立性、目标版本或验收通过。reviewer 可使用 `bash`，不构成 OS 级只读沙箱。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。

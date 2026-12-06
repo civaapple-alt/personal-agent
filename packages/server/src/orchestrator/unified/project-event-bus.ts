@@ -9,6 +9,16 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ProjectEventDto, ProjectEventType } from "@pa/contracts";
 import { runInImmediateTransaction } from "../../storage/repos/helpers.ts";
 
+/** SQL predicate on `project_events`: the event is past its consumer's offset (not yet consumed). */
+const UNCONSUMED_EVENT_SQL = `seq > COALESCE((
+	SELECT o.last_consumed_seq FROM project_event_offsets o
+	WHERE o.project_id = project_events.project_id AND o.consumer = project_events.consumer
+), 0)`;
+
+/** Marks only unconsumed events as `wakeup_suppressed = 1`; consumed history keeps its original flag. */
+export const SUPPRESS_UNCONSUMED_WAKEUPS_SQL = `UPDATE project_events SET wakeup_suppressed = 1
+	WHERE wakeup_suppressed = 0 AND ${UNCONSUMED_EVENT_SQL}`;
+
 export class ProjectEventRouteError extends Error {
 	readonly statusCode: number;
 
@@ -207,18 +217,10 @@ export class ProjectEventBus {
 				return Number(res.changes);
 			}
 			if (projectId) {
-				const res = this.db
-					.prepare(
-						`UPDATE project_events
-						 SET wakeup_suppressed = 1
-						 WHERE project_id = ? AND wakeup_suppressed = 0`,
-					)
-					.run(projectId);
+				const res = this.db.prepare(`${SUPPRESS_UNCONSUMED_WAKEUPS_SQL} AND project_id = ?`).run(projectId);
 				return Number(res.changes);
 			}
-			const res = this.db
-				.prepare("UPDATE project_events SET wakeup_suppressed = 1 WHERE wakeup_suppressed = 0")
-				.run();
+			const res = this.db.prepare(SUPPRESS_UNCONSUMED_WAKEUPS_SQL).run();
 			return Number(res.changes);
 		});
 	}
