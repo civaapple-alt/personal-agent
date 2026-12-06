@@ -119,6 +119,8 @@ export interface TaskRunDto {
 	triggerPostNo: number | null;
 	/** 派工简短标题或用户追问摘要（P-1010） */
 	title?: string;
+	/** 用户触发回合的完整提示词（含 Space 引用块）；`title` 只是前 80 字摘要。旧记录与派工回合省略 */
+	promptText?: string;
 	/** 触发来源：user_main | main_delegation | user_direct_subagent（P-1010） */
 	triggerSource?: TaskRunTriggerSource;
 	/** 子代理自报的结构化成果列表（P-1010） */

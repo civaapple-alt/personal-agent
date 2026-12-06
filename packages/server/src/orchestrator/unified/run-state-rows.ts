@@ -133,6 +133,7 @@ export function mapTaskRunRow(row: Row): UnifiedTaskRunRecord {
 		initiatorUserId: row.initiator_user_id == null ? null : String(row.initiator_user_id),
 		triggerPostNo: row.trigger_post_no == null ? null : Number(row.trigger_post_no),
 		title: String(row.title ?? ""),
+		...(row.prompt_text ? { promptText: String(row.prompt_text) } : {}),
 		triggerSource: (row.trigger_source as TaskRunTriggerSource | undefined) ?? "user_main",
 		artifacts: parseJson<TaskRunArtifactDto[]>(row.artifacts_json, []),
 		toolCards: parseJson<TaskRunToolCard[]>(row.tool_cards_json, []),

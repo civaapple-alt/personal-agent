@@ -93,7 +93,12 @@ export function UnifiedTranscript({
 				transcriptItems.map((item) =>
 					item.kind === "prompt" ? (
 						<div key={item.prompt.id} className="w-full max-w-3xl mx-auto">
-							<UserPromptBubble text={item.prompt.text} note={item.prompt.steered ? "已投递纠偏" : undefined} />
+							<UserPromptBubble
+								text={item.prompt.text}
+								note={item.prompt.steered ? "已投递纠偏" : undefined}
+								spaceDocs={spaceDocs}
+								onOpenSpaceDoc={onOpenSpaceDocTab}
+							/>
 						</div>
 					) : (
 						<UnifiedTaskRunCard

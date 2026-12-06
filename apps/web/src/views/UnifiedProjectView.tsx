@@ -224,7 +224,6 @@ export function UnifiedProjectView({
 				setPersonalChat(res.chat);
 				setBoardMembers([]);
 				setBackgroundCommands([]);
-				setSpaceDocs([]);
 				setPendingDialogs(res.pendingDialogs ?? []);
 				setRuns(res.runs);
 				markLoadedRuns(res.runs);

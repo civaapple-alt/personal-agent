@@ -95,6 +95,7 @@ export async function runPersonalDirectTurn(
 			tools: PERSONAL_MAIN_TOOLS,
 			initiatorUserId: input.userId,
 			title: round === 0 ? input.prompt.trim().slice(0, 80) : MAIN_AGGREGATION_TITLE,
+			promptText: round === 0 ? input.prompt : undefined,
 			triggerSource: "user_main",
 			requestedModel: chat?.modelSelection ?? null,
 			piSessionFile: input.sessionFile,

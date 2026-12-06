@@ -52,6 +52,7 @@ export function createBroadcastingExecutor(input: {
 			instanceName: req.instanceName,
 			role: req.role,
 			title: req.run.title,
+			promptText: req.run.promptText,
 			triggerSource: req.run.triggerSource,
 		});
 		const bgTools: UnifiedBackgroundCommandTools | undefined = req.tools.includes("bash")

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- User bubbles show the full prompt: TaskRuns store `promptText` (new `task_runs.prompt_text` column, also sent on `unified_chat_started`) instead of relying on the 80-char title, and the composer's Space reference block renders as clickable doc chips. Repo chats no longer wipe the Space doc index on reload, so artifact and reference chips resolve reliably.
+
 - Refocus the right-pane Spaces list: this chat's outputs pinned on top, the rest grouped by owner (collapsible, newest first), one-line rows with relative time, a search box + 全部/文档/成果 switch instead of owner pills, and「加入对话」as a hover `+`.
 
 - Subagent tabs open on demand in both Project and repo chats: historical subagents stay closed, newly started ones open automatically, tabs can be closed (×), and the Agents strip above the composer (now also in repo chats) opens any subagent's tab; it shows compact chips (name + status dot, running first, capped at ~2 rows) with a running count.

@@ -5,16 +5,55 @@ import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge } from "../../primitives/index.ts";
 import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
+import { splitPromptSpaceDocs } from "./space-doc-refs.ts";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 import { shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-card.ts";
 
 export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
-export function UserPromptBubble({ text, note }: { text: string; note?: string }) {
+interface UserPromptBubbleProps {
+	text: string;
+	note?: string;
+	/** Resolves referenced Space docs to open them; unresolved references render inert. */
+	spaceDocs?: readonly SpaceDocumentMetaDto[];
+	onOpenSpaceDoc?: (doc: SpaceDocumentMetaDto) => void;
+}
+
+export function UserPromptBubble({ text, note, spaceDocs = [], onOpenSpaceDoc }: UserPromptBubbleProps) {
+	const { body, refs } = splitPromptSpaceDocs(text);
 	return (
 		<div className="flex flex-col items-end gap-1">
-			<div className="max-w-[min(100%,36rem)] rounded-2xl bg-subtle px-3.5 py-2.5 text-sm text-ink leading-relaxed whitespace-pre-wrap break-words">
-				{text}
+			<div className="max-w-[min(100%,36rem)] rounded-2xl bg-subtle px-3.5 py-2.5 text-sm text-ink leading-relaxed whitespace-pre-wrap break-words flex flex-col gap-2">
+				{body && <span>{body}</span>}
+				{refs.length > 0 && (
+					<fieldset
+						className="border-0 p-0 m-0 min-w-0 flex flex-wrap gap-1 whitespace-normal"
+						aria-label="引用的 Space 文档"
+					>
+						{refs.map((ref) => {
+							const doc = spaceDocs.find((d) => d.id === ref.id);
+							return doc && onOpenSpaceDoc ? (
+								<button
+									key={ref.id}
+									type="button"
+									title={ref.filePath}
+									className="inline-flex items-center gap-1 rounded-pill border border-accent-border bg-accent-soft px-2 py-0.5 text-micro text-accent hover:bg-hover cursor-pointer"
+									onClick={() => onOpenSpaceDoc(doc)}
+								>
+									{ref.title}
+								</button>
+							) : (
+								<span
+									key={ref.id}
+									title={ref.filePath}
+									className="inline-flex items-center gap-1 rounded-pill border border-line bg-stage px-2 py-0.5 text-micro text-ink-secondary"
+								>
+									{ref.title}
+								</span>
+							);
+						})}
+					</fieldset>
+				)}
 			</div>
 			{note && <span className="text-micro text-ink-muted">{note}</span>}
 		</div>
@@ -67,7 +106,13 @@ export function UnifiedTaskRunCard({
 
 	return (
 		<div className="flex flex-col gap-2 w-full max-w-3xl mx-auto">
-			{showUserBubble && <UserPromptBubble text={run.title ?? ""} />}
+			{showUserBubble && (
+				<UserPromptBubble
+					text={run.promptText || run.title || ""}
+					spaceDocs={spaceDocs}
+					onOpenSpaceDoc={onOpenSpaceDocTab}
+				/>
+			)}
 
 			<div className="flex justify-start">
 				<div className="max-w-[min(100%,42rem)] w-full flex flex-col gap-1.5 min-w-0">

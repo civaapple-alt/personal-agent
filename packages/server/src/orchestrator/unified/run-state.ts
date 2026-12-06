@@ -380,6 +380,7 @@ export class UnifiedRunStore {
 		initiatorUserId?: string | null;
 		triggerPostNo?: number | null;
 		title?: string;
+		promptText?: string;
 		triggerSource?: TaskRunTriggerSource;
 		artifacts?: TaskRunArtifactDto[];
 		requestedModel?: ModelSelection | null;
@@ -397,6 +398,7 @@ export class UnifiedRunStore {
 			initiatorUserId: input.initiatorUserId ?? null,
 			triggerPostNo: input.triggerPostNo ?? null,
 			title: (input.title ?? "").trim(),
+			...(input.promptText?.trim() ? { promptText: input.promptText.trim() } : {}),
 			triggerSource: input.triggerSource ?? "user_main",
 			artifacts: input.artifacts ? [...input.artifacts] : [],
 			status: "queued",
@@ -413,10 +415,10 @@ export class UnifiedRunStore {
 			.prepare(
 				`INSERT INTO task_runs (
 					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json,
-					initiator_user_id, trigger_post_no, title, trigger_source, artifacts_json,
+					initiator_user_id, trigger_post_no, title, prompt_text, trigger_source, artifacts_json,
 					status, requested_model_json, actual_model_json,
 					pi_session_file, error_message, output_text, started_at, ended_at, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				run.id,
@@ -429,6 +431,7 @@ export class UnifiedRunStore {
 				run.initiatorUserId,
 				run.triggerPostNo,
 				run.title ?? "",
+				run.promptText ?? "",
 				run.triggerSource ?? "user_main",
 				JSON.stringify(run.artifacts ?? []),
 				run.status,

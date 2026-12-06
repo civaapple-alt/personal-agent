@@ -10,6 +10,7 @@ export function liveRunPlaceholder(ev: {
 	projectId: string | null;
 	instanceName: string;
 	title?: string;
+	promptText?: string;
 	triggerSource?: TaskRunTriggerSource;
 	outputText?: string;
 }): UnifiedTaskRunDto {
@@ -34,6 +35,7 @@ export function liveRunPlaceholder(ev: {
 		createdAt: now,
 		outputText: ev.outputText ?? "",
 		title: ev.title,
+		...(ev.promptText ? { promptText: ev.promptText } : {}),
 		triggerSource: ev.triggerSource,
 	};
 }
@@ -46,7 +48,13 @@ export function markRunStarted(
 	if (!runs.some((r) => r.id === ev.runId)) return [...runs, liveRunPlaceholder(ev)];
 	return runs.map((r) =>
 		r.id === ev.runId
-			? { ...r, status: "running", title: r.title || ev.title, triggerSource: r.triggerSource ?? ev.triggerSource }
+			? {
+					...r,
+					status: "running",
+					title: r.title || ev.title,
+					promptText: r.promptText ?? ev.promptText,
+					triggerSource: r.triggerSource ?? ev.triggerSource,
+				}
 			: r,
 	);
 }
