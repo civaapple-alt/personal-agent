@@ -4,6 +4,10 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-07
+
+See the [0.10.6 release guide](docs/releases/v0.10.6.md) for repo-chat subagent hand-back, full prompt and reply retention, a quieter transcript and sidebar, the wakeup-suppression fix, and the retrospective and workflow skill updates.
+
 - `inspect-chat.mjs` marks host-woken「汇总子代理结果」Main rounds as `user_main (aggregation wake-up)` (`aggregationWake` in `--json`), so retrospectives no longer read them as user messages.
 
 - Repository proposals are layered as the durable in-repo planner above task-specs: `pa-brainstorming` (shipped) plans staged multi-module initiatives in the workspace's own planning convention and builds slices of an approved plan without re-asking its settled decisions; in this repository, `AGENTS.md` sends proposal work to the repo-local `proposal-design` / `proposal-scoped-execution`, which now open a linked task-spec per code slice, amend `SPEC.md`, and keep only stage status and evidence in the proposal.
