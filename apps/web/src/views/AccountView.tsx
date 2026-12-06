@@ -256,7 +256,7 @@ export function AccountView({
 				: "账号会话";
 	const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:4310";
 	const exampleCliCommand = createdSecret
-		? `PA_TOKEN=${createdSecret.rawToken} node .agents/skills/pa-matter-retrospective/scripts/inspect-matter.mjs ${origin}/#/chats/<matterId> --sessions`
+		? `PA_TOKEN=${createdSecret.rawToken} node .agents/skills/pa-matter-retrospective/scripts/inspect-chat.mjs ${origin}/#/repo-chats/<chatId>`
 		: "";
 	const scopeSummary =
 		orgScopeMode === "inherit" && workspaceScopeMode === "inherit"

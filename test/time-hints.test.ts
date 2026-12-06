@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { formatCompactAge, formatRunDuration } from "../apps/web/src/utils/formatters.ts";
 import { UnifiedRunStore } from "../packages/server/src/orchestrator/unified/index.ts";
@@ -33,9 +36,10 @@ describe("formatRunDuration", () => {
 
 describe("personal chat lastActivityAt", () => {
 	it("follows the newest TaskRun and falls back to updatedAt", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pa-time-hints-"));
 		const db = openPersonalAgentDatabase(":memory:");
 		try {
-			const store = new PersonalAgentStore(db, { spacesDir: "/tmp/pa-time-hints-unused" });
+			const store = new PersonalAgentStore(db, { spacesDir: join(dir, "spaces") });
 			const owner = store.ensureLocalBootstrapAdmin("Alice");
 			const idle = store.unified.createChat({ ownerUserId: owner.id, title: "idle" });
 			const busy = store.unified.createChat({ ownerUserId: owner.id, title: "busy" });
@@ -49,6 +53,7 @@ describe("personal chat lastActivityAt", () => {
 			assert.equal(byId.get(busy.id)?.lastActivityAt, "2099-01-01T00:00:00.000Z");
 		} finally {
 			db.close();
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 });

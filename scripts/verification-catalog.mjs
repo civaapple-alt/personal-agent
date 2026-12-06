@@ -50,6 +50,7 @@ export const groups = {
 			"space-doc-groups",
 			"spec-tree",
 			"time-hints",
+			"inspect-chat",
 		],
 		e2e: ["customizations.spec.ts", "unified-projects.spec.ts", "board-model-pool-admin.spec.ts"],
 	},

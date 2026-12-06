@@ -23,7 +23,7 @@ Personal Agent（PA）是以本机 **Pi RPC 子进程** 为唯一执行引擎的
 | 宿主扩展与便携 Pi 扩展 | [pa-extensions/SPEC.md](pa-extensions/SPEC.md)、[pi-extensions/SPEC.md](pi-extensions/SPEC.md) |
 | 测试、脚本或实机验证 | [test/README.md](test/README.md)、[e2e/README.md](e2e/README.md)、[scripts/README.md](scripts/README.md)、[demo](packages/server/src/demo/README.md) |
 | 文档分类、开发与安全边界 | [docs/README.md](docs/README.md)、[开发指南](docs/guides/development.md)、[贡献指南](CONTRIBUTING.md)、[安全说明](SECURITY.md) |
-| 复盘事项、协作异常与 PA 架构 | [事项与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
+| 复盘对话、协作异常与 PA 架构 | [对话与架构复盘 Skill](.agents/skills/pa-matter-retrospective/SKILL.md) |
 
 ## 开发与验证
 
