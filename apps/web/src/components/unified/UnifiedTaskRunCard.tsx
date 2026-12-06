@@ -3,9 +3,10 @@ import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge } from "../../primitives/index.ts";
+import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
-import { shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
+import { shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-card.ts";
 
 export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
@@ -39,6 +40,8 @@ export function UnifiedTaskRunCard({
 	const showUserBubble = shouldShowUserPromptBubble(run);
 	const agentLabel = run.instanceName === "main" ? "Main" : `@${run.instanceName}`;
 	const outputText = run.outputText.trim();
+	const askCards = (run.toolCards ?? []).filter((card) => card.toolName === "ask_user_question");
+	const otherCards = (run.toolCards ?? []).filter((card) => card.toolName !== "ask_user_question");
 
 	const handleArtifactClick = (artifact: TaskRunArtifactDto) => {
 		const matched = resolveSpaceDocForArtifact(artifact, spaceDocs);
@@ -119,10 +122,16 @@ export function UnifiedTaskRunCard({
 
 					{run.errorMessage && <p className="m-0 text-xs text-danger-text">{run.errorMessage}</p>}
 
-					{outputText ? (
-						<div className="text-sm text-ink leading-relaxed">
-							<MarkdownView content={run.outputText} />
-						</div>
+					{outputText || askCards.length > 0 ? (
+						splitByAskCards(run.outputText, askCards).map((segment) =>
+							segment.kind === "text" ? (
+								<div key={`text:${segment.start}`} className="text-sm text-ink leading-relaxed">
+									<MarkdownView content={segment.text} />
+								</div>
+							) : (
+								<AskUserQuestionRecord key={segment.card.toolCallId} card={segment.card} />
+							),
+						)
 					) : (
 						<p className="m-0 text-sm text-ink-muted">
 							{run.status === "running" ? "正在执行中…" : "（无正文输出）"}
@@ -189,7 +198,7 @@ export function UnifiedTaskRunCard({
 							reviewer 可使用 bash，不具备操作系统级只读隔离；请结合审查报告判断。
 						</p>
 					)}
-					<RunToolCards cards={run.toolCards ?? []} canExecute={canExecute} onUseSuggestion={onUseSuggestion} />
+					<RunToolCards cards={otherCards} canExecute={canExecute} onUseSuggestion={onUseSuggestion} />
 				</div>
 			</div>
 		</div>

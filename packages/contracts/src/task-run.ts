@@ -97,8 +97,10 @@ export interface TaskRunActualModel {
 
 export interface TaskRunToolCard {
 	toolCallId: string;
-	toolName: "visualize" | "suggest_next_steps" | "web_search";
+	toolName: "visualize" | "suggest_next_steps" | "web_search" | "ask_user_question";
 	args: Record<string, unknown>;
+	/** `outputText` length when the card was recorded; lets the transcript place it inline. */
+	textOffset?: number;
 }
 
 export interface TaskRunDto {

@@ -659,12 +659,14 @@ export class UnifiedRunStore {
 		});
 	}
 
-	appendToolCard(runId: string, card: TaskRunToolCard): void {
+	appendToolCard(runId: string, card: TaskRunToolCard): TaskRunToolCard | null {
 		const current = this.getTaskRun(runId);
-		if (!current || (current.toolCards ?? []).some((item) => item.toolCallId === card.toolCallId)) return;
-		const next = [...(current.toolCards ?? []), card].slice(-24);
-		if (JSON.stringify(next).length > 100_000) return;
+		if (!current || (current.toolCards ?? []).some((item) => item.toolCallId === card.toolCallId)) return null;
+		const stored: TaskRunToolCard = { ...card, textOffset: card.textOffset ?? current.outputText.length };
+		const next = [...(current.toolCards ?? []), stored].slice(-24);
+		if (JSON.stringify(next).length > 100_000) return null;
 		this.db.prepare("UPDATE task_runs SET tool_cards_json = ? WHERE id = ?").run(JSON.stringify(next), runId);
+		return stored;
 	}
 
 	/** Appends self-reported artifacts onto an existing TaskRun. */
@@ -710,6 +712,8 @@ export class UnifiedRunStore {
 			actualModel?: TaskRunActualModel | null;
 			piSessionFile?: string | null;
 			outputText?: string;
+			/** Main-facing summary source; defaults to `outputText`. */
+			summaryText?: string;
 			ackDispatchedSeq?: number;
 		},
 	): { run: UnifiedTaskRunRecord; settledEvent: ProjectEventDto | null } {
@@ -735,7 +739,7 @@ export class UnifiedRunStore {
 						instanceName: run.instanceName,
 						title: run.title ?? "",
 						status: run.status,
-						summary: run.outputText.slice(0, 1200),
+						summary: (options?.summaryText ?? run.outputText).slice(0, 1200),
 						errorMessage: run.errorMessage,
 						artifacts: run.artifacts ?? [],
 					},

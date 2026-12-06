@@ -5,6 +5,7 @@ import type {
 	BoardPostKind,
 	MatterEventType,
 } from "./board.ts";
+import type { TaskRunToolCard } from "./task-run.ts";
 
 /**
  * Centralized Server-Sent Events (`/api/events`) name & payload contract shared
@@ -70,6 +71,13 @@ export interface SseEventPayloadMap {
 		runId: string;
 		instanceName: string;
 		delta: string;
+	};
+	unified_chat_tool_card: {
+		chatId: string;
+		projectId: string | null;
+		runId: string;
+		instanceName: string;
+		card: TaskRunToolCard;
 	};
 	unified_board_updated: {
 		projectId: string;

@@ -3,6 +3,7 @@ export const groups = {
 	runtime: {
 		label: "统一执行、看板与 Pi RPC",
 		tests: [
+			"ask-user-question-card",
 			"board-model-pool",
 			"pi-rpc-worker",
 			"unified-contracts",

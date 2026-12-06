@@ -37,6 +37,7 @@ import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.t
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
 import { UnifiedTaskRunCard } from "../components/unified/UnifiedTaskRunCard.tsx";
 import { classifyToolBoundary } from "../components/unified/unified-links.ts";
+import { appendRunToolCard } from "../components/unified/unified-task-run-card.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
@@ -347,6 +348,10 @@ export function UnifiedProjectView({
 					next[idx] = { ...target, status: "running", outputText: `${target.outputText}${ev.delta}` };
 					return next;
 				});
+			},
+			onUnifiedChatToolCard: (ev) => {
+				if (!matchesContainer(ev.projectId, ev.chatId)) return;
+				setRuns((prev) => appendRunToolCard(prev, ev.runId, ev.card));
 			},
 			onUnifiedBoardUpdated: (ev) => {
 				if (!matchesContainer(ev.projectId, ev.chatId)) return;

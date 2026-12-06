@@ -24,7 +24,8 @@ tags: [orchestrator, unified-runtime, board]
 - **审查结果可核查**：reviewer 通过 TaskRun 和会话交付范围、发现及结论；宿主不自动证明其独立性、目标版本或验收通过。reviewer 可使用 `bash`，不构成 OS 级只读沙箱。
 - **严守 Pi 契约**：严禁 `--tools *`、严禁 `before_agent_start` 动态拼接工具列表、严禁拦截用户 `/` 斜杠命令。
 
-- **结构化工具记录**：`visualize`、`suggest_next_steps` 及经筛选的网页搜索来源写入 TaskRun；不持久化搜索密钥或原始搜索内容。
+- **结构化工具记录**：`visualize`、`suggest_next_steps` 及经筛选的网页搜索来源写入 TaskRun；不持久化搜索密钥或原始搜索内容。`ask_user_question` 在工具结束（用户答完）时即刻写入精简问答记录（问题、候选项标签、用户回答；不含预览），每张卡带 `textOffset`（写入时的 `outputText` 长度）供消息流就地插入，并经 `unified_chat_tool_card` SSE（按 chat/project ACL 过滤）实时推送。
+- **展示正文与 Main 摘要分离**：TaskRun `outputText` 是给人看的整轮正文，以流式累积的全部 assistant 文本为准（相邻 assistant 消息之间插入空行），无流式文本时才回退 Pi `assistantText`。委派子代理结算时交给 Main 的 `task.settled.summary`（前 1200 字）取执行结果的 `summaryText`，即最后一段非空 assistant 文本（结论），避免开头过程叙述挤占摘要窗口。中断续接简报仍取 `outputText` 末尾。
 
 ## 关键决策与权衡
 

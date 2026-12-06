@@ -7,6 +7,7 @@ export interface UnifiedSseSubscriber {
 	onReconnected?: () => void;
 	onUnifiedChatStarted?: (event: SseEventPayloadMap["unified_chat_started"]) => void;
 	onUnifiedChatDelta?: (event: SseEventPayloadMap["unified_chat_delta"]) => void;
+	onUnifiedChatToolCard?: (event: SseEventPayloadMap["unified_chat_tool_card"]) => void;
 	onUnifiedBoardUpdated?: (event: SseEventPayloadMap["unified_board_updated"]) => void;
 	onUnifiedChatSettled?: (event: SseEventPayloadMap["unified_chat_settled"]) => void;
 	onDialogRequested?: (event: SseEventPayloadMap["dialog_requested"]) => void;
@@ -100,6 +101,14 @@ export function useMatterEventSync({
 			try {
 				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_chat_delta"];
 				for (const sub of unifiedSseSubscribers) sub.onUnifiedChatDelta?.(data);
+			} catch {
+				// Ignore malformed event payloads.
+			}
+		});
+		es.addEventListener("unified_chat_tool_card", (ev) => {
+			try {
+				const data = JSON.parse((ev as MessageEvent).data) as SseEventPayloadMap["unified_chat_tool_card"];
+				for (const sub of unifiedSseSubscribers) sub.onUnifiedChatToolCard?.(data);
 			} catch {
 				// Ignore malformed event payloads.
 			}

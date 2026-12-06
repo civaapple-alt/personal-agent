@@ -16,6 +16,7 @@ import {
 	type SessionEventListener,
 } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
+import { buildAskUserQuestionCard } from "./ask-user-question-card.ts";
 import type { ReadSpaceArgs, SaveSpacePageArgs, UnifiedSpaceTools } from "./space-tools.ts";
 import type { DefineSubagentArgs, InvokeSubagentArgs, ReportArtifactsArgs } from "./subagent-tools.ts";
 import {
@@ -27,6 +28,9 @@ import {
 	type UnifiedTurnExecutor,
 	type UnifiedTurnTools,
 } from "./unified-runner.ts";
+
+const ASK_USER_QUESTION_TOOL = "ask_user_question";
+const SEGMENT_SEPARATOR = "\n\n";
 
 export interface UnifiedReadyTelemetry {
 	activeTools: string[];
@@ -331,10 +335,40 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 		});
 
 		const streamedChunks: string[] = [];
+		const askArgs = new Map<string, unknown>();
+		let separateNextSegment = false;
 		const offEvent = worker.onEvent((event) => {
+			if (event.type === "tool_execution_start" && event.toolName === ASK_USER_QUESTION_TOOL) {
+				askArgs.set(String(event.toolCallId), event.args);
+				return;
+			}
+			if (event.type === "tool_execution_end" && askArgs.has(String(event.toolCallId))) {
+				const toolCallId = String(event.toolCallId);
+				const card = buildAskUserQuestionCard(
+					toolCallId,
+					askArgs.get(toolCallId),
+					event.result,
+					Boolean(event.isError),
+				);
+				askArgs.delete(toolCallId);
+				if (card) request.emitToolCard?.(card);
+				return;
+			}
+			if (
+				event.type === "message_start" &&
+				(event.message as { role?: unknown } | undefined)?.role === "assistant"
+			) {
+				separateNextSegment = streamedChunks.length > 0;
+				return;
+			}
 			if (event.type !== "message_update") return;
 			const deltaEvent = event.assistantMessageEvent as { type?: unknown; delta?: unknown } | undefined;
 			if (deltaEvent?.type === "text_delta" && typeof deltaEvent.delta === "string" && deltaEvent.delta.length > 0) {
+				if (separateNextSegment) {
+					separateNextSegment = false;
+					streamedChunks.push(SEGMENT_SEPARATOR);
+					request.emitTextDelta(SEGMENT_SEPARATOR);
+				}
 				streamedChunks.push(deltaEvent.delta);
 				request.emitTextDelta(deltaEvent.delta);
 			}
@@ -439,7 +473,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 				});
 			}
 			const streamedText = streamedChunks.join("");
-			const finalText = result.assistantText.trim().length > 0 ? result.assistantText : streamedText;
+			const finalText = streamedText.trim().length > 0 ? streamedText : result.assistantText;
 
 			if (result.aborted || request.signal.aborted) {
 				return {
@@ -452,6 +486,7 @@ export function createPiRpcUnifiedExecutor(options: CreatePiRpcUnifiedExecutorOp
 			return {
 				status: "completed",
 				finalText,
+				summaryText: result.assistantText.trim().length > 0 ? result.assistantText : finalText,
 				actualModel,
 			};
 		} catch (error) {

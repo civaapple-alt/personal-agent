@@ -2,7 +2,7 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contracts";
+import { type BackgroundCommandDto, canProjectMemberExecute, type TaskRunToolCard } from "@pa/contracts";
 import type { SseEventName, SseEventPayloadMap } from "@pa/contracts/sse-events";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
@@ -405,6 +405,20 @@ export class UnifiedChatRuntime {
 						runId: req.run.id,
 						instanceName: req.instanceName,
 						delta,
+					});
+				},
+				emitToolCard: (card: TaskRunToolCard) => {
+					req.emitToolCard?.(card);
+					const stored = this.runStore
+						.getTaskRun(req.run.id)
+						?.toolCards?.find((item) => item.toolCallId === card.toolCallId);
+					if (!stored) return;
+					this.broadcast("unified_chat_tool_card", {
+						chatId: req.run.chatId,
+						projectId: req.run.projectId,
+						runId: req.run.id,
+						instanceName: req.instanceName,
+						card: stored,
 					});
 				},
 				subagentTools: {

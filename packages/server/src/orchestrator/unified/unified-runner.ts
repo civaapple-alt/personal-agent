@@ -105,7 +105,10 @@ export interface UnifiedTurnExecutionRequest {
 
 export interface UnifiedTurnExecutionResult {
 	status: "completed" | "failed" | "cancelled" | "waiting_human";
+	/** Full reply shown in the transcript (all assistant segments). */
 	finalText?: string;
+	/** Concluding segment handed to Main as a delegated subagent's summary; falls back to `finalText`. */
+	summaryText?: string;
 	errorMessage?: string;
 	actualModel?: TaskRunActualModel | null;
 }
@@ -566,6 +569,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				}
 				input.store.settleTaskRunWithEvent(run.id, "completed", {
 					outputText: finalOutput,
+					summaryText: outcome.summaryText,
 					actualModel: outcome.actualModel,
 					ackDispatchedSeq: scheduled.dispatchedSeq,
 				});

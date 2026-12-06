@@ -47,6 +47,7 @@ tags: [web, react, ui]
 - **Composer `/` 菜单来源**：有 `filePath` 时右侧显示与设置同源的来源标签（如 `Pi 包 · pstack`）；无路径时回退 `skill` / `extension` / `prompt`；裸 `/` 展示完整命令列表（可滚动），不再截断为前 12 条；方向键切换高亮时 `scrollIntoView` 跟随选中项。
 - **落地 New Chat 选仓**：仅未建聊草稿可在 Composer 锚点选择工作区（含 boot 登记的「临时问答」scratch：`PA_DEFAULT_WORKSPACE_DIR` 或 `~/.pa/workspaces/default`）；`+ New Chat` 默认选中临时问答；已发送的个人对话与 Project 对话锚点只读、不可改绑；侧栏 Repositories 在 `activeUnifiedChatId` 变化时重载个人对话，临时问答置顶且不再截断为前 6 仓。
 - **Composer 自动聚焦**：进入落地新对话或打开个人/仓库 Chat 时自动聚焦输入框。
+- **问答留痕**：已回答的 `ask_user_question` 以只读「向你提问」记录按 `textOffset` 插入助手正文对应位置，只显示每个问题和你的回答（不列其他候选项；取消 / 转对话讨论显示状态），运行中经 `unified_chat_tool_card` 即时出现，其余工具卡仍在正文之后。
 - **消息流跟随与待确认卡**：打开对话落在最新一轮；用户停留在底部（距底 80px 内）时，新 run 与流式增量保持贴底，上滑后停止跟随。DialogBroker 待确认卡吸附在 Composer 正上方、与 Composer 同宽，浮在消息流之上（绝对定位，不改变消息流布局），整体最高约 `45vh` 并内部滚动；每张卡可临时收起为单行标题条以查看被遮挡的正文，新出现的卡默认展开。`DialogApprovalCard` 以 `MarkdownView` 渲染标题后的预览与说明，超过 24 字的 `select` 选项为卡内可换行的整行按钮，短选项保持胶囊按钮。
 - **归档与恢复**：侧栏 Projects / 个人对话仅展示 `status=open`；行内归档；设置页「已归档」恢复 Project 与个人对话（`PATCH /api/projects/:id` / `PATCH /api/chats/:chatId` 的 `status`）。
 - **设置壳侧栏**：工作台点「设置」进入设置壳（默认 `#/settings/base`），整侧栏替换为设置导航（资料空间 / 工作区 / 组织 / Agent 底座 / 扩展插件 / 运行配置 / 技能 / 运行洞察 / 已归档 / 超管）；去掉底部弹层与 Settings 顶栏 Tabs；`#/settings` 归一到 `base`；「返回工作台」恢复 Projects / Repositories。
