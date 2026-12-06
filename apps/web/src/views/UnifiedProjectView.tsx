@@ -565,21 +565,11 @@ export function UnifiedProjectView({
 						onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 					/>
 
-					{(project || stripAgents.length > 0) && (
-						<UnifiedAgentsStrip
-							isProject={Boolean(project)}
-							agents={stripAgents}
-							open={agentsStripOpen}
-							onToggle={() => setAgentsStripOpen((v) => !v)}
-							onSelectAgentTab={selectAgentTab}
-						/>
-					)}
-
 					<div className="relative shrink-0">
 						{/* DialogBroker approval & clarification cards float over the transcript, docked above the composer */}
 						{pendingDialogs.length > 0 && (
 							<section
-								className="absolute bottom-full inset-x-4 z-20 flex flex-col gap-2 max-h-[45vh] overflow-y-auto overscroll-contain"
+								className="absolute bottom-full inset-x-4 z-20 flex flex-col gap-2 pb-2 max-h-[45vh] overflow-y-auto overscroll-contain pointer-events-none [&>*]:pointer-events-auto"
 								aria-label="待处理人工确认与澄清"
 							>
 								{pendingDialogs.map((dlg) => (
@@ -599,6 +589,16 @@ export function UnifiedProjectView({
 									/>
 								))}
 							</section>
+						)}
+
+						{(project || stripAgents.length > 0) && (
+							<UnifiedAgentsStrip
+								isProject={Boolean(project)}
+								agents={stripAgents}
+								open={agentsStripOpen}
+								onToggle={() => setAgentsStripOpen((v) => !v)}
+								onSelectAgentTab={selectAgentTab}
+							/>
 						)}
 
 						{/* Composer with `/` native Pi command autocomplete, attachments, and workspace anchor */}

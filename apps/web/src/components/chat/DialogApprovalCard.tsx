@@ -47,26 +47,29 @@ export function DialogApprovalCard(p: {
 				? "danger"
 				: "secondary";
 	const header = (
-		<div className={cn("flex items-start gap-2", !collapsed && "mb-1.5")}>
+		<div className="flex items-start gap-2 mb-1.5">
 			<div className="min-w-0 flex-1">
 				<div className="text-xs text-ink-muted">需要你确认 · 来自【{dlg.memberName}】</div>
-				<h3
-					className={cn("mt-1 mb-0 text-md font-semibold leading-snug text-ink", collapsed && "truncate")}
-					title={collapsed ? heading : undefined}
-				>
-					{heading}
-				</h3>
+				<h3 className="mt-1 mb-0 text-md font-semibold leading-snug text-ink">{heading}</h3>
 			</div>
-			<Button variant="ghost" size="xs" aria-expanded={!collapsed} onClick={() => setCollapsed((v) => !v)}>
-				{collapsed ? "展开" : "收起"}
+			<Button variant="ghost" size="xs" aria-expanded={true} onClick={() => setCollapsed(true)}>
+				收起
 			</Button>
 		</div>
 	);
 	if (collapsed) {
 		return (
-			<Card padding="sm" className="w-full shadow-lg">
-				{header}
-			</Card>
+			<button
+				type="button"
+				aria-expanded={false}
+				aria-label={`展开问题：${heading}`}
+				title={`${heading} · 来自【${dlg.memberName}】`}
+				className="self-start inline-flex items-center gap-1.5 rounded-pill border border-accent-border bg-surface px-2.5 py-1 text-xs font-medium text-accent shadow-lg hover:bg-accent-soft cursor-pointer"
+				onClick={() => setCollapsed(false)}
+			>
+				<span aria-hidden="true" className="size-1.5 rounded-full bg-accent animate-pulse" />
+				问题
+			</button>
 		);
 	}
 	return (

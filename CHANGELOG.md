@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Less clutter above the composer: the collapsed Agents strip is a left-aligned「Agents N」pill, a collapsed question card shrinks to a left「问题」pill (heading in the tooltip), and question cards now float above the Agents strip instead of covering it.
+
 - Quieter sidebar with time hints: row actions (`+`, edit, archive) appear only on hover or focus (always shown on touch), repo chat rows end with a compact age of their latest activity (`ChatDto.lastActivityAt`, newest TaskRun time, new `task_runs(chat_id, created_at)` index); user bubbles reveal their send time on hover and finished runs show their duration (`用时 1h 2m 3s`).
 
 - Specs pane shows a real hierarchy tree: one-line rows with chevrons, per-type icons and truncated titles (status only when not active, path/tags in the tooltip); goal and architecture expanded by default with modules collapsed, task-specs folded into a collapsed「任务 N」group under their parent, search keeps matching nodes plus their ancestors, and expansion is kept when returning from a spec detail.
