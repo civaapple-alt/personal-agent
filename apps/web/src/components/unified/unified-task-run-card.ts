@@ -38,6 +38,19 @@ export function liveRunPlaceholder(ev: {
 	};
 }
 
+/** Applies SSE `unified_chat_started`: marks a known run running or appends a placeholder. */
+export function markRunStarted(
+	runs: UnifiedTaskRunDto[],
+	ev: Parameters<typeof liveRunPlaceholder>[0],
+): UnifiedTaskRunDto[] {
+	if (!runs.some((r) => r.id === ev.runId)) return [...runs, liveRunPlaceholder(ev)];
+	return runs.map((r) =>
+		r.id === ev.runId
+			? { ...r, status: "running", title: r.title || ev.title, triggerSource: r.triggerSource ?? ev.triggerSource }
+			: r,
+	);
+}
+
 /** Appends a live tool card to its run once (SSE `unified_chat_tool_card`). */
 export function appendRunToolCard<R extends Pick<UnifiedTaskRunDto, "id" | "toolCards">>(
 	runs: R[],

@@ -6,6 +6,8 @@ All notable changes to Personal Agent are documented in this file.
 
 - Keep answered `ask_user_question` rounds in the transcript: the server records a compact Q&A card (questions, option labels, the user's answers) the moment the tool finishes and pushes it over the new `unified_chat_tool_card` SSE event; the web inserts it inline where the question was asked, showing each question with the user's answer.
 
+- Add「加入对话」on Spaces list rows: the doc becomes a removable composer chip and is sent as a `read_space` pointer (pageId + path), not inlined content.
+- Fix Space artifact chips doing nothing in repo chats: load the workspace Space index and open the right pane for personal chats.
 - Fix lightweight subagents in repo/personal chats never reporting back: Main said it would wait for the result, but the specialist ran fire-and-forget and the turn ended. The chat turn now stays active until that round's specialists settle, then wakes a「汇总子代理结果」Main round with the same Space-first handoff prompt as Project mode (Stop / failure skip it).
 - Fix the user's prompt bubble only appearing after the turn finished: the web shows the sent prompt immediately and hands the bubble over to the run card once it arrives (`unified_chat_started` now carries the run `title` / `triggerSource`); prompts steered into a running subagent show as「已投递纠偏」for the session.
 - Fix TaskRun reply text being cut down to the last assistant message on settle, which dropped everything Main wrote before a tool call (e.g. the findings shown before a clarification). `outputText` now keeps the full streamed reply with blank lines between assistant messages, while a delegated subagent's `task.settled` summary for Main still uses its concluding segment.

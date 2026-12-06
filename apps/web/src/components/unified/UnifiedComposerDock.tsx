@@ -6,6 +6,7 @@ import { Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import { MatterModelControl } from "../ModelPicker.tsx";
 import { describeCommandOrigin } from "../skillsTrustUtils.ts";
+import type { SpaceDocRef } from "./space-doc-refs.ts";
 
 interface SlashState {
 	start: number;
@@ -23,6 +24,9 @@ interface UnifiedComposerDockProps {
 	promptText: string;
 	pendingImages: ComposerImageAttachment[];
 	pendingFiles: ComposerFileAttachment[];
+	/** Space docs referenced on send (pointers for `read_space`, not inlined content). */
+	pendingSpaceDocs?: SpaceDocRef[];
+	onRemoveSpaceDoc?: (id: string) => void;
 	slashState: SlashState | null;
 	slashIdx: number;
 	slashLoading: boolean;
@@ -73,6 +77,8 @@ export function UnifiedComposerDock({
 	promptText,
 	pendingImages,
 	pendingFiles,
+	pendingSpaceDocs = [],
+	onRemoveSpaceDoc,
 	slashState,
 	slashIdx,
 	slashLoading,
@@ -146,7 +152,7 @@ export function UnifiedComposerDock({
 						e.target.value = "";
 					}}
 				/>
-				{(pendingImages.length > 0 || pendingFiles.length > 0) && (
+				{(pendingImages.length > 0 || pendingFiles.length > 0 || pendingSpaceDocs.length > 0) && (
 					<section className="flex items-center gap-1.5 flex-wrap" aria-label="待发送附件">
 						{pendingImages.map((img) => (
 							<div
@@ -203,6 +209,24 @@ export function UnifiedComposerDock({
 									aria-label={`移除文件 ${file.name}`}
 									className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
 									onClick={() => onRemoveFile(file.id)}
+								>
+									×
+								</button>
+							</div>
+						))}
+						{pendingSpaceDocs.map((doc) => (
+							<div
+								key={doc.id}
+								title={doc.filePath}
+								className="inline-flex items-center gap-1.5 rounded-md border border-accent-border bg-accent-soft px-2 py-0.5 text-micro text-accent"
+							>
+								<span className="text-ink-muted">Space</span>
+								<span className="max-w-[180px] truncate">{doc.title}</span>
+								<button
+									type="button"
+									aria-label={`移除 Space 文档 ${doc.title}`}
+									className="border-0 bg-transparent p-0 text-ink-muted hover:text-danger-text cursor-pointer"
+									onClick={() => onRemoveSpaceDoc?.(doc.id)}
 								>
 									×
 								</button>
@@ -408,7 +432,10 @@ export function UnifiedComposerDock({
 							disabled={
 								!canExecute ||
 								sending ||
-								(!promptText.trim() && pendingImages.length === 0 && pendingFiles.length === 0)
+								(!promptText.trim() &&
+									pendingImages.length === 0 &&
+									pendingFiles.length === 0 &&
+									pendingSpaceDocs.length === 0)
 							}
 							onClick={() => void onSend()}
 						>

@@ -29,6 +29,17 @@ export function listSpaces() {
 	return requestJson<{ spaces: SpaceDto[] }>("/api/spaces");
 }
 
+/** A chat's Space: the Project shared Space, else the Space of the chat's workspace. */
+export async function resolveChatSpaceId(
+	sharedSpaceId: string | null,
+	workspaceId: string | null,
+): Promise<string | null> {
+	if (sharedSpaceId) return sharedSpaceId;
+	if (!workspaceId) return null;
+	const { spaces } = await listSpaces();
+	return spaces.find((s) => s.kind === "workspace" && s.workspaceId === workspaceId)?.id ?? null;
+}
+
 export function createCustomSpace(input: {
 	name: string;
 	description?: string;

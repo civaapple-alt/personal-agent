@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
 	listSpaceDocuments,
-	listSpaces,
+	resolveChatSpaceId,
 	type SpaceDocumentMetaDto,
 	type SpaceDocumentType,
 	spaceDocTypeLabel,
@@ -17,6 +17,8 @@ interface UnifiedSpacesPaneProps {
 	refreshToken: number;
 	readOnly?: boolean;
 	onOpenDocumentTab?: (doc: SpaceDocumentMetaDto) => void;
+	/** Adds the doc to the composer as a `read_space` reference; omitted when the user cannot send. */
+	onAddToChat?: (doc: SpaceDocumentMetaDto) => void;
 	onOpenFullSpace: (docOrSpaceId?: string) => void;
 }
 
@@ -27,6 +29,7 @@ export function UnifiedSpacesPane({
 	refreshToken,
 	readOnly = false,
 	onOpenDocumentTab,
+	onAddToChat,
 	onOpenFullSpace,
 }: UnifiedSpacesPaneProps) {
 	const bootstrap = useSessionStore((s) => s.bootstrap);
@@ -46,12 +49,7 @@ export function UnifiedSpacesPane({
 		setLoading(true);
 		setError(null);
 		try {
-			let targetSpaceId = spaceId;
-			if (!targetSpaceId && workspaceId) {
-				const spacesRes = await listSpaces();
-				const wsSpace = spacesRes.spaces.find((s) => s.kind === "workspace" && s.workspaceId === workspaceId);
-				targetSpaceId = wsSpace?.id ?? null;
-			}
+			const targetSpaceId = await resolveChatSpaceId(spaceId, workspaceId);
 			setResolvedSpaceId(targetSpaceId);
 			if (!targetSpaceId) {
 				setDocs([]);
@@ -204,31 +202,43 @@ export function UnifiedSpacesPane({
 			) : (
 				<div className="flex flex-col gap-1.5">
 					{filteredDocs.map((doc) => (
-						<button
+						<div
 							key={doc.id}
-							type="button"
-							className={cn(
-								"w-full text-left rounded-md border border-line bg-stage px-2.5 py-2 flex flex-col gap-1 hover:border-accent-border cursor-pointer",
-							)}
-							onClick={() => {
-								if (onOpenDocumentTab) {
-									onOpenDocumentTab(doc);
-								} else {
-									setSelectedDocId(doc.id);
-								}
-							}}
+							className="w-full rounded-md border border-line bg-stage flex items-stretch hover:border-accent-border"
 						>
-							<div className="flex items-center justify-between gap-1.5">
-								<strong className="text-xs text-ink truncate">{doc.title}</strong>
-								<Badge size="xs" tone={doc.docType === "artifacts" ? "accent" : "info"}>
-									{spaceDocTypeLabel(doc.docType)}
-								</Badge>
-							</div>
-							<div className="flex items-center justify-between gap-1 text-micro text-ink-muted font-mono">
-								<span className="truncate">{doc.ownerDir}</span>
-								<span className="shrink-0">v{doc.revision}</span>
-							</div>
-						</button>
+							<button
+								type="button"
+								className="flex-1 min-w-0 text-left border-0 bg-transparent px-2.5 py-2 flex flex-col gap-1 cursor-pointer"
+								onClick={() => {
+									if (onOpenDocumentTab) {
+										onOpenDocumentTab(doc);
+									} else {
+										setSelectedDocId(doc.id);
+									}
+								}}
+							>
+								<div className="flex items-center justify-between gap-1.5">
+									<strong className="text-xs text-ink truncate">{doc.title}</strong>
+									<Badge size="xs" tone={doc.docType === "artifacts" ? "accent" : "info"}>
+										{spaceDocTypeLabel(doc.docType)}
+									</Badge>
+								</div>
+								<div className="flex items-center justify-between gap-1 text-micro text-ink-muted font-mono">
+									<span className="truncate">{doc.ownerDir}</span>
+									<span className="shrink-0">v{doc.revision}</span>
+								</div>
+							</button>
+							{onAddToChat && (
+								<button
+									type="button"
+									title="作为引用加入对话，发送时由 Main 用 read_space 阅读"
+									className="shrink-0 border-0 border-l border-line bg-transparent px-2 text-micro text-accent hover:bg-hover cursor-pointer"
+									onClick={() => onAddToChat(doc)}
+								>
+									加入对话
+								</button>
+							)}
+						</div>
 					))}
 				</div>
 			)}

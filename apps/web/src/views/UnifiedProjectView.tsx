@@ -10,7 +10,7 @@ import {
 	type WorkspaceDto,
 } from "@pa/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { listSpaceDocuments, type SpaceDocumentMetaDto } from "../api/space.ts";
+import { listSpaceDocuments, resolveChatSpaceId, type SpaceDocumentMetaDto } from "../api/space.ts";
 import {
 	abortUnifiedChat,
 	createChat,
@@ -34,11 +34,12 @@ import { DialogApprovalCard } from "../components/chat/DialogApprovalCard.tsx";
 import { useModelCatalog } from "../components/ModelPicker.tsx";
 import { ProjectInviteModal } from "../components/unified/ProjectInviteModal.tsx";
 import { mergeTranscript, type PendingPrompt, visiblePendingPrompts } from "../components/unified/pending-prompts.ts";
+import { addSpaceDocRef, composePromptWithSpaceDocs, type SpaceDocRef } from "../components/unified/space-doc-refs.ts";
 import { UnifiedComposerDock } from "../components/unified/UnifiedComposerDock.tsx";
 import { UnifiedProjectRightPane, type UnifiedRightPaneTab } from "../components/unified/UnifiedProjectRightPane.tsx";
 import { UnifiedTaskRunCard, UserPromptBubble } from "../components/unified/UnifiedTaskRunCard.tsx";
 import { classifyToolBoundary } from "../components/unified/unified-links.ts";
-import { appendRunToolCard, liveRunPlaceholder } from "../components/unified/unified-task-run-card.ts";
+import { appendRunToolCard, liveRunPlaceholder, markRunStarted } from "../components/unified/unified-task-run-card.ts";
 import { useComposerDraft } from "../hooks/useComposerDraft.ts";
 import { subscribeUnifiedSseEvents } from "../hooks/useMatterEventSync.ts";
 import { usePiSlashCommands } from "../hooks/usePiSlashCommands.ts";
@@ -91,6 +92,7 @@ export function UnifiedProjectView({
 	const [requestedFileDoc, setRequestedFileDoc] = useState<{ doc: SpaceDocumentMetaDto; nonce: number } | null>(null);
 	const [runs, setRuns] = useState<UnifiedTaskRunDto[]>([]);
 	const [pendingPrompts, setPendingPrompts] = useState<PendingPrompt[]>([]);
+	const [pendingSpaceDocs, setPendingSpaceDocs] = useState<SpaceDocRef[]>([]);
 	const [activeAgentTab, setActiveAgentTab] = useState<string>("main");
 	const [agentsStripOpen, setAgentsStripOpen] = useState(false);
 	const [rightPaneTab, setRightPaneTab] = useState<UnifiedRightPaneTab>("activity");
@@ -248,15 +250,17 @@ export function UnifiedProjectView({
 
 	// Keep project shared space document index fresh for inline Space chips & TaskRun artifact links.
 	const sharedSpaceId = project?.sharedSpaceId ?? null;
+	const chatWorkspaceId = personalChat?.workspaceId ?? null;
 	useEffect(() => {
-		if (!sharedSpaceId) {
+		if (!sharedSpaceId && !chatWorkspaceId) {
 			setSpaceDocs([]);
 			return;
 		}
 		let cancelled = false;
-		void listSpaceDocuments(sharedSpaceId)
-			.then((res) => {
-				if (!cancelled) setSpaceDocs(res.documents);
+		void resolveChatSpaceId(sharedSpaceId, chatWorkspaceId)
+			.then(async (spaceId) => (spaceId ? (await listSpaceDocuments(spaceId)).documents : []))
+			.then((documents) => {
+				if (!cancelled) setSpaceDocs(documents);
 			})
 			.catch(() => {
 				// Best-effort index refresh; Spaces pane reports load errors directly.
@@ -264,7 +268,7 @@ export function UnifiedProjectView({
 		return () => {
 			cancelled = true;
 		};
-	}, [sharedSpaceId, spaceRefreshToken]);
+	}, [sharedSpaceId, chatWorkspaceId, spaceRefreshToken]);
 
 	// Subscribe directly to `/api/events` unified SSE stream (no 1.2s polling; refreshes snapshot on reconnect).
 	useEffect(() => {
@@ -282,21 +286,7 @@ export function UnifiedProjectView({
 			onUnifiedChatStarted: (ev) => {
 				if (!matchesContainer(ev.projectId, ev.chatId)) return;
 				setIsRunning(true);
-				setRuns((prev) => {
-					if (prev.some((r) => r.id === ev.runId)) {
-						return prev.map((r) =>
-							r.id === ev.runId
-								? {
-										...r,
-										status: "running",
-										title: r.title || ev.title,
-										triggerSource: r.triggerSource ?? ev.triggerSource,
-									}
-								: r,
-						);
-					}
-					return [...prev, liveRunPlaceholder(ev)];
-				});
+				setRuns((prev) => markRunStarted(prev, ev));
 			},
 			onUnifiedChatDelta: (ev) => {
 				if (!matchesContainer(ev.projectId, ev.chatId)) return;
@@ -481,7 +471,10 @@ export function UnifiedProjectView({
 	const handleSend = async (overridePrompt?: string) => {
 		if (!canExecute) return;
 		const isOverride = typeof overridePrompt === "string";
-		const trimmed = (isOverride ? overridePrompt : promptText).trim();
+		const trimmed = composePromptWithSpaceDocs(
+			(isOverride ? overridePrompt : promptText).trim(),
+			isOverride ? [] : pendingSpaceDocs,
+		);
 		const hasAttachments = !isOverride && (pendingImages.length > 0 || pendingFiles.length > 0);
 		if ((!trimmed && !hasAttachments) || sending) return;
 		setSending(true);
@@ -522,7 +515,10 @@ export function UnifiedProjectView({
 						? pendingFiles.map((f) => ({ kind: f.kind, name: f.name, mimeType: f.mimeType, content: f.content }))
 						: undefined,
 			});
-			if (!isOverride) clearSentComposer();
+			if (!isOverride) {
+				clearSentComposer();
+				setPendingSpaceDocs([]);
+			}
 			closeSlash();
 			if (sendRes.notice) {
 				onNotice?.(sendRes.notice);
@@ -596,6 +592,7 @@ export function UnifiedProjectView({
 	};
 
 	const paneOpen = project ? rightPaneOpen : personalSpacesOpen;
+	const openRightPane = () => (project ? setRightPaneOpen(true) : setPersonalSpacesOpen(true));
 	const paneToggleLabel = paneOpen ? "收起右侧栏" : "展开右侧栏";
 
 	return (
@@ -789,11 +786,11 @@ export function UnifiedProjectView({
 											requestAnimationFrame(() => composerRef.current?.focus());
 										}}
 										onOpenSpaceDocTab={(doc) => {
-											setRightPaneOpen(true);
+											openRightPane();
 											handleOpenSpaceDocTab(doc);
 										}}
 										onOpenSpacePane={() => {
-											setRightPaneOpen(true);
+											openRightPane();
 											setRightPaneTab("spaces");
 										}}
 										onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
@@ -891,6 +888,8 @@ export function UnifiedProjectView({
 							promptText={promptText}
 							pendingImages={pendingImages}
 							pendingFiles={pendingFiles}
+							pendingSpaceDocs={pendingSpaceDocs}
+							onRemoveSpaceDoc={(id) => setPendingSpaceDocs((prev) => prev.filter((d) => d.id !== id))}
 							slashState={slashState}
 							slashIdx={slashIdx}
 							slashLoading={slashLoading}
@@ -945,6 +944,15 @@ export function UnifiedProjectView({
 						readOnly={!canExecute}
 						onSelectAgentTab={setActiveAgentTab}
 						onOpenSpace={onOpenSpace}
+						onAddSpaceDocToChat={
+							canExecuteBase
+								? (doc) => {
+										setPendingSpaceDocs((prev) => addSpaceDocRef(prev, doc));
+										if (lightweightViewOnly) setActiveAgentTab("main");
+										requestAnimationFrame(() => composerRef.current?.focus());
+									}
+								: undefined
+						}
 						onStopCommand={project ? handleStopBackgroundCommand : undefined}
 						onResumeInterruptedRun={project ? handleResumeInterruptedRun : undefined}
 						onTriggerSpecSetup={

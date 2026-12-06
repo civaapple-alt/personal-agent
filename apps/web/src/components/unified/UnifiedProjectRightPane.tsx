@@ -43,6 +43,7 @@ interface UnifiedProjectRightPaneProps {
 	readOnly?: boolean;
 	onSelectAgentTab: (instanceName: string) => void;
 	onOpenSpace: (spaceId?: string) => void;
+	onAddSpaceDocToChat?: (doc: SpaceDocumentMetaDto) => void;
 	onTriggerSpecSetup?: () => void;
 	onStopCommand?: (cmdId: string) => Promise<void> | void;
 	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
@@ -65,6 +66,7 @@ export function UnifiedProjectRightPane({
 	readOnly = false,
 	onSelectAgentTab,
 	onOpenSpace,
+	onAddSpaceDocToChat,
 	onTriggerSpecSetup,
 	onStopCommand,
 	onResumeInterruptedRun,
@@ -442,6 +444,7 @@ export function UnifiedProjectRightPane({
 						refreshToken={spaceRefreshToken}
 						readOnly={readOnly}
 						onOpenDocumentTab={handleOpenDocumentTab}
+						onAddToChat={onAddSpaceDocToChat}
 						onOpenFullSpace={(targetId) => onOpenSpace(targetId)}
 					/>
 				) : rightPaneTab === "specs" ? (
