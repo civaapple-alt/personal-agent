@@ -130,19 +130,22 @@ test("workspace agent files become profiles and the running PA repo ships with e
 	}
 });
 
-test("the Personal Agent repo ships flash-worker, test-writer, and doc-writer", () => {
+test("the Personal Agent repo ships four narrow profiles", () => {
 	const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 	assert.equal(isPersonalAgentRepo(repoRoot), true);
 	const shipped = assembleFileAgentProfiles({ packageRoot: repoRoot, activeWorkspaceIds: [] });
 	const byName = new Map(shipped.map((profile) => [profile.name, profile]));
-	assert.deepEqual([...byName.keys()].sort(), ["doc-writer", "flash-worker", "test-writer"]);
+	assert.deepEqual([...byName.keys()].sort(), ["doc-writer", "flash-worker", "security-auditor", "test-writer"]);
 	for (const profile of byName.values()) {
 		assert.equal(profile.catalogGroup, SHIPPED_AGENT_CATALOG_GROUP);
 		assert.equal(profile.userInvocable, false);
+		assert.equal(/[\u4e00-\u9fff]/.test(`${profile.description}\n${profile.systemPrompt}`), false);
 	}
 	assert.deepEqual(byName.get("flash-worker")?.tools, ["read", "grep", "find", "ls", "edit", "write", "bash"]);
 	assert.deepEqual(byName.get("doc-writer")?.tools, ["read", "grep", "find", "ls", "edit", "write"]);
+	assert.deepEqual(byName.get("security-auditor")?.tools, ["read", "grep", "find", "ls", "bash"]);
 	assert.match(byName.get("test-writer")?.systemPrompt ?? "", /Do not change product implementation/);
+	assert.match(byName.get("security-auditor")?.systemPrompt ?? "", /Do not modify files/);
 });
 
 test("invoke uses the file profile tools and leaves a stored name untouched", () => {

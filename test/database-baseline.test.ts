@@ -110,7 +110,8 @@ test("reopening refreshes builtin prompts while preserving custom profiles and b
 	const path = join(dir, "data.db");
 	try {
 		const db = openPersonalAgentDatabase(path);
-		db.prepare("UPDATE agent_profiles SET system_prompt = ?, tools_json = ? WHERE id = ?").run(
+		db.prepare("UPDATE agent_profiles SET description = ?, system_prompt = ?, tools_json = ? WHERE id = ?").run(
+			"old description",
 			"old prompt",
 			'["read"]',
 			"builtin:reviewer",
@@ -120,12 +121,11 @@ test("reopening refreshes builtin prompts while preserving custom profiles and b
 		db.close();
 		const reopened = openPersonalAgentDatabase(path);
 		const reviewer = reopened
-			.prepare("SELECT system_prompt, tools_json FROM agent_profiles WHERE id = ?")
+			.prepare("SELECT description, system_prompt, tools_json FROM agent_profiles WHERE id = ?")
 			.get("builtin:reviewer");
-		assert.equal(
-			reviewer?.system_prompt,
-			BUILTIN_AGENT_PROFILES.find((profile) => profile.name === "reviewer")?.systemPrompt,
-		);
+		const reviewerPreset = BUILTIN_AGENT_PROFILES.find((profile) => profile.name === "reviewer");
+		assert.equal(reviewer?.description, reviewerPreset?.description);
+		assert.equal(reviewer?.system_prompt, reviewerPreset?.systemPrompt);
 		assert.equal(reviewer?.tools_json, '["read"]');
 		assert.equal(
 			reopened.prepare("SELECT system_prompt FROM agent_profiles WHERE id = ?").get("custom:review")?.system_prompt,

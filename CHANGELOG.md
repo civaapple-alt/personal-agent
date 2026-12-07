@@ -4,7 +4,9 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
-- Loading a workspace reads `*.agent.md` profiles from `.pi/agents` and `.pa/agents`. The running Personal Agent repository ships `flash-worker`, `test-writer`, and `doc-writer`, available in every chat. Files from another workspace are available only in chats bound to that workspace. A stored profile with the same name wins and is not overwritten.
+- Builtin profiles `scout`, `planner`, `worker`, and `reviewer`, and the shipped profiles `flash-worker`, `test-writer`, `doc-writer`, and `security-auditor`, use English descriptions and system prompts. Reopening the database refreshes the builtin description and system prompt, and leaves tools, organization model overrides, and custom profiles unchanged.
+
+- Loading a workspace reads `*.agent.md` profiles from `.pi/agents` and `.pa/agents`. The running Personal Agent repository ships `flash-worker`, `test-writer`, `doc-writer`, and `security-auditor`, available in every chat. `security-auditor` reports traced vulnerabilities and has no edit or write tool. Files from another workspace are available only in chats bound to that workspace. A stored profile with the same name wins and is not overwritten.
 
 - Self-reported deliverables show a Space document as its owning agent and document title, with the update time. The model's "Space copy" wording is not shown. Workspace files are listed separately by filename.
 

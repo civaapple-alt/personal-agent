@@ -29,7 +29,7 @@ Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结�
 | `projects` | `id` | 跨工作区协作容器：`name`、`summary`、`status`（`open`/`archived`）、`org_id`、`shared_space_id`、`created_by_user_id` |
 | `project_workspaces` | `(project_id, workspace_id)` | 项目与 `workspace_links` 的多对多绑定 |
 | `project_members` | `(project_id, user_id)` | 项目级人类协作成员与角色（`owner` / `member` / `viewer`） |
-| `agent_profiles` | `id`；按 `scope` 唯一索引名称 | 专家画像：`scope`（`builtin`/`global`/`org`/`personal`）、`tools_json`、`model_pin_json`、`skills_json`、`user_invocable`、`inherit_project_context`、`system_prompt`、`enabled`、`source`；启动时幂等写入 4 个内置预设（`scout`、`planner`、`worker`、`reviewer`） |
+| `agent_profiles` | `id`；按 `scope` 唯一索引名称 | 专家画像：`scope`（`builtin`/`global`/`org`/`personal`）、`tools_json`、`model_pin_json`、`skills_json`、`user_invocable`、`inherit_project_context`、`system_prompt`、`enabled`、`source`；启动时幂等写入 4 个内置预设（`scout`、`planner`、`worker`、`reviewer`）；重开时把内置预设的 `description` 与 `system_prompt` 刷新为当前英文预设，不改工具配置 |
 | `org_agent_profile_overrides` | `(org_id, profile_id)` | 组织级覆写专家画像的启停开关与模型绑定（`model_pin_override_json`） |
 | `chats` | `id`；项目单 `main` 唯一索引 + `(project_id, instance_name)` 唯一索引 | 对话会话：`project_id`（可空，独立主对话）、`workspace_id`、`owner_user_id`、`chat_role`（`main`/`subagent`）、`instance_name`、`profile_id`、`title`、`status` |
 | `unified_board_members` | `(project_id, instance_name)` | 项目公告板上已派生的专家分身：`profile_id`、`tools_json`、`assigned_model_json`、`last_read_post_no`、`pi_session_file` |

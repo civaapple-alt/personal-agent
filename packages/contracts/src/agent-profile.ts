@@ -81,7 +81,8 @@ export interface BuiltinAgentProfilePreset {
 export const BUILTIN_AGENT_PROFILES: readonly BuiltinAgentProfilePreset[] = [
 	{
 		name: "scout",
-		description: "快速只读侦察（可任意并行）；压缩回报 path:line、关键符号调用链与踩坑点",
+		description:
+			"Fast read-only reconnaissance that can run in parallel. Return a compact report of path:line, key call chains, and pitfalls.",
 		tools: ["read", "grep", "find", "ls"],
 		inheritProjectContext: false,
 		userInvocable: false,
@@ -92,7 +93,8 @@ export const BUILTIN_AGENT_PROFILES: readonly BuiltinAgentProfilePreset[] = [
 	},
 	{
 		name: "planner",
-		description: "纯只读方案规划（不写代码、不跑命令）；产出目标重述、文件与符号级有序修改步骤及风险路径",
+		description:
+			"Read-only planning. Do not write code or run commands. Return the restated goal, ordered file- and symbol-level steps, and risk paths.",
 		tools: ["read", "grep", "find", "ls"],
 		inheritProjectContext: false,
 		userInvocable: false,
@@ -103,7 +105,8 @@ export const BUILTIN_AGENT_PROFILES: readonly BuiltinAgentProfilePreset[] = [
 	},
 	{
 		name: "worker",
-		description: "有边界的端到端实现与自测（含 edit/write 自动走同仓写串行）",
+		description:
+			"Bounded end-to-end implementation and self-checks. edit and write are serialized on the same workspace.",
 		tools: ["read", "grep", "find", "ls", "edit", "write", "bash"],
 		inheritProjectContext: false,
 		userInvocable: false,
@@ -114,7 +117,8 @@ export const BUILTIN_AGENT_PROFILES: readonly BuiltinAgentProfilePreset[] = [
 	},
 	{
 		name: "reviewer",
-		description: "独立代码审验与测试核查（无 edit/write，先读仓库规范、证伪候选问题后汇报）",
+		description:
+			"Independent code review and test checks, with no edit or write. Read repository instructions, try to disprove candidate findings, then report.",
 		tools: ["read", "grep", "find", "ls", "bash"],
 		inheritProjectContext: true,
 		userInvocable: false,

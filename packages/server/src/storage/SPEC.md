@@ -26,6 +26,7 @@ tags: [storage, sqlite, spaces]
 ## 关键决策与权衡
 
 - **Fail-closed 库版本（`user_version = 1001`）**：拒绝静默打开或就地迁移旧版 `0.9.x`（`PA70`）数据库，避免保留 10 张已废弃旧表及双轨迁移负担，同时保证旧库文件逐字节不被误改。
+- **内置画像文案随预设刷新**：重开数据库时，把 `scope = builtin` 且 `source = builtin` 的 `description` 与 `system_prompt` 写成当前英文预设。不改工具、组织模型覆盖和自定义画像。
 - **Node 内置 `node:sqlite`**：选择 `DatabaseSync` 替代原生 C++ SQLite 绑定，消除跨平台原生编译与打包负担（要求 Node `>=22.19.0`）。
 
 完整表结构与索引见 [SQLite 库表设计参考](../../../../docs/reference/database-schema.md)，空间模型见 [资料空间模型参考](../../../../docs/reference/space-model.md)。

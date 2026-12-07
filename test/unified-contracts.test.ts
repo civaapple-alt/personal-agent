@@ -193,6 +193,7 @@ describe("0.10.0 AgentProfile contract, builtin presets, and Pi tools concurrenc
 		for (const preset of BUILTIN_AGENT_PROFILES) {
 			assert.equal(preset.modelPin, null);
 			assert.equal(preset.userInvocable, false);
+			assert.equal(/[\u4e00-\u9fff]/.test(`${preset.description}\n${preset.systemPrompt}`), false);
 		}
 	});
 
