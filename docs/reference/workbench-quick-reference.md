@@ -16,7 +16,8 @@ PA 是跨项目协作工作台，负责组织/项目/工作区 ACL、SQLite 轻�
 ## 纯异步子代理委派、子 Tab `steer` 与后台长命令
 
 - **委派原语**：Main 按需调用 `define_subagent` / `invoke_subagent`（纯异步立即返回）拉起具名子代理（内置 `scout` / `planner` / `worker` / `reviewer` 及自定义画像），子代理通过 `report_artifacts` 汇报成果；同仓写经 `workspace-write-queue` 串行化，异仓与只读并发执行。
-- **子 Tab 零模式切换直连**：在子 Agent Tab 直接输入即可——运行中自动走 Pi RPC `steer` 纠偏并合并回流 Main（结算瞬间自动降级为独立追问不丢消息），空闲时直接追问且不回传 Main。
+- **子 Tab 零模式切换直连**：在 Project 的子 Agent Tab 直接输入即可——运行中自动走 Pi RPC `steer` 纠偏并合并回流 Main（结算瞬间自动降级为独立追问不丢消息），空闲时直接追问且不回传 Main。
+- **Main 不纠偏**：Project 与仓库/个人对话的 Main，在这一轮未结束时再发送会被拒绝。要改方向，等它结束，或点「中止」。仓库/个人对话的子代理标签只读。
 - **后台长命令**：带 `bash` 权限的 Agent 可通过 `background_command`（`start` / `list` / `output` / `stop`）运行测试/构建等长命令，不持有工作区写锁，可能与同仓任务并发写入；输出内存有界截断，服务退出自动清理进程树，终结后向总线发布 `command.settled`。
 
 ## 待你决定（`DialogBroker`）

@@ -26,7 +26,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 
 ## Why Personal Agent
 
-- **单会话起手，按需异步派工与全员直连**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `define_subagent` / 纯异步 `invoke_subagent` 派生多个 `AgentProfile` 分身并行协作，经 SQLite 轻总线单批汇总回流 Main，并可按需委派 reviewer 交叉审查；用户可在子 Tab 直接纠偏（`steer`）或空闲追问。
+- **单会话起手，按需异步派工与全员直连**：日常对话直接走一条持久 Pi 会话；遇到复杂任务时，主会话按需通过 `define_subagent` / 纯异步 `invoke_subagent` 派生多个 `AgentProfile` 分身并行协作，经 SQLite 轻总线单批汇总回流 Main，并可按需委派 reviewer 交叉审查；用户可在 Project 子 Tab 直接纠偏（`steer`）或空闲追问。
 - **目录隔离 Spaces + Skills 让经验跨项目复利**：正式方案与工件保存在按 Agent 目录隔离的无 Git 资料空间（`docs/` + `artifacts/`，自己写、同项目全员读）；可复用的方法与脚本经用户确认后可整理为标准 Pi `SKILL.md` + `scripts/*`；零模型成本的 `Session Insights` 直接扫描真实 Pi 会话日志暴露摩擦。
 - **薄宿主、真 Pi 引擎 + 团队可控边界**：宿主不另造 Agent 运行时，也不在背后拼装私有提示词或平行记忆表，而是通过本机 Pi RPC 子进程驱动并直接继承原生 Pi 生态；同时提供组织 RBAC、工作区授权与 `DialogBroker` 审批门禁。
 
@@ -46,7 +46,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 
 - **个人本机与团队共享双部署模式**：本机回环默认免登录启动（数据落 `.data/`），默认允许发现用户级 Pi Skills（统一会话不自动装配扩展）；开启 `PA_REQUIRE_AUTH=1` 后支持账号注册审核、登录/访问令牌、多组织 RBAC（`org_owner` / `org_admin` / `org_member` / `org_viewer` / `super_admin`）、邀请链接与审计日志。
 - **项目与多工作区（Projects & Workspaces）**：在组织下登记本地或托管 Git 仓库（`WorkspaceFolder`），一个 `Project` 可关联多个工作区与协作成员，承载多条连续 `Chat` 会话；另有独立「临时问答」工作区（默认 `~/.pa/workspaces/default`）供落地 New Chat 短问答，不强制代入业务仓库上下文。
-- **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中子 Tab `steer` 纠偏与空闲直聊；实质交付优先经 Space 回流并由 Main 短收口采用或改写，并保留 reviewer 的运行记录和报告。
+- **单会话直做与按需异步子代理协作（`UnifiedChatRuntime`）**：每条 `Chat` 绑定持久 Pi RPC 会话（`--session` + `session_compact`）；主会话可按需基于 `AgentProfile` 通过 `define_subagent` / `invoke_subagent` 异步派工，经 `ProjectEventBus`（严格星型路由）、单实例 FIFO `SubagentScheduler` 与 `workspace-write-queue` 实现异仓/只读并行、同仓写串行，支持运行中的 Project 子 Tab `steer` 纠偏与空闲直聊；Main 这一轮未结束时不接受纠偏，只能等待或中止；实质交付优先经 Space 回流并由 Main 短收口采用或改写，并保留 reviewer 的运行记录和报告。
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **无 Git 目录隔离资料空间（Spaces）**：以普通文件目录存储 `docs/` 与 `artifacts/`（支持多文件目录条目与沙盒 HTML 预览），项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离写权限（自己写、同项目全员读），彻底消除 Git 写锁与冲突。
 - **人机确认与富交互卡片**：内置双半边宿主扩展（`ask-user-question`、`next-steps`、`visualize`、`space`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
