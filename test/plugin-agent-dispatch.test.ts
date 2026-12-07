@@ -96,7 +96,7 @@ test("invoke_subagent dispatches a plugin agent without saving a profile", async
 		tools: ["bash"],
 	});
 	assert.deepEqual(runStore.getTaskRun(scout.runId)?.tools, ["read", "grep", "find", "ls"]);
-	assert.match(runStore.getTaskRun(scout.runId)?.roleDescription ?? "", /只读侦察/);
+	assert.match(runStore.getTaskRun(scout.runId)?.roleDescription ?? "", /Fast read-only reconnaissance/);
 	assert.equal(runStore.getTaskRun(scout.runId)?.promptText, "Find the entry");
 
 	handler.defineSubagent(caller, {

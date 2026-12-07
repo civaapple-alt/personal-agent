@@ -76,7 +76,10 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 			const listRes = await fetch(`${base}/api/agent-profiles`);
 			assert.equal(listRes.status, 200);
 			const listed = (await listRes.json()) as { profiles: Array<{ id: string; name: string; scope: string }> };
-			assert.equal(listed.profiles.length, 4);
+			assert.deepEqual(
+				listed.profiles.map((profile) => profile.name).sort(),
+				["doc-writer", "flash-worker", "planner", "reviewer", "scout", "security-auditor", "test-writer", "worker"],
+			);
 
 			// 2. POST /api/agent-profiles rejects reserved builtin name hijacking
 			const hijackRes = await fetch(`${base}/api/agent-profiles`, {
@@ -126,7 +129,7 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 			};
 			assert.ok(Array.isArray(cust.extensions));
 			assert.ok(Array.isArray(cust.skills));
-			assert.equal(cust.agents.length, 4);
+			assert.equal(cust.agents.length, 8);
 			assert.ok(Array.isArray(cust.mcpServers));
 
 			// 5. Projects + Chats CRUD and container invariants
