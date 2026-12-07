@@ -1,15 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	realpathSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -52,19 +43,6 @@ test("task-spec file workflow uses local ignore rules and handles non-Git worksp
 		assert.equal(run("git", ["check-ignore", "-q", ".pa/context/TASK-example.md"]).status, 1);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
-	}
-});
-
-test("project skill links resolve to the single maintained sources", () => {
-	const targets = [
-		...readdirSync("pa-extensions/workflow/skills", { withFileTypes: true })
-			.filter((entry) => entry.isDirectory())
-			.map((entry) => [entry.name, `pa-extensions/workflow/skills/${entry.name}`]),
-		["spec-graph", "pi-extensions/spec-graph/skills/spec-graph"],
-		["grill-me", "pi-extensions/skills/grill-me"],
-	];
-	for (const [name, target] of targets) {
-		assert.equal(realpathSync(`.agents/skills/${name}/SKILL.md`), realpathSync(`${target}/SKILL.md`));
 	}
 });
 

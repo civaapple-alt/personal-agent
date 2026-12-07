@@ -7,6 +7,7 @@ export const groups = {
 			"board-model-pool",
 			"pi-rpc-worker",
 			"unified-contracts",
+			"unified/agent-invariants",
 			"unified/ephemeral-specialist",
 			"unified/project-workspaces",
 			"unified/space-handoff",
