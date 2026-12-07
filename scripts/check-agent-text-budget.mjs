@@ -9,6 +9,8 @@ const LIMITS = {
 	agentsMdMaxBytes: 1_500,
 	architectureMaxLines: 120,
 	piCompatMaxLines: 80,
+	uiDesignMaxLines: 80,
+	dbSchemaMaxLines: 80,
 };
 
 function trackedFiles(root) {
@@ -49,6 +51,19 @@ if (existsSync(compatPath)) {
 	const lines = lineCount(readFileSync(compatPath, "utf8"));
 	if (lines > LIMITS.piCompatMaxLines) {
 		violations.push(`pi-compatibility.md is ${lines} lines (limit ${LIMITS.piCompatMaxLines})`);
+	}
+}
+
+for (const [rel, maxLines] of [
+	["docs/reference/ui-design-system.md", LIMITS.uiDesignMaxLines],
+	["docs/reference/database-schema.md", LIMITS.dbSchemaMaxLines],
+]) {
+	const abs = resolve(ROOT, rel);
+	if (existsSync(abs)) {
+		const lines = lineCount(readFileSync(abs, "utf8"));
+		if (lines > maxLines) {
+			violations.push(`${rel} is ${lines} lines (limit ${maxLines})`);
+		}
 	}
 }
 

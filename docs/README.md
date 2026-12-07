@@ -22,6 +22,8 @@
 | [联网搜索配置](guides/web-search.md) | Web Search 密钥与测试配置 |
 | [开发指南](guides/development.md) | 本地开发、构建与验证命令 |
 | [配置参考](reference/configuration.md) | 环境变量与运行时配置项 |
+| [UI 设计方向与布局取舍](reference/ui-design-system.md) | 视觉基调、信息密度与组件边界（1 页精简版） |
+| [存储边界与核心库表关系](reference/database-schema.md) | 三存储分工、实体关系图与关键不变量（1 页精简版） |
 
 ## 测试、脚本与发布记录
 
