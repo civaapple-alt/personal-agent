@@ -34,10 +34,7 @@ function ArchiveIcon() {
 
 /** Row actions stay hidden until the row is hovered or focused; touch devices keep them visible. */
 const ROW_ACTION =
-	"transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100";
-/** Like `ROW_ACTION` but takes no space while hidden, so a trailing age stays flush right. */
-const ROW_ACTION_COLLAPSED =
-	"pointer-fine:hidden pointer-fine:group-hover:inline-flex pointer-fine:group-focus-within:inline-flex";
+	"transition-opacity pointer-fine:opacity-0 pointer-fine:pointer-events-none pointer-fine:group-hover:opacity-100 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-focus-within:opacity-100 pointer-fine:group-focus-within:pointer-events-auto";
 
 interface SidebarContainersSectionProps {
 	workspaces: WorkspaceDto[];
@@ -489,7 +486,7 @@ export function SidebarContainersSection({
 													<div
 														key={chat.id}
 														className={cn(
-															"group w-full rounded-md pl-3 pr-0.5 py-1 flex items-center gap-0.5 transition-colors",
+															"group relative w-full rounded-md pl-3 pr-0.5 py-1 flex items-center gap-0.5 transition-colors",
 															isActive
 																? "bg-subtle text-ink font-medium"
 																: "text-ink-muted hover:bg-hover/60",
@@ -504,13 +501,14 @@ export function SidebarContainersSection({
 														</button>
 														<CompactAge
 															iso={chat.lastActivityAt ?? chat.updatedAt}
-															className="shrink-0 px-0.5 text-micro text-ink-muted tabular-nums"
+															className="shrink-0 px-0.5 text-micro text-ink-muted tabular-nums transition-opacity pointer-fine:group-hover:opacity-0 pointer-fine:group-focus-within:opacity-0"
 														/>
 														<button
 															type="button"
 															className={cn(
-																"border-0 bg-transparent p-1 rounded-sm text-ink-muted hover:text-danger-text cursor-pointer shrink-0 inline-flex items-center justify-center",
-																ROW_ACTION_COLLAPSED,
+																"pointer-fine:absolute pointer-fine:right-0.5 pointer-fine:top-1/2 pointer-fine:-translate-y-1/2",
+																"border-0 bg-transparent size-4 rounded-sm text-ink-muted hover:text-danger-text cursor-pointer shrink-0 inline-flex items-center justify-center",
+																ROW_ACTION,
 															)}
 															aria-label={`归档 ${chat.title || "Chat"}`}
 															title="归档"

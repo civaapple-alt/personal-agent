@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Repo chat rows keep their height when the archive action appears: the button overlays the activity age instead of expanding the row.
+
 - Finished agent replies in chat can be copied: a control at the end of the reply writes the markdown to the clipboard and briefly shows「已复制」. The payload includes the prose plus any visualize diagram (Mermaid source) and comparison card from that turn. The control appears once the run has ended.
 
 ## [0.10.6] - 2026-12-07
