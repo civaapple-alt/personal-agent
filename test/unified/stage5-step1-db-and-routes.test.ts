@@ -76,10 +76,16 @@ describe("P-1004-E Stage 5.1: 0.10.0 fail-closed DB open & unified HTTP routes",
 			const listRes = await fetch(`${base}/api/agent-profiles`);
 			assert.equal(listRes.status, 200);
 			const listed = (await listRes.json()) as { profiles: Array<{ id: string; name: string; scope: string }> };
-			assert.deepEqual(
-				listed.profiles.map((profile) => profile.name).sort(),
-				["doc-writer", "flash-worker", "planner", "reviewer", "scout", "security-auditor", "test-writer", "worker"],
-			);
+			assert.deepEqual(listed.profiles.map((profile) => profile.name).sort(), [
+				"doc-writer",
+				"flash-worker",
+				"planner",
+				"reviewer",
+				"scout",
+				"security-auditor",
+				"test-writer",
+				"worker",
+			]);
 
 			// 2. POST /api/agent-profiles rejects reserved builtin name hijacking
 			const hijackRes = await fetch(`${base}/api/agent-profiles`, {

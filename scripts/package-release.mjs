@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 const args = process.argv.slice(2);
 if (args.length === 1 && args[0] === "--help") {
 	console.log(
-		"npm run package:release [-- --preview]\nPackage clean HEAD into .releases/v<VERSION>/ with source/prebuilt archives, manifest and SHA256SUMS. --preview uses .releases/previews/v<VERSION>-<commit>/ instead of the final artifact directory.\nBuilds in a disposable snapshot using installed dependencies, then checks the extracted archives without model calls. Does not create tags or publish externally.",
+		"npm run package:release [-- --preview]\nPackage clean HEAD into .releases/v<VERSION>/ with source/prebuilt archives, manifest and SHA256SUMS. --preview uses .releases/previews/v<VERSION>-<commit>/ instead of the final artifact directory.\nRuns npm run check on the archived snapshot, then builds with installed dependencies and checks the extracted archives without model calls. Does not create tags or publish externally.",
 	);
 } else {
 	assert.ok(
@@ -25,8 +25,16 @@ if (args.length === 1 && args[0] === "--help") {
 async function main(preview) {
 	const root = process.cwd();
 	const run = async (cmd, argv, cwd = root, env = process.env) => {
-		const result = await exec(cmd, argv, { cwd, env, maxBuffer: 16 * 1024 * 1024 });
-		return result.stdout.trim();
+		try {
+			const result = await exec(cmd, argv, { cwd, env, maxBuffer: 16 * 1024 * 1024 });
+			return result.stdout.trim();
+		} catch (error) {
+			const text = (value) =>
+				typeof value === "string" ? value : Buffer.isBuffer(value) ? value.toString("utf8") : "";
+			const detail = [text(error.stdout), text(error.stderr)].filter(Boolean).join("\n");
+			if (detail) error.message = `${error.message}\n${detail}`;
+			throw error;
+		}
 	};
 	const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 	const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
@@ -119,12 +127,13 @@ async function main(preview) {
 			join(snapshot, "node_modules"),
 			process.platform === "win32" ? "junction" : "dir",
 		);
-		console.log(
-			await run(npmCli ? process.execPath : "npm", npmCli ? [npmCli, "run", "build"] : ["run", "build"], snapshot, {
+		const npmRun = (script) =>
+			run(npmCli ? process.execPath : "npm", npmCli ? [npmCli, "run", script] : ["run", script], snapshot, {
 				...process.env,
 				NODE_ENV: "production",
-			}),
-		);
+			});
+		console.log(await npmRun("check"));
+		console.log(await npmRun("build"));
 		const sourceStartupOutput = await run(
 			process.execPath,
 			["scripts/check-server-startup.mjs", "--source"],

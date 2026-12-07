@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- `package:release` runs `npm run check` on the archived snapshot before building, so a format or type error fails the local package gate.
+
 ## [0.10.7] - 2026-12-07
 
 See the [0.10.7 release guide](docs/releases/v0.10.7.md) for the local market, per-call plugin roles, workspace and shipped profiles, English profile text, subagent tab assignment, and artifact chips.

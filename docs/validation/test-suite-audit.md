@@ -11,7 +11,7 @@
 | 构建与启动 | `build` 生成 CLI 和网页；`check:startup` 检查源码、预构建入口及关闭。 | 提交前构建；入口与打包改动和发布时检查启动。保留，构建通过不证明入口能启动。 |
 | 无外部模型浏览器 | [E2E 场景](../../e2e/README.md)，Playwright、隔离服务；部分场景启动真实 Pi 并连接本地假模型端点。 | 交互改动按场景运行，发布全量运行。保留，DOM、SSE 和真实进程恢复不能由离线测试完全替代。 |
 | 真实 Pi 与模型 | [demo 清单](../../packages/server/src/demo/README.md)及 `e2e:live` 场景。模型场景消耗额度，运行目录和审阅要求按场景不同；`demo:board:session-recovery` 使用本地假模型，不消耗外部模型。 | 按被改行为选择，不作为常规全跑。当时保留场景；重复别名 `demo:trust` 后续已按 [P-0921 审计](../proposed/archived/p-0921-baseline.md#q23-demo-与专项审查)移除，使用 `demo:rsi`。 |
-| 发布包与开源材料 | `check:opensource` 和 `package:release` 使用 Git 历史或隔离构建快照；打包会构建并检查入口。 | CI 保留预览与平台差异；发布前执行正式包检查。保留，分别覆盖历史材料和实际归档。 |
+| 发布包与开源材料 | `check:opensource` 和 `package:release` 使用 Git 历史或隔离构建快照；打包先对快照运行 `npm run check`，再构建并检查入口。 | CI 保留预览与平台差异；发布前执行正式包检查。保留，分别覆盖历史材料和实际归档。 |
 
 统计命令：`rg --files test | rg '\.test\.ts$'`；浏览器文件用 `rg --files e2e | rg '\.spec\.ts$'`；实时场景用 `npm run e2e:live -- --list`。单次耗时受系统和网络影响，本次不将历史耗时设为预算或性能承诺。
 
