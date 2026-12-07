@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+	disableLocalMarketItem,
 	enableLocalMarketItem,
 	fetchLocalMarkets,
 	fetchLocalResourceDetail,
@@ -93,6 +94,12 @@ export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: Cus
 	const location = useWorkbenchStore((state) => state.customizationLocation);
 	const surface: Surface = location.view === "detail" || location.view === "package" ? "detail" : location.view;
 	const [markets, setMarkets] = useState<LocalMarket[]>([]);
+	const detailSource =
+		location.view === "detail"
+			? (markets.find((item) => item.id === location.marketId)?.name ?? location.marketId ?? null)
+			: location.view === "package"
+				? "个人"
+				: null;
 	const [packages, setPackages] = useState<MarketPackage[]>([]);
 	const [marketsLoading, setMarketsLoading] = useState(false);
 	const [marketsError, setMarketsError] = useState<string | null>(null);
@@ -326,6 +333,37 @@ export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: Cus
 		}
 	};
 
+	const disableItem = async (market: LocalMarket, item: LocalMarketItem) => {
+		setEnablingId(item.id);
+		try {
+			await disableLocalMarketItem(market.source, item.id);
+			onNotice?.(`已取消 ${item.name}`);
+			await loadMarkets();
+			await load(true);
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+		} finally {
+			setEnablingId(null);
+		}
+	};
+
+	const disableOpenDetail = async () => {
+		const market = markets.find((item) => item.id === location.marketId);
+		if (!detail || !market || !location.itemId) return;
+		setEnablingId(detail.id);
+		try {
+			await disableLocalMarketItem(market.source, location.itemId);
+			onNotice?.(`已取消 ${detail.name}`);
+			setDetail({ ...detail, enabled: false });
+			await loadMarkets();
+			await load(true);
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+		} finally {
+			setEnablingId(null);
+		}
+	};
+
 	const enableOpenDetail = async () => {
 		const market = markets.find((item) => item.id === location.marketId);
 		if (!detail || !market || !location.itemId) return;
@@ -422,6 +460,7 @@ export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: Cus
 						installPath={installPath}
 						installing={installing}
 						detail={detail}
+						detailSource={detailSource}
 						enablingId={enablingId}
 						onInstallPath={setInstallPath}
 						onInstall={() => void handleInstall()}
@@ -429,7 +468,9 @@ export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: Cus
 						onOpenItem={(market, item) => void openMarketItem(market, item)}
 						onOpenPackage={(pkg) => void openPackage(pkg)}
 						onEnableItem={(market, item) => void enableItem(market, item)}
+						onDisableItem={(market, item) => void disableItem(market, item)}
 						onEnableDetail={() => void enableOpenDetail()}
+						onDisableDetail={location.view === "detail" ? () => void disableOpenDetail() : undefined}
 					/>
 				)}
 

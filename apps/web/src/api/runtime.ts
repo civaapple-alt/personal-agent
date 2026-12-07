@@ -116,6 +116,13 @@ export function enableLocalMarketItem(path: string, item: string): Promise<Local
 	});
 }
 
+export function disableLocalMarketItem(path: string, item: string): Promise<LocalMarketItem> {
+	return requestJson("/api/admin/runtime/local-resources", {
+		method: "DELETE",
+		body: JSON.stringify({ path, item }),
+	});
+}
+
 export function installLocalResource(path: string): Promise<{
 	kind: "pi-package" | "market";
 	source: string;

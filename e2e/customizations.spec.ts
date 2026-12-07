@@ -222,7 +222,22 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await page.getByRole("button", { name: "删除" }).click();
 	await expect(page.getByText("flash-e2e", { exact: true })).toHaveCount(0);
 
+	let codeReviewEnabled = true;
 	await page.route("**/api/admin/runtime/local-resources**", async (route) => {
+		if (route.request().method() === "DELETE") {
+			codeReviewEnabled = false;
+			await route.fulfill({
+				status: 200,
+				json: {
+					id: "code-review",
+					name: "code-review",
+					description: "Review a change",
+					enabled: false,
+					available: true,
+				},
+			});
+			return;
+		}
 		if (route.request().method() !== "GET") {
 			await route.continue();
 			return;
@@ -234,7 +249,7 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 					id: "code-review",
 					name: "code-review",
 					description: "Review a change",
-					enabled: true,
+					enabled: codeReviewEnabled,
 					available: true,
 					groups: [
 						{ id: "skills", title: "技能", items: [{ name: "review-pr", description: "Review a pull request" }] },
@@ -253,7 +268,7 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 						name: "Claude Plugins Official",
 						source: "/notes/claude-plugins-official",
 						items: [
-							{ id: "code-review", name: "code-review", description: "Review a change", enabled: true, available: true },
+							{ id: "code-review", name: "code-review", description: "Review a change", enabled: codeReviewEnabled, available: true },
 							{ id: "commit", name: "commit", description: "Commit the work", enabled: false, available: true },
 							{ id: "clean-gone", name: "clean-gone", description: "Remove gone branches", enabled: false, available: true },
 							{ id: "code-simplifier", name: "code-simplifier", description: "Simplify code", enabled: true, available: true },
@@ -267,10 +282,13 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await searchInput.fill("");
 	await page.getByRole("button", { name: "浏览市场" }).click();
 	await expect(page.getByRole("heading", { name: "Claude Plugins Official" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "已添加 code-review" })).toBeDisabled();
+	await expect(page.getByRole("button", { name: "取消 code-review" })).toBeEnabled();
 	await expect(page.getByRole("button", { name: "添加 commit" })).toBeEnabled();
 	await page.getByRole("button", { name: "code-review Review a change" }).click();
+	await expect(page.getByText("Claude Plugins Official", { exact: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "技能 1" })).toBeVisible();
+	await page.getByRole("button", { name: "取消 code-review" }).click();
+	await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 	await expect(page.getByText("review-pr", { exact: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "子智能体 1" })).toBeVisible();
 	await page.goBack();

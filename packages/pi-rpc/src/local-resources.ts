@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 
@@ -125,6 +125,20 @@ export function enableLocalMarketItem(skillsRoot: string, sourcePath: string, it
 	return { ...publicItem(item, true), enabled: true };
 }
 
+/** Remove one enabled plugin copy. The market registration and the source directory stay. */
+export function disableLocalMarketItem(skillsRoot: string, sourcePath: string, itemId: string): LocalMarketItem {
+	const source = resolveExistingDirectory(sourcePath);
+	const item = catalogEntries(source).find((entry) => entry.id === itemId);
+	if (!item) throw new Error("市场里没有这个插件。");
+	const installRoot = marketInstallRoot(skillsRoot, source);
+	if (!existsSync(installRoot)) throw new Error("还没有这个市场。");
+	const enabled = readEnabledIds(installRoot);
+	enabled.delete(item.id);
+	writeFileSync(join(installRoot, "enabled.json"), `${JSON.stringify({ items: [...enabled].sort() }, null, 2)}\n`);
+	removeTreeInside(installRoot, item.id);
+	return { ...publicItem(item, false), enabled: false };
+}
+
 export function describeLocalMarketItem(skillsRoot: string, marketId: string, itemId: string): LocalResourceDetail {
 	const installRoot = resolve(skillsRoot, "pa-local", marketId);
 	const source = readMarketSource(installRoot);
@@ -156,6 +170,11 @@ export function describeResourceDirectory(dir: string): LocalResourceDetail {
 export function collectLocalResourceLinks(root: string): LocalResourceLink[] {
 	const links: LocalResourceLink[] = [];
 	const used = new Set<string>();
+	const rootSkill = join(root, "SKILL.md");
+	if (existsSync(rootSkill)) {
+		pushLink(links, used, skillName(rootSkill, basename(root)), root, "dir", basename(root));
+		return links;
+	}
 	const walk = (dir: string) => {
 		let entries: Array<{
 			name: string;
@@ -237,7 +256,7 @@ export function listInstalledLocalMarkets(skillsRoot: string): LocalMarket[] {
 	return markets;
 }
 
-function registerLocalMarket(skillsRoot: string, source: string): string {
+function marketInstallRoot(skillsRoot: string, source: string): string {
 	const paLocal = resolve(skillsRoot, "pa-local");
 	const slug = sanitizeSkillName(basename(source));
 	if (!slug) throw new Error("目录名不能作为安装名。");
@@ -245,6 +264,17 @@ function registerLocalMarket(skillsRoot: string, source: string): string {
 	if (installRoot !== paLocal && !installRoot.startsWith(`${paLocal}${sep}`)) {
 		throw new Error("安装位置超出 Pi 用户技能目录。");
 	}
+	return installRoot;
+}
+
+function removeTreeInside(parent: string, name: string): void {
+	const dest = resolve(parent, name);
+	if (dest === parent || !dest.startsWith(`${parent}${sep}`)) return;
+	rmSync(dest, { recursive: true, force: true });
+}
+
+function registerLocalMarket(skillsRoot: string, source: string): string {
+	const installRoot = marketInstallRoot(skillsRoot, source);
 	mkdirSync(installRoot, { recursive: true });
 	writeFileSync(join(installRoot, "source.json"), `${JSON.stringify({ source }, null, 2)}\n`);
 	const enabledPath = join(installRoot, "enabled.json");

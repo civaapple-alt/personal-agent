@@ -49,6 +49,7 @@ export function MarketplaceView({
 	installPath,
 	installing,
 	detail,
+	detailSource,
 	enablingId,
 	onInstallPath,
 	onInstall,
@@ -56,7 +57,9 @@ export function MarketplaceView({
 	onOpenItem,
 	onOpenPackage,
 	onEnableItem,
+	onDisableItem,
 	onEnableDetail,
+	onDisableDetail,
 }: {
 	mode: "browse" | "manage" | "detail";
 	markets: LocalMarket[];
@@ -67,6 +70,7 @@ export function MarketplaceView({
 	installPath: string;
 	installing: boolean;
 	detail: LocalResourceDetail | null;
+	detailSource: string | null;
 	enablingId: string | null;
 	onInstallPath: (value: string) => void;
 	onInstall: () => void;
@@ -74,7 +78,9 @@ export function MarketplaceView({
 	onOpenItem: (market: LocalMarket, item: LocalMarketItem) => void;
 	onOpenPackage: (pkg: MarketPackage) => void;
 	onEnableItem: (market: LocalMarket, item: LocalMarketItem) => void;
+	onDisableItem: (market: LocalMarket, item: LocalMarketItem) => void;
 	onEnableDetail: () => void;
+	onDisableDetail?: () => void;
 }) {
 	const [filter, setFilter] = useState("all");
 	const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -133,7 +139,14 @@ export function MarketplaceView({
 
 	if (mode === "detail") {
 		return (
-			<MarketDetail detail={detail} loading={loading} enabling={Boolean(enablingId)} onEnable={onEnableDetail} />
+			<MarketDetail
+				detail={detail}
+				sourceName={detailSource}
+				loading={loading}
+				enabling={Boolean(enablingId)}
+				onEnable={onEnableDetail}
+				onDisable={onDisableDetail}
+			/>
 		);
 	}
 
@@ -198,6 +211,7 @@ export function MarketplaceView({
 									{visible.map((item) => {
 										const enabled = "enabled" in item ? item.enabled : true;
 										const available = "available" in item ? item.available : true;
+										const market = section.market;
 										return (
 											<div key={item.id} className="flex items-start gap-3 py-2.5 min-w-0">
 												<MarketGlyph />
@@ -216,7 +230,17 @@ export function MarketplaceView({
 														</p>
 													)}
 												</button>
-												{enabled ? (
+												{enabled && market && "enabled" in item ? (
+													<Button
+														variant="secondary"
+														size="sm"
+														disabled={enablingId === item.id}
+														aria-label={`取消 ${item.name}`}
+														onClick={() => onDisableItem(market, item)}
+													>
+														{enablingId === item.id ? "取消中…" : "取消"}
+													</Button>
+												) : enabled ? (
 													<Button
 														variant="secondary"
 														size="sm"
@@ -264,14 +288,18 @@ export function MarketplaceView({
 
 function MarketDetail({
 	detail,
+	sourceName,
 	loading,
 	enabling,
 	onEnable,
+	onDisable,
 }: {
 	detail: LocalResourceDetail | null;
+	sourceName: string | null;
 	loading: boolean;
 	enabling: boolean;
 	onEnable: () => void;
+	onDisable?: () => void;
 }) {
 	const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 	if (loading || !detail) return <p className="m-0 text-xs text-ink-muted">正在读取详情…</p>;
@@ -279,10 +307,21 @@ function MarketDetail({
 		<div className="flex flex-col gap-5">
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
+					{sourceName && <p className="m-0 mb-1 text-xs text-ink-secondary">{sourceName}</p>}
 					<h2 className="m-0 text-md font-semibold text-ink">{detail.name}</h2>
 					{detail.description && <p className="m-0 mt-1 text-xs text-ink-muted">{detail.description}</p>}
 				</div>
-				{detail.enabled ? (
+				{detail.enabled && onDisable ? (
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={enabling}
+						aria-label={`取消 ${detail.name}`}
+						onClick={onDisable}
+					>
+						{enabling ? "取消中…" : "取消"}
+					</Button>
+				) : detail.enabled ? (
 					<Button variant="secondary" size="sm" disabled>
 						已添加
 					</Button>

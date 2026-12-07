@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
 	describeLocalMarketItem,
+	disableLocalMarketItem,
 	enableLocalMarketItem,
 	installLocalResourceDirectory,
 	listInstalledLocalMarkets,
@@ -102,6 +103,43 @@ function existsSyncSafe(path: string): boolean {
 function basenameOf(path: string): string {
 	return path.split("/").pop() ?? "";
 }
+
+test("a plugin whose directory is itself a skill can be added", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "pa-local-skill-src-"));
+	const skillsRoot = mkdtempSync(join(tmpdir(), "pa-local-skill-dst-"));
+	t.after(() => {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(skillsRoot, { recursive: true, force: true });
+	});
+	mkdirSync(join(root, "review"), { recursive: true });
+	writeFileSync(
+		join(root, "review", "SKILL.md"),
+		"---\nname: review\ndescription: Review code changes\n---\n\nReview.\n",
+	);
+
+	const installed = await installLocalResourceDirectory({
+		sourcePath: root,
+		skillsRoot,
+		installPiPackage: async () => {
+			throw new Error("a skill directory must not call pi install");
+		},
+	});
+	const added = enableLocalMarketItem(skillsRoot, root, "review");
+	assert.equal(added.enabled, true);
+	const copy = join(installed.installRoot, "review", "review", "SKILL.md");
+	assert.equal(lstatSync(copy).isSymbolicLink(), false);
+	assert.match(readFileSync(copy, "utf8"), /Review\./);
+	writeFileSync(join(root, "review", "SKILL.md"), "changed\n");
+	assert.match(readFileSync(copy, "utf8"), /Review\./);
+
+	const removed = disableLocalMarketItem(skillsRoot, root, "review");
+	assert.equal(removed.enabled, false);
+	assert.equal(existsSyncSafe(copy), false);
+	assert.match(readFileSync(join(root, "review", "SKILL.md"), "utf8"), /changed/);
+	assert.equal(existsSyncSafe(join(installed.installRoot, "source.json")), true);
+	enableLocalMarketItem(skillsRoot, root, "review");
+	assert.equal(existsSyncSafe(join(installed.installRoot, "review", "review", "SKILL.md")), true);
+});
 
 test("a Pi package directory is registered with pi install and not linked as skills", async (t) => {
 	const root = mkdtempSync(join(tmpdir(), "pa-local-pkg-"));

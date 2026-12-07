@@ -16,7 +16,7 @@ tags: [server, http, sse, auth]
 - **资料空间（`routes/spaces.ts`）**：`/api/spaces`、按 `ownerDir` 隔离的 `docs/` 与 `artifacts/` 目录文件树与文档读写、附件上传管理与预览（无 Git 历史与版本反馈路由）。
 - **组织、工作区与预览（`routes/deliverables-orgs.ts`、`routes/workspace-folders.ts`）**：组织与工作区登记/授权、目录浏览器、工作区 Pi 信任与定制发现、本地预览服务管理。
 - **认证、协作与管理（`routes/admin-auth.ts`、`routes/auth-collaborators.ts`）**：`/api/bootstrap`、`/api/runtime`、`/api/runtime/insights`、登录/注册/令牌、组织成员与邀请、平台设置与审计。
-- **模型、信任与检索（`routes/model-settings.ts`、`routes/skill-trust.ts`、`routes/web-access.ts`、`routes/local-resources.ts`）**：模型目录与配置、按作用域浏览 Skill 和只读预览、网页检索与环境变量管理。超级管理员或本机回环所有者可用 `GET /api/admin/runtime/local-resources` 列出已登记市场，`GET /api/admin/runtime/local-resources/detail` 查看一个插件或目录里的技能、子智能体、MCP、规则和命令，并用 `POST /api/admin/runtime/local-resources` 登记目录或启用其中一个插件（见 [module-pi-rpc](../../../../packages/pi-rpc/SPEC.md)）。
+- **模型、信任与检索（`routes/model-settings.ts`、`routes/skill-trust.ts`、`routes/web-access.ts`、`routes/local-resources.ts`）**：模型目录与配置、按作用域浏览 Skill 和只读预览、网页检索与环境变量管理。超级管理员或本机回环所有者可用 `GET /api/admin/runtime/local-resources` 列出已登记市场，`GET /api/admin/runtime/local-resources/detail` 查看一个插件或目录里的技能、子智能体、MCP、规则和命令，并用 `POST /api/admin/runtime/local-resources` 登记目录或启用其中一个插件。`DELETE` 同一路径、正文 `{ path, item }` 只取消该插件的副本（见 [module-pi-rpc](../../../../packages/pi-rpc/SPEC.md)）。
 - **实时通道**：`/api/events` SSE 事件流推送运行态增量。
 
 ## 边界与不变量

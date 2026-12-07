@@ -2,6 +2,7 @@ import {
 	defaultPiSkillsRoot,
 	describeLocalMarketItem,
 	describeResourceDirectory,
+	disableLocalMarketItem,
 	enableLocalMarketItem,
 	installLocalResourceDirectory,
 	listInstalledLocalMarkets,
@@ -27,6 +28,29 @@ export function registerLocalResourceRoutes(app: Hono<ApiRouterEnv>): void {
 			if (market && item) return c.json(describeLocalMarketItem(defaultPiSkillsRoot(), market, item));
 			if (sourcePath) return c.json(describeResourceDirectory(sourcePath));
 			throw new HttpRequestError(400, "请指定市场条目或本地目录。");
+		} catch (error) {
+			if (error instanceof HttpRequestError) throw error;
+			throw new HttpRequestError(400, error instanceof Error ? error.message : String(error));
+		}
+	});
+
+	app.delete("/api/admin/runtime/local-resources", requireSuperAdminMiddleware, async (c) => {
+		const ctx = c.var.routeCtx;
+		const actor = c.var.actor;
+		const req = c.var.nodeReq!;
+		const body = await parseJsonBody(c);
+		const sourcePath = typeof body.path === "string" ? body.path.trim() : "";
+		const item = typeof body.item === "string" ? body.item.trim() : "";
+		if (!item) throw new HttpRequestError(400, "请指定要取消的插件。");
+		try {
+			const disabled = disableLocalMarketItem(defaultPiSkillsRoot(), sourcePath, item);
+			auditActorAction(ctx, req, actor, {
+				action: "admin.local_resource_disable",
+				targetType: "runtime_extension",
+				targetId: disabled.id,
+				detail: { source: sourcePath },
+			});
+			return c.json(disabled);
 		} catch (error) {
 			if (error instanceof HttpRequestError) throw error;
 			throw new HttpRequestError(400, error instanceof Error ? error.message : String(error));
