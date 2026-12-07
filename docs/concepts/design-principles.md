@@ -1,6 +1,6 @@
 # 设计思路
 
-本文补充 Personal Agent（PA）在协作模型、资产沉淀与运行边界上的核心取舍。产品定位、原则与非目标见根目录 [goal-and-requirements.md](../../goal-and-requirements.md)，顶层架构与三环硬边界见 [architecture.md](../../architecture.md)。
+本文补充 Personal Agent（PA）在协作模型、资产沉淀与运行边界上的核心取舍。顶层架构决策与非目标见根目录 [architecture.md](../../architecture.md)。
 
 ## 1. 单会话起手，按需拉起专家协作
 

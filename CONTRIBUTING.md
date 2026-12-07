@@ -8,7 +8,7 @@
 - 给出最短复现步骤，写清期望结果和实际结果，指出问题发生在登录、Project/Chat 对话、Board 协作、Space 交付或续接的哪一步。
 - 附上必要的脱敏日志、配置和截图。使用合成数据复现时，请给出可重复步骤；提交前移除密钥、邀请令牌、会话原文和私有业务资料。
 
-提议新功能时，描述工作场景、当前障碍和验收方式。涉及新子系统、依赖或扩大权限的改动，先说明接口、边界与验证方法，并对照 [goal-and-requirements.md](goal-and-requirements.md) 确认是否符合产品边界。
+提议新功能时，描述工作场景、当前障碍和验收方式。涉及新子系统、依赖或扩大权限的改动，先说明接口、边界与验证方法，并对照 [architecture.md](architecture.md) 确认是否符合架构与非目标边界。
 
 ## 提交代码或文档
 
@@ -38,7 +38,7 @@ Verification: npm run check, npm test.
 
 ## 贡献扩展与 Skill
 
-- 便携 Pi 扩展位于 [pi-extensions/](pi-extensions/SPEC.md)（零 `@pa/*` 宿主依赖，可直接用于原生 `pi`）；PA 宿主双半边扩展与内置工作流 Skill 位于 [pa-extensions/](pa-extensions/SPEC.md)。
+- 便携 Pi 扩展位于 [pi-extensions/](pi-extensions/README.md)（零 `@pa/*` 宿主依赖，可直接用于原生 `pi`）；PA 宿主双半边扩展与内置工作流 Skill 位于 [pa-extensions/](pa-extensions/README.md)。
 - 编写 Skill 时写清触发条件（`description`）、可执行步骤、依赖工具与约束边界，并移除任何私有业务背景。
 - 改编第三方内容前核对其许可、保留原归属，并将来源与许可写入 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

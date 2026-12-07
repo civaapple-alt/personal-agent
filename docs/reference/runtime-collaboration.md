@@ -1,6 +1,6 @@
 # 运行与协作参考
 
-本文档描述 Personal Agent（PA）单轨引擎 `UnifiedChatRuntime`（`packages/server/src/orchestrator/unified/`）的三条核心执行主链路、SQLite 轻总线委派、子 Tab `steer` 纠偏、后台长命令与人机门禁不变量。模块边界见 [orchestrator/SPEC.md](../../packages/server/src/orchestrator/SPEC.md)，业务实体见 [domain-model.md](domain-model.md)。
+本文档描述 Personal Agent（PA）单轨引擎 `UnifiedChatRuntime`（`packages/server/src/orchestrator/unified/`）的三条核心执行主链路、SQLite 轻总线委派、子 Tab `steer` 纠偏、后台长命令与人机门禁不变量。编排入口见 [orchestrator](../../packages/server/src/orchestrator/README.md)，业务实体见 [domain-model.md](domain-model.md)。
 
 ## 链路一：单会话直做流
 

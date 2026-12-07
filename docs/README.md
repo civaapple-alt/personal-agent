@@ -1,6 +1,6 @@
 # Personal Agent 文档索引
 
-根目录维护三份顶层活规范：[产品目标与边界](../goal-and-requirements.md)、[顶层架构与技术栈](../architecture.md)、[Pi 兼容性登记表](../pi-compatibility.md)；各包与核心模块旁维护分形 `SPEC.md`。本页是 `docs/` 下教程、指南、参考、提案与历史归档的完整入口。
+根目录维护两份精简活文档：[架构决策与边界](../architecture.md)、[Pi 兼容性与移除门禁](../pi-compatibility.md)。本页是 `docs/` 下教程、指南、参考、提案与历史归档的完整入口。
 
 ## 安装与使用
 
@@ -28,13 +28,13 @@
 
 | 你要查什么 | 阅读入口 |
 | --- | --- |
-| 产品定位、原则与非目标 | [goal-and-requirements.md](../goal-and-requirements.md)、[设计思路](concepts/design-principles.md) |
+| 架构决策与非目标 | [architecture.md](../architecture.md)、[设计思路](concepts/design-principles.md) |
 | 顶层架构、技术栈总表与三环硬边界 | [architecture.md](../architecture.md)、[pi-compatibility.md](../pi-compatibility.md) |
 | 核心业务对象与关系图 | [领域模型参考](reference/domain-model.md) |
 | 三条执行主链路、Board 并发与技能沉淀 | [运行与协作参考](reference/runtime-collaboration.md) |
 | SQLite 27 张表结构（15 基础设施 + 12 统一引擎表，`user_version = 1001`） | [SQLite 库表设计参考](reference/database-schema.md) |
 | 无 Git 目录隔离资料空间模型、权限与仓库文件关联 | [资料空间模型参考](reference/space-model.md) |
-| 模块规范（分形 `SPEC.md`） | [server](../packages/server/SPEC.md)、[contracts](../packages/contracts/SPEC.md)、[pi-rpc](../packages/pi-rpc/SPEC.md)、[extension-api](../packages/extension-api/SPEC.md)、[extension-sdk](../packages/extension-sdk/SPEC.md)、[web](../apps/web/SPEC.md)、[cli](../apps/cli/SPEC.md)、[pa-extensions](../pa-extensions/SPEC.md)、[pi-extensions](../pi-extensions/SPEC.md) |
+| 源码包入口 | [server](../packages/server/src/README.md)、[contracts](../packages/contracts/README.md)、[pi-rpc](../packages/pi-rpc/README.md)、[extension-api](../packages/extension-api/README.md)、[extension-sdk](../packages/extension-sdk/README.md)、[web](../apps/web/README.md)、[cli](../apps/cli/README.md)、[pa-extensions](../pa-extensions/README.md)、[pi-extensions](../pi-extensions/README.md) |
 | 开发环境、隔离团队沙盒、UI 设计系统与测试 | [开发指南](guides/development.md)、[UI 设计系统与组件规范](reference/ui-design-system.md)、[端到端测试（E2E）](../e2e/README.md)、[可运行示例](../examples/README.md) |
 | 跨 Agent 工作流与工具退路 | [跨 Agent 工作流矩阵](reference/cross-agent-workflows.md) |
 | pstack Skill 目录工具参考 | [pstack 方法工具参考](reference/pstack-tools.md) |

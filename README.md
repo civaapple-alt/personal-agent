@@ -2,7 +2,7 @@
 
 Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**。它以本机 **Pi RPC 子进程** 为唯一执行引擎，让你日常用一条干净的持久会话直连干活，遇到复杂任务时按需拉起多个 `AgentProfile` 专家分身并行协作并做跨模型独立验收，把正式方案沉淀到目录式资料空间（Spaces），把可复用的方法整理为原生 Pi Skills。
 
-产品定位、核心原则与边界见 [goal-and-requirements.md](goal-and-requirements.md)；顶层架构、技术栈总表与三环硬边界见 [architecture.md](architecture.md)。
+顶层架构决策与非目标见 [architecture.md](architecture.md)；Pi 适配与移除门禁见 [pi-compatibility.md](pi-compatibility.md)。
 
 ## 快速开始
 
@@ -50,15 +50,14 @@ npm run start:web
 - **团队与安全边界**：支持账号审核、多组织 RBAC、工作区授权与目录式资料空间。Pi 及其工具以服务进程所在系统账号权限运行，应用层工具白名单不构成操作系统级沙箱；接入真实仓库或对团队开放前请先阅读 [安全说明](SECURITY.md)。
 - **明确非目标**：不另建第二套 Agent 运行时，不内置代码编辑器或 PTY 终端；操作系统级沙箱、长期无人值守后台自治与公开人才市场仍在远期提案中。
 
-[产品目标](goal-and-requirements.md) · [顶层架构](architecture.md) · [领域模型](docs/reference/domain-model.md) · [完整文档索引](docs/README.md) · [提案目录](docs/proposed/README.md) · [0.10.7 发布说明](docs/releases/v0.10.7.md) · [变更日志](CHANGELOG.md)
+[顶层架构](architecture.md) · [Pi 兼容性](pi-compatibility.md) · [领域模型](docs/reference/domain-model.md) · [完整文档索引](docs/README.md) · [提案目录](docs/proposed/README.md) · [0.10.7 发布说明](docs/releases/v0.10.7.md) · [变更日志](CHANGELOG.md)
 
 ## 仓库结构
 
 ```text
 personal-agent/
-├── goal-and-requirements.md  # 产品目标、核心原则、当前能力与非目标（Spec 图根节点）
-├── architecture.md           # 顶层架构、技术栈总表、三环硬边界与核心决策
-├── pi-compatibility.md       # Pi RPC 协议、CLI 参数与扩展钩子适配登记表
+├── architecture.md           # 顶层架构决策与明确非目标
+├── pi-compatibility.md       # Pi RPC 协议、CLI 参数与扩展钩子适配移除门禁
 ├── apps/
 │   ├── cli/                  # 薄启动器（调用 @pa/server/boot，打包 apps/cli/dist/main.js）
 │   └── web/                  # React 19 网页工作台（UI Client 环，构建至 apps/web/dist/）

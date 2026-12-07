@@ -3,7 +3,7 @@
 Personal Agent 使用 Node.js 内置 `node:sqlite`（`DatabaseSync`）管理结构化元数据，数据库文件默认位于 `.data/personal-agent.db`，当前 Schema 版本为 **`user_version = 1001`**，新建库共计 **27 张表**（15 张基础设施表 + 12 张统一引擎表）。
 
 - 业务对象语义与关系图见 [domain-model.md](domain-model.md)
-- 存储模块边界见 [packages/server/src/storage/SPEC.md](../../packages/server/src/storage/SPEC.md)
+- 存储模块入口见 [packages/server/src/storage](../../packages/server/src/storage/README.md)
 - 资料空间文件布局见 [space-model.md](space-model.md)
 
 ## 存储边界原则

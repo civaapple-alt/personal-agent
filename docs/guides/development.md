@@ -29,11 +29,11 @@ npm run start:team:sandbox
 
 所有核心模块均维护了与源码并置的分形 `SPEC.md`，先读所属 `SPEC.md` 再进入实现：
 
-- **Wire 契约与校验**：[packages/contracts/SPEC.md](../../packages/contracts/SPEC.md)
-- **Pi RPC 底层原语**：[packages/pi-rpc/SPEC.md](../../packages/pi-rpc/SPEC.md)
-- **引擎宿主与单轨编排**：[packages/server/SPEC.md](../../packages/server/SPEC.md)（子规范：`orchestrator`、`storage`、`server`、`rpc`、`extensions`）
-- **网页工作台（React 19）**：[apps/web/SPEC.md](../../apps/web/SPEC.md) 与 [UI 设计系统](../reference/ui-design-system.md)
-- **扩展体系**：[pa-extensions/SPEC.md](../../pa-extensions/SPEC.md) 与 [pi-extensions/SPEC.md](../../pi-extensions/SPEC.md)
+- **Wire 契约与校验**：[packages/contracts](../../packages/contracts/README.md)
+- **Pi RPC 底层原语**：[packages/pi-rpc](../../packages/pi-rpc/README.md)
+- **引擎宿主与单轨编排**：[packages/server/src](../../packages/server/src/README.md)
+- **网页工作台（React 19）**：[apps/web](../../apps/web/README.md) 与 [UI 设计系统](../reference/ui-design-system.md)
+- **扩展体系**：[pa-extensions](../../pa-extensions/README.md) 与 [pi-extensions](../../pi-extensions/README.md)
 
 ## 选择验证范围
 

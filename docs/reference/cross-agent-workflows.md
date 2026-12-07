@@ -2,7 +2,7 @@
 
 PA 仓库使用 [工作流路由](../../pa-extensions/workflow/skills/pa-choosing-a-workflow/SKILL.md)。先判断是否有代码工作区，再判断是否有 Pi `spec_*` 工具。行为变更进入头脑风暴；纯问答、只读检查和不改变行为的编辑直接处理。
 
-本仓库的编号提案（[提案目录](../proposed/README.md)）是仓库内的持久计划层，由仓库本地的 [proposal-design](../../.agents/skills/proposal-design/SKILL.md) 与 [proposal-scoped-execution](../../.agents/skills/proposal-scoped-execution/SKILL.md) 维护，不随 `pa-extensions/workflow` 分发，分发的路由与头脑风暴也不引用它们；入口写在 [开发导航](../../AGENTS.md#跨-agent-工作流)。头脑风暴只保留通用规则：分阶段的大事项交给工作区自身的计划约定，实现已批准计划的一部分时视其决策为已批准设计。阶段内每次代码改动仍建 task-spec，完成后回写 `SPEC.md`，提案只记录阶段状态和验证证据。遵循用户的明确指令、当前 Agent 权限以及宿主已有边界。
+本仓库的编号提案（[提案目录](../proposed/README.md)）作为历史与分阶段规划记录保存；日常代码约束由 `npm run check` 与离线测试执行，架构边界见 [architecture.md](../../architecture.md)。遵循用户的明确指令、当前 Agent 权限以及宿主已有边界。
 
 ## 发现与运行
 

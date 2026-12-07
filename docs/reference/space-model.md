@@ -2,7 +2,7 @@
 
 Personal Agent 为正式方案、调研稿、审验报告与交接工件提供**无 Git 目录隔离资料空间（`SpaceFileStore`）**。空间以宿主机普通文件目录存储在 `.data/spaces/`，按 `ownerDir` 强制隔离写权限（每个 Agent 仅可写入自有目录，同项目成员全员可读），彻底消除独立 Git 仓库的索引锁与合并冲突。
 
-存储层边界见 [packages/server/src/storage/SPEC.md](../../packages/server/src/storage/SPEC.md)，索引表结构见 [database-schema.md](database-schema.md)。
+存储层入口见 [packages/server/src/storage](../../packages/server/src/storage/README.md)，索引表结构见 [database-schema.md](database-schema.md)。
 
 ## 空间类型与目录隔离
 

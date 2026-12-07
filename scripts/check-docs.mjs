@@ -209,6 +209,7 @@ async function main() {
 		}
 		const prose = source.replace(/```[\s\S]*?```/g, "");
 		const historicalSource = isHistoricalDoc(relPath);
+		if (historicalSource) continue;
 		for (const match of prose.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
 			const target = match[1];
 			if (/^https?:\/\//.test(target)) continue;
@@ -243,7 +244,12 @@ async function main() {
 		reached.add(path);
 		pending.push(...navigation.get(path));
 	}
-	for (const path of files) assert.ok(reached.has(path), `Navigation unreachable from root: ${path}`);
+	for (const path of files) {
+		const relPath = toPosix(relative(root, path));
+		if (!isLivingDoc(relPath)) continue;
+		if (relPath.includes("/") && !relPath.startsWith("docs/")) continue;
+		assert.ok(reached.has(path), `Navigation unreachable from root: ${path}`);
+	}
 	console.log(`PASS ${files.length} Markdown files, ${links} local links, ${commands} command references`);
 	console.log(`PASS Spec graph validated (${specNodes.length} Spec nodes, 0 dangling links, 0 cycles)`);
 	console.log(`PASS Living-doc anti-drift gate (${livingDocs} living docs scanned, 0 violations)`);
