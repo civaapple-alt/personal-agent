@@ -15,6 +15,7 @@ tags: [pi-rpc, subprocess, protocol]
 ## 公开面
 
 - 进程会话控制器、RPC 命令发送器、事件订阅与中断句柄。
+- 本地目录安装：Pi 包（`package.json` 的 `pi` 资源，或顶层 `skills` / `prompts` / `extensions` / `themes`）交给 `pi install <绝对路径>`，本地包记住原路径，不复制。其他目录只登记为市场，不批量启用。市场条目来自 `marketplace.json` 或目录里的插件和技能；没有本地文件的条目不能启用。点「添加」才把该插件的技能、命令和子智能体复制到 `~/.pi/agent/skills/pa-local/<市场>/<插件>/`。详情按技能、子智能体、MCP、规则、命令分组读取本地目录。`source.json` 记录来源，`enabled.json` 记录已启用条目。
 - `DialogBroker`：将 Pi 子进程发出的结构化 UI 确认/提问请求挂起为可响应句柄，供宿主 HTTP 接口（`/api/dialogs/:id/respond`）回填结果。
 - 目录补充说明：[README.md](README.md)
 

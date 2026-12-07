@@ -50,7 +50,7 @@ Personal Agent（PA）是一套可自部署的**跨项目 AI 协作工作台**�
 - **分形 Spec 图谱与纯 Skill 工作流**：通过便携 `pi-extensions/spec-graph` 为绑定代码工作区的项目提供 8 个 `spec_*` 工具（按读写权限分层装配）与 `.pa/context/` 临时任务规格管理；通过 `pa-extensions/workflow` 的 3 行命名段路由与三角色 Skill 家族驱动冷启动建图、需求澄清与 Spec 回写；右侧纯只读 `Specs` 面板实时可视化图谱并提供一键 `/skill:pa-setting-up-a-project` 冷启动入口。
 - **无 Git 目录隔离资料空间（Spaces）**：以普通文件目录存储 `docs/` 与 `artifacts/`（支持多文件目录条目与沙盒 HTML 预览），项目空间按 `spaces/<projectId>/<owner>/{docs,artifacts}/` 隔离写权限（自己写、同项目全员读），彻底消除 Git 写锁与冲突。
 - **人机确认与富交互卡片**：内置双半边宿主扩展（`ask-user-question`、`next-steps`、`visualize`、`space`、`self-inspect`、`web-access`、`workflow`），支持 `DialogBroker` 结构化提问/确认、内联图表与可交互预览。
-- **原生定制与运行洞察（Customizations & Insights）**：Customizations 按分类列出本机已安装项（`pi list` 的 User packages、技能名称与一行说明、子 Agent Profile、全量 `/` 斜杠命令），按来源分组；Settings 仍持有技能文件、扩展配置与运行配置等深度面。可根据运行证据提出 Skill 创建或更新建议；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
+- **原生定制与运行洞察（Customizations & Insights）**：Customizations 按分类列出本机已安装项（`pi list` 的 User packages、技能名称与一行说明、子 Agent Profile、全量 `/` 斜杠命令），按来源分组，浏览市场列出已登记的本地市场；插件需要逐个添加后才复制进 Pi 用户技能，并可查看其中的技能、子智能体、MCP 和规则（真正的 Pi 包仍用 `pi install` 登记原路径）；Settings 仍持有技能文件、扩展配置与运行配置等深度面。可根据运行证据提出 Skill 创建或更新建议；通过确定性 `Session Insights` 扫描真实 `.jsonl` 会话定位失败命令与返工热点。
 
 ## 明确非目标（Non-goals）
 

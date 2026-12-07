@@ -1,5 +1,11 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { fetchRuntimeOverview } from "../api/runtime.ts";
+import {
+	enableLocalMarketItem,
+	fetchLocalMarkets,
+	fetchLocalResourceDetail,
+	fetchRuntimeOverview,
+	installLocalResource,
+} from "../api/runtime.ts";
 import { fetchManagedSkills, type ManagedSkillEntryDto, type PiNativeSkillDto } from "../api/skillTrust.ts";
 import {
 	type AgentProfileWithOverrideDto,
@@ -23,10 +29,16 @@ import {
 	previewCatalogItems,
 	skillCatalogRows,
 } from "./customization-catalog.ts";
+import {
+	type LocalMarket,
+	type LocalMarketItem,
+	type LocalResourceDetail,
+	type MarketPackage,
+	MarketplaceView,
+} from "./MarketplaceView.tsx";
 
 export interface CustomizationsViewProps {
 	orgId?: string | null;
-	onOpenSkillsTrust?: () => void;
 	onNotice?: (message: string) => void;
 	onError?: (message: string) => void;
 }
@@ -53,7 +65,9 @@ const STATIC_EMPTY: Partial<Record<CategoryId, string>> = {
  * Installed-catalog hub. Plugins come from `pi list` User packages; skills, agents, and
  * slash commands are grouped by source. MCP, rules, and hooks have no install catalog here.
  */
-export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError }: CustomizationsViewProps) {
+type Surface = "catalog" | "market" | "manage" | "detail";
+
+export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsViewProps) {
 	const [agents, setAgents] = useState<AgentProfileWithOverrideDto[]>([]);
 	const [pluginRows, setPluginRows] = useState<CatalogRow[]>([]);
 	const [commands, setCommands] = useState<PiNativeCommandDto[]>([]);
@@ -71,49 +85,90 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 	const [newTools, setNewTools] = useState("read,grep,find,ls");
 	const [newPrompt, setNewPrompt] = useState("");
 	const [saving, setSaving] = useState(false);
+	const [installPath, setInstallPath] = useState("");
+	const [installing, setInstalling] = useState(false);
+	const [surface, setSurface] = useState<Surface>("catalog");
+	const [markets, setMarkets] = useState<LocalMarket[]>([]);
+	const [packages, setPackages] = useState<MarketPackage[]>([]);
+	const [marketsLoading, setMarketsLoading] = useState(false);
+	const [marketsError, setMarketsError] = useState<string | null>(null);
+	const [detail, setDetail] = useState<LocalResourceDetail | null>(null);
+	const [detailTarget, setDetailTarget] = useState<{ source: string; itemId: string } | null>(null);
+	const [detailLoading, setDetailLoading] = useState(false);
+	const [enablingId, setEnablingId] = useState<string | null>(null);
 
 	const loadAgents = useCallback(async () => {
 		const { profiles } = await fetchAgentProfiles(orgId);
 		setAgents(profiles);
 	}, [orgId]);
 
-	const load = useCallback(async () => {
-		setLoading(true);
+	const load = useCallback(
+		async (refreshSkills = false) => {
+			setLoading(true);
+			try {
+				const [profilesResult, overview, commandsResult] = await Promise.all([
+					fetchAgentProfiles(orgId),
+					fetchRuntimeOverview(),
+					fetchPiCommands(false),
+				]);
+				setAgents(profilesResult.profiles);
+				setPluginRows(
+					pluginCatalogRows({
+						piUserPackages: overview.piUserPackages,
+						extensions: overview.extensions,
+					}),
+				);
+				setPackages(
+					(overview.piUserPackages ?? []).map((item) => ({
+						id: item.id,
+						name: item.name,
+						description: item.description,
+						path: item.path,
+					})),
+				);
+				setProbeError(overview.base.probeError);
+				setCommands(commandsResult.commands);
+			} catch (error) {
+				onError?.(error instanceof Error ? error.message : String(error));
+			}
+			try {
+				const skills = await fetchManagedSkills(refreshSkills ? { refresh: true } : undefined);
+				setManagedSkills(skills.skills);
+				setPiNativeSkills(skills.piNativeSkills ?? []);
+				setSkillsError(skills.piNativeSkillsError ?? null);
+			} catch (error) {
+				setManagedSkills([]);
+				setPiNativeSkills([]);
+				setSkillsError(error instanceof Error ? error.message : String(error));
+			} finally {
+				setLoading(false);
+			}
+		},
+		[orgId, onError],
+	);
+
+	const loadMarkets = useCallback(async () => {
+		setMarketsLoading(true);
 		try {
-			const [profilesResult, overview, commandsResult] = await Promise.all([
-				fetchAgentProfiles(orgId),
-				fetchRuntimeOverview(),
-				fetchPiCommands(false),
-			]);
-			setAgents(profilesResult.profiles);
-			setPluginRows(
-				pluginCatalogRows({
-					piUserPackages: overview.piUserPackages,
-					extensions: overview.extensions,
-				}),
-			);
-			setProbeError(overview.base.probeError);
-			setCommands(commandsResult.commands);
+			const result = await fetchLocalMarkets();
+			setMarkets(result.markets);
+			setMarketsError(null);
 		} catch (error) {
-			onError?.(error instanceof Error ? error.message : String(error));
-		}
-		try {
-			const skills = await fetchManagedSkills();
-			setManagedSkills(skills.skills);
-			setPiNativeSkills(skills.piNativeSkills ?? []);
-			setSkillsError(skills.piNativeSkillsError ?? null);
-		} catch (error) {
-			setManagedSkills([]);
-			setPiNativeSkills([]);
-			setSkillsError(error instanceof Error ? error.message : String(error));
+			setMarkets([]);
+			setMarketsError(error instanceof Error ? error.message : String(error));
 		} finally {
-			setLoading(false);
+			setMarketsLoading(false);
 		}
-	}, [orgId, onError]);
+	}, []);
 
 	useEffect(() => {
 		void load();
 	}, [load]);
+
+	useEffect(() => {
+		if (surface !== "market" && surface !== "manage") return;
+		void loadMarkets();
+	}, [surface, loadMarkets]);
 
 	const skillRows = useMemo(
 		() => skillCatalogRows({ managed: managedSkills, piNative: piNativeSkills }),
@@ -132,6 +187,27 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 
 	const groups = useMemo(() => groupCatalogRows(filterCatalogRows(activeRows, query)), [activeRows, query]);
 	const staticEmpty = STATIC_EMPTY[category];
+
+	const handleInstall = async () => {
+		if (!installPath.trim()) {
+			onError?.("请提供本地目录的绝对路径");
+			return;
+		}
+		setInstalling(true);
+		try {
+			const result = await installLocalResource(installPath.trim());
+			onNotice?.(
+				result.kind === "pi-package" ? "已用 pi install 登记这个目录" : "已登记市场。插件需要逐个添加后才会启用。",
+			);
+			setInstallPath("");
+			await load(true);
+			setSurface("market");
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+		} finally {
+			setInstalling(false);
+		}
+	};
 
 	const handleCreateAgent = async () => {
 		if (!newName.trim()) {
@@ -175,6 +251,75 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 		}
 	};
 
+	const openMarketItem = async (market: LocalMarket, item: LocalMarketItem) => {
+		setSurface("detail");
+		setDetail(null);
+		setDetailTarget({ source: market.source, itemId: item.id });
+		setDetailLoading(true);
+		try {
+			setDetail(await fetchLocalResourceDetail({ market: market.id, item: item.id }));
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+			setSurface("market");
+		} finally {
+			setDetailLoading(false);
+		}
+	};
+
+	const openPackage = async (pkg: MarketPackage) => {
+		setSurface("detail");
+		setDetailTarget(null);
+		if (!pkg.path) {
+			setDetail({
+				id: pkg.id,
+				name: pkg.name,
+				description: pkg.description,
+				enabled: true,
+				available: false,
+				groups: [],
+			});
+			return;
+		}
+		setDetail(null);
+		setDetailLoading(true);
+		try {
+			setDetail(await fetchLocalResourceDetail({ path: pkg.path }));
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+			setSurface("market");
+		} finally {
+			setDetailLoading(false);
+		}
+	};
+
+	const enableItem = async (market: LocalMarket, item: LocalMarketItem) => {
+		setEnablingId(item.id);
+		try {
+			await enableLocalMarketItem(market.source, item.id);
+			onNotice?.(`已添加 ${item.name}`);
+			await loadMarkets();
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+		} finally {
+			setEnablingId(null);
+		}
+	};
+
+	const enableOpenDetail = async () => {
+		if (!detail || !detailTarget) return;
+		setEnablingId(detail.id);
+		try {
+			await enableLocalMarketItem(detailTarget.source, detailTarget.itemId);
+			onNotice?.(`已添加 ${detail.name}`);
+			setDetail({ ...detail, enabled: true });
+			await loadMarkets();
+		} catch (error) {
+			onError?.(error instanceof Error ? error.message : String(error));
+		} finally {
+			setEnablingId(null);
+		}
+	};
+
 	const emptyMessage = () => {
 		if (staticEmpty) return staticEmpty;
 		if (query.trim()) return "没有匹配的条目。";
@@ -190,172 +335,219 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 			<div className="max-w-4xl mx-auto flex flex-col gap-4">
 				<div>
 					<h1 className="m-0 text-lg font-semibold text-ink">Customizations</h1>
-					<p className="m-0 mt-1 text-xs text-ink-muted">
-						本机已安装的插件、技能、子 Agent 与斜杠命令，按来源分组。
-					</p>
-				</div>
-
-				<div className="flex items-center gap-2">
-					<div className="relative flex-1 min-w-0">
-						<SearchGlyph />
-						<Input
-							size="md"
-							className="pl-9"
-							placeholder="搜索插件、技能、MCP…"
-							aria-label="搜索当前分类"
-							value={query}
-							onChange={(e) => setQuery(e.target.value)}
-						/>
-					</div>
-					{onOpenSkillsTrust && (
-						<Button variant="primary" onClick={onOpenSkillsTrust}>
-							技能浏览
-						</Button>
+					{surface === "catalog" ? (
+						<p className="m-0 mt-1 text-xs text-ink-muted">
+							本机已安装的插件、技能、子 Agent 与斜杠命令，按来源分组。
+						</p>
+					) : (
+						<button
+							type="button"
+							className="mt-1 border-0 bg-transparent p-0 text-xs text-ink-secondary cursor-pointer hover:text-ink"
+							onClick={() => setSurface(surface === "market" ? "catalog" : "market")}
+						>
+							{surface === "market" ? "返回已安装清单" : "返回市场"}
+						</button>
 					)}
 				</div>
 
-				<div role="tablist" aria-label="自定义分类" className="flex items-center gap-1.5 flex-wrap">
-					{CATEGORIES.map((item) => {
-						const selected = category === item.id;
-						return (
-							<button
-								key={item.id}
-								type="button"
-								role="tab"
-								id={`custom-tab-${item.id}`}
-								aria-selected={selected}
-								aria-controls="custom-catalog-panel"
-								className={cn(
-									"h-7 px-3 rounded-full border text-xs cursor-pointer",
-									selected
-										? "bg-hover border-line-strong text-ink font-medium"
-										: "bg-stage border-line text-ink-secondary hover:bg-hover",
-								)}
-								onClick={() => setCategory(item.id)}
-							>
-								{item.label}
-							</button>
-						);
-					})}
-				</div>
-
-				{category === "agents" && createOpen && (
-					<div className="rounded-lg border border-line bg-subtle p-4 flex flex-col gap-3">
-						<div className="text-sm font-semibold text-ink">新建个人子 Agent Profile</div>
-						<div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+				{(surface === "catalog" || surface === "market") && (
+					<div className="flex items-center gap-2">
+						<div className="relative flex-1 min-w-0">
+							<SearchGlyph />
 							<Input
-								size="sm"
-								placeholder="名称 slug（如 flash-worker）"
-								value={newName}
-								onChange={(e) => setNewName(e.target.value)}
-							/>
-							<Input
-								size="sm"
-								placeholder="Pi --tools（逗号分隔，如 read,grep,find,ls）"
-								value={newTools}
-								onChange={(e) => setNewTools(e.target.value)}
+								size="md"
+								className="pl-9"
+								placeholder="搜索插件、技能、MCP…"
+								aria-label={surface === "market" ? "搜索市场" : "搜索当前分类"}
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
 							/>
 						</div>
-						<Input
-							size="sm"
-							placeholder="一句话职责与触发时机"
-							value={newDescription}
-							onChange={(e) => setNewDescription(e.target.value)}
-						/>
-						<textarea
-							className="w-full min-h-[84px] rounded-md border border-line bg-stage px-3 py-2 text-xs text-ink resize-y"
-							placeholder="System Prompt 正文…"
-							value={newPrompt}
-							onChange={(e) => setNewPrompt(e.target.value)}
-						/>
-						<div className="flex items-center justify-end gap-2">
-							<Button variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
-								取消
+						{surface === "catalog" ? (
+							<Button variant="primary" className="rounded-full" onClick={() => setSurface("market")}>
+								浏览市场
 							</Button>
-							<Button variant="primary" size="sm" disabled={saving} onClick={() => void handleCreateAgent()}>
-								{saving ? "保存中…" : "创建"}
+						) : (
+							<Button variant="primary" className="rounded-full" onClick={() => setSurface("manage")}>
+								管理
 							</Button>
-						</div>
+						)}
 					</div>
 				)}
 
-				<div role="tabpanel" id="custom-catalog-panel" aria-labelledby={`custom-tab-${category}`}>
-					{loading && activeRows.length === 0 && !staticEmpty ? (
-						<div className="text-xs text-ink-muted py-6">正在加载自定义能力清单…</div>
-					) : (
-						<div className="flex flex-col gap-4">
-							{category === "skills" && skillsError && (
-								<p className="m-0 text-xs text-danger-text">查询技能失败：{skillsError}</p>
-							)}
-							{category === "agents" && (
-								<div className="flex justify-end">
-									<Button
-										variant="secondary"
-										size="sm"
-										aria-label="新建子 Agent"
-										onClick={() => setCreateOpen((open) => !open)}
+				{surface !== "catalog" && (
+					<MarketplaceView
+						mode={surface === "detail" || surface === "manage" ? surface : "browse"}
+						markets={markets}
+						packages={packages}
+						query={query}
+						loading={surface === "detail" ? detailLoading : marketsLoading}
+						error={marketsError}
+						installPath={installPath}
+						installing={installing}
+						detail={detail}
+						enablingId={enablingId}
+						onInstallPath={setInstallPath}
+						onInstall={() => void handleInstall()}
+						onOpenManage={() => setSurface("manage")}
+						onOpenItem={(market, item) => void openMarketItem(market, item)}
+						onOpenPackage={(pkg) => void openPackage(pkg)}
+						onEnableItem={(market, item) => void enableItem(market, item)}
+						onEnableDetail={() => void enableOpenDetail()}
+					/>
+				)}
+
+				{surface === "catalog" && (
+					<>
+						<div role="tablist" aria-label="自定义分类" className="flex items-center gap-1.5 flex-wrap">
+							{CATEGORIES.map((item) => {
+								const selected = category === item.id;
+								return (
+									<button
+										key={item.id}
+										type="button"
+										role="tab"
+										id={`custom-tab-${item.id}`}
+										aria-selected={selected}
+										aria-controls="custom-catalog-panel"
+										className={cn(
+											"h-7 px-3 rounded-full border text-xs cursor-pointer",
+											selected
+												? "bg-hover border-line-strong text-ink font-medium"
+												: "bg-stage border-line text-ink-secondary hover:bg-hover",
+										)}
+										onClick={() => setCategory(item.id)}
 									>
-										{createOpen ? "收起新建" : "+ 新建"}
+										{item.label}
+									</button>
+								);
+							})}
+						</div>
+
+						{category === "agents" && createOpen && (
+							<div className="rounded-lg border border-line bg-subtle p-4 flex flex-col gap-3">
+								<div className="text-sm font-semibold text-ink">新建个人子 Agent Profile</div>
+								<div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
+									<Input
+										size="sm"
+										placeholder="名称 slug（如 flash-worker）"
+										value={newName}
+										onChange={(e) => setNewName(e.target.value)}
+									/>
+									<Input
+										size="sm"
+										placeholder="Pi --tools（逗号分隔，如 read,grep,find,ls）"
+										value={newTools}
+										onChange={(e) => setNewTools(e.target.value)}
+									/>
+								</div>
+								<Input
+									size="sm"
+									placeholder="一句话职责与触发时机"
+									value={newDescription}
+									onChange={(e) => setNewDescription(e.target.value)}
+								/>
+								<textarea
+									className="w-full min-h-[84px] rounded-md border border-line bg-stage px-3 py-2 text-xs text-ink resize-y"
+									placeholder="System Prompt 正文…"
+									value={newPrompt}
+									onChange={(e) => setNewPrompt(e.target.value)}
+								/>
+								<div className="flex items-center justify-end gap-2">
+									<Button variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
+										取消
+									</Button>
+									<Button
+										variant="primary"
+										size="sm"
+										disabled={saving}
+										onClick={() => void handleCreateAgent()}
+									>
+										{saving ? "保存中…" : "创建"}
 									</Button>
 								</div>
-							)}
-							{staticEmpty ? (
-								<p className="m-0 text-xs text-ink-muted py-4">{staticEmpty}</p>
-							) : groups.length === 0 ? (
-								<p className="m-0 text-xs text-ink-muted py-4">{emptyMessage()}</p>
+							</div>
+						)}
+
+						<div role="tabpanel" id="custom-catalog-panel" aria-labelledby={`custom-tab-${category}`}>
+							{loading && activeRows.length === 0 && !staticEmpty ? (
+								<div className="text-xs text-ink-muted py-6">正在加载自定义能力清单…</div>
 							) : (
-								groups.map((group) => (
-									<CatalogGroupSection
-										key={group.title}
-										group={group}
-										expanded={Boolean(expanded[`${category}:${group.title}`])}
-										onToggle={() =>
-											setExpanded((prev) => ({
-												...prev,
-												[`${category}:${group.title}`]: !prev[`${category}:${group.title}`],
-											}))
-										}
-										renderAction={(row) => {
-											if (category === "agents") {
-												const agent = agents.find((item) => item.id === row.id);
-												if (!agent || agent.scope === "builtin") return null;
-												return (
-													<Button
-														variant="secondary"
-														size="sm"
-														onClick={() => void handleDeleteAgent(agent)}
-													>
-														删除
-													</Button>
-												);
-											}
-											if (category === "commands") {
-												return (
-													<Button
-														variant="secondary"
-														size="sm"
-														aria-label={`复制 ${row.name}`}
-														title={`复制 ${row.name}`}
-														onClick={() =>
-															void copyTextToClipboard(
-																row.name,
-																` ${row.name}`,
-																onNotice ?? (() => undefined),
-															)
-														}
-													>
-														复制
-													</Button>
-												);
-											}
-											return null;
-										}}
-									/>
-								))
+								<div className="flex flex-col gap-4">
+									{category === "skills" && skillsError && (
+										<p className="m-0 text-xs text-danger-text">查询技能失败：{skillsError}</p>
+									)}
+									{category === "agents" && (
+										<div className="flex justify-end">
+											<Button
+												variant="secondary"
+												size="sm"
+												aria-label="新建子 Agent"
+												onClick={() => setCreateOpen((open) => !open)}
+											>
+												{createOpen ? "收起新建" : "+ 新建"}
+											</Button>
+										</div>
+									)}
+									{staticEmpty ? (
+										<p className="m-0 text-xs text-ink-muted py-4">{staticEmpty}</p>
+									) : groups.length === 0 ? (
+										<p className="m-0 text-xs text-ink-muted py-4">{emptyMessage()}</p>
+									) : (
+										groups.map((group) => (
+											<CatalogGroupSection
+												key={group.title}
+												group={group}
+												expanded={Boolean(expanded[`${category}:${group.title}`])}
+												onToggle={() =>
+													setExpanded((prev) => ({
+														...prev,
+														[`${category}:${group.title}`]: !prev[`${category}:${group.title}`],
+													}))
+												}
+												renderAction={(row) => {
+													if (category === "agents") {
+														const agent = agents.find((item) => item.id === row.id);
+														if (!agent || agent.scope === "builtin") return null;
+														return (
+															<Button
+																variant="secondary"
+																size="sm"
+																onClick={() => void handleDeleteAgent(agent)}
+															>
+																删除
+															</Button>
+														);
+													}
+													if (category === "commands") {
+														return (
+															<Button
+																variant="secondary"
+																size="sm"
+																aria-label={`复制 ${row.name}`}
+																title={`复制 ${row.name}`}
+																onClick={() =>
+																	void copyTextToClipboard(
+																		row.name,
+																		` ${row.name}`,
+																		onNotice ?? (() => undefined),
+																	)
+																}
+															>
+																复制
+															</Button>
+														);
+													}
+													return null;
+												}}
+											/>
+										))
+									)}
+								</div>
 							)}
 						</div>
-					)}
-				</div>
+					</>
+				)}
 			</div>
 		</div>
 	);

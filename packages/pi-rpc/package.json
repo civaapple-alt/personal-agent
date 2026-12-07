@@ -12,6 +12,7 @@
 		"./prompt-usage": "./src/prompt-usage.ts",
 		"./pi-rpc-worker": "./src/pi-rpc-worker.ts",
 		"./model-catalog": "./src/model-catalog.ts",
-		"./pi-packages": "./src/pi-packages.ts"
+		"./pi-packages": "./src/pi-packages.ts",
+		"./local-resources": "./src/local-resources.ts"
 	}
 }

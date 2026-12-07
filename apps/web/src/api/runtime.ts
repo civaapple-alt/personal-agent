@@ -77,6 +77,57 @@ export function testRuntimeWebAccess(input?: {
 	});
 }
 
+export interface LocalMarketItem {
+	id: string;
+	name: string;
+	description: string;
+	enabled: boolean;
+	available: boolean;
+}
+
+export interface LocalResourceDetail {
+	id: string;
+	name: string;
+	description: string;
+	enabled: boolean;
+	available: boolean;
+	groups: Array<{ id: string; title: string; items: Array<{ name: string; description: string }> }>;
+}
+
+export function fetchLocalMarkets(): Promise<{
+	markets: Array<{ id: string; name: string; source: string; items: LocalMarketItem[] }>;
+}> {
+	return requestJson("/api/admin/runtime/local-resources");
+}
+
+export function fetchLocalResourceDetail(
+	query: { market: string; item: string } | { path: string },
+): Promise<LocalResourceDetail> {
+	const params = new URLSearchParams(
+		"path" in query ? { path: query.path } : { market: query.market, item: query.item },
+	);
+	return requestJson(`/api/admin/runtime/local-resources/detail?${params}`);
+}
+
+export function enableLocalMarketItem(path: string, item: string): Promise<LocalMarketItem> {
+	return requestJson("/api/admin/runtime/local-resources", {
+		method: "POST",
+		body: JSON.stringify({ path, item }),
+	});
+}
+
+export function installLocalResource(path: string): Promise<{
+	kind: "pi-package" | "market";
+	source: string;
+	installRoot: string;
+	names: string[];
+}> {
+	return requestJson("/api/admin/runtime/local-resources", {
+		method: "POST",
+		body: JSON.stringify({ path }),
+	});
+}
+
 export function testRuntimeSystemOne(): Promise<SystemOneTestResultDto> {
 	return requestJson("/api/admin/runtime/system-one/test", {
 		method: "POST",

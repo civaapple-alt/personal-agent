@@ -29,6 +29,7 @@ import { registerAdminRoutes, registerPublicAuthRoutes } from "./routes/admin-au
 import { registerBootstrapAndCollaboratorRoutes } from "./routes/auth-collaborators.ts";
 import type { ServerRouteContext } from "./routes/context.ts";
 import { registerDeliverableOrgPreviewRoutes } from "./routes/deliverables-orgs.ts";
+import { registerLocalResourceRoutes } from "./routes/local-resources.ts";
 import { registerModelSettingsRoutes } from "./routes/model-settings.ts";
 import { registerSkillTrustRoutes } from "./routes/skill-trust.ts";
 import { registerSpaceRoutes } from "./routes/spaces.ts";
@@ -245,6 +246,7 @@ export function createPersonalAgentServer(options: PersonalAgentServerOptions): 
 	apiRouter.use("/api/*", requireAuthMiddleware);
 	registerModelSettingsRoutes(apiRouter);
 	registerWebAccessRoutes(apiRouter);
+	registerLocalResourceRoutes(apiRouter);
 	registerAdminRoutes(apiRouter);
 	registerBootstrapAndCollaboratorRoutes(apiRouter);
 	registerSpaceRoutes(apiRouter);

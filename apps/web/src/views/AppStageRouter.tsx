@@ -112,7 +112,6 @@ export function AppStageRouter({
 				<ViewFade>
 					<CustomizationsView
 						orgId={effectiveOrgIdForScope}
-						onOpenSkillsTrust={() => navigateRoute({ tab: "settings", settingsSection: "skills" })}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
 					/>
