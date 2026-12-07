@@ -54,7 +54,7 @@ npm run start:web
 3. **按需拉起多专家协作与审验**：当任务需要多视角分工或独立验收时，直接在对话中要求启用协作公告板（`UnifiedBoard`），主会话会从 `AgentProfile`（内置 `scout`、`planner`、`worker`、`reviewer` 或自定义画像）按需派生分身并行处理，并支持reviewer 审查与报告。
 4. **沉淀到资料空间与 Skills**：将正式方案保存在资料空间；对经过验证的可复用流程，先检查现有 Skill，再经用户确认创建或更新标准 Pi Skill。
 
-更多日常操作见 [工作台使用指南](../guides/user-guide.md) 与 [工作台功能速查](../reference/workbench-quick-reference.md)。
+更多日常操作见 [工作台使用指南](../guides/user-guide.md)。
 
 ## 5. 处理常见启动问题
 

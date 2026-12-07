@@ -22,7 +22,6 @@
 | [联网搜索配置](guides/web-search.md) | Web Search 密钥与测试配置 |
 | [开发指南](guides/development.md) | 本地开发、构建与验证命令 |
 | [配置参考](reference/configuration.md) | 环境变量与运行时配置项 |
-| [工作台功能速查](reference/workbench-quick-reference.md)（[EN](reference/workbench-quick-reference.en.md)） | 随产品 `workbench-help` 扩展运行期读取的功能速查 |
 
 ## 测试、脚本与发布记录
 

@@ -1,6 +1,6 @@
 # 工作台使用指南
 
-本指南面向个人用户与团队成员日常使用 Personal Agent（PA）。首次安装与启动见 [安装与首次运行](../tutorials/getting-started.md)，功能速查见 [工作台功能速查](../reference/workbench-quick-reference.md)，服务端部署与账号权限见 [团队管理指南](team-administration.md)。
+本指南面向个人用户与团队成员日常使用 Personal Agent（PA）。首次安装与启动见 [安装与首次运行](../tutorials/getting-started.md)，服务端部署与账号权限见 [团队管理指南](team-administration.md)。
 
 ## 加入组织
 
