@@ -1,10 +1,84 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	copyableAgentReply,
 	liveRunPlaceholder,
 	MAIN_AGGREGATION_TITLE,
 	shouldShowUserPromptBubble,
 } from "../apps/web/src/components/unified/unified-task-run-card.ts";
+
+describe("copyable agent reply", () => {
+	it("returns the trimmed markdown of a finished reply", () => {
+		assert.equal(copyableAgentReply({ status: "completed", outputText: "  结论\n" }), "结论");
+		assert.equal(copyableAgentReply({ status: "failed", outputText: "中途失败" }), "中途失败");
+		assert.equal(copyableAgentReply({ status: "cancelled", outputText: "已取消前的正文" }), "已取消前的正文");
+		assert.equal(copyableAgentReply({ status: "interrupted", outputText: "中断前的正文" }), "中断前的正文");
+	});
+
+	it("omits open runs and empty bodies", () => {
+		assert.equal(copyableAgentReply({ status: "queued", outputText: "还没开始" }), null);
+		assert.equal(copyableAgentReply({ status: "running", outputText: "正在写" }), null);
+		assert.equal(copyableAgentReply({ status: "waiting_human", outputText: "等你回答" }), null);
+		assert.equal(copyableAgentReply({ status: "completed", outputText: "  \n" }), null);
+	});
+
+	it("appends visualize diagrams and comparisons after the prose", () => {
+		const text = copyableAgentReply({
+			status: "completed",
+			outputText: "上图展示了三者关系。",
+			toolCards: [
+				{
+					toolCallId: "viz-diagram",
+					toolName: "visualize",
+					args: { type: "diagram", title: "关系图", mermaid: "graph TB\n  A-->B" },
+				},
+				{
+					toolCallId: "viz-compare",
+					toolName: "visualize",
+					args: {
+						type: "comparison",
+						title: "对比",
+						options: [
+							{
+								name: "TypeScript",
+								description: "JS 超集",
+								pros: ["编译期抓错"],
+								cons: ["需要编译"],
+								recommended: true,
+							},
+						],
+					},
+				},
+				{
+					toolCallId: "next",
+					toolName: "suggest_next_steps",
+					args: { suggestions: [{ label: "继续", prompt: "再写一段" }] },
+				},
+			],
+		});
+		assert.equal(
+			text,
+			[
+				"上图展示了三者关系。",
+				"关系图\n\n```mermaid\ngraph TB\n  A-->B\n```",
+				"对比\n\n### TypeScript · 推荐\nJS 超集\n+ 编译期抓错\n− 需要编译",
+			].join("\n\n"),
+		);
+	});
+
+	it("copies a diagram when the prose is empty", () => {
+		assert.equal(
+			copyableAgentReply({
+				status: "completed",
+				outputText: "",
+				toolCards: [
+					{ toolCallId: "viz", toolName: "visualize", args: { type: "diagram", mermaid: "graph LR\n  A-->B" } },
+				],
+			}),
+			"```mermaid\ngraph LR\n  A-->B\n```",
+		);
+	});
+});
 
 describe("UnifiedTaskRunCard chat bubble gating", () => {
 	it("shows a user bubble for real user prompts on main/direct turns", () => {

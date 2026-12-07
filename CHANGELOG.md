@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Finished agent replies in chat can be copied: a control at the end of the reply writes the markdown to the clipboard and briefly shows「已复制」. The payload includes the prose plus any visualize diagram (Mermaid source) and comparison card from that turn. The control appears once the run has ended.
+
 ## [0.10.6] - 2026-12-07
 
 See the [0.10.6 release guide](docs/releases/v0.10.6.md) for repo-chat subagent hand-back, full prompt and reply retention, a quieter transcript and sidebar, the wakeup-suppression fix, and the retrospective and workflow skill updates.

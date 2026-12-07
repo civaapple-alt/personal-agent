@@ -1,4 +1,4 @@
-import type { TaskRunToolCard, TaskRunTriggerSource } from "@pa/contracts";
+import { isTaskRunTerminal, type TaskRunStatus, type TaskRunToolCard, type TaskRunTriggerSource } from "@pa/contracts";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 
 export type RunBodySegment = { kind: "text"; start: number; text: string } | { kind: "card"; card: TaskRunToolCard };
@@ -92,6 +92,73 @@ export function splitByAskCards(outputText: string, cards: readonly TaskRunToolC
 	const rest = outputText.slice(cursor);
 	if (rest.trim()) segments.push({ kind: "text", start: cursor, text: rest });
 	return segments;
+}
+
+function trimmedStrings(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((item) => (typeof item === "string" && item.trim() ? [item.trim()] : []));
+}
+
+function formatDiagramCard(args: Record<string, unknown>): string | null {
+	const mermaid = typeof args.mermaid === "string" ? args.mermaid.trim() : "";
+	if (!mermaid) return null;
+	const title = typeof args.title === "string" ? args.title.trim() : "";
+	const fence = `\`\`\`mermaid\n${mermaid}\n\`\`\``;
+	return title ? `${title}\n\n${fence}` : fence;
+}
+
+function formatComparisonCard(args: Record<string, unknown>): string | null {
+	if (!Array.isArray(args.options)) return null;
+	const blocks: string[] = [];
+	for (const entry of args.options) {
+		if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+		const item = entry as Record<string, unknown>;
+		const name = typeof item.name === "string" ? item.name.trim() : "";
+		if (!name) continue;
+		const lines = [`### ${item.recommended === true ? `${name} · 推荐` : name}`];
+		if (typeof item.description === "string" && item.description.trim()) lines.push(item.description.trim());
+		for (const pro of trimmedStrings(item.pros)) lines.push(`+ ${pro}`);
+		for (const con of trimmedStrings(item.cons)) lines.push(`− ${con}`);
+		const mermaid = typeof item.mermaid === "string" ? item.mermaid.trim() : "";
+		if (mermaid) lines.push("", "```mermaid", mermaid, "```");
+		blocks.push(lines.join("\n"));
+	}
+	if (blocks.length === 0) return null;
+	const title = typeof args.title === "string" ? args.title.trim() : "";
+	return title ? `${title}\n\n${blocks.join("\n\n")}` : blocks.join("\n\n");
+}
+
+/** Text form of visualize diagrams and comparisons. Other tool cards stay out of the clipboard. */
+export function formatReplyVisuals(cards: readonly TaskRunToolCard[] | undefined): string {
+	const parts: string[] = [];
+	for (const card of cards ?? []) {
+		if (card.toolName !== "visualize") continue;
+		const formatted =
+			card.args.type === "diagram"
+				? formatDiagramCard(card.args)
+				: card.args.type === "comparison"
+					? formatComparisonCard(card.args)
+					: null;
+		if (formatted) parts.push(formatted);
+	}
+	return parts.join("\n\n");
+}
+
+/**
+ * Markdown source of a finished agent reply, including visualize diagrams and comparisons.
+ * Open runs are omitted so a still-streaming body is not copied as the final reply.
+ * Returns null when both the prose and the visuals are empty.
+ */
+export function copyableAgentReply(run: {
+	status: TaskRunStatus;
+	outputText: string;
+	toolCards?: readonly TaskRunToolCard[];
+}): string | null {
+	if (!isTaskRunTerminal(run.status)) return null;
+	const text = [run.outputText.trim(), formatReplyVisuals(run.toolCards)]
+		.filter((part) => part.length > 0)
+		.join("\n\n");
+	return text.length > 0 ? text : null;
 }
 
 /** Fixed Main aggregation title — not a user prompt bubble. */

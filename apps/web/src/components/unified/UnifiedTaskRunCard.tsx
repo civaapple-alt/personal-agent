@@ -1,14 +1,17 @@
 import type { TaskRunArtifactDto } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
+import { useEffect, useRef, useState } from "react";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
+import { writeTextToClipboard } from "../../clipboard.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
 import { Badge, CompactAge } from "../../primitives/index.ts";
+import { cn } from "../../utils/cn.ts";
 import { formatRunDuration } from "../../utils/formatters.ts";
 import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { splitPromptSpaceDocs } from "./space-doc-refs.ts";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
-import { shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-card.ts";
+import { copyableAgentReply, shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-card.ts";
 
 export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
@@ -70,6 +73,82 @@ export function UserPromptBubble({ text, note, sentAt, spaceDocs = [], onOpenSpa
 	);
 }
 
+function CopyIcon() {
+	return (
+		<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+			<rect x="5.25" y="5.25" width="7.5" height="7.5" rx="1.25" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M10.75 5.25V3.9c0-.5-.4-.9-.9-.9H3.9c-.5 0-.9.4-.9.9v5.95c0 .5.4.9.9.9h1.35"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function CheckIcon() {
+	return (
+		<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+			<path
+				d="M3.5 8.25 6.4 11.2 12.5 4.8"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+/** Copies one finished reply. Confirms inline so a long body is not echoed into a banner. */
+function CopyReplyButton({ text }: { text: string }) {
+	const [phase, setPhase] = useState<"idle" | "copied" | "failed">("idle");
+	const timerRef = useRef<number | null>(null);
+
+	useEffect(
+		() => () => {
+			if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+		},
+		[],
+	);
+
+	const label = phase === "copied" ? "已复制" : phase === "failed" ? "无法复制" : "复制回复";
+
+	return (
+		<button
+			type="button"
+			aria-label={label}
+			title={label}
+			aria-live="polite"
+			className={cn(
+				"self-start inline-flex items-center gap-1 h-6 px-1 rounded-xs border-0 bg-transparent text-micro cursor-pointer",
+				"hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+				phase === "copied"
+					? "text-success-text"
+					: phase === "failed"
+						? "text-danger-text"
+						: "text-ink-muted hover:text-ink",
+			)}
+			onClick={() => {
+				void (async () => {
+					const ok = await writeTextToClipboard(text);
+					setPhase(ok ? "copied" : "failed");
+					if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+					timerRef.current = window.setTimeout(() => {
+						setPhase("idle");
+						timerRef.current = null;
+					}, 1800);
+				})();
+			}}
+		>
+			{phase === "copied" ? <CheckIcon /> : <CopyIcon />}
+			{phase !== "idle" && <span>{label}</span>}
+		</button>
+	);
+}
+
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
 	onUseSuggestion: (value: string) => void;
@@ -101,6 +180,7 @@ export function UnifiedTaskRunCard({
 	const agentLabel = run.instanceName === "main" ? "Main" : `@${run.instanceName}`;
 	const duration = run.status === "running" ? null : formatRunDuration(run.startedAt, run.endedAt);
 	const outputText = run.outputText.trim();
+	const replyToCopy = copyableAgentReply({ status: run.status, outputText, toolCards: run.toolCards });
 	const askCards = (run.toolCards ?? []).filter((card) => card.toolName === "ask_user_question");
 	const otherCards = (run.toolCards ?? []).filter((card) => card.toolName !== "ask_user_question");
 
@@ -266,6 +346,7 @@ export function UnifiedTaskRunCard({
 						</p>
 					)}
 					<RunToolCards cards={otherCards} canExecute={canExecute} onUseSuggestion={onUseSuggestion} />
+					{replyToCopy && <CopyReplyButton text={replyToCopy} />}
 				</div>
 			</div>
 		</div>
