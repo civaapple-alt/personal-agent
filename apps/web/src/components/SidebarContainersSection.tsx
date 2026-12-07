@@ -57,6 +57,7 @@ export function SidebarContainersSection({
 	onNavigate,
 }: SidebarContainersSectionProps) {
 	const requestAgentTab = useWorkbenchStore((s) => s.requestAgentTab);
+	const requestWorkspaceCreate = useWorkbenchStore((s) => s.requestWorkspaceCreate);
 	const setSelectedWorkspaceId = useSessionStore((s) => s.setSelectedWorkspaceId);
 	const [projects, setProjects] = useState<ProjectDto[]>([]);
 	const [personalChats, setPersonalChats] = useState<ChatDto[]>([]);
@@ -435,7 +436,7 @@ export function SidebarContainersSection({
 
 			{/* Repositories section (personal single-repo chats) */}
 			<section aria-label="Repositories 容器" className="flex flex-col gap-0.5">
-				<div className="flex items-center justify-between gap-1 px-1 min-h-6">
+				<div className="group flex items-center justify-between gap-1 px-1 min-h-6">
 					<button
 						type="button"
 						className="border-0 bg-transparent p-0 text-micro font-medium text-ink-muted hover:text-ink cursor-pointer inline-flex items-center gap-1"
@@ -445,6 +446,21 @@ export function SidebarContainersSection({
 						<span aria-hidden="true">{reposCollapsed ? "▸" : "▾"}</span>
 						<span>Repositories</span>
 						<span className="text-ink-muted tabular-nums">{repoWorkspaces.length}</span>
+					</button>
+					<button
+						type="button"
+						className={cn(
+							"border-0 bg-transparent w-6 h-6 rounded-sm text-sm font-medium text-ink-muted hover:text-accent hover:bg-accent-soft cursor-pointer inline-flex items-center justify-center",
+							ROW_ACTION,
+						)}
+						aria-label="新建工作区"
+						title="新建工作区"
+						onClick={() => {
+							requestWorkspaceCreate();
+							onNavigate({ tab: "materials" });
+						}}
+					>
+						+
 					</button>
 				</div>
 

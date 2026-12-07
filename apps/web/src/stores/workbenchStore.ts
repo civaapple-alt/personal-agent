@@ -27,6 +27,8 @@ export interface WorkbenchStoreState {
 	activeProjectId: string | null;
 	activeUnifiedChatId: string | null;
 	requestedAgentTab: RequestedAgentTab | null;
+	/** Increments when the sidebar asks the workspaces page to open its create dialog. */
+	workspaceCreateNonce: number;
 	searchQuery: string;
 	mobileNavOpen: boolean;
 	sidebarCollapsed: boolean;
@@ -45,6 +47,7 @@ export interface WorkbenchStoreState {
 	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
 	requestAgentTab: (projectId: string, instanceName: string) => void;
 	clearRequestedAgentTab: () => void;
+	requestWorkspaceCreate: () => void;
 	setSearchQuery: (next: StateUpdater<string>) => void;
 	setMobileNavOpen: (next: StateUpdater<boolean>) => void;
 	setSidebarCollapsed: (next: StateUpdater<boolean>) => void;
@@ -127,6 +130,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	activeProjectId: initialRoute.projectId ?? null,
 	activeUnifiedChatId: initialRoute.unifiedChatId ?? null,
 	requestedAgentTab: null,
+	workspaceCreateNonce: 0,
 	searchQuery: "",
 	mobileNavOpen: false,
 	sidebarCollapsed: readStoredSidebarCollapsed(),
@@ -160,6 +164,7 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 			},
 		})),
 	clearRequestedAgentTab: () => set({ requestedAgentTab: null }),
+	requestWorkspaceCreate: () => set((state) => ({ workspaceCreateNonce: state.workspaceCreateNonce + 1 })),
 	setSearchQuery: (next) => set((state) => ({ searchQuery: resolveUpdater(state.searchQuery, next) })),
 	setMobileNavOpen: (next) => set((state) => ({ mobileNavOpen: resolveUpdater(state.mobileNavOpen, next) })),
 	setSidebarCollapsed: (next) =>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
 	addWorkspace,
 	type OrganizationDto,
@@ -22,6 +22,7 @@ import {
 	SplitPane,
 	Tabs,
 } from "../primitives/index.ts";
+import { useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
 
 interface WorkspacesViewProps {
@@ -129,6 +130,14 @@ export function WorkspacesView({
 		setNewWsAllowedUserIds([]);
 		setShowAddModal(true);
 	};
+
+	const workspaceCreateNonce = useWorkbenchStore((s) => s.workspaceCreateNonce);
+	const seenWorkspaceCreateNonce = useRef(0);
+	useEffect(() => {
+		if (workspaceCreateNonce === 0 || workspaceCreateNonce === seenWorkspaceCreateNonce.current) return;
+		seenWorkspaceCreateNonce.current = workspaceCreateNonce;
+		openAddModal();
+	}, [workspaceCreateNonce, allowLocalWorkspacePath, isAccountMode]);
 
 	const closeAddModal = () => {
 		if (submitting) return;

@@ -139,6 +139,11 @@ test("workbenchStore manages route initialization, banners, and archive confirma
 	assert.deepEqual(state.pendingArchiveConfirm, { matterId: "m_1", title: "Demo", archived: true });
 	assert.equal(state.archivingMatter, true);
 
+	useWorkbenchStore.getState().requestWorkspaceCreate();
+	assert.equal(useWorkbenchStore.getState().workspaceCreateNonce, 1);
+	useWorkbenchStore.getState().requestWorkspaceCreate();
+	assert.equal(useWorkbenchStore.getState().workspaceCreateNonce, 2);
+
 	useWorkbenchStore.getState().resetUiState();
 	state = useWorkbenchStore.getState();
 	assert.equal(state.searchQuery, "");
