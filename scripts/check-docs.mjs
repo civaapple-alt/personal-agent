@@ -234,7 +234,9 @@ async function main() {
 	);
 
 	const reached = new Set();
-	const pending = [join(root, "AGENTS.md"), join(root, "README.md")].filter((path) => navigation.has(path));
+	const pending = [join(root, "AGENTS.md"), join(root, "README.md"), join(root, "docs/README.md")].filter((path) =>
+		navigation.has(path),
+	);
 	while (pending.length) {
 		const path = pending.pop();
 		if (reached.has(path)) continue;
