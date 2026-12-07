@@ -1,6 +1,7 @@
 /** Executor request/result contracts and turn input/output shapes shared by Unified runner and runtime. */
 
 import type {
+	AgentProfileDto,
 	ModelSelection,
 	ProjectEventDto,
 	TaskRunActualModel,
@@ -100,6 +101,8 @@ export interface RunUnifiedTurnInput {
 	confirmFallbackToMain?: boolean;
 	workspaceDir?: string;
 	workspacePaths?: string[];
+	/** Profiles read from `.pi/agents` / `.pa/agents` for this turn. Stored rows keep the name. */
+	fileProfiles?: readonly AgentProfileDto[];
 	writeQueue?: WorkspaceWriteQueue;
 	spaceToolsFactory?: (ctx: {
 		role: "main" | "subagent";

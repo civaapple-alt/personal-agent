@@ -52,11 +52,19 @@ test("skills, agents, and commands group by install source", () => {
 		agentCatalogRows([
 			{ id: "builtin-scout", name: "scout", description: "", scope: "builtin" },
 			{ id: "personal-flash", name: "flash", description: "", scope: "personal" },
+			{
+				id: "file:shipped:flash-worker",
+				name: "flash-worker",
+				description: "",
+				scope: "global",
+				catalogGroup: "PA 随包",
+			},
+			{ id: "file:ws:helper", name: "helper", description: "", scope: "global", catalogGroup: "demo" },
 		]),
 	);
 	assert.deepEqual(
 		agents.map((group) => group.title),
-		["用户", "内置"],
+		["用户", "demo", "内置", "PA 随包"],
 	);
 
 	const commands = commandCatalogRows([

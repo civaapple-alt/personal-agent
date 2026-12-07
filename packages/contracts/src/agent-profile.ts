@@ -40,6 +40,11 @@ export interface AgentProfileDto {
 	systemPrompt: string;
 	enabled: boolean;
 	source: AgentProfileSource;
+	/**
+	 * Display group for a file profile. `PA 随包` for the running Personal Agent repo;
+	 * a workspace name for profiles read from that workspace. Absent on stored rows.
+	 */
+	catalogGroup?: string;
 	createdAt: string;
 	updatedAt: string;
 }

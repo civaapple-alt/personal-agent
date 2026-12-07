@@ -120,13 +120,13 @@ export function skillCatalogRows(input: {
 }
 
 export function agentCatalogRows(
-	agents: Array<{ id: string; name: string; description: string; scope: string }>,
+	agents: Array<{ id: string; name: string; description: string; scope: string; catalogGroup?: string }>,
 ): CatalogRow[] {
 	return agents.map((agent) => ({
 		id: agent.id,
 		name: agent.name,
 		description: agent.description,
-		group: agent.scope === "builtin" ? "内置" : "用户",
+		group: agent.catalogGroup || (agent.scope === "builtin" ? "内置" : "用户"),
 	}));
 }
 
@@ -142,6 +142,7 @@ export function commandCatalogRows(commands: PiNativeCommandDto[]): CatalogRow[]
 function groupRank(title: string): number {
 	if (title === "用户") return 0;
 	if (title === "内置") return 2;
+	if (title === "PA 随包") return 3;
 	return 1;
 }
 

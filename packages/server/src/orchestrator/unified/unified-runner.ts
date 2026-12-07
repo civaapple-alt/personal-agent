@@ -9,6 +9,7 @@
 import { type ProjectEventDto, requiresWorkspaceWriteLock } from "@pa/contracts";
 import type { ImageContent } from "@pa/pi-rpc";
 import { defaultPiSkillsRoot, resolveEnabledPluginAgent } from "@pa/pi-rpc/local-resources";
+import { mergePromptProfiles } from "../runtime/workspace-agent-files.ts";
 import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import { skillLinkedAgentsForPrompt } from "./skill-linked-agents.ts";
@@ -66,7 +67,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 	}
 	const signal = controller.signal;
 
-	const profiles = input.store.listAgentProfiles();
+	const profiles = mergePromptProfiles(input.store.listAgentProfiles(), input.fileProfiles ?? []);
 	const mainTools = input.mainTools ?? DEFAULT_MAIN_TOOLS;
 	const initialModelPolicy = input.getModelPolicy?.() ?? null;
 	const mainSystemPrompt = buildUnifiedSystemPrompt({
@@ -111,6 +112,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 			allowWriteProfiles: input.allowWriteProfiles ?? true,
 			getModelPolicy: input.getModelPolicy,
 			resolveSessionFile: (projectId, instanceName) => `/tmp/unified-sessions/${projectId}-${instanceName}.jsonl`,
+			fileProfiles: input.fileProfiles,
 		},
 	);
 
@@ -460,6 +462,7 @@ export async function runDirectSubagentTurn(input: {
 	executor: UnifiedTurnExecutor;
 	signal?: AbortSignal;
 	workspacePaths?: string[];
+	fileProfiles?: RunUnifiedTurnInput["fileProfiles"];
 	writeQueue?: WorkspaceWriteQueue;
 	spaceToolsFactory?: RunUnifiedTurnInput["spaceToolsFactory"];
 	registerSteerHandle?: (handle: ActiveWorkerSteerHandle) => () => void;
@@ -478,7 +481,9 @@ export async function runDirectSubagentTurn(input: {
 	if (!member) {
 		throw new Error(`未找到子代理实例：${input.instanceName}`);
 	}
-	const profile = input.store.getAgentProfileByName(member.profileName);
+	const storedProfile = input.store.getAgentProfileByName(member.profileName);
+	const fileProfile = storedProfile ? undefined : input.fileProfiles?.find((item) => item.name === member.profileName);
+	const profile = storedProfile ?? fileProfile;
 	const rolePrompt = profile
 		? undefined
 		: resolveEnabledPluginAgent(defaultPiSkillsRoot(), member.profileName)?.systemPrompt;

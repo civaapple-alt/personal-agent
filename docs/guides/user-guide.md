@@ -40,7 +40,7 @@
 
 在「定制（Customizations）」与「设置」壳中管理专家画像、模型、技能与洞察（点侧栏「设置」后用左侧导航切换，无需反复打开菜单）：
 
-- **专家画像与模型（`AgentProfile`）**：查看内置 4 个预设（`scout`、`planner`、`worker`、`reviewer`）或新建自定义画像，配置工具白名单、挂载 Skills 与模型绑定；组织管理员可在组织层通过 `org_agent_profile_overrides` 覆写启停与模型。
+- **专家画像与模型（`AgentProfile`）**：查看内置 4 个预设（`scout`、`planner`、`worker`、`reviewer`）或新建自定义画像，配置工具白名单、挂载 Skills 与模型绑定。工作区根目录 `.pi/agents` 与 `.pa/agents` 里的 `*.agent.md` 会在加载时出现在子智能体列表里：正在运行的 Personal Agent 仓库归入「PA 随包」（现有 `flash-worker`、`test-writer`、`doc-writer`），其他工作区用工作区名称，并且不能在页面上删除。组织管理员可在组织层通过 `org_agent_profile_overrides` 覆写启停与模型。
 - **常用模型池**：超级管理员在设置壳「超管控制台」中维护常用模型池；非空时统一过滤可选模型列表，空池回退本机 Pi 完整目录。
 - **技能浏览**：在设置壳「技能」查看工作区与本机 Pi 发现的 Skills。可根据实际工作提出创建或更新建议，并在用户确认后使用 Pi 原生文件工具整理。
 - **运行洞察（Session Insights）**：在设置壳「运行洞察」零模型成本扫描可见作用域的真实 Pi `.jsonl` 会话日志，发现高频失败命令与返工热点。

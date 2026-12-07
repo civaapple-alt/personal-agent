@@ -2,13 +2,18 @@
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contracts";
+import { type AgentProfileDto, type BackgroundCommandDto, canProjectMemberExecute } from "@pa/contracts";
 import type { ImageContent, RpcExtensionUIDialogRequest, RpcExtensionUIResponsePayload } from "@pa/pi-rpc";
 import { resolveRepoAssetPath } from "../../build-support.ts";
 import { resolveEnvFilePath } from "../../extensions/env-credentials.ts";
 import { prepareWebAccessForWorker } from "../../extensions/web-access/runtime.ts";
 import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
 import { type PersonalAgentStore, UnifiedRepoError } from "../../storage/repositories.ts";
+import {
+	assembleFileAgentProfiles,
+	type FileAgentWorkspace,
+	visibleFileAgentProfiles,
+} from "../runtime/workspace-agent-files.ts";
 import { type BackgroundCommandOutputResult, BackgroundCommandService } from "./background-command-service.ts";
 import { PERSONAL_MAIN_TOOLS, type PersonalTurnContext, runPersonalDirectTurn } from "./personal-chat-turns.ts";
 import { createPiRpcUnifiedExecutor, type UnifiedRpcWorkerLike } from "./pi-rpc-executor.ts";
@@ -181,6 +186,28 @@ export class UnifiedChatRuntime {
 		};
 	};
 
+	private fileProfilesForChat(chat: { projectId: string | null; workspaceId: string | null }): AgentProfileDto[] {
+		const workspaces: FileAgentWorkspace[] = [];
+		const seen = new Set<string>();
+		const push = (workspaceId: string | null | undefined) => {
+			if (!workspaceId || seen.has(workspaceId)) return;
+			seen.add(workspaceId);
+			const workspace = this.store.getWorkspace(workspaceId);
+			if (!workspace?.repoPath) return;
+			workspaces.push({ id: workspace.id, name: workspace.name, repoPath: workspace.repoPath });
+		};
+		if (chat.projectId) {
+			for (const workspaceId of this.store.unified.listProjectWorkspaceIds(chat.projectId)) push(workspaceId);
+		}
+		push(chat.workspaceId);
+		const files = assembleFileAgentProfiles({
+			packageRoot: this.defaultCwd,
+			workspaces,
+			activeWorkspaceIds: workspaces.map((workspace) => workspace.id),
+		});
+		return visibleFileAgentProfiles(this.runStore.listAgentProfiles(), files);
+	}
+
 	private personalTurnContext(): PersonalTurnContext {
 		return {
 			store: this.store,
@@ -339,6 +366,7 @@ export class UnifiedChatRuntime {
 
 		const promise = (async () => {
 			try {
+				const fileProfiles = this.fileProfilesForChat(chat);
 				if (isDirectSubagent && chat.projectId && chat.instanceName) {
 					const settledRun = await runDirectSubagentTurn({
 						store: this.runStore,
@@ -351,6 +379,7 @@ export class UnifiedChatRuntime {
 						images: input.images,
 						spaceToolsFactory,
 						workspacePaths: workspace?.repoPath ? [workspace.repoPath] : [],
+						fileProfiles,
 						writeQueue: this.writeQueue,
 						signal: controller.signal,
 						executor: broadcastingExecutor,
@@ -381,6 +410,7 @@ export class UnifiedChatRuntime {
 						allowWriteProfiles: true,
 						confirmFallbackToMain: input.confirmFallbackToMain,
 						workspaceDir: workspace?.repoPath ?? undefined,
+						fileProfiles,
 						writeQueue: this.writeQueue,
 						signal: controller.signal,
 						executor: broadcastingExecutor,
@@ -404,6 +434,7 @@ export class UnifiedChatRuntime {
 						sessionFile: resolve(this.sessionsDir, `chat-${chat.id}-main.jsonl`),
 						signal: controller.signal,
 						executor: broadcastingExecutor,
+						fileProfiles,
 					});
 				}
 			} catch (error) {

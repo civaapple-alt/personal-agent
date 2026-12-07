@@ -585,7 +585,8 @@ export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: Cus
 												renderAction={(row) => {
 													if (category === "agents") {
 														const agent = agents.find((item) => item.id === row.id);
-														if (!agent || agent.scope === "builtin") return null;
+														if (!agent || agent.scope === "builtin" || agent.source === "file")
+															return null;
 														return (
 															<Button
 																variant="secondary"

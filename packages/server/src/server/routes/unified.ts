@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+	type AgentProfileDto,
 	type AgentProfileScope,
 	canProjectMemberExecute,
 	type ProjectMemberRole,
@@ -18,13 +19,33 @@ import {
 	validateSpecs,
 } from "../../../../../pi-extensions/spec-graph/core/index.ts";
 import { listServerExtensionSummaries } from "../../extensions/registry.ts";
+import {
+	assembleFileAgentProfiles,
+	visibleFileAgentProfiles,
+} from "../../orchestrator/runtime/workspace-agent-files.ts";
 import { resolveTrustedProjectResources } from "../../rpc/pi-resources.ts";
+import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import { canAccessWorkspace, canManageOrganization } from "../acl.ts";
 import { isSuperAdminActor, type RequestActor, requireActiveActor } from "../auth.ts";
 import { HttpRequestError } from "../http.ts";
 import { type ApiRouterEnv, parseJsonBody } from "../router.ts";
 import { parseIncomingFiles, parseIncomingImages } from "../uploads.ts";
 import { validateModelSelection } from "./model-settings.ts";
+
+function workspaceFileProfiles(
+	store: PersonalAgentStore,
+	actor: RequestActor | null,
+	packageRoot: string,
+): AgentProfileDto[] {
+	const workspaces = store
+		.listWorkspaces()
+		.filter((workspace) => !actor || canAccessWorkspace(store, actor, workspace))
+		.map((workspace) => ({ id: workspace.id, name: workspace.name, repoPath: workspace.repoPath }));
+	return visibleFileAgentProfiles(
+		store.unified.listAgentProfiles(),
+		assembleFileAgentProfiles({ packageRoot, workspaces }),
+	);
+}
 
 function resolveActorUserId(actor: RequestActor | null): string {
 	return actor?.user?.id ?? actor?.collaborator.id ?? "local-owner";
@@ -72,7 +93,10 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const actor = c.var.actor;
 		const orgId = c.req.query("orgId") || resolveActorOrgId(actor);
 		const userId = resolveActorUserId(actor);
-		const profiles = store.unified.listAgentProfiles({ orgId, userId });
+		const profiles = [
+			...store.unified.listAgentProfiles({ orgId, userId }),
+			...workspaceFileProfiles(store, actor, c.var.routeCtx.defaultCwd),
+		];
 		return c.json({ profiles });
 	});
 
@@ -196,7 +220,10 @@ export function registerUnifiedRoutes(app: Hono<ApiRouterEnv>): void {
 		const inheritLocalPiResources = Boolean(runtimeConfig?.inheritLocalPiResources);
 
 		const extensions = listServerExtensionSummaries();
-		const agents = store.unified.listAgentProfiles({ orgId, userId });
+		const agents = [
+			...store.unified.listAgentProfiles({ orgId, userId }),
+			...workspaceFileProfiles(store, actor, c.var.routeCtx.defaultCwd),
+		];
 		const skills = readPiNativeSkills ? await readPiNativeSkills({ inheritLocalPiResources }).catch(() => []) : [];
 		const mcpServers: Array<{ name: string; status: string }> = [];
 

@@ -23,6 +23,7 @@ export const AgentProfileDtoSchema = v.pipe(
 		systemPrompt: v.string(),
 		enabled: v.boolean(),
 		source: AgentProfileSourceSchema,
+		catalogGroup: v.optional(v.string()),
 		createdAt: nonEmptyString("createdAt is required"),
 		updatedAt: nonEmptyString("updatedAt is required"),
 	}),

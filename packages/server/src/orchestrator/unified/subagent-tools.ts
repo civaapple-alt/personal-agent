@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import {
+	type AgentProfileDto,
 	BUILTIN_AGENT_PROFILES,
 	hasBuiltinWriteTools,
 	isPureReadOnlyPiTools,
@@ -107,6 +108,8 @@ export interface SubagentToolOptions {
 	resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
 	/** Defaults to enabled `pa-local` copies. Tests pass a temp skills root. */
 	resolvePluginAgent?: (name: string) => PluginAgentRole | null;
+	/** Profiles read from `.pi/agents` and `.pa/agents`. A stored row with the same name wins. */
+	fileProfiles?: readonly AgentProfileDto[];
 }
 
 const VALID_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -150,6 +153,7 @@ export class SubagentToolHandler {
 	private readonly getModelPolicy?: () => SubagentModelPolicy | null;
 	private readonly resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
 	private readonly resolvePluginAgent: (name: string) => PluginAgentRole | null;
+	private readonly fileProfiles: readonly AgentProfileDto[];
 
 	constructor(store: UnifiedRunStore, callbacks: SubagentToolCallbacks = {}, options: SubagentToolOptions = {}) {
 		this.store = store;
@@ -160,6 +164,7 @@ export class SubagentToolHandler {
 		this.resolveSessionFile = options.resolveSessionFile;
 		this.resolvePluginAgent =
 			options.resolvePluginAgent ?? ((name) => resolveEnabledPluginAgent(defaultPiSkillsRoot(), name));
+		this.fileProfiles = options.fileProfiles ?? [];
 	}
 
 	private assertAuthorized(ctx: SubagentToolCallerContext, mode: "read" | "execute"): void {
@@ -309,10 +314,12 @@ export class SubagentToolHandler {
 		if (!title) throw new SubagentToolError("title 不能为空");
 		if (!task) throw new SubagentToolError("task 不能为空");
 
-		const saved = this.store.getAgentProfileByName(profileName);
-		if (saved && !saved.enabled) {
+		const stored = this.store.getAgentProfileByName(profileName);
+		if (stored && !stored.enabled) {
 			throw new SubagentToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
 		}
+		const fileProfile = stored ? null : (this.fileProfiles.find((profile) => profile.name === profileName) ?? null);
+		const saved = stored ?? fileProfile;
 		const plugin = saved ? null : this.resolvePluginAgent(profileName);
 		if (!saved && !plugin) {
 			throw new SubagentToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
@@ -324,8 +331,8 @@ export class SubagentToolHandler {
 			throw new SubagentToolError(`当前配置未开放包含写入工具的 Profile：${profileName}`, 400);
 		}
 		const modelPin = saved?.modelPin ?? null;
-		const profileId = saved?.id ?? null;
-		const rolePrompt = plugin?.systemPrompt;
+		const profileId = stored?.id ?? null;
+		const rolePrompt = fileProfile?.systemPrompt ?? plugin?.systemPrompt;
 		const roleDescription = (saved?.description || plugin?.description || "").trim();
 
 		let spawnModel: ModelSelection | null = null;

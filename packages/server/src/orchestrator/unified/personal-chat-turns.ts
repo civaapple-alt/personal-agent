@@ -1,8 +1,10 @@
 /** Personal / repo chat turns: Main rounds with lightweight (ephemeral) specialist delegation and single-batch handoff. */
 
 import { resolve } from "node:path";
+import type { AgentProfileDto } from "@pa/contracts";
 import type { ImageContent } from "@pa/pi-rpc";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
+import { mergePromptProfiles } from "../runtime/workspace-agent-files.ts";
 import type { UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import { recordSpaceDocArtifact, type UnifiedSseBroadcastFn } from "./runtime-broadcast.ts";
 import { skillLinkedAgentsForPrompt } from "./skill-linked-agents.ts";
@@ -36,11 +38,12 @@ export async function runPersonalDirectTurn(
 		sessionFile: string;
 		signal: AbortSignal;
 		executor: UnifiedTurnExecutor;
+		fileProfiles?: readonly AgentProfileDto[];
 	},
 ): Promise<void> {
 	const { runStore } = ctx;
 	const chat = ctx.store.unified.getChat(input.chatId);
-	const profiles = runStore.listAgentProfiles().filter((p) => p.enabled);
+	const profiles = mergePromptProfiles(runStore.listAgentProfiles(), input.fileProfiles ?? []);
 	const systemPrompt = buildUnifiedSystemPrompt({
 		role: "main",
 		profiles,
@@ -80,6 +83,7 @@ export async function runPersonalDirectTurn(
 		{
 			allowReviewerProfiles: true,
 			allowWriteProfiles: true,
+			fileProfiles: input.fileProfiles,
 			resolveSessionFile: (_projectId, instanceName) =>
 				resolve(ctx.sessionsDir, `chat-${input.chatId}-${instanceName}.jsonl`),
 		},

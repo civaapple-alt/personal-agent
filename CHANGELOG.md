@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Loading a workspace reads `*.agent.md` profiles from `.pi/agents` and `.pa/agents`. The running Personal Agent repository ships `flash-worker`, `test-writer`, and `doc-writer`, available in every chat. Files from another workspace are available only in chats bound to that workspace. A stored profile with the same name wins and is not overwritten.
+
 - Self-reported deliverables show a Space document as its owning agent and document title, with the update time. The model's "Space copy" wording is not shown. Workspace files are listed separately by filename.
 
 - Main and subagent tabs show a pulsing dot while that agent is queued or running. A subagent tab shows the one-line role description and the full assigned task above the reply, each collapsed to three lines until expanded. New dispatches store both. Older dispatches recover the task from the Pi session's first user message.
