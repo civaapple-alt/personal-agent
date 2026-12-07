@@ -1,6 +1,6 @@
 # 统一子代理委派便携扩展（`pi-extensions/unified-board/`）
 
-对应 `P-1004` / [P-1010](../../docs/proposed/p-1010.md) 的极简 3 工具便携 Pi 扩展，零 `@pa/*` / `packages/*` 依赖，严格遵循 `npm run check:pi-contract`（0 豁免）：
+极简 3 工具便携 Pi 扩展，零 `@pa/*` / `packages/*` 依赖，严格遵循 `npm run check:pi-contract`（0 豁免）：
 
 - [index.ts](index.ts)：
   - 仅在 `PA_UNIFIED_ROLE=main` 时注册 `define_subagent` 与纯异步 `invoke_subagent`（防止子 Agent 递归派生）；

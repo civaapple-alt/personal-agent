@@ -52,8 +52,14 @@ if (existsSync(compatPath)) {
 	}
 }
 
-// 3. No tracked dev-only prose creep (.pa/context/*.md, **/SPEC.md, .agents/skills/**/*.md or symlinks)
+// 3. No tracked dev-only prose creep (.pa/context/*.md, **/SPEC.md, .agents/skills/**/*.md or symlinks, retired doc archives)
+const RETIRED_DOC_DIRS = ["docs/proposed/", "docs/validation/", "docs/history/", "docs/concepts/"];
 for (const rel of trackedFiles(ROOT)) {
+	for (const prefix of RETIRED_DOC_DIRS) {
+		if (rel.startsWith(prefix)) {
+			violations.push(`${rel}: ${prefix} is retired; keep lasting decisions in architecture.md or git history`);
+		}
+	}
 	if (rel.startsWith(".pa/context/") && rel.endsWith(".md")) {
 		violations.push(`${rel}: tracked task-spec prose is forbidden (use git history / tests instead)`);
 	}

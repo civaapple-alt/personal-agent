@@ -2,7 +2,7 @@
 
 Personal Agent（PA）是以本机 **Pi RPC 子进程**为唯一执行引擎的跨项目 AI 协作工作台。本文只记录代码、类型与 `npm run check` 无法自动表达的**顶层取舍与明确非目标**（上限 120 行，由 `npm run check:agent-text` 强制执行）。
 
-- 领域对象见 [领域模型](docs/reference/domain-model.md)；执行主链路见 [运行与协作参考](docs/reference/runtime-collaboration.md)；Pi 适配与移除门禁见 [pi-compatibility.md](pi-compatibility.md)。
+- 运行环境变量见 [配置参考](docs/reference/configuration.md)；Pi 适配与移除门禁见 [pi-compatibility.md](pi-compatibility.md)。
 
 ## 核心架构决策（为什么这么选，放弃了什么）
 

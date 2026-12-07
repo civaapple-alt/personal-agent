@@ -28,4 +28,4 @@
 - 声明“已通过启动检查”前必须实际运行启动脚本，不能仅因为入口文件存在就声称启动成功。
 - 打包通过 `npm run package:release` 运行时，使用当前 Node 执行 `npm_execpath` 指向的 npm 入口，避免 Windows 把 `npm.cmd` 当作原生可执行文件启动；Windows 需通过 npm 命令进入打包器。Windows 预览验证已纳入 CI，本机 macOS 检查不等于 Windows runner 已通过。
 
-真实 Pi 请求单列于 [src/demo](../packages/server/src/demo/README.md)，离线测试按 [test](../test/README.md)选择。修改脚本时保持临时资源清理和用户数据隔离，不把产物、运行日志或密钥写进源码。
+真实 Pi 请求单列于 [rpc-smoke.ts](../packages/server/src/demo/rpc-smoke.ts) / [unified-smoke.ts](../packages/server/src/demo/unified-smoke.ts)，离线测试按 [test](../test/README.md)选择。修改脚本时保持临时资源清理和用户数据隔离，不把产物、运行日志或密钥写进源码。

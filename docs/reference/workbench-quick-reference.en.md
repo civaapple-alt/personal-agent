@@ -1,6 +1,6 @@
 # Workbench Quick Reference
 
-Concise reference for Personal Agent (PA) `0.10.x` unified workbench behavior. See the [User Guide](../guides/user-guide.md) for walkthroughs and [Domain Model](domain-model.md) for entity definitions.
+Concise reference for Personal Agent (PA) `0.10.x` unified workbench behavior. See the [User Guide](../guides/user-guide.md) for walkthroughs and [architecture.md](../../architecture.md) for core decisions.
 
 ## PA and Pi
 

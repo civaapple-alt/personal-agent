@@ -27,12 +27,12 @@ npm run start:team:sandbox
 
 ## 找到行为所属模块
 
-所有核心模块均维护了与源码并置的分形 `SPEC.md`，先读所属 `SPEC.md` 再进入实现：
+架构决策与非目标见 [architecture.md](../../architecture.md)，源码按三环组织：
 
-- **Wire 契约与校验**：[packages/contracts](../../packages/contracts/README.md)
-- **Pi RPC 底层原语**：[packages/pi-rpc](../../packages/pi-rpc/README.md)
-- **引擎宿主与单轨编排**：[packages/server/src](../../packages/server/src/README.md)
-- **网页工作台（React 19）**：[apps/web](../../apps/web/README.md) 与 [UI 设计系统](../reference/ui-design-system.md)
+- **Wire 契约与校验**：`packages/contracts/`
+- **Pi RPC 底层原语**：`packages/pi-rpc/`
+- **引擎宿主与单轨编排**：`packages/server/src/`
+- **网页工作台（React 19）**：`apps/web/src/`
 - **扩展体系**：[pa-extensions](../../pa-extensions/README.md) 与 [pi-extensions](../../pi-extensions/README.md)
 
 ## 选择验证范围
@@ -49,7 +49,7 @@ npm run start:team:sandbox
 
 ## 同步文档与变更记录
 
-- 改动模块公开面、依赖边界或不变量时，在同一变更中同步更新对应 `SPEC.md`。
+- 改动重大架构决策或非目标时，同步更新 [architecture.md](../../architecture.md)（不写实现细节复述）。
 - 新增对 Pi 的宿主侧适配时，同步登记在 [pi-compatibility.md](../../pi-compatibility.md)。
-- 参数或表结构变化同步更新 [配置参考](../reference/configuration.md) 或 [SQLite 库表设计参考](../reference/database-schema.md)。
+- 环境变量或运行时配置变化同步更新 [配置参考](../reference/configuration.md)。
 - 用户可见变更记录在 [CHANGELOG.md](../../CHANGELOG.md) 的 `Unreleased` 段，改动完成后运行 `npm run check:docs`。

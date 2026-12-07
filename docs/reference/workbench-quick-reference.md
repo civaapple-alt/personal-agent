@@ -1,6 +1,6 @@
 # 工作台功能速查
 
-本页按功能模块速查 Personal Agent（PA）单轨三栏工作台的当前行为。完整步骤见 [工作台使用指南](../guides/user-guide.md)，业务实体定义见 [领域模型](domain-model.md)。
+本页按功能模块速查 Personal Agent（PA）单轨三栏工作台的当前行为。完整步骤见 [工作台使用指南](../guides/user-guide.md)，架构决策见 [architecture.md](../../architecture.md)。
 
 ## PA 与 Pi
 

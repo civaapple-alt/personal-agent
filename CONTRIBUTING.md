@@ -13,9 +13,9 @@
 ## 提交代码或文档
 
 1. 先在 GitHub 创建本仓库的 fork，再克隆到本机。按 [开发指南](docs/guides/development.md#准备本地环境) 安装依赖并启动工作台。
-2. 从 `main` 创建分支。按 [AGENTS.md](AGENTS.md) 找到所属模块 `SPEC.md` 与源码，或按 [docs/README.md](docs/README.md#维护文档) 找到对应文档。
+2. 从 `main` 创建分支，查阅 [architecture.md](architecture.md) 与 [docs/README.md](docs/README.md) 了解架构取舍与文档索引。
 3. 运行 [与改动对应的检查](docs/guides/development.md#选择验证范围)。修改迁移、权限或写入行为时，使用临时数据库、工作区和会话验证，保护现有用户数据。
-4. 同步更新受影响的 `SPEC.md` 与文档；把用户可见变化加入 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased`。
+4. 仅在改变重大架构取舍或新增 Pi 适配时更新 [architecture.md](architecture.md) 或 [pi-compatibility.md](pi-compatibility.md)；把用户可见变化加入 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased`。
 5. 推送到自己的 fork 并向本仓库 `main` 提交 Pull Request，写明问题、改动、实际执行的验证及尚未验证的边界。
 
 会话权限、同仓写队列、独立审验与空间隔离规则均由服务端与编排模块落实；修改这些行为时，请同时检查运行链路、权限和回归测试。
