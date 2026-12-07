@@ -43,8 +43,8 @@ tags: [web, react, ui]
 - **Composer Main 模型选择**：仅 Main 标签在输入区展示 `MatterModelControl`；选项来自 `/api/models` `choices`（常用模型池非空时收窄）；变更经 `PATCH /api/chats/:chatId` 持久化到 `ChatDto.modelSelection`（未建聊时先草稿，首发 `POST` 带上）；子代理标签不展示，沿用 profile/`modelPin`。
 - **侧栏 Project 编辑与仓库层级**：主导航 `Customizations` / `Spaces`；Projects / Repositories 分区 Title Case；创建 Project 仅 `+` 图标按钮；归档为小图标；Repositories 标题悬停 `+` 进入工作区页并打开「登记项目 Git 工作区」；仓行 `+` 打开该仓的落地草稿（首发才 `createChat`）；`ProjectDto.workspaceIds` 与 `project_workspaces` 对齐。
 - **侧栏密度**：参考紧凑 IDE 左栏——收紧间距与字号、去掉双语重复文案与行内「Project」徽章，底部设置改为纯图标。
-- **表面归属（一处深、一处浅）**：深度配置与完整清单只在 Settings（技能、扩展、运行配置、已归档等）；Customizations 与 Composer 只做编排入口与宿主真相外露（Profiles、`pi install` 包、全量 `/` 命令及来源徽章），不复制 Settings 深度清单。
-- **Customizations 收口**：只展示 Custom Agents（含新建）、`pi install` 包（runtime `sourceKind=pi_package`）、以及与 Composer `/` 全量一致的斜杠命令（按 `skill` / `extension` / `prompt` 分 section，含 `/skill:…`，行内「复制」写入剪贴板；来源徽章与设置·技能同源分类，如 `Pi 包 · pstack` / `PA 随包` / `仓库 · …`）；页头「技能浏览」跳转设置·技能，不再内嵌 Skills 清单或 MCP / PA 宿主扩展总览。
+- **表面归属（一处深、一处浅）**：Settings 持有深度配置（技能文件预览、扩展、运行配置、已归档等）。Customizations 是已安装清单：分类芯片下按来源分组显示名称和一行说明，不复制设置页的文件与信任操作。
+- **Customizations 分类清单**：搜索只过滤当前分类。芯片为插件、MCP、技能、子智能体、规则、命令、钩子。插件来自 runtime `piUserPackages`（`pi list` 的 User packages；字段缺失时才回退 `sourceKind=pi_package`，空数组不回退）。技能、子智能体、斜杠命令按来源分组（用户、包短名、仓库、内置），一组超过 5 条时先收起并提供「再显示 N 个」。子智能体可新建和删除个人 Profile；命令行「复制」写入 `/` 名。「技能浏览」仍跳转设置·技能。MCP、规则、钩子只有说明空态，没有市场、账号切换或新建 MCP。
 - **Composer `/` 菜单来源**：有 `filePath` 时右侧显示与设置同源的来源标签（如 `Pi 包 · pstack`）；无路径时回退 `skill` / `extension` / `prompt`；裸 `/` 展示完整命令列表（可滚动），不再截断为前 12 条；方向键切换高亮时 `scrollIntoView` 跟随选中项。
 - **落地 New Chat 选仓**：仅未建聊草稿可在 Composer 锚点选择工作区（含 boot 登记的「临时问答」scratch：`PA_DEFAULT_WORKSPACE_DIR` 或 `~/.pa/workspaces/default`）；`+ New Chat` 默认选中临时问答；已发送的个人对话与 Project 对话锚点只读、不可改绑；侧栏 Repositories 在 `activeUnifiedChatId` 变化时重载个人对话，临时问答置顶且不再截断为前 6 仓。
 - **Composer 自动聚焦**：进入落地新对话或打开个人/仓库 Chat 时自动聚焦输入框。

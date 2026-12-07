@@ -167,6 +167,55 @@ test("GET /api/runtime reports Pi base, built-in 0.10.1 extensions, and collabor
 	);
 });
 
+test("buildRuntimeOverview lists every pi list user package for the owner only", async (t) => {
+	const tempDir = mkdtempSync(join(tmpdir(), "pa-runtime-packages-"));
+	t.after(() => rmSync(tempDir, { recursive: true, force: true }));
+	const listing = [
+		"User packages:",
+		"  git:github.com/civaapple-alt/pi-extensions",
+		`    ${join(tempDir, "pi-extensions")}`,
+		"  git:github.com/backnotprop/pstack",
+		`    ${join(tempDir, "pstack")}`,
+		"  npm:pi-web-access@0.48.0 (filtered)",
+		`    ${join(tempDir, "pi-web-access")}`,
+		"",
+		"Project packages:",
+		"  npm:ignored",
+		`    ${join(tempDir, "ignored")}`,
+	].join("\n");
+	const listPiPackages = async () => listing;
+	const probePiCli = async () => ({
+		available: true,
+		executable: "pi",
+		version: "1.0.0",
+		error: null,
+	});
+	const config = {
+		defaultCwd: tempDir,
+		sessionDir: null,
+		noSession: true,
+		extensions: [],
+	};
+
+	const owner = await buildRuntimeOverview({ config, isOwner: true, probePiCli, listPiPackages });
+	assert.deepEqual(
+		owner.piUserPackages.map((pkg) => pkg.name),
+		["pi-extensions", "pstack", "pi-web-access"],
+	);
+	assert.equal(owner.piUserPackages[0]?.id, "git:github.com/civaapple-alt/pi-extensions");
+	assert.equal(owner.piUserPackages[2]?.path, join(tempDir, "pi-web-access"));
+	assert.equal(
+		owner.piUserPackages.some((pkg) => pkg.id === "npm:ignored"),
+		false,
+	);
+
+	const collaborator = await buildRuntimeOverview({ config, isOwner: false, probePiCli, listPiPackages });
+	assert.deepEqual(
+		collaborator.piUserPackages.map((pkg) => ({ name: pkg.name, path: pkg.path })),
+		[{ name: "pi-web-access", path: null }],
+	);
+});
+
 test("buildRuntimeOverview reports missing Pi CLI and resolves all 0.10.1 builtin extensions", async (t) => {
 	const tempDir = mkdtempSync(join(tmpdir(), "pa-runtime-missing-"));
 	t.after(() => rmSync(tempDir, { recursive: true, force: true }));
@@ -192,6 +241,7 @@ test("buildRuntimeOverview reports missing Pi CLI and resolves all 0.10.1 builti
 	assert.equal(payload.base.version, null);
 	assert.match(payload.base.probeError ?? "", /pi/);
 	assert.equal(payload.base.sessionMode, "no_session");
+	assert.deepEqual(payload.piUserPackages, []);
 
 	assert.ok(statSync(resolveBuiltinExtensionPath("unified-board")).isFile());
 	assert.ok(statSync(resolveBuiltinExtensionPath("space")).isFile());

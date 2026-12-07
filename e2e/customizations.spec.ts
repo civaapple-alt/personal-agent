@@ -81,6 +81,26 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 					pathsRedacted: false,
 					sessionMode: "persisted",
 				},
+				piUserPackages: [
+					{
+						id: "git:github.com/civaapple-alt/pi-extensions",
+						name: "pi-extensions",
+						description: "Personal Pi extensions",
+						path: "/tmp/pi-extensions",
+					},
+					{
+						id: "git:github.com/backnotprop/pstack",
+						name: "pstack",
+						description: "Prompt stack",
+						path: "/tmp/pstack",
+					},
+					{
+						id: "npm:pi-web-access",
+						name: "pi-web-access",
+						description: "Search the public web",
+						path: "/tmp/pi-web-access",
+					},
+				],
 				extensions: [
 					{
 						id: "pkg-demo",
@@ -154,43 +174,38 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await page.goto(`${activeServer.baseUrl}/#/customizations`);
 	await expect(page.getByRole("heading", { name: "Customizations", level: 1 })).toBeVisible();
 
-	const agentsToggle = page.getByRole("button", { name: /Custom Agents/ });
-	const packagesToggle = page.getByRole("button", { name: /pi install 插件/ });
-	const skillCmdToggle = page.getByRole("button", { name: /Composer \/ · skill/ });
-	const extensionCmdToggle = page.getByRole("button", { name: /Composer \/ · extension/ });
-	const promptCmdToggle = page.getByRole("button", { name: /Composer \/ · prompt/ });
+	const pluginsTab = page.getByRole("tab", { name: "插件" });
+	const agentsTab = page.getByRole("tab", { name: "子智能体" });
+	const commandsTab = page.getByRole("tab", { name: "命令" });
+	const mcpTab = page.getByRole("tab", { name: "MCP" });
 
-	await expect(agentsToggle).toBeVisible();
-	await expect(packagesToggle).toBeVisible();
-	await expect(skillCmdToggle).toBeVisible();
-	await expect(extensionCmdToggle).toBeVisible();
-	await expect(promptCmdToggle).toBeVisible();
+	await expect(pluginsTab).toHaveAttribute("aria-selected", "true");
+	await expect(page.getByText("pi-extensions", { exact: true })).toBeVisible();
+	await expect(page.getByText("pstack", { exact: true })).toBeVisible();
+	await expect(page.getByText("pi-web-access", { exact: true })).toBeVisible();
+	await expect(page.getByText("demo-pi-pack", { exact: true })).toHaveCount(0);
+	await expect(page.getByText("space", { exact: true })).toHaveCount(0);
+	await expect(page.getByText("scout", { exact: true })).toHaveCount(0);
 
-	await expect(page.getByRole("button", { name: /Skills & Rules/ })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: /MCP Servers/ })).toHaveCount(0);
-
+	await agentsTab.click();
 	await expect(page.getByText("scout", { exact: true })).toBeVisible();
 	await expect(page.getByText("planner", { exact: true })).toBeVisible();
 	await expect(page.getByText("worker", { exact: true })).toBeVisible();
 	await expect(page.getByText("reviewer", { exact: true })).toBeVisible();
 
-	await expect(page.getByText("demo-pi-pack", { exact: true })).toBeVisible();
-	await expect(page.getByText("space", { exact: true })).toHaveCount(0);
-
+	await commandsTab.click();
 	await expect(page.getByText("/skill:demo-skill", { exact: true })).toBeVisible();
-	await expect(page.getByText("Pi 包 · pstack", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "pstack 1" })).toBeVisible();
 	await expect(page.getByText("/ext-cmd", { exact: true })).toBeVisible();
 	await expect(page.getByText("/prompt-cmd", { exact: true })).toBeVisible();
 	await expect(page.getByRole("button", { name: "复制 /skill:demo-skill" })).toBeVisible();
 
-	await agentsToggle.click();
-	await expect(agentsToggle).toHaveAttribute("aria-expanded", "false");
-	await expect(page.getByText("scout", { exact: true })).toHaveCount(0);
-	await agentsToggle.click();
-	await expect(agentsToggle).toHaveAttribute("aria-expanded", "true");
-	await expect(page.getByText("scout", { exact: true })).toBeVisible();
+	await mcpTab.click();
+	await expect(page.getByText(/没有可管理的 MCP 服务/)).toBeVisible();
+	await expect(page.getByRole("button", { name: "新建子 Agent" })).toHaveCount(0);
 
-	await page.getByRole("button", { name: "+ 新建 Agent" }).click();
+	await agentsTab.click();
+	await page.getByRole("button", { name: "新建子 Agent" }).click();
 	await page.getByPlaceholder(/名称 slug/).fill("reviewer");
 	await page.getByRole("button", { name: "创建" }).click();
 	await expect(page.getByText(/保留内置名 reviewer 不可/)).toBeVisible();
@@ -200,7 +215,7 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await page.getByRole("button", { name: "创建" }).click();
 	await expect(page.getByText("flash-e2e", { exact: true })).toBeVisible();
 
-	const searchInput = page.getByPlaceholder(/搜索 Agent、pi install/);
+	const searchInput = page.getByPlaceholder("搜索插件、技能、MCP…");
 	await searchInput.fill("flash-e2e");
 	await expect(page.getByText("flash-e2e", { exact: true })).toBeVisible();
 	await expect(page.getByText("scout", { exact: true })).toHaveCount(0);

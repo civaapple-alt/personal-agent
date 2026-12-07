@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { stat } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { basename, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
 	builtinExtensionPaths,
@@ -20,7 +20,7 @@ import {
 	resolveEffectiveWebSearchProvider,
 	type WebSearchProviderPreference,
 } from "../../extensions/web-access/runtime.ts";
-import { listPiPackages } from "../../rpc/pi-packages.ts";
+import { listPiPackages, parsePiUserPackages, piPackageShortName } from "../../rpc/pi-packages.ts";
 
 const ASK_USER_QUESTION_TOOL = "ask_user_question";
 
@@ -152,9 +152,17 @@ export interface RuntimeBaseInfo {
 	};
 }
 
+export interface PiUserPackageInfo {
+	id: string;
+	name: string;
+	description: string;
+	path: string | null;
+}
+
 export interface RuntimeOverviewPayload {
 	base: RuntimeBaseInfo;
 	extensions: RuntimeExtensionItem[];
+	piUserPackages: PiUserPackageInfo[];
 	configSections: RuntimeConfigSection[];
 	envCredentials?: ManagedEnvStatus[];
 	summary: {
@@ -295,6 +303,44 @@ function buildEditionIsolationModes(input: {
 	];
 }
 
+async function readPackageDescription(dir: string): Promise<string> {
+	if (!dir || !isAbsolute(dir)) return "";
+	try {
+		const raw = await readFile(resolve(dir, "package.json"), "utf8");
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object" || !("description" in parsed)) return "";
+		const description = parsed.description;
+		return typeof description === "string" ? description.trim().slice(0, 280) : "";
+	} catch {
+		return "";
+	}
+}
+
+function isWebAccessPackageId(id: string): boolean {
+	return /^npm:pi-web-access(?:@|$)/.test(id);
+}
+
+/** Owner sees every User package. Collaborators only see pi-web-access, without its install path. */
+async function collectPiUserPackages(
+	listing: string,
+	isOwner: boolean,
+	webAccessDescription: string,
+): Promise<PiUserPackageInfo[]> {
+	const parsed = parsePiUserPackages(listing).filter((pkg) => isOwner || isWebAccessPackageId(pkg.id));
+	return Promise.all(
+		parsed.map(async (pkg) => {
+			const fromManifest = isOwner ? await readPackageDescription(pkg.path) : "";
+			const description = isWebAccessPackageId(pkg.id) && webAccessDescription ? webAccessDescription : fromManifest;
+			return {
+				id: pkg.id,
+				name: piPackageShortName(pkg.id),
+				description,
+				path: isOwner && pkg.path ? pkg.path : null,
+			};
+		}),
+	);
+}
+
 /** Assemble read-only overview of the Pi agent runtime base, loaded extensions, and configuration sections. */
 export async function buildRuntimeOverview(options: {
 	config: OrchestratorRuntimeConfig;
@@ -333,6 +379,14 @@ export async function buildRuntimeOverview(options: {
 		packageListing ??= (options.listPiPackages ?? listPiPackages)(executable);
 		return packageListing;
 	};
+	let packageListingText = "";
+	if (piProbe.available) {
+		try {
+			packageListingText = await readPackages(piProbe.executable);
+		} catch {
+			packageListingText = "";
+		}
+	}
 	const webAccessPackage = piProbe.available ? await findInstalledPiWebAccess(piProbe.executable, readPackages) : null;
 
 	const webAccessEnv = await readWebAccessEnvFromDotEnv(resolveEnvFilePath(config.defaultCwd));
@@ -738,6 +792,8 @@ export async function buildRuntimeOverview(options: {
 	const webSearchProvider: WebSearchProviderPreference = config.webSearchProvider ?? "auto";
 	const effectiveWebSearchProvider = resolveEffectiveWebSearchProvider(webSearchProvider, dotEnvWebAccess) ?? null;
 
+	const piUserPackages = await collectPiUserPackages(packageListingText, isOwner, webAccessExtensionItem.description);
+
 	return {
 		base: {
 			name: "Pi CLI",
@@ -778,6 +834,7 @@ export async function buildRuntimeOverview(options: {
 			},
 		},
 		extensions,
+		piUserPackages,
 		configSections,
 		...(envCredentials ? { envCredentials } : {}),
 		summary,

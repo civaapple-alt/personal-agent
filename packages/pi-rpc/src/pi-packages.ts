@@ -4,6 +4,39 @@ import { promisify, stripVTControlCharacters } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+export interface ParsedPiUserPackage {
+	id: string;
+	path: string;
+}
+
+const FILTERED_SUFFIX = / \(filtered\)$/;
+
+/** Parse the `User packages:` block of `pi list`. Later sections (for example Project packages) are ignored. */
+export function parsePiUserPackages(stdout: string): ParsedPiUserPackage[] {
+	const lines = stripVTControlCharacters(stdout).split(/\r?\n/);
+	const start = lines.indexOf("User packages:");
+	if (start < 0) return [];
+	const packages: ParsedPiUserPackage[] = [];
+	for (let i = start + 1; i < lines.length; i++) {
+		const line = lines[i] ?? "";
+		if (line.trim() === "") break;
+		if (!line.startsWith("  ")) break;
+		if (line.startsWith("    ")) continue;
+		const id = line.slice(2).trim().replace(FILTERED_SUFFIX, "");
+		if (!id) continue;
+		const pathLine = lines[i + 1] ?? "";
+		const path = pathLine.startsWith("    ") ? pathLine.trim() : "";
+		packages.push({ id, path });
+	}
+	return packages;
+}
+
+/** `npm:pi-web-access@0.48.0` → `pi-web-access`; `git:github.com/org/pstack` → `pstack`. */
+export function piPackageShortName(id: string): string {
+	const body = id.replace(/^(?:git|npm|local):/, "").replace(/@[^@/]*$/, "");
+	return body.split("/").filter(Boolean).at(-1) || id;
+}
+
 export async function listPiPackages(executable: string): Promise<string> {
 	const { stdout } = await execFileAsync(executable, ["list", "--no-approve"], {
 		timeout: 2500,

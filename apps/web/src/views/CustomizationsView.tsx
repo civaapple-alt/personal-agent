@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchRuntimeOverview, type RuntimeExtensionDto } from "../api/runtime.ts";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { fetchRuntimeOverview } from "../api/runtime.ts";
+import { fetchManagedSkills, type ManagedSkillEntryDto, type PiNativeSkillDto } from "../api/skillTrust.ts";
 import {
 	type AgentProfileWithOverrideDto,
 	createAgentProfile,
@@ -9,8 +10,19 @@ import {
 	type PiNativeCommandDto,
 } from "../api/unified.ts";
 import { copyTextToClipboard } from "../clipboard.ts";
-import { describeCommandOrigin } from "../components/skillsTrustUtils.ts";
-import { Badge, Button, Input } from "../primitives/index.ts";
+import { Button, Input } from "../primitives/index.ts";
+import { cn } from "../utils/cn.ts";
+import {
+	agentCatalogRows,
+	type CatalogGroup,
+	type CatalogRow,
+	commandCatalogRows,
+	filterCatalogRows,
+	groupCatalogRows,
+	pluginCatalogRows,
+	previewCatalogItems,
+	skillCatalogRows,
+} from "./customization-catalog.ts";
 
 export interface CustomizationsViewProps {
 	orgId?: string | null;
@@ -19,42 +31,40 @@ export interface CustomizationsViewProps {
 	onError?: (message: string) => void;
 }
 
-type SectionKey = "agents" | "piPackages" | "cmdSkill" | "cmdExtension" | "cmdPrompt" | "cmdOther";
+type CategoryId = "plugins" | "mcp" | "skills" | "agents" | "rules" | "commands" | "hooks";
 
-const KNOWN_COMMAND_SOURCES = new Set(["skill", "extension", "prompt"]);
-
-const COMMAND_SECTIONS: Array<{
-	key: Exclude<SectionKey, "agents" | "piPackages">;
-	title: string;
-	select: (cmd: PiNativeCommandDto) => boolean;
-}> = [
-	{ key: "cmdSkill", title: "Composer / · skill（/skill:…）", select: (cmd) => cmd.source === "skill" },
-	{ key: "cmdExtension", title: "Composer / · extension", select: (cmd) => cmd.source === "extension" },
-	{ key: "cmdPrompt", title: "Composer / · prompt", select: (cmd) => cmd.source === "prompt" },
-	{
-		key: "cmdOther",
-		title: "Composer / · other",
-		select: (cmd) => !KNOWN_COMMAND_SOURCES.has(cmd.source),
-	},
+const CATEGORIES: Array<{ id: CategoryId; label: string }> = [
+	{ id: "plugins", label: "插件" },
+	{ id: "mcp", label: "MCP" },
+	{ id: "skills", label: "技能" },
+	{ id: "agents", label: "子智能体" },
+	{ id: "rules", label: "规则" },
+	{ id: "commands", label: "命令" },
+	{ id: "hooks", label: "钩子" },
 ];
+
+const STATIC_EMPTY: Partial<Record<CategoryId, string>> = {
+	mcp: "没有可管理的 MCP 服务。统一运行时未装配 MCP，这里不会列出需要登录的外部账号。",
+	rules: "规则写在各个工作区根目录（如 AGENTS.md），不在这个页面汇总。",
+	hooks: "没有单独安装的钩子。运行时门禁在 Pi 扩展里，不在这个清单。",
+};
+
 /**
- * Customizations hub: Agent Profiles, `pi install` packages, and Composer `/` commands
- * (full `get_commands` surface, sectioned by source). Skills browsing stays a jump to Settings.
+ * Installed-catalog hub. Plugins come from `pi list` User packages; skills, agents, and
+ * slash commands are grouped by source. MCP, rules, and hooks have no install catalog here.
  */
 export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError }: CustomizationsViewProps) {
 	const [agents, setAgents] = useState<AgentProfileWithOverrideDto[]>([]);
-	const [piPackages, setPiPackages] = useState<RuntimeExtensionDto[]>([]);
+	const [pluginRows, setPluginRows] = useState<CatalogRow[]>([]);
 	const [commands, setCommands] = useState<PiNativeCommandDto[]>([]);
+	const [managedSkills, setManagedSkills] = useState<ManagedSkillEntryDto[]>([]);
+	const [piNativeSkills, setPiNativeSkills] = useState<PiNativeSkillDto[]>([]);
+	const [skillsError, setSkillsError] = useState<string | null>(null);
+	const [probeError, setProbeError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
+	const [category, setCategory] = useState<CategoryId>("plugins");
 	const [query, setQuery] = useState("");
-	const [collapsed, setCollapsed] = useState<Record<SectionKey, boolean>>({
-		agents: false,
-		piPackages: false,
-		cmdSkill: false,
-		cmdExtension: false,
-		cmdPrompt: false,
-		cmdOther: true,
-	});
+	const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 	const [createOpen, setCreateOpen] = useState(false);
 	const [newName, setNewName] = useState("");
 	const [newDescription, setNewDescription] = useState("");
@@ -76,10 +86,26 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 				fetchPiCommands(false),
 			]);
 			setAgents(profilesResult.profiles);
-			setPiPackages(overview.extensions.filter((ext) => ext.sourceKind === "pi_package"));
+			setPluginRows(
+				pluginCatalogRows({
+					piUserPackages: overview.piUserPackages,
+					extensions: overview.extensions,
+				}),
+			);
+			setProbeError(overview.base.probeError);
 			setCommands(commandsResult.commands);
 		} catch (error) {
 			onError?.(error instanceof Error ? error.message : String(error));
+		}
+		try {
+			const skills = await fetchManagedSkills();
+			setManagedSkills(skills.skills);
+			setPiNativeSkills(skills.piNativeSkills ?? []);
+			setSkillsError(skills.piNativeSkillsError ?? null);
+		} catch (error) {
+			setManagedSkills([]);
+			setPiNativeSkills([]);
+			setSkillsError(error instanceof Error ? error.message : String(error));
 		} finally {
 			setLoading(false);
 		}
@@ -89,42 +115,23 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 		void load();
 	}, [load]);
 
-	const q = query.trim().toLowerCase();
+	const skillRows = useMemo(
+		() => skillCatalogRows({ managed: managedSkills, piNative: piNativeSkills }),
+		[managedSkills, piNativeSkills],
+	);
+	const agentRows = useMemo(() => agentCatalogRows(agents), [agents]);
+	const commandRows = useMemo(() => commandCatalogRows(commands), [commands]);
 
-	const filteredAgents = useMemo(() => {
-		if (!q) return agents;
-		return agents.filter(
-			(agent) =>
-				agent.name.toLowerCase().includes(q) ||
-				agent.description.toLowerCase().includes(q) ||
-				agent.tools.some((t) => t.toLowerCase().includes(q)),
-		);
-	}, [agents, q]);
+	const activeRows = useMemo(() => {
+		if (category === "plugins") return pluginRows;
+		if (category === "skills") return skillRows;
+		if (category === "agents") return agentRows;
+		if (category === "commands") return commandRows;
+		return [];
+	}, [category, pluginRows, skillRows, agentRows, commandRows]);
 
-	const filteredPackages = useMemo(() => {
-		if (!q) return piPackages;
-		return piPackages.filter(
-			(ext) =>
-				ext.name.toLowerCase().includes(q) ||
-				ext.description.toLowerCase().includes(q) ||
-				ext.id.toLowerCase().includes(q) ||
-				ext.registeredTools.some((t) => t.toLowerCase().includes(q)),
-		);
-	}, [piPackages, q]);
-
-	const filteredCommands = useMemo(() => {
-		if (!q) return commands;
-		return commands.filter(
-			(cmd) =>
-				cmd.name.toLowerCase().includes(q) ||
-				cmd.description.toLowerCase().includes(q) ||
-				cmd.source.toLowerCase().includes(q),
-		);
-	}, [commands, q]);
-
-	const toggleSection = (key: SectionKey) => {
-		setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
-	};
+	const groups = useMemo(() => groupCatalogRows(filterCatalogRows(activeRows, query)), [activeRows, query]);
+	const staticEmpty = STATIC_EMPTY[category];
 
 	const handleCreateAgent = async () => {
 		if (!newName.trim()) {
@@ -168,36 +175,71 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 		}
 	};
 
+	const emptyMessage = () => {
+		if (staticEmpty) return staticEmpty;
+		if (query.trim()) return "没有匹配的条目。";
+		if (category === "plugins" && probeError) return probeError;
+		if (category === "plugins") return "pi list 没有 User packages。";
+		if (category === "skills") return "没有可显示的技能。";
+		if (category === "agents") return "没有子 Agent Profile。";
+		return "没有斜杠命令。";
+	};
+
 	return (
 		<div className="flex-1 min-h-0 overflow-y-auto px-6 py-6 bg-stage">
-			<div className="max-w-4xl mx-auto flex flex-col gap-5">
-				<div className="flex items-start justify-between gap-4 flex-wrap">
-					<div>
-						<h1 className="m-0 text-lg font-semibold text-ink">Customizations</h1>
-						<p className="m-0 mt-1 text-xs text-ink-muted">
-							子 Agent Profiles、`pi install` 插件，以及与 Composer `/` 一致的斜杠命令；技能请用「技能浏览」。
-						</p>
-					</div>
-					<div className="flex items-center gap-2">
-						{onOpenSkillsTrust && (
-							<Button variant="secondary" size="sm" onClick={onOpenSkillsTrust}>
-								技能浏览
-							</Button>
-						)}
-						<Button variant="primary" size="sm" onClick={() => setCreateOpen((open) => !open)}>
-							{createOpen ? "收起新建" : "+ 新建 Agent"}
-						</Button>
-					</div>
+			<div className="max-w-4xl mx-auto flex flex-col gap-4">
+				<div>
+					<h1 className="m-0 text-lg font-semibold text-ink">Customizations</h1>
+					<p className="m-0 mt-1 text-xs text-ink-muted">
+						本机已安装的插件、技能、子 Agent 与斜杠命令，按来源分组。
+					</p>
 				</div>
 
-				<Input
-					size="sm"
-					placeholder="搜索 Agent、pi install 插件或 / 命令…"
-					value={query}
-					onChange={(e) => setQuery(e.target.value)}
-				/>
+				<div className="flex items-center gap-2">
+					<div className="relative flex-1 min-w-0">
+						<SearchGlyph />
+						<Input
+							size="md"
+							className="pl-9"
+							placeholder="搜索插件、技能、MCP…"
+							aria-label="搜索当前分类"
+							value={query}
+							onChange={(e) => setQuery(e.target.value)}
+						/>
+					</div>
+					{onOpenSkillsTrust && (
+						<Button variant="primary" onClick={onOpenSkillsTrust}>
+							技能浏览
+						</Button>
+					)}
+				</div>
 
-				{createOpen && (
+				<div role="tablist" aria-label="自定义分类" className="flex items-center gap-1.5 flex-wrap">
+					{CATEGORIES.map((item) => {
+						const selected = category === item.id;
+						return (
+							<button
+								key={item.id}
+								type="button"
+								role="tab"
+								id={`custom-tab-${item.id}`}
+								aria-selected={selected}
+								aria-controls="custom-catalog-panel"
+								className={cn(
+									"h-7 px-3 rounded-full border text-xs cursor-pointer",
+									selected
+										? "bg-hover border-line-strong text-ink font-medium"
+										: "bg-stage border-line text-ink-secondary hover:bg-hover",
+								)}
+								onClick={() => setCategory(item.id)}
+							>
+								{item.label}
+							</button>
+						);
+					})}
+				</div>
+
+				{category === "agents" && createOpen && (
 					<div className="rounded-lg border border-line bg-subtle p-4 flex flex-col gap-3">
 						<div className="text-sm font-semibold text-ink">新建个人子 Agent Profile</div>
 						<div className="grid grid-cols-2 gap-3 max-[640px]:grid-cols-1">
@@ -237,47 +279,47 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 					</div>
 				)}
 
-				{loading && agents.length === 0 && piPackages.length === 0 && commands.length === 0 ? (
-					<div className="text-xs text-ink-muted py-6">正在加载自定义能力清单…</div>
-				) : (
-					<div className="flex flex-col gap-3">
-						<section className="rounded-lg border border-line bg-stage overflow-hidden">
-							<button
-								type="button"
-								className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-								aria-expanded={!collapsed.agents}
-								onClick={() => toggleSection("agents")}
-							>
-								<span className="text-sm font-semibold text-ink">Custom Agents（子 Agent Profiles）</span>
-								<Badge tone="accent" size="xs">
-									{filteredAgents.length}
-								</Badge>
-							</button>
-							{!collapsed.agents && (
-								<div className="divide-y divide-line">
-									{filteredAgents.length === 0 ? (
-										<div className="px-4 py-3 text-xs text-ink-muted">暂无匹配的 Agent Profile。</div>
-									) : (
-										filteredAgents.map((agent) => (
-											<div key={agent.id} className="px-4 py-3 flex items-start justify-between gap-3">
-												<div className="min-w-0 flex-1">
-													<div className="flex items-center gap-2 flex-wrap">
-														<span className="text-sm font-semibold text-ink">{agent.name}</span>
-														<Badge tone={agent.scope === "builtin" ? "neutral" : "accent"} size="xs">
-															{agent.scope}
-														</Badge>
-														<Badge tone="neutral" size="xs">
-															{agent.tools.join(",")}
-														</Badge>
-														{agent.inheritProjectContext && (
-															<Badge tone="success" size="xs">
-																inheritProjectContext
-															</Badge>
-														)}
-													</div>
-													<p className="m-0 mt-1 text-xs text-ink-secondary">{agent.description}</p>
-												</div>
-												{agent.scope !== "builtin" && (
+				<div role="tabpanel" id="custom-catalog-panel" aria-labelledby={`custom-tab-${category}`}>
+					{loading && activeRows.length === 0 && !staticEmpty ? (
+						<div className="text-xs text-ink-muted py-6">正在加载自定义能力清单…</div>
+					) : (
+						<div className="flex flex-col gap-4">
+							{category === "skills" && skillsError && (
+								<p className="m-0 text-xs text-danger-text">查询技能失败：{skillsError}</p>
+							)}
+							{category === "agents" && (
+								<div className="flex justify-end">
+									<Button
+										variant="secondary"
+										size="sm"
+										aria-label="新建子 Agent"
+										onClick={() => setCreateOpen((open) => !open)}
+									>
+										{createOpen ? "收起新建" : "+ 新建"}
+									</Button>
+								</div>
+							)}
+							{staticEmpty ? (
+								<p className="m-0 text-xs text-ink-muted py-4">{staticEmpty}</p>
+							) : groups.length === 0 ? (
+								<p className="m-0 text-xs text-ink-muted py-4">{emptyMessage()}</p>
+							) : (
+								groups.map((group) => (
+									<CatalogGroupSection
+										key={group.title}
+										group={group}
+										expanded={Boolean(expanded[`${category}:${group.title}`])}
+										onToggle={() =>
+											setExpanded((prev) => ({
+												...prev,
+												[`${category}:${group.title}`]: !prev[`${category}:${group.title}`],
+											}))
+										}
+										renderAction={(row) => {
+											if (category === "agents") {
+												const agent = agents.find((item) => item.id === row.id);
+												if (!agent || agent.scope === "builtin") return null;
+												return (
 													<Button
 														variant="secondary"
 														size="sm"
@@ -285,130 +327,126 @@ export function CustomizationsView({ orgId, onOpenSkillsTrust, onNotice, onError
 													>
 														删除
 													</Button>
-												)}
-											</div>
-										))
-									)}
-								</div>
+												);
+											}
+											if (category === "commands") {
+												return (
+													<Button
+														variant="secondary"
+														size="sm"
+														aria-label={`复制 ${row.name}`}
+														title={`复制 ${row.name}`}
+														onClick={() =>
+															void copyTextToClipboard(
+																row.name,
+																` ${row.name}`,
+																onNotice ?? (() => undefined),
+															)
+														}
+													>
+														复制
+													</Button>
+												);
+											}
+											return null;
+										}}
+									/>
+								))
 							)}
-						</section>
-
-						<section className="rounded-lg border border-line bg-stage overflow-hidden">
-							<button
-								type="button"
-								className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-								aria-expanded={!collapsed.piPackages}
-								onClick={() => toggleSection("piPackages")}
-							>
-								<span className="text-sm font-semibold text-ink">pi install 插件</span>
-								<Badge tone="neutral" size="xs">
-									{filteredPackages.length}
-								</Badge>
-							</button>
-							{!collapsed.piPackages && (
-								<div className="divide-y divide-line">
-									{filteredPackages.length === 0 ? (
-										<div className="px-4 py-3 text-xs text-ink-muted">
-											当前未探测到 `pi install` 安装包（sourceKind=pi_package）。
-										</div>
-									) : (
-										filteredPackages.map((ext) => (
-											<div key={ext.id} className="px-4 py-2.5">
-												<div className="flex items-center gap-2 flex-wrap">
-													<span className="text-sm font-medium text-ink">{ext.name}</span>
-													<Badge tone="neutral" size="xs">
-														pi_package
-													</Badge>
-													<Badge tone="neutral" size="xs">
-														{ext.status}
-													</Badge>
-												</div>
-												{ext.description && (
-													<p className="m-0 mt-0.5 text-xs text-ink-muted">{ext.description}</p>
-												)}
-												{ext.registeredTools.length > 0 && (
-													<p className="m-0 mt-0.5 font-mono text-micro text-ink-muted break-all">
-														{ext.registeredTools.join(" · ")}
-													</p>
-												)}
-											</div>
-										))
-									)}
-								</div>
-							)}
-						</section>
-
-						{COMMAND_SECTIONS.map((section) => {
-							const list = filteredCommands.filter(section.select);
-							if (section.key === "cmdOther" && list.length === 0) return null;
-							return (
-								<section key={section.key} className="rounded-lg border border-line bg-stage overflow-hidden">
-									<button
-										type="button"
-										className="w-full border-0 bg-subtle px-4 py-2.5 flex items-center justify-between text-left cursor-pointer"
-										aria-expanded={!collapsed[section.key]}
-										onClick={() => toggleSection(section.key)}
-									>
-										<span className="text-sm font-semibold text-ink">{section.title}</span>
-										<Badge tone="neutral" size="xs">
-											{list.length}
-										</Badge>
-									</button>
-									{!collapsed[section.key] && (
-										<div className="divide-y divide-line">
-											{list.length === 0 ? (
-												<div className="px-4 py-3 text-xs text-ink-muted">暂无匹配的命令。</div>
-											) : (
-												list.map((cmd) => {
-													const slash = `/${cmd.name}`;
-													const origin = describeCommandOrigin(cmd);
-													return (
-														<div
-															key={`${cmd.source}:${cmd.name}`}
-															className="px-4 py-2.5 flex items-start justify-between gap-3"
-														>
-															<div className="min-w-0 flex-1">
-																<div className="flex items-center gap-2 flex-wrap">
-																	<span className="text-sm font-medium font-mono text-ink">
-																		{slash}
-																	</span>
-																	<Badge tone="neutral" size="xs" title={origin.title}>
-																		{origin.label}
-																	</Badge>
-																</div>
-																{cmd.description && (
-																	<p className="m-0 mt-0.5 text-xs text-ink-muted">
-																		{cmd.description}
-																	</p>
-																)}
-															</div>
-															<Button
-																variant="secondary"
-																size="sm"
-																aria-label={`复制 ${slash}`}
-																title={`复制 ${slash}`}
-																onClick={() =>
-																	void copyTextToClipboard(
-																		slash,
-																		` ${slash}`,
-																		onNotice ?? (() => undefined),
-																	)
-																}
-															>
-																复制
-															</Button>
-														</div>
-													);
-												})
-											)}
-										</div>
-									)}
-								</section>
-							);
-						})}
-					</div>
-				)}
+						</div>
+					)}
+				</div>
 			</div>
 		</div>
+	);
+}
+
+function CatalogGroupSection({
+	group,
+	expanded,
+	onToggle,
+	renderAction,
+}: {
+	group: CatalogGroup;
+	expanded: boolean;
+	onToggle: () => void;
+	renderAction: (row: CatalogRow) => ReactNode;
+}) {
+	const { visible, hidden } = previewCatalogItems(group.items, expanded);
+	return (
+		<section>
+			<h2 className="m-0 mb-2 text-sm font-semibold text-ink">
+				{group.title} <span className="font-normal text-ink-muted">{group.items.length}</span>
+			</h2>
+			<div className="rounded-lg bg-subtle overflow-hidden">
+				{visible.map((row) => (
+					<div key={row.id} className="flex items-start gap-3 px-3 py-2.5 border-t border-line first:border-t-0">
+						<RowGlyph />
+						<div className="min-w-0 flex-1">
+							<div className="text-sm font-medium text-ink truncate">{row.name}</div>
+							{row.description && (
+								<p className="m-0 mt-0.5 text-xs text-ink-muted truncate">{row.description}</p>
+							)}
+						</div>
+						{renderAction(row)}
+					</div>
+				))}
+			</div>
+			{hidden > 0 && (
+				<button
+					type="button"
+					className="mt-2 border-0 bg-transparent p-0 text-xs text-ink-secondary cursor-pointer hover:text-ink"
+					onClick={onToggle}
+				>
+					再显示 {hidden} 个
+				</button>
+			)}
+			{expanded && group.items.length > 5 && (
+				<button
+					type="button"
+					className="mt-2 border-0 bg-transparent p-0 text-xs text-ink-secondary cursor-pointer hover:text-ink"
+					onClick={onToggle}
+				>
+					收起
+				</button>
+			)}
+		</section>
+	);
+}
+
+function SearchGlyph() {
+	return (
+		<svg
+			aria-hidden="true"
+			viewBox="0 0 16 16"
+			className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.5"
+		>
+			<circle cx="7" cy="7" r="4.25" />
+			<path d="M10.5 10.5 13 13" strokeLinecap="round" />
+		</svg>
+	);
+}
+
+function RowGlyph() {
+	return (
+		<span
+			aria-hidden="true"
+			className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-stage text-ink-muted"
+		>
+			<svg
+				aria-hidden="true"
+				viewBox="0 0 16 16"
+				className="size-3.5"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.5"
+			>
+				<path d="M8 2.5 13 5.5v5L8 13.5 3 10.5v-5L8 2.5Z" strokeLinejoin="round" />
+				<path d="M8 8 13 5.5M8 8v5.5M8 8 3 5.5" />
+			</svg>
+		</span>
 	);
 }

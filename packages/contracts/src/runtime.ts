@@ -25,6 +25,14 @@ export type RuntimeExtensionStatus = "active" | "conditional" | "inactive" | "er
 
 export type RuntimeExtensionFileStatus = "present" | "missing" | "builtin" | "unknown";
 
+export interface PiUserPackageDto {
+	id: string;
+	name: string;
+	description: string;
+	/** Install path for the owner. Collaborators receive null. */
+	path: string | null;
+}
+
 export interface RuntimeExtensionDto {
 	id: string;
 	name: string;
@@ -109,6 +117,8 @@ export interface ManagedEnvStatusDto {
 export interface RuntimeOverviewDto {
 	base: RuntimeBaseInfoDto;
 	extensions: RuntimeExtensionDto[];
+	/** `pi list` User packages. Absent on older payloads; an empty array means none were installed. */
+	piUserPackages?: PiUserPackageDto[];
 	configSections: RuntimeConfigSectionDto[];
 	envCredentials?: ManagedEnvStatusDto[];
 	summary: {

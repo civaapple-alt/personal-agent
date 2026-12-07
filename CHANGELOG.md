@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Customizations is a categorized installed list (plugins, skills, subagents, slash commands) grouped by source. Plugins are every `pi list` User package, so git packages such as `pstack` show up next to `pi-web-access`. Collaborators still do not see the operator's other install paths.
+
 - The Repositories header `+` opens the existing workspace registration dialog. Each workspace row still has its own New Chat `+`.
 
 - Repo chat rows keep their height when the archive action appears: the button overlays the activity age instead of expanding the row.
