@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Anti-bloat gate for agent-facing and living architecture text: prevents prose creep from returning.
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
 const ROOT = resolve(process.cwd());
 const LIMITS = {
@@ -13,7 +13,26 @@ const LIMITS = {
 	dbSchemaMaxLines: 80,
 };
 
+const WALK_IGNORED = new Set(["node_modules", "dist", ".git", ".data", ".notes", "playwright-report", "test-results"]);
+
+function walkFiles(root, dir = root, results = []) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (WALK_IGNORED.has(entry.name)) continue;
+		const abs = join(dir, entry.name);
+		const rel = relative(root, abs).replaceAll("\\", "/");
+		if (entry.isSymbolicLink() || entry.isFile()) {
+			results.push(rel);
+		} else if (entry.isDirectory()) {
+			walkFiles(root, abs, results);
+		}
+	}
+	return results;
+}
+
 function trackedFiles(root) {
+	if (!existsSync(resolve(root, ".git"))) {
+		return walkFiles(root);
+	}
 	return execFileSync("git", ["-C", root, "ls-files"], { encoding: "utf8" })
 		.split("\n")
 		.map((line) => line.trim())

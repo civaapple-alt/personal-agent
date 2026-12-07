@@ -4,7 +4,14 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.8] - 2026-12-08
+
+See the [0.10.8 release guide](docs/releases/v0.10.8.md) for executable invariant gates, the `check:agent-text` anti-bloat gate, dead-code removal, and minimal living documentation.
+
 - `package:release` runs `npm run check` on the archived snapshot before building, so a format or type error fails the local package gate.
+- Add executable invariant tests in `test/unified/agent-invariants.test.ts` enforcing active Main turn `409` rejection (no Main steering), subagent isolation from `workflow`/`ask_user_question`/write `spec_*` tools, and rejection of wildcard/delegation tools in workspace `.agent.md` files.
+- Add `npm run check:agent-text` (`scripts/check-agent-text-budget.mjs`) to `npm run check`, enforcing byte/line budgets on `AGENTS.md` (`<= 1500B`), `architecture.md` (`<= 120L`), `pi-compatibility.md` (`<= 80L`), `docs/reference/ui-design-system.md` (`<= 80L`), and `docs/reference/database-schema.md` (`<= 80L`), and blocking tracked dev-only prose creep (`.pa/context/*.md`, `**/SPEC.md`, `.agents/skills/**/*.md`/symlinks, and retired `docs/{proposed,validation,history,concepts}/`).
+- Prune unreferenced dev-facing prose, historical archives, stub subdirectory READMEs, and the unused `packages/server/src/extensions/workbench-help/catalog.ts` + `docs/reference/workbench-quick-reference*.md`; retain all shipped runtime assets (`pa-extensions/`, `pi-extensions/`, `.pa/agents/`) and executable scripts (`inspect-chat.mjs`).
 
 ## [0.10.7] - 2026-12-07
 
