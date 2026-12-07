@@ -72,6 +72,19 @@ test("invoke_subagent dispatches a plugin agent without saving a profile", async
 	const main = buildUnifiedSystemPrompt({ role: "main", profiles: [] });
 	assert.match(main, /本次 Pi 工具写入 tools/);
 	assert.match(main, /instanceName/);
+	assert.equal(main.includes("security-auditor"), false);
+	const withSkill = buildUnifiedSystemPrompt({
+		role: "main",
+		profiles: [],
+		skillLinkedAgents: [
+			{ name: "security-auditor", description: "Adversarial security reviewer", occupied: false },
+			{ name: "architecture-critic", description: "Skeptical reviewer", occupied: true },
+		],
+	});
+	assert.ok(withSkill.startsWith(main));
+	assert.match(withSkill, /security-auditor：Adversarial security reviewer/);
+	assert.match(withSkill, /architecture-critic：Skeptical reviewer（已被已保存 Profile 占用/);
+	assert.equal(withSkill.includes("You are an application security engineer"), false);
 
 	const scout = handler.invokeSubagent(caller, {
 		profile: "scout",

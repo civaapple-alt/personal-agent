@@ -55,6 +55,8 @@ export function buildUnifiedSystemPrompt(input: {
 	subagentProfile?: AgentProfileDto;
 	/** Plugin-agent body used when this run has no saved AgentProfile. */
 	rolePrompt?: string;
+	/** Names and one-line descriptions for the plugin that owns the selected skill. */
+	skillLinkedAgents?: readonly { name: string; description: string; occupied?: boolean }[];
 }): string {
 	if (input.role === "main") {
 		const summaries = projectAgentProfileSummaries(input.profiles ?? []);
@@ -73,6 +75,18 @@ export function buildUnifiedSystemPrompt(input: {
 		}
 		if (input.modelPool) {
 			lines.push("", ...formatStableModelPoolLines(input.modelPool));
+		}
+		const linked = [...(input.skillLinkedAgents ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+		if (linked.length > 0) {
+			lines.push(
+				"",
+				"本轮技能所在插件的可派发角色（不是已保存 Profile。直接 invoke_subagent，profile 用该名字，任务原文写入 task，本次 Pi 工具写入 tools；不要 define_subagent。正文在派发时读取）：",
+			);
+			for (const agent of linked) {
+				const desc = agent.description ? `：${agent.description}` : "";
+				const occupied = agent.occupied ? "（已被已保存 Profile 占用，以 Profile 为准，不要覆盖）" : "";
+				lines.push(`- ${agent.name}${desc}${occupied}`);
+			}
 		}
 		return lines.join("\n");
 	}

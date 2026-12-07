@@ -11,6 +11,7 @@ import type { ImageContent } from "@pa/pi-rpc";
 import { defaultPiSkillsRoot, resolveEnabledPluginAgent } from "@pa/pi-rpc/local-resources";
 import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
+import { skillLinkedAgentsForPrompt } from "./skill-linked-agents.ts";
 import { formatSettledBatchPrompt, promoteAdoptedSpaceDocsIfNeeded } from "./space-handoff.ts";
 import { SubagentScheduler } from "./subagent-scheduler.ts";
 import { SubagentToolHandler } from "./subagent-tools.ts";
@@ -72,6 +73,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 		role: "main",
 		profiles,
 		modelPool: initialModelPolicy?.pool ?? null,
+		skillLinkedAgents: skillLinkedAgentsForPrompt(input.store, input.userPrompt),
 	});
 	const effectiveWorkspacePaths =
 		input.workspacePaths && input.workspacePaths.length > 0

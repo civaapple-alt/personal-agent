@@ -5,6 +5,7 @@ import type { ImageContent } from "@pa/pi-rpc";
 import type { PersonalAgentStore } from "../../storage/repositories.ts";
 import type { UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import { recordSpaceDocArtifact, type UnifiedSseBroadcastFn } from "./runtime-broadcast.ts";
+import { skillLinkedAgentsForPrompt } from "./skill-linked-agents.ts";
 import { formatSettledSpecialistsPrompt, promoteAdoptedSpaceDocs, type SettledSpecialistRun } from "./space-handoff.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
 import { SubagentToolHandler } from "./subagent-tools.ts";
@@ -40,7 +41,11 @@ export async function runPersonalDirectTurn(
 	const { runStore } = ctx;
 	const chat = ctx.store.unified.getChat(input.chatId);
 	const profiles = runStore.listAgentProfiles().filter((p) => p.enabled);
-	const systemPrompt = buildUnifiedSystemPrompt({ role: "main", profiles });
+	const systemPrompt = buildUnifiedSystemPrompt({
+		role: "main",
+		profiles,
+		skillLinkedAgents: skillLinkedAgentsForPrompt(runStore, input.prompt),
+	});
 	let usedLightweightDelegation = false;
 	let roundSpecialists: Promise<SettledSpecialistRun | null>[] = [];
 

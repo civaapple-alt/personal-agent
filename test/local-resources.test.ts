@@ -8,7 +8,9 @@ import {
 	disableLocalMarketItem,
 	enableLocalMarketItem,
 	installLocalResourceDirectory,
+	listAgentsForSelectedSkill,
 	listInstalledLocalMarkets,
+	parseSelectedSkillName,
 	resolveEnabledPluginAgent,
 } from "../packages/pi-rpc/src/local-resources.ts";
 
@@ -224,6 +226,58 @@ function writeAgent(root: string, plugin: string, body: string): void {
 		`---\nname: architecture-critic\ndescription: Skeptical reviewer\ntools: Read, Glob, Grep, Bash\n---\n\n${body}\n`,
 	);
 }
+
+test("selecting a plugin skill lists that plugin's agents by name", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "pa-skill-agents-src-"));
+	const skillsRoot = mkdtempSync(join(tmpdir(), "pa-skill-agents-dst-"));
+	t.after(() => {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(skillsRoot, { recursive: true, force: true });
+	});
+	mkdirSync(join(root, ".claude-plugin"), { recursive: true });
+	writeFileSync(
+		join(root, ".claude-plugin", "marketplace.json"),
+		JSON.stringify({
+			name: "agent-market",
+			plugins: [{ name: "code-modernization", description: "Modernize", source: "./plugins/code-modernization" }],
+		}),
+	);
+	const plugin = join(root, "plugins", "code-modernization");
+	mkdirSync(join(plugin, "skills", "modernize-harden"), { recursive: true });
+	writeFileSync(
+		join(plugin, "skills", "modernize-harden", "SKILL.md"),
+		"---\nname: modernize-harden\ndescription: Harden a legacy tree\n---\n\nSpawn security-auditor.\n",
+	);
+	mkdirSync(join(plugin, "agents"), { recursive: true });
+	writeFileSync(
+		join(plugin, "agents", "security-auditor.md"),
+		"---\nname: security-auditor\ndescription: Adversarial security reviewer\n---\n\nYou are an application security engineer.\n",
+	);
+	writeFileSync(
+		join(plugin, "agents", "architecture-critic.md"),
+		"---\nname: architecture-critic\ndescription: Skeptical reviewer\n---\n\nQuestion the design.\n",
+	);
+	await installLocalResourceDirectory({
+		sourcePath: root,
+		skillsRoot,
+		installPiPackage: async () => {
+			throw new Error("must not call pi install");
+		},
+	});
+	assert.deepEqual(listAgentsForSelectedSkill(skillsRoot, "modernize-harden"), []);
+	enableLocalMarketItem(skillsRoot, root, "code-modernization");
+	assert.equal(parseSelectedSkillName("/skill:modernize-harden legacy/demo"), "modernize-harden");
+	assert.equal(parseSelectedSkillName("请看 /skill:modernize-harden"), null);
+	const listed = listAgentsForSelectedSkill(skillsRoot, "modernize-harden");
+	assert.deepEqual(
+		listed.map((agent) => agent.name),
+		["architecture-critic", "security-auditor"],
+	);
+	assert.equal(listed[1]?.description, "Adversarial security reviewer");
+	assert.equal(JSON.stringify(listed).includes("application security engineer"), false);
+	disableLocalMarketItem(skillsRoot, root, "code-modernization");
+	assert.deepEqual(listAgentsForSelectedSkill(skillsRoot, "modernize-harden"), []);
+});
 
 test("a missing path is refused", async () => {
 	await assert.rejects(

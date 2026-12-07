@@ -175,6 +175,33 @@ export function resolveEnabledPluginAgent(skillsRoot: string, name: string): Plu
 	return pluginAgentOwners(skillsRoot).get(wanted) ?? null;
 }
 
+/** `/skill:<name>` at the start of a user message. Later words are skill arguments. */
+export function parseSelectedSkillName(prompt: string): string | null {
+	const match = prompt.trim().match(/^\/skill:([a-zA-Z0-9][a-zA-Z0-9_-]*)(?:\s|$)/);
+	if (!match?.[1]) return null;
+	return sanitizeSkillName(match[1]) || null;
+}
+
+/**
+ * Name and one-line description of every agent in the enabled plugin that owns
+ * the skill Pi would load. The markdown body stays on disk until dispatch.
+ */
+export function listAgentsForSelectedSkill(
+	skillsRoot: string,
+	skillName: string,
+): Array<{ name: string; description: string }> {
+	const wanted = sanitizeSkillName(skillName);
+	if (!wanted) return [];
+	const skillFile = findFirstSkillFile(skillsRoot, wanted);
+	if (!skillFile) return [];
+	const itemDir = enabledItemDirContaining(skillsRoot, skillFile);
+	if (!itemDir) return [];
+	repairItemAgents(skillsRoot, itemDir);
+	return collectAgentDocuments(itemDir)
+		.map(({ name, description }) => ({ name, description }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function describeResourceDirectory(dir: string): LocalResourceDetail {
 	const source = resolveExistingDirectory(dir);
 	const manifest = readPluginManifest(source);
@@ -546,6 +573,57 @@ function enabledPluginCopies(
 		}
 	}
 	return copies;
+}
+
+function findFirstSkillFile(root: string, wanted: string): string | null {
+	const visit = (dir: string): string | null => {
+		const skillMd = join(dir, "SKILL.md");
+		if (existsSync(skillMd)) {
+			const name = sanitizeSkillName(displaySkillName(skillMd, basename(dir)));
+			return name === wanted ? skillMd : null;
+		}
+		let entries: Array<{ name: string; isDirectory: () => boolean; isSymbolicLink: () => boolean }>;
+		try {
+			entries = readdirSync(dir, { withFileTypes: true });
+		} catch {
+			return null;
+		}
+		for (const entry of entries) {
+			if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+			const full = join(dir, entry.name);
+			if (!entry.isDirectory()) continue;
+			const found = visit(full);
+			if (found) return found;
+		}
+		return null;
+	};
+	return visit(root);
+}
+
+function enabledItemDirContaining(skillsRoot: string, skillFile: string): string | null {
+	const paLocal = resolve(skillsRoot, "pa-local");
+	const file = resolve(skillFile);
+	if (file !== paLocal && !file.startsWith(`${paLocal}${sep}`)) return null;
+	const parts = file.slice(paLocal.length + 1).split(sep);
+	const marketId = parts[0];
+	const itemId = parts[1];
+	if (!marketId || !itemId) return null;
+	if (!readEnabledIds(join(paLocal, marketId)).has(itemId)) return null;
+	return join(paLocal, marketId, itemId);
+}
+
+function repairItemAgents(skillsRoot: string, itemDir: string): void {
+	const paLocal = resolve(skillsRoot, "pa-local");
+	const parts = resolve(itemDir)
+		.slice(paLocal.length + 1)
+		.split(sep);
+	const marketId = parts[0];
+	const itemId = parts[1];
+	if (!marketId || !itemId) return;
+	const source = readMarketSource(join(paLocal, marketId));
+	if (!source) return;
+	const entry = catalogEntries(source).find((candidate) => candidate.id === itemId);
+	if (entry?.dir) ensureAgentCopies(entry.dir, itemDir);
 }
 
 function collectAgentDocuments(dir: string): Array<{ name: string; description: string; systemPrompt: string }> {
