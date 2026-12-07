@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { UnifiedBoardMemberDto, UnifiedTaskRunDto } from "../apps/web/src/api/unified.ts";
-import { agentStripItems } from "../apps/web/src/components/unified/agent-strip-items.ts";
+import { agentStripItems, agentTabIsRunning } from "../apps/web/src/components/unified/agent-strip-items.ts";
 import { liveRunPlaceholder } from "../apps/web/src/components/unified/unified-task-run-card.ts";
 import { addAgentTabs, unseenAgentRuns } from "../apps/web/src/components/unified/use-open-agent-tabs.ts";
 
@@ -26,6 +26,19 @@ describe("agent tabs open on demand", () => {
 		const open = ["scout-a"];
 		assert.equal(addAgentTabs(open, ["scout-a", "main"]), open);
 		assert.deepEqual(addAgentTabs(open, ["scout-b", "scout-b"]), ["scout-a", "scout-b"]);
+	});
+});
+
+describe("agent tab running mark", () => {
+	it("marks Main and a subagent only while that agent is queued or running", () => {
+		const runs = [
+			run("r1", "main", { status: "running" }),
+			run("r2", "sec-auditor-1", { status: "completed" }),
+			run("r3", "sec-auditor-2", { status: "queued" }),
+		];
+		assert.equal(agentTabIsRunning("main", runs), true);
+		assert.equal(agentTabIsRunning("sec-auditor-1", runs), false);
+		assert.equal(agentTabIsRunning("sec-auditor-2", runs), true);
 	});
 });
 

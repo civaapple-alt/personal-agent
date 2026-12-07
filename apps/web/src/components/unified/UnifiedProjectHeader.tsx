@@ -2,6 +2,7 @@ import type { ProjectDto } from "@pa/contracts";
 import type { UnifiedBoardMemberDto, UnifiedTaskRunDto } from "../../api/unified.ts";
 import { Badge, Button } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
+import { agentTabIsRunning } from "./agent-strip-items.ts";
 import { classifyToolBoundary } from "./unified-links.ts";
 
 interface UnifiedProjectHeaderProps {
@@ -110,9 +111,11 @@ export function UnifiedAgentTabs({
 			{agentTabs.map((name) => {
 				const active = activeAgentTab === name;
 				const label = name === "main" ? "Main" : `@${name}`;
+				const running = agentTabIsRunning(name, runs);
 				const member = name !== "main" ? memberByName.get(name) : undefined;
 				const boundary = member ? classifyToolBoundary(member.tools) : null;
 				const runHint = !member && name !== "main" ? runs.find((r) => r.instanceName === name) : undefined;
+				const runningSuffix = running ? "，运行中" : "";
 				return (
 					<span
 						key={name}
@@ -127,16 +130,20 @@ export function UnifiedAgentTabs({
 							type="button"
 							role="tab"
 							aria-selected={active}
+							aria-label={`${label}${runningSuffix}`}
 							title={
 								boundary
-									? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})`
+									? `${member?.profileName ?? name} · ${boundary.label} (${boundary.summary})${runningSuffix}`
 									: runHint
-										? `${label} · 轻量只读`
-										: label
+										? `${label} · 轻量只读${runningSuffix}`
+										: `${label}${runningSuffix}`
 							}
 							className="border-0 bg-transparent text-inherit px-2.5 py-1 text-xs cursor-pointer inline-flex items-center gap-1.5"
 							onClick={() => onSelectAgentTab(name)}
 						>
+							{running && (
+								<span aria-hidden="true" className="size-1.5 rounded-full shrink-0 bg-accent animate-pulse" />
+							)}
 							<span>{label}</span>
 							{boundary && (
 								<Badge size="xs" tone={boundary.writable ? "accent" : "info"}>

@@ -1,6 +1,6 @@
 import type { TaskRunArtifactDto } from "@pa/contracts";
 import type { SpaceDocumentMetaDto } from "@pa/contracts/space";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { UnifiedTaskRunDto } from "../../api/unified.ts";
 import { writeTextToClipboard } from "../../clipboard.ts";
 import { MarkdownView } from "../../MarkdownView.tsx";
@@ -11,7 +11,12 @@ import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { splitPromptSpaceDocs } from "./space-doc-refs.ts";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
-import { copyableAgentReply, shouldShowUserPromptBubble, splitByAskCards } from "./unified-task-run-card.ts";
+import {
+	copyableAgentReply,
+	shouldShowUserPromptBubble,
+	splitByAskCards,
+	subagentAssignment,
+} from "./unified-task-run-card.ts";
 
 export { MAIN_AGGREGATION_TITLE, shouldShowUserPromptBubble } from "./unified-task-run-card.ts";
 
@@ -149,6 +154,38 @@ function CopyReplyButton({ text }: { text: string }) {
 	);
 }
 
+/** Three lines by default. The toggle appears only when the text is taller than that. */
+function ClampedAssignment({ label, children }: { label: string; children: ReactNode }) {
+	const bodyRef = useRef<HTMLDivElement>(null);
+	const [open, setOpen] = useState(false);
+	const [overflows, setOverflows] = useState(false);
+
+	useLayoutEffect(() => {
+		const el = bodyRef.current;
+		if (!el || open) return;
+		setOverflows(el.scrollHeight > el.clientHeight + 1);
+	}, [open, children]);
+
+	return (
+		<div>
+			<span className="block text-micro text-ink-muted">{label}</span>
+			<div ref={bodyRef} className={cn("text-sm text-ink leading-relaxed break-words", !open && "line-clamp-3")}>
+				{children}
+			</div>
+			{overflows && (
+				<button
+					type="button"
+					className="mt-0.5 border-0 bg-transparent p-0 text-micro text-accent hover:underline cursor-pointer"
+					aria-expanded={open}
+					onClick={() => setOpen((value) => !value)}
+				>
+					{open ? "收起" : "展开"}
+				</button>
+			)}
+		</div>
+	);
+}
+
 interface UnifiedTaskRunCardProps {
 	run: UnifiedTaskRunDto;
 	onUseSuggestion: (value: string) => void;
@@ -159,6 +196,8 @@ interface UnifiedTaskRunCardProps {
 	onOpenSpaceDocTab: (doc: SpaceDocumentMetaDto) => void;
 	onOpenSpacePane: () => void;
 	onResumeInterruptedRun?: (runId: string) => Promise<void> | void;
+	/** Subagent tab: show the role line and the full assignment above the reply. */
+	showAssignment?: boolean;
 }
 
 /** Middle-pane chat turn: user prompt right bubble + assistant left Markdown body with Space chips. */
@@ -172,6 +211,7 @@ export function UnifiedTaskRunCard({
 	onOpenSpaceDocTab,
 	onOpenSpacePane,
 	onResumeInterruptedRun,
+	showAssignment = false,
 }: UnifiedTaskRunCardProps) {
 	void _knownAgentNames;
 	const triggerLabel = triggerSourceLabel(run.triggerSource);
@@ -181,6 +221,7 @@ export function UnifiedTaskRunCard({
 	const duration = run.status === "running" ? null : formatRunDuration(run.startedAt, run.endedAt);
 	const outputText = run.outputText.trim();
 	const replyToCopy = copyableAgentReply({ status: run.status, outputText, toolCards: run.toolCards });
+	const assignment = showAssignment ? subagentAssignment(run) : null;
 	const askCards = (run.toolCards ?? []).filter((card) => card.toolName === "ask_user_question");
 	const otherCards = (run.toolCards ?? []).filter((card) => card.toolName !== "ask_user_question");
 
@@ -266,6 +307,19 @@ export function UnifiedTaskRunCard({
 							)}
 						</div>
 					</div>
+
+					{assignment && (assignment.description || assignment.task) && (
+						<div className="rounded-lg border border-line bg-surface px-3 py-2 flex flex-col gap-2">
+							{assignment.description && (
+								<ClampedAssignment label="角色">{assignment.description}</ClampedAssignment>
+							)}
+							{assignment.task && (
+								<ClampedAssignment label="任务">
+									<span className="whitespace-pre-wrap">{assignment.task}</span>
+								</ClampedAssignment>
+							)}
+						</div>
+					)}
 
 					{run.errorMessage && <p className="m-0 text-xs text-danger-text">{run.errorMessage}</p>}
 

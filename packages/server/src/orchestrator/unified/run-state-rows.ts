@@ -138,6 +138,7 @@ export function mapTaskRunRow(row: Row): UnifiedTaskRunRecord {
 		title: String(row.title ?? ""),
 		...(row.prompt_text ? { promptText: String(row.prompt_text) } : {}),
 		...(row.role_prompt ? { rolePrompt: String(row.role_prompt) } : {}),
+		...(row.role_description ? { roleDescription: String(row.role_description) } : {}),
 		triggerSource: (row.trigger_source as TaskRunTriggerSource | undefined) ?? "user_main",
 		artifacts: parseJson<TaskRunArtifactDto[]>(row.artifacts_json, []),
 		toolCards: parseJson<TaskRunToolCard[]>(row.tool_cards_json, []),

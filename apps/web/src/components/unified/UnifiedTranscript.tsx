@@ -112,6 +112,7 @@ export function UnifiedTranscript({
 							onOpenSpaceDocTab={onOpenSpaceDocTab}
 							onOpenSpacePane={onOpenSpacePane}
 							onResumeInterruptedRun={onResumeInterruptedRun}
+							showAssignment={activeAgentTab !== "main"}
 						/>
 					),
 				)

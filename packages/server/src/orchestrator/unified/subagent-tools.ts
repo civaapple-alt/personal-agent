@@ -326,6 +326,7 @@ export class SubagentToolHandler {
 		const modelPin = saved?.modelPin ?? null;
 		const profileId = saved?.id ?? null;
 		const rolePrompt = plugin?.systemPrompt;
+		const roleDescription = (saved?.description || plugin?.description || "").trim();
 
 		let spawnModel: ModelSelection | null = null;
 		if (args.model !== undefined) {
@@ -371,6 +372,7 @@ export class SubagentToolHandler {
 				title,
 				task,
 				rolePrompt,
+				roleDescription,
 			});
 			const status =
 				this.callbacks.onEphemeralSpecialistDispatched?.({
@@ -433,6 +435,7 @@ export class SubagentToolHandler {
 			title,
 			task,
 			rolePrompt,
+			roleDescription,
 		});
 
 		const status =

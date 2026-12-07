@@ -66,6 +66,7 @@ export interface SseEventPayloadMap {
 		role: "main" | "subagent";
 		title?: string;
 		promptText?: string;
+		roleDescription?: string;
 		triggerSource?: TaskRunTriggerSource;
 	};
 	unified_chat_delta: {

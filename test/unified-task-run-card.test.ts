@@ -5,6 +5,7 @@ import {
 	liveRunPlaceholder,
 	MAIN_AGGREGATION_TITLE,
 	shouldShowUserPromptBubble,
+	subagentAssignment,
 } from "../apps/web/src/components/unified/unified-task-run-card.ts";
 
 describe("copyable agent reply", () => {
@@ -76,6 +77,31 @@ describe("copyable agent reply", () => {
 				],
 			}),
 			"```mermaid\ngraph LR\n  A-->B\n```",
+		);
+	});
+});
+
+describe("subagent assignment", () => {
+	it("shows the role line and the full task for a delegation, and nothing for a user turn", () => {
+		assert.deepEqual(
+			subagentAssignment({
+				triggerSource: "main_delegation",
+				title: "安全审计",
+				promptText: "Audit legacy/demo-vuln and write the report.",
+				roleDescription: "Adversarial security reviewer",
+			}),
+			{
+				description: "Adversarial security reviewer",
+				task: "Audit legacy/demo-vuln and write the report.",
+			},
+		);
+		assert.equal(
+			subagentAssignment({
+				triggerSource: "user_main",
+				title: "看看这个技能",
+				promptText: "看看这个技能",
+			}),
+			null,
 		);
 	});
 });

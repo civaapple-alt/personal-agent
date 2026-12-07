@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	prompt_text TEXT NOT NULL DEFAULT '',
 	role_prompt TEXT NOT NULL DEFAULT '',
+	role_description TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,

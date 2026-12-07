@@ -69,6 +69,7 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 				ensureColumn(db, "task_runs", "tool_cards_json", "TEXT NOT NULL DEFAULT '[]'");
 				ensureColumn(db, "task_runs", "prompt_text", "TEXT NOT NULL DEFAULT ''");
 				ensureColumn(db, "task_runs", "role_prompt", "TEXT NOT NULL DEFAULT ''");
+				ensureColumn(db, "task_runs", "role_description", "TEXT NOT NULL DEFAULT ''");
 				ensureNullableBoardMemberProfileId(db);
 				ensureColumn(db, "chats", "model_selection_json", "TEXT");
 				seedBuiltinAgentProfiles(db);

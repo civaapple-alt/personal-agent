@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	prompt_text TEXT NOT NULL DEFAULT '',
 	role_prompt TEXT NOT NULL DEFAULT '',
+	role_description TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,
@@ -214,6 +215,9 @@ export function openUnifiedDatabase(dbPath = ":memory:"): DatabaseSync {
 	}
 	if (!taskRunColumns.some((column) => column.name === "role_prompt")) {
 		db.exec("ALTER TABLE task_runs ADD COLUMN role_prompt TEXT NOT NULL DEFAULT ''");
+	}
+	if (!taskRunColumns.some((column) => column.name === "role_description")) {
+		db.exec("ALTER TABLE task_runs ADD COLUMN role_description TEXT NOT NULL DEFAULT ''");
 	}
 	ensureNullableBoardMemberProfileId(db);
 	const chatColumns = db.prepare("PRAGMA table_info(chats)").all() as Array<{ name: string }>;

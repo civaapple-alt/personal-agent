@@ -11,6 +11,7 @@ export function liveRunPlaceholder(ev: {
 	instanceName: string;
 	title?: string;
 	promptText?: string;
+	roleDescription?: string;
 	triggerSource?: TaskRunTriggerSource;
 	outputText?: string;
 }): UnifiedTaskRunDto {
@@ -36,6 +37,7 @@ export function liveRunPlaceholder(ev: {
 		outputText: ev.outputText ?? "",
 		title: ev.title,
 		...(ev.promptText ? { promptText: ev.promptText } : {}),
+		...(ev.roleDescription ? { roleDescription: ev.roleDescription } : {}),
 		triggerSource: ev.triggerSource,
 	};
 }
@@ -53,6 +55,7 @@ export function markRunStarted(
 					status: "running",
 					title: r.title || ev.title,
 					promptText: r.promptText ?? ev.promptText,
+					roleDescription: r.roleDescription ?? ev.roleDescription,
 					triggerSource: r.triggerSource ?? ev.triggerSource,
 				}
 			: r,
@@ -163,6 +166,17 @@ export function copyableAgentReply(run: {
 
 /** Fixed Main aggregation title — not a user prompt bubble. */
 export const MAIN_AGGREGATION_TITLE = "汇总子代理结果";
+
+/** Role line and full assignment shown on a subagent tab. Main keeps the short title only. */
+export function subagentAssignment(
+	run: Pick<UnifiedTaskRunDto, "triggerSource" | "title" | "promptText" | "roleDescription">,
+): { description: string; task: string } | null {
+	if (run.triggerSource !== "main_delegation") return null;
+	const description = run.roleDescription?.trim() ?? "";
+	const task = (run.promptText || run.title || "").trim();
+	if (!description && !task) return null;
+	return { description, task };
+}
 
 export function shouldShowUserPromptBubble(run: Pick<UnifiedTaskRunDto, "triggerSource" | "title">): boolean {
 	if (run.triggerSource !== "user_main" && run.triggerSource !== "user_direct_subagent") return false;

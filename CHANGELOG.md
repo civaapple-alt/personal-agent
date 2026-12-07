@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Main and subagent tabs show a pulsing dot while that agent is queued or running. A subagent tab shows the one-line role description and the full assigned task above the reply, each collapsed to three lines until expanded. New dispatches store both. Older dispatches recover the task from the Pi session's first user message.
+
 - Selecting a skill with `/skill:<name>` lists the names and one-line descriptions of the subagents in that added plugin for the current Main turn. The role text stays on disk until dispatch. A saved profile with the same name is marked as already taken. Ordinary messages do not include the list.
 
 - An added market plugin's `agents/*.md` can be dispatched by name with `invoke_subagent`. The call supplies that run's Pi tools and task text. The role is not saved as an AgentProfile. A saved profile with the same name wins. When two added plugins share a name, the earlier copy is used and the later plugin's detail marks the name as taken. Cancelling the plugin removes the role. Packages registered with `pi install` are not dispatched this way.

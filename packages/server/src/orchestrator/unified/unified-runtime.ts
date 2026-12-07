@@ -20,6 +20,7 @@ import {
 	type UnifiedTaskRunRecord,
 } from "./run-state.ts";
 import { createBroadcastingExecutor, recordSpaceDocArtifact, type UnifiedSseBroadcastFn } from "./runtime-broadcast.ts";
+import { withDelegationTask } from "./session-task.ts";
 import { createUnifiedSpaceTools, resolveUnifiedSpaceId, type UnifiedSpaceTools } from "./space-tools.ts";
 import {
 	type ActiveWorkerSteerHandle,
@@ -467,11 +468,11 @@ export class UnifiedChatRuntime {
 	}
 
 	listProjectRuns(projectId: string): UnifiedTaskRunRecord[] {
-		return this.runStore.listTaskRuns(projectId);
+		return this.runStore.listTaskRuns(projectId).map(withDelegationTask);
 	}
 
 	listChatRuns(chatId: string): UnifiedTaskRunRecord[] {
-		return this.runStore.listTaskRunsByChat(chatId);
+		return this.runStore.listTaskRunsByChat(chatId).map(withDelegationTask);
 	}
 
 	listProjectBackgroundCommands(projectId: string): BackgroundCommandDto[] {

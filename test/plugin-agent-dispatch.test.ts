@@ -65,6 +65,8 @@ test("invoke_subagent dispatches a plugin agent without saving a profile", async
 	assert.equal(run?.profileId, null);
 	assert.deepEqual(run?.tools, ["read", "grep"]);
 	assert.match(run?.rolePrompt ?? "", /Question the design/);
+	assert.equal(run?.promptText, "Review the plan");
+	assert.equal(run?.roleDescription, "Skeptical reviewer");
 	assert.equal(profileCount(db), before);
 
 	const prompt = buildUnifiedSystemPrompt({ role: "subagent", rolePrompt: run?.rolePrompt });
@@ -94,6 +96,8 @@ test("invoke_subagent dispatches a plugin agent without saving a profile", async
 		tools: ["bash"],
 	});
 	assert.deepEqual(runStore.getTaskRun(scout.runId)?.tools, ["read", "grep", "find", "ls"]);
+	assert.match(runStore.getTaskRun(scout.runId)?.roleDescription ?? "", /只读侦察/);
+	assert.equal(runStore.getTaskRun(scout.runId)?.promptText, "Find the entry");
 
 	handler.defineSubagent(caller, {
 		name: "architecture-critic",
@@ -150,6 +154,8 @@ test("a project dispatch stores the plugin role without a profile row", async (t
 	assert.deepEqual(member?.tools, ["read", "grep"]);
 	assert.equal(run?.profileId, null);
 	assert.match(run?.rolePrompt ?? "", /project design/);
+	assert.equal(run?.promptText, "Review the project plan");
+	assert.equal(run?.roleDescription, "Skeptical reviewer");
 	assert.equal(profileCount(db), before);
 	assert.throws(
 		() =>

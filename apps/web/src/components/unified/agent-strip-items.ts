@@ -25,7 +25,7 @@ export function agentStripItems(
 			badge: boundary.label,
 			badgeTone: boundary.writable ? "accent" : "info",
 			title: `${member.profileName} · ${boundary.label} (${boundary.summary})`,
-			running: runs.some((run) => run.instanceName === member.instanceName && isActive(run)),
+			running: runs.some((run) => run.instanceName === member.instanceName && isAgentRunActive(run)),
 		};
 	});
 	if (!includeRunAgents) return runningFirst(items);
@@ -39,7 +39,7 @@ export function agentStripItems(
 			badge: "只读",
 			badgeTone: "neutral",
 			title: `@${run.instanceName} · ${run.title ?? ""} · 轻量只读`,
-			running: runs.some((r) => r.instanceName === run.instanceName && isActive(r)),
+			running: runs.some((r) => r.instanceName === run.instanceName && isAgentRunActive(r)),
 		});
 	}
 	return runningFirst(items);
@@ -53,6 +53,11 @@ function truncate(text: string, max: number): string {
 	return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-function isActive(run: UnifiedTaskRunDto): boolean {
+/** Queued or running. Matches the Agents strip and the agent tabs. */
+export function isAgentRunActive(run: { status: string }): boolean {
 	return run.status === "running" || run.status === "queued";
+}
+
+export function agentTabIsRunning(name: string, runs: readonly { instanceName: string; status: string }[]): boolean {
+	return runs.some((run) => run.instanceName === name && isAgentRunActive(run));
 }
