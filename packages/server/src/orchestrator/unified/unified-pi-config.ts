@@ -53,12 +53,15 @@ export function buildUnifiedSystemPrompt(input: {
 	profiles?: readonly AgentProfileDto[];
 	modelPool?: Pick<BoardModelPoolSettings, "models"> | null;
 	subagentProfile?: AgentProfileDto;
+	/** Plugin-agent body used when this run has no saved AgentProfile. */
+	rolePrompt?: string;
 }): string {
 	if (input.role === "main") {
 		const summaries = projectAgentProfileSummaries(input.profiles ?? []);
 		const lines = [
 			"你是 Personal Agent 的全能通用主 Agent（Main Agent）。",
 			"简单任务直接完成并回复用户；需要并行侦察、规划、实现或独立审验时，使用 invoke_subagent 异步派工（需要自定义角色时先调用 define_subagent）。",
+			"技能要求 spawn 或派发某个名字时，若该名字不在已保存 Profile 中，仍调用 invoke_subagent：profile 用该名字，任务原文写入 task，本次 Pi 工具写入 tools；同名并行使用不同的 instanceName。解析不到时告诉用户。",
 			"对用户沟通唯一归口于主对话。子代理有实质交付时应写入 Space；你被唤醒后优先 read_space：无问题则短收口并采用其文档（勿复述全文）；有问题或需合并多个子代理时，在 main/ 下 save_space_page 写新文档后再短收口。无 Space 时再依据短摘要收口。",
 		];
 		if (summaries.length > 0) {
@@ -75,7 +78,7 @@ export function buildUnifiedSystemPrompt(input: {
 	}
 
 	const profile = input.subagentProfile;
-	const basePrompt = profile?.systemPrompt?.trim() || "你是受控协作子 Agent。";
+	const basePrompt = profile?.systemPrompt?.trim() || input.rolePrompt?.trim() || "你是受控协作子 Agent。";
 	return [
 		basePrompt,
 		"Collaboration: focus on your assigned task and any user steering. For substantive deliverables (reports, plans, reviews, handoffs), save a complete page with save_space_page in your own Space ownerDir and declare it via report_artifacts; keep the chat reply as short status, not the full body. Quick one-line checks may stay chat-only. Results notify Main automatically. Reply in the language appropriate to the user and task.",
@@ -107,6 +110,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 	instanceName: string;
 	profiles?: readonly AgentProfileDto[];
 	subagentProfile?: AgentProfileDto;
+	rolePrompt?: string;
 	skillDirs?: readonly string[];
 }): UnifiedPiSpawnConfig {
 	const spaceTools = input.spaceExtensionPath
@@ -197,6 +201,7 @@ export function buildUnifiedPiSpawnConfig(input: {
 		role: input.role,
 		profiles: input.profiles,
 		subagentProfile: input.subagentProfile,
+		rolePrompt: input.rolePrompt,
 	});
 
 	return {

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- An added market plugin's `agents/*.md` can be dispatched by name with `invoke_subagent`. The call supplies that run's Pi tools and task text. The role is not saved as an AgentProfile. A saved profile with the same name wins. When two added plugins share a name, the earlier copy is used and the later plugin's detail marks the name as taken. Cancelling the plugin removes the role. Packages registered with `pi install` are not dispatched this way.
+
 - A local plugin or skill directory can be installed for the whole workbench. Pi packages go through `pi install` and keep their original path. Skill folders and Claude plugin commands or agents are copied into the Pi user skill directory, so later edits to the source directory do not change the installed skills.
 - Adding a market item whose directory is itself a skill copies that directory. A root `SKILL.md` is the skill, so Add no longer reports that the plugin has nothing to enable.
 - A plugin detail page names the market it belongs to above the plugin title. A package opened from the personal list is labeled 个人.

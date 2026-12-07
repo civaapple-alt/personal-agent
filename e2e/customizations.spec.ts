@@ -253,7 +253,11 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 					available: true,
 					groups: [
 						{ id: "skills", title: "技能", items: [{ name: "review-pr", description: "Review a pull request" }] },
-						{ id: "agents", title: "子智能体", items: [{ name: "reviewer", description: "Reads the diff" }] },
+						{
+							id: "agents",
+							title: "子智能体",
+							items: [{ name: "reviewer", description: "Reads the diff", occupiedBy: "early-plugin" }],
+						},
 					],
 				},
 			});
@@ -291,6 +295,7 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await expect(page.getByRole("button", { name: "添加" })).toBeVisible();
 	await expect(page.getByText("review-pr", { exact: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "子智能体 1" })).toBeVisible();
+	await expect(page.getByText("已被 early-plugin 占用")).toBeVisible();
 	await page.goBack();
 	await expect(page.getByRole("heading", { name: "Claude Plugins Official" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "再显示 1 个" })).toBeVisible();

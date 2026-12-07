@@ -381,6 +381,7 @@ export class UnifiedRunStore {
 		triggerPostNo?: number | null;
 		title?: string;
 		promptText?: string;
+		rolePrompt?: string;
 		triggerSource?: TaskRunTriggerSource;
 		artifacts?: TaskRunArtifactDto[];
 		requestedModel?: ModelSelection | null;
@@ -399,6 +400,7 @@ export class UnifiedRunStore {
 			triggerPostNo: input.triggerPostNo ?? null,
 			title: (input.title ?? "").trim(),
 			...(input.promptText?.trim() ? { promptText: input.promptText.trim() } : {}),
+			...(input.rolePrompt?.trim() ? { rolePrompt: input.rolePrompt.trim() } : {}),
 			triggerSource: input.triggerSource ?? "user_main",
 			artifacts: input.artifacts ? [...input.artifacts] : [],
 			status: "queued",
@@ -415,10 +417,10 @@ export class UnifiedRunStore {
 			.prepare(
 				`INSERT INTO task_runs (
 					id, chat_id, project_id, parent_run_id, instance_name, profile_id, tools_json,
-					initiator_user_id, trigger_post_no, title, prompt_text, trigger_source, artifacts_json,
+					initiator_user_id, trigger_post_no, title, prompt_text, role_prompt, trigger_source, artifacts_json,
 					status, requested_model_json, actual_model_json,
 					pi_session_file, error_message, output_text, started_at, ended_at, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				run.id,
@@ -432,6 +434,7 @@ export class UnifiedRunStore {
 				run.triggerPostNo,
 				run.title ?? "",
 				run.promptText ?? "",
+				run.rolePrompt ?? "",
 				run.triggerSource ?? "user_main",
 				JSON.stringify(run.artifacts ?? []),
 				run.status,
@@ -454,7 +457,7 @@ export class UnifiedRunStore {
 	dispatchEphemeralSpecialist(input: {
 		chatId: string;
 		instanceName: string;
-		profileId: string;
+		profileId: string | null;
 		tools: string[];
 		assignedModel: ModelSelection | null;
 		ownerUserId: string;
@@ -462,6 +465,7 @@ export class UnifiedRunStore {
 		parentRunId: string | null;
 		title: string;
 		task: string;
+		rolePrompt?: string;
 	}): { run: UnifiedTaskRunRecord; task: string } {
 		const run = this.createTaskRun({
 			chatId: input.chatId,
@@ -470,6 +474,7 @@ export class UnifiedRunStore {
 			instanceName: input.instanceName,
 			profileId: input.profileId,
 			tools: input.tools,
+			rolePrompt: input.rolePrompt,
 			initiatorUserId: input.ownerUserId,
 			title: input.title,
 			triggerSource: "main_delegation",
@@ -483,7 +488,7 @@ export class UnifiedRunStore {
 	dispatchSubagentTaskInTx(input: {
 		projectId: string;
 		instanceName: string;
-		profileId: string;
+		profileId: string | null;
 		profileName: string;
 		tools: string[];
 		assignedModel: ModelSelection | null;
@@ -492,6 +497,7 @@ export class UnifiedRunStore {
 		parentRunId: string | null;
 		title: string;
 		task: string;
+		rolePrompt?: string;
 	}): { member: UnifiedBoardMemberRecord; chat: ChatDto; run: UnifiedTaskRunRecord; event: ProjectEventDto } {
 		return this.runInImmediateTransaction(() => {
 			const now = nowIso();
@@ -562,6 +568,7 @@ export class UnifiedRunStore {
 				instanceName: input.instanceName,
 				profileId: member.profileId,
 				tools: member.tools,
+				rolePrompt: input.rolePrompt,
 				initiatorUserId: input.ownerUserId,
 				title: input.title,
 				triggerSource: "main_delegation",

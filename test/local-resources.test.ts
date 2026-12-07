@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import {
 	enableLocalMarketItem,
 	installLocalResourceDirectory,
 	listInstalledLocalMarkets,
+	resolveEnabledPluginAgent,
 } from "../packages/pi-rpc/src/local-resources.ts";
 
 test("a local market lists plugins without enabling them until one is added", async (t) => {
@@ -69,6 +70,8 @@ test("a local market lists plugins without enabling them until one is added", as
 	assert.throws(() => enableLocalMarketItem(skillsRoot, root, "remote-only"), /没有本地文件/);
 	enableLocalMarketItem(skillsRoot, root, "commit-commands");
 	const copy = join(installed.installRoot, "commit-commands", "clean-gone", "SKILL.md");
+	const agentCopy = join(installed.installRoot, "commit-commands", "agents", "code-simplifier.md");
+	assert.match(readFileSync(agentCopy, "utf8"), /Simplify\./);
 	assert.equal(lstatSync(copy).isSymbolicLink(), false);
 	assert.match(readFileSync(copy, "utf8"), /Clean\./);
 	const detail = describeLocalMarketItem(skillsRoot, basenameOf(installed.installRoot), "commit-commands");
@@ -161,6 +164,66 @@ test("a Pi package directory is registered with pi install and not linked as ski
 	assert.deepEqual(calls, [root]);
 	assert.equal(installed.names.length, 0);
 });
+
+test("the earlier added plugin owns a shared agent name", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "pa-local-agents-"));
+	const skillsRoot = mkdtempSync(join(tmpdir(), "pa-local-agents-dst-"));
+	t.after(() => {
+		rmSync(root, { recursive: true, force: true });
+		rmSync(skillsRoot, { recursive: true, force: true });
+	});
+	mkdirSync(join(root, ".claude-plugin"), { recursive: true });
+	writeFileSync(
+		join(root, ".claude-plugin", "marketplace.json"),
+		JSON.stringify({
+			name: "agent-market",
+			plugins: [
+				{ name: "early-plugin", description: "First", source: "./plugins/early-plugin" },
+				{ name: "late-plugin", description: "Second", source: "./plugins/late-plugin" },
+			],
+		}),
+	);
+	writeAgent(root, "early-plugin", "Hold the earlier standard.");
+	writeAgent(root, "late-plugin", "Hold the later standard.");
+	const installed = await installLocalResourceDirectory({
+		sourcePath: root,
+		skillsRoot,
+		installPiPackage: async () => {
+			throw new Error("agent notes must not call pi install");
+		},
+	});
+	enableLocalMarketItem(skillsRoot, root, "early-plugin");
+	enableLocalMarketItem(skillsRoot, root, "late-plugin");
+	const earlyDir = join(installed.installRoot, "early-plugin");
+	const lateDir = join(installed.installRoot, "late-plugin");
+	utimesSync(earlyDir, 1_700_000_000, 1_700_000_000);
+	utimesSync(lateDir, 1_800_000_000, 1_800_000_000);
+
+	const resolved = resolveEnabledPluginAgent(skillsRoot, "architecture-critic");
+	assert.equal(resolved?.ownerLabel, "early-plugin");
+	assert.match(resolved?.systemPrompt ?? "", /earlier standard/);
+	assert.doesNotMatch(resolved?.systemPrompt ?? "", /Read, Glob/);
+
+	const late = describeLocalMarketItem(skillsRoot, basenameOf(installed.installRoot), "late-plugin");
+	const agent = late.groups.find((group) => group.id === "agents")?.items[0];
+	assert.equal(agent?.occupiedBy, "early-plugin");
+	const early = describeLocalMarketItem(skillsRoot, basenameOf(installed.installRoot), "early-plugin");
+	assert.equal(early.groups.find((group) => group.id === "agents")?.items[0]?.occupiedBy, undefined);
+
+	disableLocalMarketItem(skillsRoot, root, "early-plugin");
+	const after = resolveEnabledPluginAgent(skillsRoot, "architecture-critic");
+	assert.equal(after?.ownerLabel, "late-plugin");
+	assert.match(after?.systemPrompt ?? "", /later standard/);
+	assert.equal(existsSyncSafe(join(earlyDir, "agents", "architecture-critic.md")), false);
+});
+
+function writeAgent(root: string, plugin: string, body: string): void {
+	mkdirSync(join(root, "plugins", plugin, "agents"), { recursive: true });
+	writeFileSync(
+		join(root, "plugins", plugin, "agents", "architecture-critic.md"),
+		`---\nname: architecture-critic\ndescription: Skeptical reviewer\ntools: Read, Glob, Grep, Bash\n---\n\n${body}\n`,
+	);
+}
 
 test("a missing path is refused", async () => {
 	await assert.rejects(

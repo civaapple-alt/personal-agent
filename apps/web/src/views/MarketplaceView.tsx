@@ -30,7 +30,11 @@ export interface LocalResourceDetail {
 	description: string;
 	enabled: boolean;
 	available: boolean;
-	groups: Array<{ id: string; title: string; items: Array<{ name: string; description: string }> }>;
+	groups: Array<{
+		id: string;
+		title: string;
+		items: Array<{ name: string; description: string; occupiedBy?: string }>;
+	}>;
 }
 
 const PREVIEW_LIMIT = 4;
@@ -346,6 +350,9 @@ function MarketDetail({
 								{visible.map((item) => (
 									<div key={item.name} className="px-3 py-2.5 border-t border-line first:border-t-0">
 										<div className="text-sm font-medium text-ink">{item.name}</div>
+										{item.occupiedBy && (
+											<p className="m-0 mt-0.5 text-xs text-ink-muted">已被 {item.occupiedBy} 占用</p>
+										)}
 										{item.description && (
 											<p className="m-0 mt-0.5 text-xs text-ink-muted">{item.description}</p>
 										)}

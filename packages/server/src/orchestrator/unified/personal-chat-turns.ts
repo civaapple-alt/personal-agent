@@ -207,6 +207,7 @@ async function runEphemeralSpecialistTurn(
 	const systemPrompt = buildUnifiedSystemPrompt({
 		role: "subagent",
 		subagentProfile: profile ?? undefined,
+		rolePrompt: profile ? undefined : run.rolePrompt,
 	});
 	const spaceId = resolveUnifiedSpaceId(store, {
 		projectId: null,

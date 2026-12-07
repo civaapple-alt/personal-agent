@@ -3,7 +3,11 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { runInImmediateTransaction } from "./repos/helpers.ts";
 import { SCHEMA_SQL } from "./schema.ts";
-import { seedBuiltinAgentProfiles, UNIFIED_010_SCHEMA_SQL } from "./unified-schema.ts";
+import {
+	ensureNullableBoardMemberProfileId,
+	seedBuiltinAgentProfiles,
+	UNIFIED_010_SCHEMA_SQL,
+} from "./unified-schema.ts";
 
 /** Legacy 0.7.x-0.9.x database application_id ("PA70"), rejected fail-closed with zero writes. */
 export const LEGACY_09X_APPLICATION_ID = 0x50413730;
@@ -64,6 +68,8 @@ export function openPersonalAgentDatabase(dbPath = ":memory:"): DatabaseSync {
 				ensureColumn(db, "task_runs", "artifacts_json", "TEXT NOT NULL DEFAULT '[]'");
 				ensureColumn(db, "task_runs", "tool_cards_json", "TEXT NOT NULL DEFAULT '[]'");
 				ensureColumn(db, "task_runs", "prompt_text", "TEXT NOT NULL DEFAULT ''");
+				ensureColumn(db, "task_runs", "role_prompt", "TEXT NOT NULL DEFAULT ''");
+				ensureNullableBoardMemberProfileId(db);
 				ensureColumn(db, "chats", "model_selection_json", "TEXT");
 				seedBuiltinAgentProfiles(db);
 			}

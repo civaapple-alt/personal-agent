@@ -30,7 +30,16 @@ export interface LocalMarketItem {
 export interface LocalResourceGroup {
 	id: string;
 	title: string;
-	items: Array<{ name: string; description: string }>;
+	items: Array<{ name: string; description: string; occupiedBy?: string }>;
+}
+
+/** A plugin `agents/*.md` role resolved from an enabled copy. Not an AgentProfile. */
+export interface PluginAgentRole {
+	name: string;
+	description: string;
+	systemPrompt: string;
+	ownerLabel: string;
+	ownerKey: string;
 }
 
 export interface LocalResourceDetail {
@@ -115,13 +124,15 @@ export function enableLocalMarketItem(skillsRoot: string, sourcePath: string, it
 	if (!item.dir) throw new Error("这个插件没有本地文件，不能启用。");
 	const installRoot = registerLocalMarket(skillsRoot, source);
 	const enabled = readEnabledIds(installRoot);
+	const dest = join(installRoot, item.id);
 	if (!enabled.has(item.id)) {
 		const links = collectLocalResourceLinks(item.dir);
 		if (links.length === 0) throw new Error("这个插件里没有可启用的技能、命令或子智能体说明。");
-		placeLinks(join(installRoot, item.id), links);
+		placeLinks(dest, links);
 		enabled.add(item.id);
 		writeFileSync(join(installRoot, "enabled.json"), `${JSON.stringify({ items: [...enabled].sort() }, null, 2)}\n`);
 	}
+	ensureAgentCopies(item.dir, dest);
 	return { ...publicItem(item, true), enabled: true };
 }
 
@@ -149,8 +160,19 @@ export function describeLocalMarketItem(skillsRoot: string, marketId: string, it
 	return {
 		...publicItem(item, enabled),
 		enabled,
-		groups: item.dir ? describeGroups(item.dir) : [],
+		groups: item.dir ? annotateOccupiedAgents(skillsRoot, marketId, item.id, describeGroups(item.dir)) : [],
 	};
+}
+
+/**
+ * The earliest enabled market copy that defines `name`.
+ * `pi install` packages are not under `pa-local` and are ignored.
+ * A saved AgentProfile still wins; this function does not know about profiles.
+ */
+export function resolveEnabledPluginAgent(skillsRoot: string, name: string): PluginAgentRole | null {
+	const wanted = name.trim();
+	if (!wanted) return null;
+	return pluginAgentOwners(skillsRoot).get(wanted) ?? null;
 }
 
 export function describeResourceDirectory(dir: string): LocalResourceDetail {
@@ -435,6 +457,187 @@ function placeLinks(dest: string, links: LocalResourceLink[]): void {
 		mkdirSync(skillDir, { recursive: true });
 		cpSync(link.target, join(skillDir, "SKILL.md"), { dereference: true });
 	}
+}
+
+const PLUGIN_AGENT_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+/** Keep `agents/*.md` inside the item copy. Flattened skill links do not preserve that directory. */
+function ensureAgentCopies(sourceDir: string, dest: string): void {
+	if (!existsSync(sourceDir) || existsSync(join(sourceDir, "SKILL.md"))) return;
+	const visit = (dir: string) => {
+		let entries: Array<{ name: string; isDirectory: () => boolean; isSymbolicLink: () => boolean }>;
+		try {
+			entries = readdirSync(dir, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const entry of entries) {
+			if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+			const full = join(dir, entry.name);
+			if (!entry.isDirectory()) continue;
+			if (entry.name === "agents") {
+				copyAgentTree(full, join(dest, "agents"));
+				continue;
+			}
+			if (existsSync(join(full, "SKILL.md"))) continue;
+			visit(full);
+		}
+	};
+	visit(sourceDir);
+}
+
+function copyAgentTree(source: string, dest: string): void {
+	let entries: Array<{
+		name: string;
+		isDirectory: () => boolean;
+		isFile: () => boolean;
+		isSymbolicLink: () => boolean;
+	}>;
+	try {
+		entries = readdirSync(source, { withFileTypes: true });
+	} catch {
+		return;
+	}
+	for (const entry of entries) {
+		if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+		const full = join(source, entry.name);
+		if (entry.isDirectory()) {
+			copyAgentTree(full, dest);
+			continue;
+		}
+		if (!entry.isFile() || !entry.name.endsWith(".md") || SKIP_MARKDOWN.has(entry.name.toLowerCase())) continue;
+		if (!markdownHasDescription(full)) continue;
+		mkdirSync(dest, { recursive: true });
+		cpSync(full, join(dest, entry.name), { dereference: true });
+	}
+}
+
+function pluginAgentOwners(skillsRoot: string): Map<string, PluginAgentRole> {
+	const copies = enabledPluginCopies(skillsRoot).sort(
+		(a, b) => a.createdAt - b.createdAt || a.key.localeCompare(b.key),
+	);
+	const owners = new Map<string, PluginAgentRole>();
+	for (const copy of copies) {
+		for (const role of collectAgentDocuments(copy.dir)) {
+			if (owners.has(role.name)) continue;
+			owners.set(role.name, { ...role, ownerLabel: copy.label, ownerKey: copy.key });
+		}
+	}
+	return owners;
+}
+
+function enabledPluginCopies(
+	skillsRoot: string,
+): Array<{ key: string; label: string; dir: string; createdAt: number }> {
+	const copies: Array<{ key: string; label: string; dir: string; createdAt: number }> = [];
+	for (const market of listInstalledLocalMarkets(skillsRoot)) {
+		const installRoot = join(skillsRoot, "pa-local", market.id);
+		const enabled = readEnabledIds(installRoot);
+		const catalog = market.source ? catalogEntries(market.source) : [];
+		for (const item of market.items) {
+			if (!enabled.has(item.id)) continue;
+			const dir = join(installRoot, item.id);
+			if (!existsSync(dir)) continue;
+			const stat = statSync(dir);
+			const createdAt = stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.mtimeMs;
+			const entry = catalog.find((candidate) => candidate.id === item.id);
+			if (entry?.dir) ensureAgentCopies(entry.dir, dir);
+			copies.push({ key: `${market.id}/${item.id}`, label: item.name, dir, createdAt });
+		}
+	}
+	return copies;
+}
+
+function collectAgentDocuments(dir: string): Array<{ name: string; description: string; systemPrompt: string }> {
+	const found: Array<{ name: string; description: string; systemPrompt: string }> = [];
+	const seen = new Set<string>();
+	const visit = (current: string) => {
+		let entries: Array<{ name: string; isDirectory: () => boolean; isSymbolicLink: () => boolean }>;
+		try {
+			entries = readdirSync(current, { withFileTypes: true });
+		} catch {
+			return;
+		}
+		for (const entry of entries) {
+			if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name) || entry.isSymbolicLink()) continue;
+			const full = join(current, entry.name);
+			if (!entry.isDirectory()) continue;
+			if (entry.name === "agents") readAgentDir(full, found, seen);
+			else visit(full);
+		}
+	};
+	visit(dir);
+	return found;
+}
+
+function readAgentDir(
+	dir: string,
+	found: Array<{ name: string; description: string; systemPrompt: string }>,
+	seen: Set<string>,
+): void {
+	let entries: Array<{
+		name: string;
+		isDirectory: () => boolean;
+		isFile: () => boolean;
+		isSymbolicLink: () => boolean;
+	}>;
+	try {
+		entries = readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return;
+	}
+	for (const entry of entries) {
+		if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+		const full = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			readAgentDir(full, found, seen);
+			continue;
+		}
+		if (!entry.isFile() || !entry.name.endsWith(".md") || SKIP_MARKDOWN.has(entry.name.toLowerCase())) continue;
+		const role = readAgentDocument(full, entry.name.slice(0, -3));
+		if (!role || seen.has(role.name)) continue;
+		seen.add(role.name);
+		found.push(role);
+	}
+}
+
+function readAgentDocument(
+	filePath: string,
+	fallback: string,
+): { name: string; description: string; systemPrompt: string } | null {
+	let raw = "";
+	try {
+		raw = readFileSync(filePath, "utf8");
+	} catch {
+		return null;
+	}
+	if (!readFrontmatter(raw).hasDescription) return null;
+	const name = displaySkillName(filePath, fallback);
+	if (!PLUGIN_AGENT_NAME_RE.test(name)) return null;
+	const systemPrompt = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim();
+	if (!systemPrompt) return null;
+	return { name, description: readSkillDescription(filePath), systemPrompt };
+}
+
+function annotateOccupiedAgents(
+	skillsRoot: string,
+	marketId: string,
+	itemId: string,
+	groups: LocalResourceGroup[],
+): LocalResourceGroup[] {
+	const owners = pluginAgentOwners(skillsRoot);
+	const self = `${marketId}/${itemId}`;
+	return groups.map((group) => {
+		if (group.id !== "agents") return group;
+		return {
+			...group,
+			items: group.items.map((item) => {
+				const owner = owners.get(item.name);
+				if (!owner || owner.ownerKey === self) return item;
+				return { ...item, occupiedBy: owner.ownerLabel };
+			}),
+		};
+	});
 }
 
 const GROUP_TITLES: Record<string, string> = {

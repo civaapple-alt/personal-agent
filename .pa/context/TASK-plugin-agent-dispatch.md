@@ -1,7 +1,7 @@
 ---
 id: task-plugin-agent-dispatch
 type: task-spec
-status: draft
+status: done
 title: "Dispatch plugin agents by name without saving profiles"
 parent: submodule-server-orchestrator
 depends-on: []

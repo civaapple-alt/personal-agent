@@ -91,7 +91,11 @@ export interface LocalResourceDetail {
 	description: string;
 	enabled: boolean;
 	available: boolean;
-	groups: Array<{ id: string; title: string; items: Array<{ name: string; description: string }> }>;
+	groups: Array<{
+		id: string;
+		title: string;
+		items: Array<{ name: string; description: string; occupiedBy?: string }>;
+	}>;
 }
 
 export function fetchLocalMarkets(): Promise<{

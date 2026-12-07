@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BUILTIN_AGENT_PROFILES } from "@pa/contracts";
+import { ensureNullableBoardMemberProfileId } from "../../storage/unified-schema.ts";
 
 /** 0.10.0 isolated database application_id ("PA10"), distinct from 0.9.x PA70. */
 export const UNIFIED_DATABASE_APPLICATION_ID = 0x50413130;
@@ -76,7 +77,7 @@ CREATE TABLE IF NOT EXISTS chats (
 CREATE TABLE IF NOT EXISTS unified_board_members (
 	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 	instance_name TEXT NOT NULL,
-	profile_id TEXT NOT NULL REFERENCES agent_profiles(id) ON DELETE RESTRICT,
+	profile_id TEXT REFERENCES agent_profiles(id) ON DELETE RESTRICT,
 	profile_name TEXT NOT NULL,
 	tools_json TEXT NOT NULL,
 	assigned_model_json TEXT,
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	artifacts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(artifacts_json)),
 	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	prompt_text TEXT NOT NULL DEFAULT '',
+	role_prompt TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,
@@ -210,6 +212,10 @@ export function openUnifiedDatabase(dbPath = ":memory:"): DatabaseSync {
 	if (!taskRunColumns.some((column) => column.name === "prompt_text")) {
 		db.exec("ALTER TABLE task_runs ADD COLUMN prompt_text TEXT NOT NULL DEFAULT ''");
 	}
+	if (!taskRunColumns.some((column) => column.name === "role_prompt")) {
+		db.exec("ALTER TABLE task_runs ADD COLUMN role_prompt TEXT NOT NULL DEFAULT ''");
+	}
+	ensureNullableBoardMemberProfileId(db);
 	const chatColumns = db.prepare("PRAGMA table_info(chats)").all() as Array<{ name: string }>;
 	if (!chatColumns.some((column) => column.name === "model_selection_json")) {
 		db.exec("ALTER TABLE chats ADD COLUMN model_selection_json TEXT");

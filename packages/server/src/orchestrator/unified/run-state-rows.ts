@@ -16,7 +16,8 @@ import type {
 export interface UnifiedBoardMemberRecord {
 	projectId: string;
 	instanceName: string;
-	profileId: string;
+	/** Null when the member is a plugin role with no AgentProfile row. */
+	profileId: string | null;
 	profileName: string;
 	tools: string[];
 	assignedModel: ModelSelection | null;
@@ -39,6 +40,8 @@ export interface UnifiedBoardPostRecord {
 export interface UnifiedTaskRunRecord extends TaskRunDto {
 	/** Preserved assistant text produced before completion or cancellation (P-0915). */
 	outputText: string;
+	/** Plugin-agent body for this run. Saved profiles leave this empty. */
+	rolePrompt?: string;
 }
 
 export function parseJson<T>(raw: unknown, fallback: T): T {
@@ -98,7 +101,7 @@ export function mapBoardMemberRow(row: Row): UnifiedBoardMemberRecord {
 	return {
 		projectId: String(row.project_id),
 		instanceName: String(row.instance_name),
-		profileId: String(row.profile_id),
+		profileId: row.profile_id == null ? null : String(row.profile_id),
 		profileName: String(row.profile_name),
 		tools: parseJson<string[]>(row.tools_json, []),
 		assignedModel: parseJson<ModelSelection | null>(row.assigned_model_json, null),
@@ -134,6 +137,7 @@ export function mapTaskRunRow(row: Row): UnifiedTaskRunRecord {
 		triggerPostNo: row.trigger_post_no == null ? null : Number(row.trigger_post_no),
 		title: String(row.title ?? ""),
 		...(row.prompt_text ? { promptText: String(row.prompt_text) } : {}),
+		...(row.role_prompt ? { rolePrompt: String(row.role_prompt) } : {}),
 		triggerSource: (row.trigger_source as TaskRunTriggerSource | undefined) ?? "user_main",
 		artifacts: parseJson<TaskRunArtifactDto[]>(row.artifacts_json, []),
 		toolCards: parseJson<TaskRunToolCard[]>(row.tool_cards_json, []),

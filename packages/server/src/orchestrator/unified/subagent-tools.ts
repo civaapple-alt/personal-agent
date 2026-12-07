@@ -10,6 +10,7 @@ import {
 	isPureReadOnlyPiTools,
 	type ModelPoolResolveErrorCode,
 	type ModelSelection,
+	normalizePiTools,
 	type OrgModelOverridePolicy,
 	parseModelSelection,
 	resolveUnifiedModelPool,
@@ -20,6 +21,7 @@ import {
 	type TaskRunArtifactKind,
 } from "@pa/contracts";
 import type { BoardModelPoolSettings } from "@pa/contracts/organization";
+import { defaultPiSkillsRoot, type PluginAgentRole, resolveEnabledPluginAgent } from "@pa/pi-rpc/local-resources";
 import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedBoardMemberRecord, UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 
@@ -36,6 +38,8 @@ export interface InvokeSubagentArgs {
 	instanceName: string;
 	title: string;
 	task: string;
+	/** Required when `profile` is a plugin agent. Ignored for a saved AgentProfile. */
+	tools?: string[];
 	model?: { provider: string; model: string; thinkingLevel?: string };
 }
 
@@ -101,9 +105,27 @@ export interface SubagentToolOptions {
 	allowWriteProfiles?: boolean;
 	getModelPolicy?: () => SubagentModelPolicy | null;
 	resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
+	/** Defaults to enabled `pa-local` copies. Tests pass a temp skills root. */
+	resolvePluginAgent?: (name: string) => PluginAgentRole | null;
 }
 
 const VALID_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+function pluginDispatchTools(raw: unknown): string[] {
+	if (!Array.isArray(raw)) {
+		throw new SubagentToolError("派发插件角色时必须指定这次使用的 Pi 工具");
+	}
+	const tools = normalizePiTools(raw.filter((item): item is string => typeof item === "string"));
+	if (tools.length === 0) {
+		throw new SubagentToolError("派发插件角色时必须指定这次使用的 Pi 工具");
+	}
+	for (const tool of tools) {
+		if (FORBIDDEN_SUBAGENT_TOOLS.has(tool)) {
+			throw new SubagentToolError(`插件角色不能使用工具：${tool}`);
+		}
+	}
+	return tools;
+}
 const BUILTIN_NAMES = new Set<string>(BUILTIN_AGENT_PROFILES.map((p) => p.name));
 const FORBIDDEN_SUBAGENT_TOOLS = new Set(["*", "board_add", "board_post", "define_subagent", "invoke_subagent"]);
 const VALID_ARTIFACT_KINDS = new Set<string>(TASK_RUN_ARTIFACT_KINDS);
@@ -127,6 +149,7 @@ export class SubagentToolHandler {
 	private readonly allowWriteProfiles: boolean;
 	private readonly getModelPolicy?: () => SubagentModelPolicy | null;
 	private readonly resolveSessionFile?: (projectId: string | null, instanceName: string) => string | null;
+	private readonly resolvePluginAgent: (name: string) => PluginAgentRole | null;
 
 	constructor(store: UnifiedRunStore, callbacks: SubagentToolCallbacks = {}, options: SubagentToolOptions = {}) {
 		this.store = store;
@@ -135,6 +158,8 @@ export class SubagentToolHandler {
 		this.allowWriteProfiles = options.allowWriteProfiles ?? true;
 		this.getModelPolicy = options.getModelPolicy;
 		this.resolveSessionFile = options.resolveSessionFile;
+		this.resolvePluginAgent =
+			options.resolvePluginAgent ?? ((name) => resolveEnabledPluginAgent(defaultPiSkillsRoot(), name));
 	}
 
 	private assertAuthorized(ctx: SubagentToolCallerContext, mode: "read" | "execute"): void {
@@ -284,15 +309,23 @@ export class SubagentToolHandler {
 		if (!title) throw new SubagentToolError("title 不能为空");
 		if (!task) throw new SubagentToolError("task 不能为空");
 
-		const profile = this.store.getAgentProfileByName(profileName);
-		if (!profile || !profile.enabled) {
+		const saved = this.store.getAgentProfileByName(profileName);
+		if (saved && !saved.enabled) {
 			throw new SubagentToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
 		}
-		const isPureReadOnly = isPureReadOnlyPiTools(profile.tools);
-		const isReviewerAllowed = this.allowReviewerProfiles && !hasBuiltinWriteTools(profile.tools);
-		if (!this.allowWriteProfiles && !isPureReadOnly && !isReviewerAllowed) {
-			throw new SubagentToolError(`当前配置未开放包含写入工具的 Profile：${profile.name}`, 400);
+		const plugin = saved ? null : this.resolvePluginAgent(profileName);
+		if (!saved && !plugin) {
+			throw new SubagentToolError(`未找到可用的 AgentProfile：${profileName}`, 404);
 		}
+		const dispatchTools = saved ? [...saved.tools] : pluginDispatchTools(args.tools);
+		const isPureReadOnly = isPureReadOnlyPiTools(dispatchTools);
+		const isReviewerAllowed = this.allowReviewerProfiles && !hasBuiltinWriteTools(dispatchTools);
+		if (!this.allowWriteProfiles && !isPureReadOnly && !isReviewerAllowed) {
+			throw new SubagentToolError(`当前配置未开放包含写入工具的 Profile：${profileName}`, 400);
+		}
+		const modelPin = saved?.modelPin ?? null;
+		const profileId = saved?.id ?? null;
+		const rolePrompt = plugin?.systemPrompt;
 
 		let spawnModel: ModelSelection | null = null;
 		if (args.model !== undefined) {
@@ -309,14 +342,14 @@ export class SubagentToolHandler {
 			if (!chatId) {
 				throw new SubagentToolError("轻量派工缺少 chatId", 400);
 			}
-			let assignedModel: ModelSelection | null = spawnModel ?? profile.modelPin;
+			let assignedModel: ModelSelection | null = spawnModel ?? modelPin;
 			const modelPolicy = this.getModelPolicy?.() ?? null;
 			if (modelPolicy) {
 				const resolved = resolveUnifiedModelPool({
 					pool: modelPolicy.pool,
 					mainModel: modelPolicy.mainModel,
-					profilePin: profile.modelPin,
-					orgOverride: modelPolicy.orgOverrides?.[profile.name],
+					profilePin: modelPin,
+					orgOverride: modelPolicy.orgOverrides?.[profileName],
 					spawnArg: spawnModel,
 					catalog: modelPolicy.catalog,
 				});
@@ -329,21 +362,22 @@ export class SubagentToolHandler {
 			const dispatched = this.store.dispatchEphemeralSpecialist({
 				chatId,
 				instanceName,
-				profileId: profile.id,
-				tools: [...profile.tools],
+				profileId,
+				tools: dispatchTools,
 				assignedModel,
 				ownerUserId: ctx.initiatorUserId,
 				piSessionFile: sessionFile,
 				parentRunId: ctx.activeRunId ?? null,
 				title,
 				task,
+				rolePrompt,
 			});
 			const status =
 				this.callbacks.onEphemeralSpecialistDispatched?.({
 					run: dispatched.run,
 					title,
 					task: dispatched.task,
-					profileName: profile.name,
+					profileName,
 				}) ?? "queued";
 			return { runId: dispatched.run.id, instanceName, status };
 		}
@@ -367,13 +401,13 @@ export class SubagentToolHandler {
 				assignedModel = existingMember.assignedModel;
 			}
 		} else {
-			assignedModel = spawnModel ?? profile.modelPin;
+			assignedModel = spawnModel ?? modelPin;
 			if (modelPolicy) {
 				const resolved = resolveUnifiedModelPool({
 					pool: modelPolicy.pool,
 					mainModel: modelPolicy.mainModel,
-					profilePin: profile.modelPin,
-					orgOverride: modelPolicy.orgOverrides?.[profile.name],
+					profilePin: modelPin,
+					orgOverride: modelPolicy.orgOverrides?.[profileName],
 					spawnArg: spawnModel,
 					catalog: modelPolicy.catalog,
 				});
@@ -389,15 +423,16 @@ export class SubagentToolHandler {
 		const dispatched = this.store.dispatchSubagentTaskInTx({
 			projectId: ctx.projectId,
 			instanceName,
-			profileId: existingMember?.profileId ?? profile.id,
-			profileName: existingMember?.profileName ?? profile.name,
-			tools: existingMember?.tools ?? [...profile.tools],
+			profileId: existingMember ? existingMember.profileId : profileId,
+			profileName: existingMember?.profileName ?? profileName,
+			tools: existingMember ? existingMember.tools : dispatchTools,
 			assignedModel,
 			ownerUserId: ctx.initiatorUserId,
 			piSessionFile: sessionFile,
 			parentRunId: ctx.activeRunId ?? null,
 			title,
 			task,
+			rolePrompt,
 		});
 
 		const status =

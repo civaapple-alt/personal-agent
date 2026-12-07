@@ -121,14 +121,21 @@ export default function unifiedBoardExtension(
 			name: "invoke_subagent",
 			label: "异步派发子代理",
 			description:
-				"Asynchronously dispatch a task to a named subagent instance (creates or reuses its own Pi session). Returns immediately with { runId, instanceName, status: 'running' | 'queued' } without blocking; settled results are aggregated back to Main automatically.",
+				"Asynchronously dispatch a task to a named subagent instance (creates or reuses its own Pi session). profile is an AgentProfile name or a plugin agent name from an added market item. Plugin agents are not saved profiles: pass this call's Pi tools in tools, and put the task text in task. Returns immediately with { runId, instanceName, status: 'running' | 'queued' } without blocking; settled results are aggregated back to Main automatically.",
 			promptSnippet: "Dispatch a pure-async task to a named subagent instance",
 			parameters: {
 				type: "object",
 				properties: {
 					profile: {
 						type: "string",
-						description: "AgentProfile name (builtin: scout, planner, worker, reviewer, or custom defined)",
+						description:
+							"AgentProfile name (builtin: scout, planner, worker, reviewer, or custom defined), or a plugin agent name from an added market item",
+					},
+					tools: {
+						type: "array",
+						items: { type: "string" },
+						description:
+							"Pi tools for this call. Required for a plugin agent. Ignored when profile is a saved AgentProfile.",
 					},
 					instanceName: {
 						type: "string",

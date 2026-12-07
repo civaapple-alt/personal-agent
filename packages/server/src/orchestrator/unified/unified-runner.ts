@@ -8,6 +8,7 @@
 
 import { type ProjectEventDto, requiresWorkspaceWriteLock } from "@pa/contracts";
 import type { ImageContent } from "@pa/pi-rpc";
+import { defaultPiSkillsRoot, resolveEnabledPluginAgent } from "@pa/pi-rpc/local-resources";
 import { validateExistingMemberModelForRewake } from "./existing-member-model.ts";
 import type { UnifiedRunStore, UnifiedTaskRunRecord } from "./run-state.ts";
 import { formatSettledBatchPrompt, promoteAdoptedSpaceDocsIfNeeded } from "./space-handoff.ts";
@@ -199,6 +200,7 @@ export async function runUnifiedTurn(input: RunUnifiedTurnInput): Promise<RunUni
 				const subSystemPrompt = buildUnifiedSystemPrompt({
 					role: "subagent",
 					subagentProfile: profile ?? undefined,
+					rolePrompt: profile ? undefined : run.rolePrompt,
 				});
 
 				const outcome = await input.executor({
@@ -475,6 +477,9 @@ export async function runDirectSubagentTurn(input: {
 		throw new Error(`未找到子代理实例：${input.instanceName}`);
 	}
 	const profile = input.store.getAgentProfileByName(member.profileName);
+	const rolePrompt = profile
+		? undefined
+		: resolveEnabledPluginAgent(defaultPiSkillsRoot(), member.profileName)?.systemPrompt;
 	const sessionFile = member.piSessionFile ?? `/tmp/unified-sessions/${input.projectId}-${member.instanceName}.jsonl`;
 	if (!member.piSessionFile) {
 		input.store.updateMemberSessionFile(input.projectId, member.instanceName, sessionFile);
@@ -490,6 +495,7 @@ export async function runDirectSubagentTurn(input: {
 		initiatorUserId: input.initiatorUserId,
 		title: input.userPrompt.trim().slice(0, 80),
 		promptText: input.userPrompt,
+		rolePrompt,
 		triggerSource: "user_direct_subagent",
 		requestedModel: member.assignedModel,
 		piSessionFile: sessionFile,
@@ -506,6 +512,7 @@ export async function runDirectSubagentTurn(input: {
 	const subSystemPrompt = buildUnifiedSystemPrompt({
 		role: "subagent",
 		subagentProfile: profile ?? undefined,
+		rolePrompt: profile ? undefined : run.rolePrompt,
 	});
 
 	const toolHandler = new SubagentToolHandler(input.store);

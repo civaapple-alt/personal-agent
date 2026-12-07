@@ -107,7 +107,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_chats_project_instance_name
 CREATE TABLE IF NOT EXISTS unified_board_members (
 	project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
 	instance_name TEXT NOT NULL,
-	profile_id TEXT NOT NULL REFERENCES agent_profiles(id) ON DELETE RESTRICT,
+	profile_id TEXT REFERENCES agent_profiles(id) ON DELETE RESTRICT,
 	profile_name TEXT NOT NULL,
 	tools_json TEXT NOT NULL,
 	assigned_model_json TEXT,
@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
 	artifacts_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(artifacts_json)),
 	tool_cards_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tool_cards_json)),
 	prompt_text TEXT NOT NULL DEFAULT '',
+	role_prompt TEXT NOT NULL DEFAULT '',
 	status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'waiting_human', 'completed', 'failed', 'cancelled', 'interrupted')),
 	requested_model_json TEXT,
 	actual_model_json TEXT,
@@ -228,4 +229,35 @@ export function seedBuiltinAgentProfiles(db: DatabaseSync): void {
 		);
 		refreshPrompt.run(preset.systemPrompt, `builtin:${preset.name}`, preset.name);
 	}
+}
+
+/**
+ * Plugin-agent dispatches have no AgentProfile row. Existing databases keep
+ * `profile_id NOT NULL` until this rebuild. New databases are created nullable.
+ */
+export function ensureNullableBoardMemberProfileId(db: DatabaseSync): void {
+	const cols = db.prepare("PRAGMA table_info(unified_board_members)").all() as Array<{
+		name: string;
+		notnull: number;
+	}>;
+	const profile = cols.find((column) => column.name === "profile_id");
+	if (!profile || profile.notnull === 0) return;
+	db.exec(`
+		CREATE TABLE unified_board_members_plugin_role (
+			project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+			instance_name TEXT NOT NULL,
+			profile_id TEXT REFERENCES agent_profiles(id) ON DELETE RESTRICT,
+			profile_name TEXT NOT NULL,
+			tools_json TEXT NOT NULL,
+			assigned_model_json TEXT,
+			last_read_post_no INTEGER NOT NULL DEFAULT 0,
+			pi_session_file TEXT,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (project_id, instance_name)
+		);
+		INSERT INTO unified_board_members_plugin_role SELECT * FROM unified_board_members;
+		DROP TABLE unified_board_members;
+		ALTER TABLE unified_board_members_plugin_role RENAME TO unified_board_members;
+	`);
 }
