@@ -112,6 +112,7 @@ export function AppStageRouter({
 				<ViewFade>
 					<CustomizationsView
 						orgId={effectiveOrgIdForScope}
+						onNavigate={navigateRoute}
 						onNotice={(msg) => setNoticeBanner(msg)}
 						onError={(msg) => setErrorBanner(msg)}
 					/>

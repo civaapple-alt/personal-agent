@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import { type HashRoute, type NavTab, parseHashRoute, type SettingsSection } from "../hashRouter.ts";
+import {
+	type CustomizationLocation,
+	customizationLocationFromRoute,
+	type HashRoute,
+	type NavTab,
+	parseHashRoute,
+	type SettingsSection,
+} from "../hashRouter.ts";
 
 export type StateUpdater<T> = T | ((prev: T) => T);
 
@@ -22,6 +29,7 @@ export interface RequestedAgentTab {
 export interface WorkbenchStoreState {
 	activeTab: NavTab;
 	settingsSection: SettingsSection;
+	customizationLocation: CustomizationLocation;
 	settingsReturnRoute: HashRoute | null;
 	spaceRoute: { pageId?: string };
 	activeProjectId: string | null;
@@ -42,6 +50,7 @@ export interface WorkbenchStoreState {
 	initFromRoute: (route: HashRoute) => void;
 	setActiveTab: (next: StateUpdater<NavTab>) => void;
 	setSettingsSection: (next: StateUpdater<SettingsSection>) => void;
+	setCustomizationLocation: (location: CustomizationLocation) => void;
 	setSettingsReturnRoute: (route: HashRoute | null) => void;
 	setSpaceRoute: (next: StateUpdater<{ pageId?: string }>) => void;
 	setUnifiedContainer: (projectId: string | null, unifiedChatId: string | null) => void;
@@ -125,6 +134,7 @@ const initialRoute = readInitialRoute();
 export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 	activeTab: initialRoute.tab,
 	settingsSection: initialRoute.settingsSection ?? "base",
+	customizationLocation: customizationLocationFromRoute(initialRoute),
 	settingsReturnRoute: null,
 	spaceRoute: { pageId: initialRoute.spacePageId },
 	activeProjectId: initialRoute.projectId ?? null,
@@ -145,12 +155,14 @@ export const useWorkbenchStore = create<WorkbenchStoreState>((set) => ({
 		set({
 			activeTab: route.tab,
 			settingsSection: route.settingsSection ?? "base",
+			customizationLocation: customizationLocationFromRoute(route),
 			spaceRoute: { pageId: route.spacePageId },
 			activeProjectId: route.projectId ?? null,
 			activeUnifiedChatId: route.unifiedChatId ?? null,
 		}),
 	setActiveTab: (next) => set((state) => ({ activeTab: resolveUpdater(state.activeTab, next) })),
 	setSettingsSection: (next) => set((state) => ({ settingsSection: resolveUpdater(state.settingsSection, next) })),
+	setCustomizationLocation: (location) => set({ customizationLocation: location }),
 	setSettingsReturnRoute: (route) => set({ settingsReturnRoute: route }),
 	setSpaceRoute: (next) => set((state) => ({ spaceRoute: resolveUpdater(state.spaceRoute, next) })),
 	setUnifiedContainer: (projectId, unifiedChatId) =>

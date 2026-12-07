@@ -273,7 +273,8 @@ test("CustomizationsView lists agents, pi install plugins, and Composer slash se
 	await expect(page.getByRole("heading", { name: "技能 1" })).toBeVisible();
 	await expect(page.getByText("review-pr", { exact: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "子智能体 1" })).toBeVisible();
-	await page.getByRole("button", { name: "返回市场" }).click();
+	await page.goBack();
+	await expect(page.getByRole("heading", { name: "Claude Plugins Official" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "再显示 1 个" })).toBeVisible();
 	await page.getByRole("button", { name: "+ 添加市场" }).click();
 	await page.getByRole("button", { name: "从磁盘导入" }).click();

@@ -5,7 +5,7 @@ All notable changes to Personal Agent are documented in this file.
 ## [Unreleased]
 
 - A local plugin or skill directory can be installed for the whole workbench. Pi packages go through `pi install` and keep their original path. Skill folders and Claude plugin commands or agents are copied into the Pi user skill directory, so later edits to the source directory do not change the installed skills.
-- Customizations opens a market browser instead of the skill file browser. A local directory is registered as a market, and each plugin stays off until it is added. Opening a plugin shows its skills, subagents, MCP, rules, and commands. There is no remote marketplace.
+- Customizations opens a market browser instead of the skill file browser. A local directory is registered as a market, and each plugin stays off until it is added. Opening a plugin shows its skills, subagents, MCP, rules, and commands. Market, management, and plugin detail pages are hash URLs, so the browser back button returns to the previous page. There is no remote marketplace.
 
 - Customizations is a categorized installed list (plugins, skills, subagents, slash commands) grouped by source. Plugins are every `pi list` User package, so git packages such as `pstack` show up next to `pi-web-access`. Collaborators still do not see the operator's other install paths.
 

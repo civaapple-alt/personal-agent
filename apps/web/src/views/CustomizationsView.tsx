@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	enableLocalMarketItem,
 	fetchLocalMarkets,
@@ -16,7 +16,9 @@ import {
 	type PiNativeCommandDto,
 } from "../api/unified.ts";
 import { copyTextToClipboard } from "../clipboard.ts";
+import type { HashRoute } from "../hashRouter.ts";
 import { Button, Input } from "../primitives/index.ts";
+import { useWorkbenchStore } from "../stores/index.ts";
 import { cn } from "../utils/cn.ts";
 import {
 	agentCatalogRows,
@@ -39,6 +41,7 @@ import {
 
 export interface CustomizationsViewProps {
 	orgId?: string | null;
+	onNavigate: (route: HashRoute) => void;
 	onNotice?: (message: string) => void;
 	onError?: (message: string) => void;
 }
@@ -67,7 +70,7 @@ const STATIC_EMPTY: Partial<Record<CategoryId, string>> = {
  */
 type Surface = "catalog" | "market" | "manage" | "detail";
 
-export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsViewProps) {
+export function CustomizationsView({ orgId, onNavigate, onNotice, onError }: CustomizationsViewProps) {
 	const [agents, setAgents] = useState<AgentProfileWithOverrideDto[]>([]);
 	const [pluginRows, setPluginRows] = useState<CatalogRow[]>([]);
 	const [commands, setCommands] = useState<PiNativeCommandDto[]>([]);
@@ -87,15 +90,17 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 	const [saving, setSaving] = useState(false);
 	const [installPath, setInstallPath] = useState("");
 	const [installing, setInstalling] = useState(false);
-	const [surface, setSurface] = useState<Surface>("catalog");
+	const location = useWorkbenchStore((state) => state.customizationLocation);
+	const surface: Surface = location.view === "detail" || location.view === "package" ? "detail" : location.view;
 	const [markets, setMarkets] = useState<LocalMarket[]>([]);
 	const [packages, setPackages] = useState<MarketPackage[]>([]);
 	const [marketsLoading, setMarketsLoading] = useState(false);
 	const [marketsError, setMarketsError] = useState<string | null>(null);
 	const [detail, setDetail] = useState<LocalResourceDetail | null>(null);
-	const [detailTarget, setDetailTarget] = useState<{ source: string; itemId: string } | null>(null);
 	const [detailLoading, setDetailLoading] = useState(false);
 	const [enablingId, setEnablingId] = useState<string | null>(null);
+	const reportError = useRef(onError);
+	reportError.current = onError;
 
 	const loadAgents = useCallback(async () => {
 		const { profiles } = await fetchAgentProfiles(orgId);
@@ -129,7 +134,7 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 				setProbeError(overview.base.probeError);
 				setCommands(commandsResult.commands);
 			} catch (error) {
-				onError?.(error instanceof Error ? error.message : String(error));
+				reportError.current?.(error instanceof Error ? error.message : String(error));
 			}
 			try {
 				const skills = await fetchManagedSkills(refreshSkills ? { refresh: true } : undefined);
@@ -144,7 +149,7 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 				setLoading(false);
 			}
 		},
-		[orgId, onError],
+		[orgId],
 	);
 
 	const loadMarkets = useCallback(async () => {
@@ -166,9 +171,49 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 	}, [load]);
 
 	useEffect(() => {
-		if (surface !== "market" && surface !== "manage") return;
+		if (surface === "catalog") return;
 		void loadMarkets();
 	}, [surface, loadMarkets]);
+
+	useEffect(() => {
+		if (location.view === "detail" && location.marketId && location.itemId) {
+			let cancelled = false;
+			setDetail(null);
+			setDetailLoading(true);
+			void fetchLocalResourceDetail({ market: location.marketId, item: location.itemId })
+				.then((next) => {
+					if (!cancelled) setDetail(next);
+				})
+				.catch((error: unknown) => {
+					if (!cancelled) reportError.current?.(error instanceof Error ? error.message : String(error));
+				})
+				.finally(() => {
+					if (!cancelled) setDetailLoading(false);
+				});
+			return () => {
+				cancelled = true;
+			};
+		}
+		if (location.view === "package" && location.path) {
+			let cancelled = false;
+			setDetail(null);
+			setDetailLoading(true);
+			void fetchLocalResourceDetail({ path: location.path })
+				.then((next) => {
+					if (!cancelled) setDetail(next);
+				})
+				.catch((error: unknown) => {
+					if (!cancelled) reportError.current?.(error instanceof Error ? error.message : String(error));
+				})
+				.finally(() => {
+					if (!cancelled) setDetailLoading(false);
+				});
+			return () => {
+				cancelled = true;
+			};
+		}
+		return undefined;
+	}, [location.view, location.marketId, location.itemId, location.path]);
 
 	const skillRows = useMemo(
 		() => skillCatalogRows({ managed: managedSkills, piNative: piNativeSkills }),
@@ -201,7 +246,7 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 			);
 			setInstallPath("");
 			await load(true);
-			setSurface("market");
+			onNavigate({ tab: "customizations", customizationView: "market" });
 		} catch (error) {
 			onError?.(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -251,45 +296,21 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 		}
 	};
 
-	const openMarketItem = async (market: LocalMarket, item: LocalMarketItem) => {
-		setSurface("detail");
-		setDetail(null);
-		setDetailTarget({ source: market.source, itemId: item.id });
-		setDetailLoading(true);
-		try {
-			setDetail(await fetchLocalResourceDetail({ market: market.id, item: item.id }));
-		} catch (error) {
-			onError?.(error instanceof Error ? error.message : String(error));
-			setSurface("market");
-		} finally {
-			setDetailLoading(false);
-		}
+	const openMarketItem = (market: LocalMarket, item: LocalMarketItem) => {
+		onNavigate({
+			tab: "customizations",
+			customizationView: "detail",
+			customizationMarketId: market.id,
+			customizationItemId: item.id,
+		});
 	};
 
-	const openPackage = async (pkg: MarketPackage) => {
-		setSurface("detail");
-		setDetailTarget(null);
+	const openPackage = (pkg: MarketPackage) => {
 		if (!pkg.path) {
-			setDetail({
-				id: pkg.id,
-				name: pkg.name,
-				description: pkg.description,
-				enabled: true,
-				available: false,
-				groups: [],
-			});
+			onError?.("没有可读取的安装路径");
 			return;
 		}
-		setDetail(null);
-		setDetailLoading(true);
-		try {
-			setDetail(await fetchLocalResourceDetail({ path: pkg.path }));
-		} catch (error) {
-			onError?.(error instanceof Error ? error.message : String(error));
-			setSurface("market");
-		} finally {
-			setDetailLoading(false);
-		}
+		onNavigate({ tab: "customizations", customizationView: "package", customizationPath: pkg.path });
 	};
 
 	const enableItem = async (market: LocalMarket, item: LocalMarketItem) => {
@@ -306,10 +327,11 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 	};
 
 	const enableOpenDetail = async () => {
-		if (!detail || !detailTarget) return;
+		const market = markets.find((item) => item.id === location.marketId);
+		if (!detail || !market || !location.itemId) return;
 		setEnablingId(detail.id);
 		try {
-			await enableLocalMarketItem(detailTarget.source, detailTarget.itemId);
+			await enableLocalMarketItem(market.source, location.itemId);
 			onNotice?.(`已添加 ${detail.name}`);
 			setDetail({ ...detail, enabled: true });
 			await loadMarkets();
@@ -343,7 +365,13 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 						<button
 							type="button"
 							className="mt-1 border-0 bg-transparent p-0 text-xs text-ink-secondary cursor-pointer hover:text-ink"
-							onClick={() => setSurface(surface === "market" ? "catalog" : "market")}
+							onClick={() =>
+								onNavigate(
+									surface === "market"
+										? { tab: "customizations" }
+										: { tab: "customizations", customizationView: "market" },
+								)
+							}
 						>
 							{surface === "market" ? "返回已安装清单" : "返回市场"}
 						</button>
@@ -364,11 +392,19 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 							/>
 						</div>
 						{surface === "catalog" ? (
-							<Button variant="primary" className="rounded-full" onClick={() => setSurface("market")}>
+							<Button
+								variant="primary"
+								className="rounded-full"
+								onClick={() => onNavigate({ tab: "customizations", customizationView: "market" })}
+							>
 								浏览市场
 							</Button>
 						) : (
-							<Button variant="primary" className="rounded-full" onClick={() => setSurface("manage")}>
+							<Button
+								variant="primary"
+								className="rounded-full"
+								onClick={() => onNavigate({ tab: "customizations", customizationView: "manage" })}
+							>
 								管理
 							</Button>
 						)}
@@ -389,7 +425,7 @@ export function CustomizationsView({ orgId, onNotice, onError }: CustomizationsV
 						enablingId={enablingId}
 						onInstallPath={setInstallPath}
 						onInstall={() => void handleInstall()}
-						onOpenManage={() => setSurface("manage")}
+						onOpenManage={() => onNavigate({ tab: "customizations", customizationView: "manage" })}
 						onOpenItem={(market, item) => void openMarketItem(market, item)}
 						onOpenPackage={(pkg) => void openPackage(pkg)}
 						onEnableItem={(market, item) => void enableItem(market, item)}

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
-import { formatHashRoute, type HashRoute, isSettingsShellTab, isWorkbenchTab, parseHashRoute } from "../hashRouter.ts";
+import {
+	customizationLocationFromRoute,
+	formatHashRoute,
+	type HashRoute,
+	isSettingsShellTab,
+	isWorkbenchTab,
+	parseHashRoute,
+} from "../hashRouter.ts";
 import { useWorkbenchStore, workbenchReturnRouteFromState } from "../stores/index.ts";
 import { transitionView } from "../viewTransitions.ts";
 
@@ -30,6 +37,7 @@ export function useHashRouteNav({ initialRoute }: UseHashRouteNavParams) {
 			} else if (next.tab === "settings") {
 				workbench.setSettingsSection(next.settingsSection ?? "base");
 			}
+			workbench.setCustomizationLocation(customizationLocationFromRoute(next));
 		};
 		if (tabChanged) {
 			transitionView("page", update);
@@ -59,9 +67,13 @@ export function useHashRouteNav({ initialRoute }: UseHashRouteNavParams) {
 	}, [initialRoute]);
 
 	useEffect(() => {
-		const handleHashChange = () => applyRoute(parseHashRoute(window.location.hash));
-		window.addEventListener("hashchange", handleHashChange);
-		return () => window.removeEventListener("hashchange", handleHashChange);
+		const handleHistory = () => applyRoute(parseHashRoute(window.location.hash));
+		window.addEventListener("hashchange", handleHistory);
+		window.addEventListener("popstate", handleHistory);
+		return () => {
+			window.removeEventListener("hashchange", handleHistory);
+			window.removeEventListener("popstate", handleHistory);
+		};
 	}, [applyRoute]);
 
 	return navigateRoute;

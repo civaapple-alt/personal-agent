@@ -19,6 +19,28 @@ export interface HashRoute {
 	isNewMatter?: boolean;
 	newMatterLeadId?: string;
 	settingsSection?: SettingsSection;
+	/** Subpage inside Customizations. Absent means the installed catalog. */
+	customizationView?: "market" | "manage" | "detail" | "package";
+	customizationMarketId?: string;
+	customizationItemId?: string;
+	customizationPath?: string;
+}
+
+export interface CustomizationLocation {
+	view: "catalog" | "market" | "manage" | "detail" | "package";
+	marketId?: string;
+	itemId?: string;
+	path?: string;
+}
+
+export function customizationLocationFromRoute(route: HashRoute): CustomizationLocation {
+	if (route.tab !== "customizations" || !route.customizationView) return { view: "catalog" };
+	return {
+		view: route.customizationView,
+		marketId: route.customizationMarketId,
+		itemId: route.customizationItemId,
+		path: route.customizationPath,
+	};
 }
 
 const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
@@ -51,6 +73,7 @@ export function parseHashRoute(rawHash: string): HashRoute {
 	const segment0 = parts[0] ? decodeURIComponent(parts[0]) : "";
 	const segment1 = parts[1] ? decodeURIComponent(parts[1]) : undefined;
 	const segment2 = parts[2] ? decodeURIComponent(parts[2]) : undefined;
+	const segment3 = parts[3] ? decodeURIComponent(parts[3]) : undefined;
 
 	if (segment0 === "deliverables") {
 		return { tab: "deliverables" };
@@ -67,6 +90,19 @@ export function parseHashRoute(rawHash: string): HashRoute {
 		return segment1 ? { tab: "chats", matterId: segment1 } : { tab: "projects" };
 	}
 	if (segment0 === "customizations") {
+		if (segment1 === "market" && segment2 && segment3) {
+			return {
+				tab: "customizations",
+				customizationView: "detail",
+				customizationMarketId: segment2,
+				customizationItemId: segment3,
+			};
+		}
+		if (segment1 === "market") return { tab: "customizations", customizationView: "market" };
+		if (segment1 === "manage") return { tab: "customizations", customizationView: "manage" };
+		if (segment1 === "package" && segment2) {
+			return { tab: "customizations", customizationView: "package", customizationPath: segment2 };
+		}
 		return { tab: "customizations" };
 	}
 	if (segment0 === "projects") {
@@ -114,6 +150,14 @@ export function formatHashRoute(route: HashRoute): string {
 		return route.matterId ? `#/chats/${encodeURIComponent(route.matterId)}` : "#/chats";
 	}
 	if (route.tab === "customizations") {
+		if (route.customizationView === "detail" && route.customizationMarketId && route.customizationItemId) {
+			return `#/customizations/market/${encodeURIComponent(route.customizationMarketId)}/${encodeURIComponent(route.customizationItemId)}`;
+		}
+		if (route.customizationView === "package" && route.customizationPath) {
+			return `#/customizations/package/${encodeURIComponent(route.customizationPath)}`;
+		}
+		if (route.customizationView === "manage") return "#/customizations/manage";
+		if (route.customizationView === "market") return "#/customizations/market";
 		return "#/customizations";
 	}
 	if (route.tab === "projects") {
