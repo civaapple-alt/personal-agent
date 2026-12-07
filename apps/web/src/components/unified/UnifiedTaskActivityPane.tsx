@@ -7,6 +7,7 @@ import {
 	type UnifiedTaskRunDto,
 } from "../../api/unified.ts";
 import { Badge, Button } from "../../primitives/index.ts";
+import { RunArtifactChips } from "./RunArtifactChips.tsx";
 import { classifyToolBoundary, resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
 
 interface UnifiedTaskActivityPaneProps {
@@ -288,46 +289,12 @@ export function UnifiedTaskActivityPane({
 										</div>
 
 										{artifacts.length > 0 && (
-											<section className="flex items-center gap-1 flex-wrap pt-0.5" aria-label="任务成果">
-												{artifacts.map((artifact, idx) => {
-													const key = `${run.id}:art:${idx}:${artifact.label}`;
-													if (artifact.kind === "url" && artifact.url) {
-														return (
-															<a
-																key={key}
-																href={artifact.url}
-																target="_blank"
-																rel="noopener noreferrer"
-																className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2 py-0.5 text-micro text-accent hover:border-accent-border no-underline max-w-full truncate"
-															>
-																<span className="truncate">{artifact.label}</span>
-															</a>
-														);
-													}
-													const isSpace = artifact.kind === "space_doc" || Boolean(artifact.docId);
-													if (isSpace) {
-														return (
-															<button
-																key={key}
-																type="button"
-																title={artifact.path ?? artifact.label}
-																className="inline-flex items-center gap-1 rounded-pill border border-accent-border bg-accent-soft px-2 py-0.5 text-micro text-accent hover:bg-hover cursor-pointer max-w-full truncate"
-																onClick={() => handleArtifactClick(artifact)}
-															>
-																<span className="truncate">{artifact.label}</span>
-															</button>
-														);
-													}
-													return (
-														<span
-															key={key}
-															title={artifact.path ?? artifact.label}
-															className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2 py-0.5 text-micro text-ink-secondary font-mono max-w-full truncate"
-														>
-															<span className="truncate">{artifact.label}</span>
-														</span>
-													);
-												})}
+											<section className="pt-0.5" aria-label="任务成果">
+												<RunArtifactChips
+													artifacts={artifacts}
+													spaceDocs={spaceDocs}
+													onOpenSpaceDoc={handleArtifactClick}
+												/>
 											</section>
 										)}
 									</div>

@@ -4,6 +4,8 @@ All notable changes to Personal Agent are documented in this file.
 
 ## [Unreleased]
 
+- Self-reported deliverables show a Space document as its owning agent and document title, with the update time. The model's "Space copy" wording is not shown. Workspace files are listed separately by filename.
+
 - Main and subagent tabs show a pulsing dot while that agent is queued or running. A subagent tab shows the one-line role description and the full assigned task above the reply, each collapsed to three lines until expanded. New dispatches store both. Older dispatches recover the task from the Pi session's first user message.
 
 - Selecting a skill with `/skill:<name>` lists the names and one-line descriptions of the subagents in that added plugin for the current Main turn. The role text stays on disk until dispatch. A saved profile with the same name is marked as already taken. Ordinary messages do not include the list.

@@ -8,6 +8,7 @@ import { Badge, CompactAge } from "../../primitives/index.ts";
 import { cn } from "../../utils/cn.ts";
 import { formatRunDuration } from "../../utils/formatters.ts";
 import { AskUserQuestionRecord } from "./AskUserQuestionRecord.tsx";
+import { RunArtifactChips } from "./RunArtifactChips.tsx";
 import { RunToolCards } from "./RunToolCards.tsx";
 import { splitPromptSpaceDocs } from "./space-doc-refs.ts";
 import { resolveSpaceDocForArtifact, triggerSourceLabel } from "./unified-links.ts";
@@ -350,47 +351,11 @@ export function UnifiedTaskRunCard({
 									{artifacts.length}
 								</Badge>
 							</div>
-							<div className="flex items-center gap-1.5 flex-wrap">
-								{artifacts.map((artifact, idx) => {
-									const key = `${run.id}:card-art:${idx}:${artifact.label}`;
-									if (artifact.kind === "url" && artifact.url) {
-										return (
-											<a
-												key={key}
-												href={artifact.url}
-												target="_blank"
-												rel="noopener noreferrer"
-												className="inline-flex items-center gap-1 rounded-pill border border-line bg-stage px-2 py-0.5 text-micro text-accent hover:border-accent-border no-underline"
-											>
-												<span>{artifact.label}</span>
-											</a>
-										);
-									}
-									const isSpace = artifact.kind === "space_doc" || Boolean(artifact.docId);
-									if (isSpace) {
-										return (
-											<button
-												key={key}
-												type="button"
-												title={artifact.path ?? artifact.label}
-												className="inline-flex items-center gap-1 rounded-pill border border-accent-border bg-accent-soft px-2 py-0.5 text-micro text-accent hover:bg-hover cursor-pointer"
-												onClick={() => handleArtifactClick(artifact)}
-											>
-												<span>{artifact.label}</span>
-											</button>
-										);
-									}
-									return (
-										<span
-											key={key}
-											title={artifact.path ?? artifact.label}
-											className="inline-flex items-center gap-1 rounded-pill border border-line bg-stage px-2 py-0.5 text-micro text-ink-secondary font-mono"
-										>
-											<span>{artifact.label}</span>
-										</span>
-									);
-								})}
-							</div>
+							<RunArtifactChips
+								artifacts={artifacts}
+								spaceDocs={spaceDocs}
+								onOpenSpaceDoc={handleArtifactClick}
+							/>
 						</section>
 					)}
 
